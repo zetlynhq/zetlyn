@@ -524,9 +524,10 @@ pub async fn card_at(z: &Zetlyn, endpoint: &str, public: bool) -> Value {
     card
 }
 
-/// Keys sorted at every level (serde_json's map is ordered), no spaces: the canonical form.
+/// Keys sorted at every level, no spaces: the canonical form, sorted explicitly (this program's
+/// serde_json keeps insertion order).
 fn canonical(v: &Value) -> String {
-    serde_json::to_string(v).unwrap_or_default()
+    zetlyn_relay::core::canonical_json(v)
 }
 
 /// Reads another agent's card and checks its signature. Its name, endpoint and key.
@@ -1352,40 +1353,7 @@ fn verify(key_b64: &str, msg: &[u8], sig_b64: &str) -> Result<(), ()> {
     vk.verify(msg, &Signature::from_bytes(&s)).map_err(|_| ())
 }
 
-const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-/// base64url without padding.
-pub fn b64(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 3);
-    for c in bytes.chunks(3) {
-        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
-        for i in 0..(c.len() + 1) {
-            out.push(B64[((n >> (18 - 6 * i)) & 63) as usize] as char);
-        }
-    }
-    out
-}
-
-pub fn unb64(s: &str) -> Option<Vec<u8>> {
-    let mut bits = 0u32;
-    let mut n = 0;
-    let mut out = vec![];
-    for ch in s.bytes().filter(|b| *b != b'=') {
-        let v = B64.iter().position(|b| *b == ch).or_else(|| match ch {
-            b'+' => Some(62),
-            b'/' => Some(63),
-            _ => None,
-        })? as u32;
-        bits = (bits << 6) | v;
-        n += 6;
-        if n >= 8 {
-            n -= 8;
-            out.push((bits >> n) as u8);
-            bits &= (1 << n) - 1;
-        }
-    }
-    Some(out)
-}
+pub use zetlyn_relay::core::{b64, unb64};
 
 #[cfg(test)]
 mod tests {

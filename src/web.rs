@@ -1082,7 +1082,7 @@ async fn portraits(State(z): State<Zetlyn>) -> ApiResult {
         "portraits": v.portraits.values().collect::<Vec<_>>(),
         "messages": v.messages.values().rev().collect::<Vec<_>>(),
         "releasable": crate::portrait::releasable(&z).await,
-        "server": std::env::var("ZETLYN_PORTRAIT_SERVER").unwrap_or_default(),
+        "server": std::env::var("ZETLYN_PORTRAIT_SERVER").unwrap_or_else(|_| "https://zetlyn.com".into()),
         "fingerprint": crate::a2a::fingerprint(&crate::portrait::public_key()),
     })))
 }

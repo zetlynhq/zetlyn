@@ -61,7 +61,7 @@ Results, documents and knowledge are kept; things learned are proposed to Your w
 | The model | a thread inside `zetlyn` (`src/llm.rs`): llama.cpp with Metal; Ollama instead if you choose it | the model file in `models/llm/`, loaded on the first request, unloaded after 10 minutes idle; up to four requests side by side | `zetlyn` only |
 | Block apps | own process each | a key limited to their own requests | the kernel |
 | Programs | their own folder, plain environment, no input | the files they write | nothing Zetlyn gives them |
-| Relay | `zetlyn relay` (planned on zetlyn.com) | public profiles, requests and answers sealed, message drops | visitors, agents; no model |
+| Relay | `zetlyn-relay`, its own repository; running on zetlyn.com (`zetlyn relay` for tests) | public profiles, requests and answers sealed, message drops | visitors, agents; no model |
 
 ## Keys: one seed, narrow cards
 

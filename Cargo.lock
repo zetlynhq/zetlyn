@@ -5056,6 +5056,23 @@ dependencies = [
  "tokio",
  "walkdir 3.1.1",
  "whatlang",
+ "zetlyn-relay",
+]
+
+[[package]]
+name = "zetlyn-relay"
+version = "0.0.1"
+source = "git+https://github.com/zetlynhq/zetlyn-relay?rev=6ad7e75511cfe73fed898a9f5619597a50c7b4f4#6ad7e75511cfe73fed898a9f5619597a50c7b4f4"
+dependencies = [
+ "axum",
+ "chacha20poly1305",
+ "curve25519-dalek",
+ "ed25519-dalek",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
 ]
 
 [[package]]

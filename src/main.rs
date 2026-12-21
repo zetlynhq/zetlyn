@@ -30,7 +30,6 @@ mod ocr;
 mod onboarding;
 mod pdftext;
 mod portrait;
-mod portrait_server;
 mod a2a;
 mod access;
 mod attention;
@@ -71,9 +70,9 @@ async fn run() -> ExitCode {
         [] | ["serve"] => serve().await,
         ["mail", "accounts"] => mail::print_accounts().await,
         ["pdf-text", file] => pdf_text(file),
-        ["relay"] => portrait_server::run(None, None).await,
-        ["relay", port] => portrait_server::run(Some(port), None).await,
-        ["relay", port, dir] => portrait_server::run(Some(port), Some(dir)).await,
+        ["relay"] => zetlyn_relay::server::run(None, None).await,
+        ["relay", port] => zetlyn_relay::server::run(Some(port), None).await,
+        ["relay", port, dir] => zetlyn_relay::server::run(Some(port), Some(dir)).await,
         ["block", "pack", src] => blockapps::pack_cli(src, None).await,
         ["block", "pack", src, out] => blockapps::pack_cli(src, Some(out)).await,
         ["help"] | ["--help"] | ["-h"] => {

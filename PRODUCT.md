@@ -972,6 +972,13 @@ message back.
 
 **Built 2026-12-21** (§6 "Public agent via relay, built"): steps 1–3 and 5–7; step 4 for agents. Not
 yet: an answer to someone on the web form (step 4's browser key); the form only takes messages.
+**Running on zetlyn.com since 2026-12-21** (founder): the relay has its own public repository,
+`zetlynhq/zetlyn-relay` (MIT), whose library Zetlyn uses (profile form, signatures, sealing:
+one copy); on n1 as `zetlyn-relay.service` behind Caddy (`/p/…`, `/api/portraits…`, `/agents`).
+Checked live: a profile by link only published, a question over the internet fetched, answered and
+received, withdrawn, nothing left on the server. Found on the way: the signature's canonical form
+relied on serde_json sorting keys, which Zetlyn's build does not (another crate switches on
+`preserve_order`); it now sorts explicitly (`canonical_json`), for the agent card too.
 
 Your public face is your own A2A agent, answering asynchronously through a relay on zetlyn.com.
 Most parts exist from the portraits (signed card, sealed drop, outgoing-only fetch, A2A handler,

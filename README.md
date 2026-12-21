@@ -181,9 +181,10 @@ every half minute) and answers by your rules, with your consent, when it is on. 
 not connected can only ask a question, and it always comes to you. The answer goes back through
 the relay sealed to the asker. People without an agent can leave a message on the profile page.
 The relay answers nothing itself: no model, no key of anyone's; it sees who asks whom and when,
-never what. It is the same program: `zetlyn relay [PORT] [FOLDER]` (7600 and `./relay` by
-default; `ZETLYN_RELAY_LISTEN` to listen beyond this Mac). `ZETLYN_PORTRAIT_SERVER` sets the relay
-new profiles use. `tests/relay-e2e.py` checks it all on this Mac (25 checks, about 2 minutes, no
+never what. It has its own repository, [zetlynhq/zetlyn-relay](https://github.com/zetlynhq/zetlyn-relay)
+(MIT), and runs on zetlyn.com, the default relay for new profiles (`ZETLYN_PORTRAIT_SERVER` sets
+another). Zetlyn uses its library for the profile's form, signatures and sealing, and runs it for
+tests as `zetlyn relay [PORT] [FOLDER]` (7600 and `./relay` by default). `tests/relay-e2e.py` checks it all on this Mac (25 checks, about 2 minutes, no
 model needed).
 
 ## Mail accounts and calendar links

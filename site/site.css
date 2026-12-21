@@ -106,3 +106,115 @@ footer a:hover{color:var(--ink)}
   .card{box-shadow:6px 6px 0 var(--shadow)}
 }
 @media (prefers-reduced-motion:no-preference){.btn{transition:box-shadow .15s}}
+
+/* Graphics: drawn in SVG and HTML, animated in CSS only, still under Reduce motion. */
+figure{margin:0}
+svg text{fill:currentColor;font-family:var(--sans)}
+svg .lbl{font-size:13px;font-weight:600}
+svg .soft{fill:var(--muted)}
+svg .sig{fill:var(--signal)}
+svg .sigf{fill:var(--signal)}
+svg .inv{fill:var(--white)}
+svg .chip{fill:var(--white);stroke:var(--ink);stroke-width:1}
+svg .card2{fill:var(--white);stroke:var(--signal);stroke-width:1.5}
+svg .card3{fill:none;stroke:var(--line-2);stroke-dasharray:4 3}
+svg .btn2{fill:var(--ink)}
+svg .slate{fill:var(--slate)}
+svg .core{fill:var(--white);stroke:var(--ink);stroke-width:2}
+svg .spin{fill:none;stroke:var(--signal);stroke-width:5;stroke-dasharray:90 400;stroke-linecap:butt;transform-box:fill-box;transform-origin:center}
+svg .flow{fill:none;stroke:var(--signal);stroke-width:1.5}
+svg .flow.dashed{stroke:var(--line-2);stroke-dasharray:4 3}
+svg .ln{fill:none;stroke:var(--ink);stroke-width:1}
+svg .pc{fill:var(--white);stroke:var(--ink);stroke-width:1.5}
+svg .pcb{fill:var(--ink)}
+svg .blur{fill:var(--line)}
+svg .tick{fill:var(--signal)}
+svg .oneline{fill:none;stroke:var(--signal);stroke-width:2.5}
+svg .back{fill:none;stroke:var(--line-2);stroke-width:1.5;stroke-dasharray:5 4}
+svg .x{stroke:var(--signal);stroke-width:3}
+svg .frame{fill:none;stroke:var(--ink);stroke-width:7}
+svg .canvas{fill:var(--paper);stroke:var(--ink);stroke-width:1}
+svg .face{fill:var(--white);stroke:var(--ink);stroke-width:2}
+svg .bub{fill:var(--white);stroke:var(--ink);stroke-width:1}
+svg .ag{fill:none;stroke:currentColor;stroke-width:2}
+svg .ag.me{stroke:var(--signal);stroke-width:3}
+svg .wire{stroke:currentColor;stroke-width:1.5;stroke-dasharray:3 5}
+svg .pk{fill:var(--signal)}
+svg .sealed{fill:var(--wash);stroke:var(--signal);stroke-dasharray:5 4}
+svg .cl{fill:none;stroke:var(--line-2);stroke-width:1.5}
+.hero-fig svg,.wide svg,#private svg{display:block;width:100%;height:auto}
+.hero-fig .mob{display:none;max-width:420px;margin:0 auto}
+@media (max-width:640px){.hero-fig .mob{display:block}}
+.wide{margin-top:36px}
+.agents{display:block;width:100%;height:auto;margin-bottom:6px}
+.agents text{fill:var(--paper)}
+.agents .soft{fill:color-mix(in srgb,var(--paper) 60%,transparent)}
+.agents .ag{stroke:var(--paper)}
+.agents .wire{stroke:var(--paper)}
+
+/* the pipeline */
+.pipe{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:40px 0 8px}
+.pipe .track{position:absolute;left:10%;right:10%;top:15px;height:2px;background:var(--line-2)}
+.pipe .track em{position:absolute;top:-6px;left:0;width:14px;height:14px;background:var(--signal);border-radius:50%}
+.node{position:relative;text-align:center;font-size:15px}
+.node i{display:block;width:32px;height:32px;margin:0 auto 12px;border:2px solid var(--ink);background:var(--white);border-radius:50%}
+.node.ok i{background:var(--slate);border-color:var(--slate)}
+.node.ok i::after{content:"";display:block;width:8px;height:14px;margin:6px auto 0;border:solid var(--white);border-width:0 3px 3px 0;transform:rotate(45deg)}
+.node.you i{border-color:var(--signal);background:var(--wash);box-shadow:0 0 0 6px var(--wash)}
+.node b{display:block}
+.node.you b{color:var(--signal)}
+.node span{display:block;color:var(--muted);font-size:14px}
+.split.today{margin-top:56px;align-items:start}
+.stackcols{display:grid;gap:22px}
+.stackcols>div{border-top:2px solid var(--ink);padding-top:14px}
+.stackcols p{color:var(--ink-2);font-size:16px}
+@media (max-width:700px){
+  .pipe{grid-template-columns:minmax(0,1fr);gap:18px}
+  .pipe .track{left:15px;right:auto;top:16px;bottom:16px;width:2px;height:auto}
+  .pipe .track em{left:-6px}
+  .node{display:grid;grid-template-columns:32px minmax(0,1fr);column-gap:14px;text-align:left}
+  .node i{grid-row:span 2;margin:0}
+}
+
+@media (prefers-reduced-motion:no-preference){
+  .in{animation:in 8s linear infinite;opacity:0}
+  @keyframes in{
+    0%{transform:translate(var(--x),var(--y));opacity:0}
+    8%{opacity:1}
+    55%{transform:translate(var(--x),var(--y));opacity:1}
+    80%{transform:translate(0,0) scale(.25);opacity:0}
+    100%{transform:translate(0,0) scale(.25);opacity:0}
+  }
+  .spin{animation:spin 4s linear infinite}
+  .spin.slow{animation-duration:9s}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .out{animation:out 8s ease-out infinite;opacity:0}
+  .o1{animation-delay:1.2s}.o2{animation-delay:2s}.o3{animation-delay:2.8s}
+  @keyframes out{0%{opacity:0;transform:translateX(-40px)}8%{opacity:1;transform:none}85%{opacity:1;transform:none}95%,100%{opacity:0}}
+  .pipe .track em{animation:run 7s ease-in-out infinite}
+  @keyframes run{0%{left:0}15%{left:0}75%{left:calc(100% - 14px)}100%{left:calc(100% - 14px)}}
+  .node.you i{animation:pulse 1.8s ease-in-out infinite}
+  @keyframes pulse{50%{box-shadow:0 0 0 12px var(--wash)}}
+  .pk.a{animation:pa 9s linear infinite}.pk.b{animation:pb 9s linear infinite}
+  @keyframes pa{0%{transform:translate(96px,42px);opacity:1}18%{transform:translate(424px,42px);opacity:1}19%,100%{opacity:0;transform:translate(424px,42px)}}
+  @keyframes pb{0%,55%{opacity:0;transform:translate(424px,42px)}56%{opacity:1;transform:translate(424px,42px)}74%{transform:translate(96px,42px);opacity:1}75%,100%{opacity:0;transform:translate(96px,42px)}}
+  .m1,.m2,.m3{animation:msg 9s ease-out infinite;opacity:0}
+  .m1{animation-delay:0s}.m2{animation-delay:1.8s}.m3{animation-delay:5s}
+  @keyframes msg{0%{opacity:0;transform:translateY(8px)}6%{opacity:1;transform:none}90%{opacity:1}97%,100%{opacity:0}}
+  .copy{animation:copy 4s ease-in-out infinite}
+  @keyframes copy{0%{transform:translate(340px,129px);opacity:0}10%{opacity:1}80%{transform:translate(500px,129px);opacity:1}95%,100%{transform:translate(500px,129px);opacity:0}}
+  .q{animation:q 9s ease-out infinite;opacity:0}
+  .q2{animation-delay:3s}.q3{animation-delay:6s}
+  @keyframes q{0%{opacity:0}6%{opacity:1}30%{opacity:1}38%,100%{opacity:0}}
+}
+@media (prefers-reduced-motion:reduce){
+  .in{transform:translate(var(--x),var(--y))}
+  .copy{transform:translate(420px,129px)}
+  .pk{display:none}
+}
+@media (max-width:640px){
+  .hero-fig .desk{display:none}
+  .wide,#private figure{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-right:-20px;padding-right:20px}
+  .wide svg{min-width:820px}
+  #private svg{min-width:480px}
+}

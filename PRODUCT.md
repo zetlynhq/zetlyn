@@ -197,7 +197,18 @@ tokens on its server: not for Zetlyn). Later: your own Google client with a guid
 then enforces read-only too); Zetlyn's own reviewed Google app once there are users; Microsoft 365
 by OAuth (no such review).
 
-**Talking portraits** (2026-12-20, founder). The public layer of representation: you release areas,
+**Public agent via relay** (2026-12-21, founder: "ok machen"). **Replaces talking portraits.** A
+portrait needs either the released context exposed to the asker or a model on a server answering in
+your name; both are worse than A2A. So the public face is your own A2A agent, answering
+**asynchronously**: a signed public profile in the zetlyn.com directory (who you are, what one can
+ask you), requests left at zetlyn.com sealed to your key, fetched by your Mac itself (outgoing
+only), answered by your rules (consent first, the answer check in code), the answer sent back
+through zetlyn.com sealed to the asker. When the Mac is off, requests wait ("usually answers within
+a day"). No model on the server, no released knowledge base. The same relay lets your contacts'
+agents reach yours across the internet. Plan: §7.4.
+
+**Talking portraits** (2026-12-20, founder; **superseded 2026-12-21** by the public agent via relay
+above). The public layer of representation: you release areas,
 documents or statements; Zetlyn makes a projection (not raw files unless you choose them), shows
 what goes out, checks it, and copies it **one way** as a signed snapshot to zetlyn.com. There a
 public agent with its own model answers from that snapshot alone (with its date), always
@@ -560,7 +571,24 @@ what to back up folded. Old addresses (/settings/tools, /advanced, /blocks) stil
 - **Ended demo agents** no longer stay in the lists; their history stays in Activity.
 - **`tests/a2a-e2e.sh`:** three instances in temporary folders, ten checks, about 15 s; all pass.
 
-**Talking portraits, built** (2026-12-20, founder, §4, plan §7.3 steps 1–7). Settings →
+**Public agent via relay, built** (2026-12-21, founder, §4, plan §7.4). The portrait server is now
+the relay (`zetlyn relay`): public profiles signed by their owner, carrying the owner's own A2A card
+(the same key, the relay as its address); a directory; per profile a mailbox of A2A tasks. A
+request (`SendMessage`, signed by the asking agent) is kept sealed to the owner's Mac and answered
+at once with "submitted"; the Mac fetches it (outgoing only, every half minute) and hands it to its
+A2A handler as if it had come straight (signature checked, not its age); someone not connected
+becomes a "stranger" contact who may ask a question only, always for you to answer. The answer goes
+back signed by the owner and sealed to the asker's key, which came with the request; the asker's
+Zetlyn opens it on its next `GetTask`, and it leaves the relay as it is fetched. Tasks are deleted
+after 14 days, a request's content as soon as it is fetched. The model answering, the projection's
+check by a model and "Ask it" are gone; the profile shows what you tick as text. Settings → Public
+agent. `tests/relay-e2e.py`, 25 checks, no model: the asker's Mac and the owner's Mac on one relay;
+a request waits while the owner's Mac is off; nothing goes back before consent; questions, answers
+and private data never lie readable on the relay; forged answers, unsigned requests and other
+people's tasks refused; withdrawing removes profile and tasks.
+
+**Talking portraits, built** (2026-12-20, founder, §4, plan §7.3 steps 1–7; superseded 2026-12-21 by
+the public agent via relay above). Settings →
 **Portraits**: a portrait has a name, an address (`…/p/<address>`), an audience (public: listed in
 the directory; or by link only), an introduction, its server, and **what it may know**: ticked
 statements about you (confirmed ones), things of Your world, documents (their whole text); long
@@ -915,7 +943,7 @@ Then: finding a date together, then shared matters, much later negotiation. Send
 (consent first, never alone); the protocol is A2A. **Steps 1–8 are built for this Mac (2026-12-20,
 §6 "Activity and A2A");** reaching other Macs needs the relay.
 
-### 7.3 Talking portraits: the plan (founder, 2026-12-20)
+### 7.3 Talking portraits: the plan (founder, 2026-12-20; superseded by §7.4)
 
 What is to be built, on this Mac first; zetlyn.com itself is the founder's to publish. **Steps 1–7
 built the same day (§6 "Talking portraits, built");** open: hosting, a hosted model, answering a
@@ -939,6 +967,43 @@ message back.
    consent-first as in §2.
 7. **Tests:** the portrait never says more than its snapshot (prying and manipulative questions);
    a changed snapshot is refused; withdrawing removes it; the drop is readable only by your Mac.
+
+### 7.4 Public agent via relay: the plan (founder, 2026-12-21)
+
+**Built 2026-12-21** (§6 "Public agent via relay, built"): steps 1–3 and 5–7; step 4 for agents. Not
+yet: an answer to someone on the web form (step 4's browser key); the form only takes messages.
+
+Your public face is your own A2A agent, answering asynchronously through a relay on zetlyn.com.
+Most parts exist from the portraits (signed card, sealed drop, outgoing-only fetch, A2A handler,
+consent rules); the server's model and the portrait's knowledge base go.
+1. **Public profile:** a signed A2A Agent Card: name, a short intro you write, and what one can ask
+   you (fixed purposes such as "contact or a meeting", "talks and collaboration"; for connected
+   contacts also "find a date", "gift ideas"), with "usually answers within …". Optional plain
+   facts you write for the profile page (links, a bio), checked in code before they go (IBANs,
+   amounts, health words, addresses, phone numbers), shown as text: no model reads them out.
+   Published one way to the relay's directory; withdrawing deletes it.
+2. **The relay** (a mode of the same program, `zetlyn relay`; the portrait server becomes it): per
+   address an A2A endpoint. A request (`SendMessage`) becomes a task: kept sealed to your key,
+   answered at once with the task's id and state "submitted"; `GetTask` gives its state and, once
+   there, the answer. A web form on the profile page for people without an agent (with a proof of
+   work against spam). Limits per caller and per address. No model, no key of yours, no way to your
+   Mac.
+3. **Your Mac fetches** the waiting requests itself (outgoing only, signed by your key, as the
+   message drop today), at start and every few minutes. Each becomes an exchange in the `agent`
+   domain under the rules of §2: someone unknown can only ask the public purposes; a connected
+   contact by your rules with them; consent first; every answer checked in code before it goes.
+4. **The answer goes back** through the relay, signed by your key and sealed to the asker: to their
+   agent's key, or for a person on the web form to a key from a secret only their browser holds.
+   The relay cannot read questions or answers; it deletes an answer once fetched, every task after
+   14 days ("no answer" if none came).
+5. **Contacts across the internet:** connected agents name the relay as their endpoint, so two
+   Zetlyns reach each other without being on one network; directly on one network still works.
+6. **What the relay sees,** said plainly on the profile page and in How Zetlyn works: the addresses,
+   when something was asked, sizes, the asker's IP address; never the content.
+7. **Tests:** two instances through a local relay; a request is sealed on the relay; it waits while
+   the Mac is off and is answered after it starts; nothing goes without consent; a changed or
+   forged answer is refused; the relay holds nothing readable; withdrawing removes profile and
+   tasks; limits hold.
 
 ## 8. Risks and open questions
 
@@ -1137,12 +1202,14 @@ agent asks for gift ideas, your agent and theirs find an evening that suits you 
   Tuesday from 18:00"). Your calendar and notes never travel.
 - **Consent first.** Nothing leaves until you send it, or a standing consent you gave for that
   person and purpose; even that asks you again when answers add up.
-- **Only who you connected.** Each agent proves who it is with its key; strangers get nothing. What
-  passed is in Activity; you can disconnect any time.
+- **Only who you connected.** Each agent proves who it is with its key. Someone new can only leave a
+  question at your public agent, and it always comes to you. What passed is in Activity; you can
+  disconnect any time.
 
-**Talking portraits.** For everyone else there is a portrait: a copy of only what you choose to
-share, published to a portrait server, where people and their agents can ask it and leave you a
-message. It has no way back to this Mac, so nothing private can leak from it. Settings → Portraits.
+**Your public agent.** A public profile on a relay such as zetlyn.com makes your own agent reachable
+for everyone. Requests wait there, sealed to this Mac; this Mac fetches them itself and your agent
+answers by your rules, with your consent, when it is on. The relay sees who asks whom and when,
+never what. Settings → Public agent.
 
 See it in the demo (`/demo`): three made-up friends' agents and yours arrange a dinner.
 

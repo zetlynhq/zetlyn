@@ -71,9 +71,9 @@ async fn run() -> ExitCode {
         [] | ["serve"] => serve().await,
         ["mail", "accounts"] => mail::print_accounts().await,
         ["pdf-text", file] => pdf_text(file),
-        ["portrait-server"] => portrait_server::run(None, None).await,
-        ["portrait-server", port] => portrait_server::run(Some(port), None).await,
-        ["portrait-server", port, dir] => portrait_server::run(Some(port), Some(dir)).await,
+        ["relay"] => portrait_server::run(None, None).await,
+        ["relay", port] => portrait_server::run(Some(port), None).await,
+        ["relay", port, dir] => portrait_server::run(Some(port), Some(dir)).await,
         ["block", "pack", src] => blockapps::pack_cli(src, None).await,
         ["block", "pack", src, out] => blockapps::pack_cli(src, Some(out)).await,
         ["help"] | ["--help"] | ["-h"] => {
@@ -95,9 +95,10 @@ const USAGE: &str = "usage:
   zetlyn                 start in the current folder (the working folder) and open the app
   zetlyn mail accounts   list the accounts and mailboxes of the Mail app (read-only)
   zetlyn pdf-text FILE   print the text Zetlyn reads from a PDF
-  zetlyn portrait-server [PORT] [FOLDER]
-                         run a server for talking portraits (what zetlyn.com would run):
-                         signed copies only, no key of anyone's; 7600, ./portraits-server
+  zetlyn relay [PORT] [FOLDER]
+                         run the relay for public agents (what zetlyn.com runs): profiles,
+                         a directory, requests and answers kept sealed; no model, no key of
+                         anyone's; 7600, ./relay
   zetlyn block pack PROJECT [PACKAGE]
                          build a block app's Rust project into a package (block.json, bin/,
                          source/) that Zetlyn installs; Zetlyn never compiles on its own";

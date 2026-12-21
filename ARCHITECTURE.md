@@ -4,7 +4,7 @@ Everything private stays in one process on your computer. Zetlyn is one Rust pro
 on top of a local [kernable](https://kernable.com) kernel and a local model it runs itself (llama.cpp;
 Ollama is a choice). Mandates run
 as durable kernable processes; every step passes a gate written in code. Only two things ever
-cross to the outside: an A2A answer you consented to, and a portrait snapshot you released.
+cross to the outside: an A2A answer you consented to, and the public profile you published.
 Nothing comes back in except messages your computer fetches itself.
 
 ```
@@ -23,8 +23,9 @@ Nothing comes back in except messages your computer fetches itself.
  working folder: data/ · .keys/instance.key (one seed, every key derived)
                                                                       │
  A2A: your agent ─────────── answer, after your OK ──────────────────►│ other people's agents
- Portraits: what you release ── signed snapshot, one way ───────────►│ portrait server (zetlyn.com)
-                             ◄── Mac pulls sealed messages ──────────│   answers from the copy only
+ Public profile ───────────── signed, one way ───────────────────────►│ relay (zetlyn.com)
+ Your agent ◄──────────────── Mac pulls requests, sealed to it ───────│   keeps requests and answers
+            ─────────────── answer, sealed to the asker ─────────────►│   sealed; no model, no key
 ```
 
 ## How a mandate runs
@@ -55,12 +56,12 @@ Results, documents and knowledge are kept; things learned are proposed to Your w
 
 | Process | Where | Holds | Talks to |
 |---|---|---|---|
-| `zetlyn` | your computer, in a working folder | UI and API (127.0.0.1), built-in block handlers, intake, attention, A2A endpoint, portrait publisher | the kernel, Mail's files, IMAP (read-only), calendar links |
+| `zetlyn` | your computer, in a working folder | UI and API (127.0.0.1), built-in block handlers, intake, attention, A2A endpoint, public profile and relay fetching | the kernel, Mail's files, IMAP (read-only), calendar links |
 | kernable kernel | child of `zetlyn` | signed log, vault, data store, processes and timers | `zetlyn` |
 | The model | a thread inside `zetlyn` (`src/llm.rs`): llama.cpp with Metal; Ollama instead if you choose it | the model file in `models/llm/`, loaded on the first request, unloaded after 10 minutes idle; up to four requests side by side | `zetlyn` only |
 | Block apps | own process each | a key limited to their own requests | the kernel |
 | Programs | their own folder, plain environment, no input | the files they write | nothing Zetlyn gives them |
-| Portrait server | `zetlyn portrait-server` (planned on zetlyn.com) | signed snapshots, sealed message drops | visitors, agents, its own model |
+| Relay | `zetlyn relay` (planned on zetlyn.com) | public profiles, requests and answers sealed, message drops | visitors, agents; no model |
 
 ## Keys: one seed, narrow cards
 
@@ -73,7 +74,7 @@ do in Zetlyn's window signs with the full key (`app.key`). Everything else signs
 |---|---|---|
 | `work`, `world`, `attention`, `tools`, `agent` | its own domain only | that domain's reactors, read models and processes |
 | `a2a` | `agent.*` (reads `agent`, `world`, `attention`) | requests from other people's agents |
-| `portrait` | `agent.ReceivePortraitMessage` | fetching messages left at a portrait |
+| `portrait` | `agent.ReceivePortraitMessage` | fetching messages left on the public profile page (requests through the relay go to `a2a`) |
 | `intake` | `work.*`, `tools.RecordCheck`, `tools.RecordAccess` | Mail, IMAP, folders, calendar links |
 
 Block apps have cards of their own: they may only take their own requests and complete them.
@@ -112,6 +113,5 @@ models are rebuilt from the log. A listener reads another domain's events by the
 
 - Mandates while the computer sleeps: they wait and catch up once; running them elsewhere would
   move private data.
-- A model for the portrait server: local on the server, or hosted, seeing only released data.
 - Several devices: one working folder, one seed; nothing is synced today.
-- Finding agents beyond portraits: private instances are reachable only by contacts you connect.
+- Finding agents: the relay's directory lists public profiles; others are reachable by the contacts you connect.

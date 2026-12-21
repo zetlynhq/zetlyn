@@ -61,7 +61,7 @@ pub fn route(n: &Need, loops: &HashMap<String, Loop>) -> (&'static str, String) 
         "agent" => ("needs_you", "Only you decide what Zetlyn tells another agent.".into()),
         "agent_answer" => ("needs_you", "An answer you asked another agent for has come.".into()),
         // Anyone can leave one (within limits): it waits for the briefing, never interrupts.
-        "portrait_message" => ("next_briefing", "A message left at your portrait; answering is yours, when you like.".into()),
+        "portrait_message" => ("next_briefing", "A message left on your public profile; answering is yours, when you like.".into()),
         "learned" => ("next_briefing", "To confirm when you have a moment; knowing never makes Zetlyn act.".into()),
         _ => ("next_briefing", "New results to look at; nothing waits on them.".into()),
     }

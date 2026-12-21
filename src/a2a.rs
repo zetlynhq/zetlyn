@@ -76,6 +76,9 @@ pub fn card_url() -> String {
 /// What another agent may ask about: fixed in code.
 pub const PURPOSES: [(&str, &str); 3] = [("gift_ideas", "Gift ideas"), ("availability", "When I am free"), ("question", "A question")];
 pub const RELATIONSHIPS: [&str; 5] = ["partner", "family", "friend", "business", "other"];
+/// Someone not connected who asked through your public agent on the relay: may ask a question
+/// only, and every one comes to you.
+pub const STRANGER: &str = "stranger";
 /// `no` (not shared), `ask` (ask me each time), `alone` (answer alone: your standing consent).
 pub const LEVELS: [&str; 3] = ["no", "ask", "alone"];
 /// What adds up: a standing consent answers one agent about one purpose at most this often in
@@ -93,7 +96,7 @@ fn default_rule(relationship: &str, purpose: &str) -> &'static str {
     match (relationship, purpose) {
         ("partner" | "family" | "friend", _) => "ask",
         ("business", "availability" | "question") => "ask",
-        ("other", "question") => "ask",
+        ("other" | "stranger", "question") => "ask",
         _ => "no",
     }
 }
@@ -166,6 +169,16 @@ pub struct ExchangeStarted {
     /// What you asked for (`out`): `find_date` (their free times, to meet yours).
     #[serde(default)]
     pub goal: String,
+    /// A request that came through the relay (`in`): `{server, handle, task, reply_key}`, where its
+    /// answer goes back to, sealed to `reply_key`.
+    #[serde(default)]
+    pub relay: Value,
+    pub at: i64,
+}
+
+/// The answer of a relayed request was handed to the relay.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ExchangeDelivered {
     pub at: i64,
 }
 
@@ -242,6 +255,10 @@ pub struct Exchange {
     pub remote_task: String,
     #[serde(default)]
     pub goal: String,
+    #[serde(default)]
+    pub relay: Value,
+    #[serde(default)]
+    pub delivered: bool,
     pub draft: String,
     pub problems: Vec<String>,
     pub answer: String,
@@ -284,7 +301,7 @@ pub fn register(d: &Domain) {
         if s.connected && !s.revoked {
             return Err(Rejected::new("this agent is connected already").code("exists"));
         }
-        if !RELATIONSHIPS.contains(&e.relationship.as_str()) {
+        if !RELATIONSHIPS.contains(&e.relationship.as_str()) && e.relationship != STRANGER {
             return Err(Rejected::new("relationship: partner, family, friend, business or other"));
         }
         Ok(vec![NewEvent::new("AgentConnected", e)])
@@ -321,6 +338,13 @@ pub fn register(d: &Domain) {
     x.apply("ExchangeAnswered", |s, _e: ExchangeAnswered, _evt, _ctx| s.done = true);
     x.apply("ExchangeDeclined", |s, _e: ExchangeDeclined, _evt, _ctx| s.done = true);
     x.apply("ExchangeSeen", |_s, _e: ExchangeSeen, _evt, _ctx| {});
+    x.apply("ExchangeDelivered", |_s, _e: ExchangeDelivered, _evt, _ctx| {});
+    x.command("DeliverExchange", |s, e: ExchangeDelivered, _cmd, _ctx| {
+        if !s.done {
+            return Err(Rejected::new("no answer yet"));
+        }
+        Ok(vec![NewEvent::new("ExchangeDelivered", e)])
+    });
     x.command("StartExchange", |s, e: ExchangeStarted, _cmd, _ctx| {
         if s.started {
             return Err(Rejected::new("this exchange exists").code("exists"));
@@ -387,7 +411,7 @@ pub fn register(d: &Domain) {
         let state = if e.direction == "in" { "asks_you" } else { "waiting" };
         v.lock().unwrap().exchanges.insert(
             evt.aggregate_id.clone(),
-            Exchange { id: evt.aggregate_id.clone(), state: state.into(), direction: e.direction, contact: e.contact, purpose: e.purpose, context: e.context, text: e.text, remote_task: e.remote_task, goal: e.goal, at: e.at, updated: e.at, ..Default::default() },
+            Exchange { id: evt.aggregate_id.clone(), state: state.into(), direction: e.direction, contact: e.contact, purpose: e.purpose, context: e.context, text: e.text, remote_task: e.remote_task, goal: e.goal, relay: e.relay, at: e.at, updated: e.at, ..Default::default() },
         );
         async { Ok(()) }
     });
@@ -429,6 +453,13 @@ pub fn register(d: &Domain) {
         async { Ok(()) }
     });
     let v = Arc::clone(&view);
+    rm.on("ExchangeDelivered", move |_e: ExchangeDelivered, evt, _ctx| {
+        if let Some(x) = v.lock().unwrap().exchanges.get_mut(&evt.aggregate_id) {
+            x.delivered = true;
+        }
+        async { Ok(()) }
+    });
+    let v = Arc::clone(&view);
     rm.query("Agents", move |_q: Value, _qry, _ctx| {
         let g = serde_json::to_value(&*v.lock().unwrap());
         async move { Ok(g?) }
@@ -452,11 +483,16 @@ pub async fn my_name(z: &Zetlyn) -> String {
     view(z).await.ok().map(|v| v.name).filter(|n| !n.is_empty()).unwrap_or_else(|| "Zetlyn".into())
 }
 
-fn unsigned_card(name: &str) -> Value {
+fn unsigned_card(name: &str, endpoint: &str, public: bool) -> Value {
+    let description = if public {
+        "A personal agent (Zetlyn), public through a relay: it answers asynchronously, when its person's Mac is on. Anyone may leave a question; connected agents may ask for what its person allowed. Nothing is answered without its person's consent."
+    } else {
+        "A personal agent (Zetlyn) that answers only connected agents, for purposes its person allowed, with their consent."
+    };
     json!({
         "name": name,
-        "description": "A personal agent (Zetlyn) that answers only connected agents, for purposes its person allowed, with their consent.",
-        "supportedInterfaces": [{ "url": endpoint(), "protocolBinding": "JSONRPC", "protocolVersion": "1.0" }],
+        "description": description,
+        "supportedInterfaces": [{ "url": endpoint, "protocolBinding": "JSONRPC", "protocolVersion": "1.0" }],
         "version": env!("CARGO_PKG_VERSION"),
         "capabilities": { "streaming": false, "pushNotifications": false, "extensions": [{
             "uri": "https://zetlyn.com/a2a/signed-requests/v1",
@@ -474,7 +510,13 @@ fn unsigned_card(name: &str) -> Value {
 /// The card, signed: JWS (EdDSA) over the card in canonical form (keys sorted), without
 /// `signatures`. The public key travels in the unprotected header as a JWK.
 pub async fn card(z: &Zetlyn) -> Value {
-    let mut card = unsigned_card(&my_name(z).await);
+    card_at(z, &endpoint(), false).await
+}
+
+/// The card for another address (the relay's, for your public agent), signed the same way: the
+/// same key, so contacts that pinned it reach you there too.
+pub async fn card_at(z: &Zetlyn, endpoint: &str, public: bool) -> Value {
+    let mut card = unsigned_card(&my_name(z).await, endpoint, public);
     let protected = b64(json!({ "alg": "EdDSA", "kid": fingerprint(&public_key()).replace(' ', ""), "typ": "JOSE" }).to_string().as_bytes());
     let payload = b64(canonical(&card).as_bytes());
     let sig = me().key.sign(format!("{protected}.{payload}").as_bytes());
@@ -579,6 +621,17 @@ fn task_of(x: &Exchange) -> Value {
 
 /// One JSON-RPC request from another agent. Authenticated first; then only the three methods.
 pub async fn handle(z: &Zetlyn, key: &str, time: &str, signature: &str, body: &str) -> Value {
+    handle_inner(z, key, time, signature, body, None).await
+}
+
+/// A request that waited on the relay (`relay`: `{server, handle, task}`), fetched by this Mac.
+/// Its signature is checked as always but not its age (it may have waited for days); someone
+/// not connected may ask a question, which always comes to you.
+pub async fn handle_relayed(z: &Zetlyn, key: &str, time: &str, signature: &str, body: &str, relay: Value) -> Value {
+    handle_inner(z, key, time, signature, body, Some(relay)).await
+}
+
+async fn handle_inner(z: &Zetlyn, key: &str, time: &str, signature: &str, body: &str, relay: Option<Value>) -> Value {
     let req: Value = match serde_json::from_str(body) {
         Ok(v) => v,
         Err(_) => return rpc_err(&Value::Null, -32700, "parse error"),
@@ -588,17 +641,36 @@ pub async fn handle(z: &Zetlyn, key: &str, time: &str, signature: &str, body: &s
     if crate::access::paused() {
         return rpc_err(&id, -32603, "my person paused everything");
     }
-    let Ok(v) = view(z).await else { return rpc_err(&id, -32603, "internal error") };
+    let Ok(mut v) = view(z).await else { return rpc_err(&id, -32603, "internal error") };
+    // Straight to this Mac only connected agents are heard at all.
+    if relay.is_none() && !v.contacts.values().any(|c| c.key == key && !c.revoked) {
+        crate::access::looked(crate::access::AGENTS, "refused an agent that is not connected", None);
+        return rpc_err(&id, -32600, "not a connected agent");
+    }
+    let t: i64 = time.parse().unwrap_or(0);
+    if (relay.is_none() && (now() - t).abs() > 300) || verify(key, format!("{time}\n{body}").as_bytes(), signature).is_err() {
+        return rpc_err(&id, -32600, "the request's signature does not hold");
+    }
+    if v.contacts.values().any(|c| c.key == key && c.revoked) {
+        return rpc_err(&id, -32600, "not a connected agent");
+    }
+    if relay.is_some() && !v.contacts.values().any(|c| c.key == key) {
+        // Someone new, through your public agent: kept as a stranger (a question only).
+        let host = relay.as_ref().and_then(|r| r["server"].as_str()).and_then(|u| u.split("://").nth(1)).unwrap_or("the relay").to_string();
+        let cid = format!("ag-{}", &hex::encode(Sha256::digest(key.as_bytes()))[..12]);
+        let e = AgentConnected { name: format!("Someone via {host} ({})", &fingerprint(key)[..9]), endpoint: String::new(), card_url: String::new(), key: key.into(), relationship: STRANGER.into(), person: String::new(), at: now() };
+        if submit(z, "agent_contact", &cid, "ConnectAgent", &e).await.is_err() {
+            return rpc_err(&id, -32603, "internal error");
+        }
+        let Ok(v2) = view(z).await else { return rpc_err(&id, -32603, "internal error") };
+        v = v2;
+    }
     let Some(contact) = v.contacts.values().find(|c| c.key == key && !c.revoked).cloned() else {
         crate::access::looked(crate::access::AGENTS, "refused an agent that is not connected", None);
         return rpc_err(&id, -32600, "not a connected agent");
     };
-    let t: i64 = time.parse().unwrap_or(0);
-    if (now() - t).abs() > 300 || verify(key, format!("{time}\n{body}").as_bytes(), signature).is_err() {
-        return rpc_err(&id, -32600, "the request's signature does not hold");
-    }
     // A signed request counts once: the same one again (replayed) is refused.
-    if !first_time(signature, now()) {
+    if relay.is_none() && !first_time(signature, now()) {
         return rpc_err(&id, -32600, "this request was received already");
     }
     let method = req["method"].as_str().unwrap_or("");
@@ -617,9 +689,23 @@ pub async fn handle(z: &Zetlyn, key: &str, time: &str, signature: &str, body: &s
             if !PURPOSES.iter().any(|(p, _)| *p == purpose) {
                 return rpc_err(&id, -32602, "unknown purpose: gift_ideas, availability or question");
             }
+            if contact.relationship == STRANGER && purpose != "question" {
+                return rpc_err(&id, -32602, "someone not connected may ask a question only");
+            }
             let context = clean_context(&data["context"]);
-            let xid = format!("x-{}", short_id());
-            let e = ExchangeStarted { direction: "in".into(), contact: contact.id.clone(), purpose: purpose.clone(), context, text, remote_task: String::new(), goal: String::new(), at: now() };
+            // A relayed request has its id from the relay's task: fetched twice, it is one exchange.
+            let (xid, relay) = match &relay {
+                Some(r) => {
+                    let task = r["task"].as_str().unwrap_or("");
+                    let reply_key = params["metadata"]["zetlyn_reply_key"].as_str().unwrap_or("").chars().take(64).collect::<String>();
+                    (format!("x-r-{}", &hex::encode(Sha256::digest(format!("{}|{task}", r["handle"].as_str().unwrap_or("")).as_bytes()))[..16]), json!({ "server": r["server"], "handle": r["handle"], "task": task, "reply_key": reply_key }))
+                }
+                None => (format!("x-{}", short_id()), Value::Null),
+            };
+            if v.exchanges.contains_key(&xid) {
+                return rpc_ok(&id, json!({ "task": task_of(&v.exchanges[&xid]) }));
+            }
+            let e = ExchangeStarted { direction: "in".into(), contact: contact.id.clone(), purpose: purpose.clone(), context, text, remote_task: String::new(), goal: String::new(), relay, at: now() };
             if submit(z, "exchange", &xid, "StartExchange", &e).await.is_err() {
                 return rpc_err(&id, -32603, "internal error");
             }
@@ -893,7 +979,9 @@ pub async fn ask_for(z: &Zetlyn, contact: &str, purpose: &str, context: &Value, 
     }
     let req = json!({ "jsonrpc": "2.0", "id": short_id(), "method": "SendMessage", "params": {
         "message": { "role": "ROLE_USER", "messageId": format!("m-{}", short_id()), "parts": parts },
-        "configuration": { "returnImmediately": true, "acceptedOutputModes": ["text/plain"] }
+        "configuration": { "returnImmediately": true, "acceptedOutputModes": ["text/plain"] },
+        // Where an answer through a relay is sealed to: only this Mac can open it.
+        "metadata": { "zetlyn_reply_key": crate::portrait::drop_public_key() }
     } });
     let res = call(&c.endpoint, &req).await?;
     if let Some(e) = res.get("error") {
@@ -902,7 +990,7 @@ pub async fn ask_for(z: &Zetlyn, contact: &str, purpose: &str, context: &Value, 
     let task = res["result"].get("task").unwrap_or(&res["result"]);
     let remote = task["id"].as_str().ok_or("their agent gave no task")?.to_string();
     let xid = format!("x-{}", short_id());
-    submit(z, "exchange", &xid, "StartExchange", ExchangeStarted { direction: "out".into(), contact: c.id.clone(), purpose: purpose.into(), context, text, remote_task: remote, goal: goal.into(), at: now() }).await?;
+    submit(z, "exchange", &xid, "StartExchange", ExchangeStarted { direction: "out".into(), contact: c.id.clone(), purpose: purpose.into(), context, text, remote_task: remote, goal: goal.into(), relay: Value::Null, at: now() }).await?;
     take(z, &xid, task).await?;
     Ok(xid)
 }
@@ -933,11 +1021,38 @@ async fn take(z: &Zetlyn, xid: &str, task: &Value) -> Result<(), kernable::BoxEr
     }
 }
 
-/// Every half minute: the answers to what you asked, for up to two days.
+/// Hands the answers of relayed requests to the relay, sealed to the asker; each once.
+pub async fn deliver_relayed(z: &Zetlyn) -> usize {
+    let Ok(v) = view(z).await else { return 0 };
+    let mut n = 0;
+    for x in v.exchanges.values().filter(|x| x.direction == "in" && x.relay.is_object() && !x.delivered && matches!(x.state.as_str(), "answered" | "declined")) {
+        let (server, handle, task, reply_key) = (x.relay["server"].as_str().unwrap_or(""), x.relay["handle"].as_str().unwrap_or(""), x.relay["task"].as_str().unwrap_or(""), x.relay["reply_key"].as_str().unwrap_or(""));
+        let t = task_of(x);
+        let sealed = if reply_key.is_empty() { String::new() } else { crate::portrait::seal_to(reply_key, t.to_string().as_bytes()).unwrap_or_default() };
+        let state = t["status"]["state"].as_str().unwrap_or("").to_string();
+        let ms = now() * 1000 + (now_nanos() % 1000);
+        let what = format!("answer {task} {}", hex::encode(Sha256::digest(format!("{state}\n{sealed}").as_bytes())));
+        let body = json!({ "id": task, "state": state, "sealed": sealed, "time": ms, "signature": crate::portrait::owner_signature(&what, handle, ms) });
+        let r = reqwest::Client::new().post(format!("{}/api/portraits/{handle}/tasks/answer", server.trim_end_matches('/'))).json(&body).timeout(std::time::Duration::from_secs(20)).send().await;
+        // Taken, or there already (answered before, or the task is gone): delivered.
+        if r.is_ok_and(|r| r.status().is_success() || r.status() == reqwest::StatusCode::CONFLICT || r.status() == reqwest::StatusCode::NOT_FOUND) && submit(z, "exchange", &x.id, "DeliverExchange", ExchangeDelivered { at: now() }).await.is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
+fn now_nanos() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() as i64 / 1_000_000).unwrap_or(0)
+}
+
+/// Every half minute: the answers to what you asked, for up to two days; and the answers to
+/// relayed requests, handed back.
 pub fn start(z: Zetlyn) {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            deliver_relayed(&z).await;
             let Ok(v) = view(&z).await else { continue };
             for x in v.exchanges.values().filter(|x| x.direction == "out" && x.state == "waiting") {
                 let Some(c) = v.contacts.get(&x.contact) else { continue };
@@ -948,7 +1063,15 @@ pub fn start(z: Zetlyn) {
                 let req = json!({ "jsonrpc": "2.0", "id": short_id(), "method": "GetTask", "params": { "id": x.remote_task } });
                 if let Ok(res) = call(&c.endpoint, &req).await {
                     if let Some(task) = res.get("result") {
-                        let _ = take(&z, &x.id, task).await;
+                        // Through a relay the answer comes sealed to this Mac.
+                        let task = match task["metadata"]["zetlyn_sealed"].as_str() {
+                            Some(sealed) => match crate::portrait::open_own(sealed).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
+                                Some(t) => t,
+                                None => continue,
+                            },
+                            None => task.clone(),
+                        };
+                        let _ = take(&z, &x.id, &task).await;
                     }
                 }
             }

@@ -1,11 +1,14 @@
-//! The portrait server (`zetlyn portrait-server`): what runs on zetlyn.com, or on this Mac for
-//! tests. It holds signed snapshots only (`portrait::Envelope`), answers visitors and agents from a
-//! snapshot alone, keeps a directory of public portraits, and keeps messages sealed to their
-//! owner's Mac until it fetches them. It has no key of anyone's and no way to any Mac: what it
-//! does not have, it cannot leak. Publishing it on zetlyn.com is the founder's.
+//! The relay (`zetlyn relay`): what runs on zetlyn.com, or on this Mac for tests (PRODUCT.md §7.4).
+//! It keeps public profiles (signed by their owner: `portrait::Envelope`, with the owner's own
+//! A2A card), a directory of them, and a mailbox per profile: A2A requests from other agents,
+//! sealed to the owner's Mac until it fetches them; the owner's answers, sealed to the asker until
+//! they fetch them; and messages left on the profile page. It answers nothing itself: no model,
+//! no key of anyone's, no way to any Mac. What it sees: addresses, times, sizes, the caller's IP
+//! address; never what was asked or answered. Running it on zetlyn.com is the founder's.
 //!
-//! Folder: `portraits/<handle>.json` (the envelope as sent), `drops/<handle>.jsonl` (sealed
-//! messages, removed when fetched).
+//! Folder: `portraits/<handle>.json` (the profile as sent), `drops/<handle>.jsonl` (sealed
+//! messages, removed when fetched), `tasks/<handle>/<task>.json` (requests and answers; a
+//! request's sealed content is removed when fetched, a task after 14 days).
 
 use std::{
     collections::HashMap,
@@ -23,12 +26,12 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::Digest;
 
 use crate::portrait::{self, Envelope};
 
 struct Server {
     dir: PathBuf,
-    model: String,
     /// (who, what, handle) → (day, count).
     counts: Mutex<HashMap<(String, &'static str, String), (i64, u32)>>,
     /// Owner requests seen ((what, handle) → time in ms), against replays.
@@ -38,6 +41,11 @@ struct Server {
 }
 
 type S = State<Arc<Server>>;
+
+/// A task is kept this long, answered or not.
+const TASK_DAYS: i64 = 14;
+/// Requests waiting for one profile, at most.
+const TASKS_PENDING: usize = 200;
 
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
@@ -53,6 +61,32 @@ impl Server {
     }
     fn drop_file(&self, handle: &str) -> PathBuf {
         self.dir.join("drops").join(format!("{handle}.jsonl"))
+    }
+    fn tasks_dir(&self, handle: &str) -> PathBuf {
+        self.dir.join("tasks").join(handle)
+    }
+    fn task_file(&self, handle: &str, task: &str) -> Option<PathBuf> {
+        (task.len() <= 40 && task.starts_with("rt-") && task[3..].chars().all(|c| c.is_ascii_alphanumeric())).then(|| self.tasks_dir(handle).join(format!("{task}.json")))
+    }
+    /// The tasks of a profile; those older than 14 days are removed on the way.
+    fn tasks(&self, handle: &str) -> Vec<Value> {
+        let mut out = vec![];
+        for e in std::fs::read_dir(self.tasks_dir(handle)).into_iter().flatten().flatten() {
+            let Some(t) = std::fs::read(e.path()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
+            if now() - t["at"].as_i64().unwrap_or(0) > TASK_DAYS * 86_400 {
+                let _ = std::fs::remove_file(e.path());
+                continue;
+            }
+            out.push(t);
+        }
+        out.sort_by_key(|t| t["at"].as_i64().unwrap_or(0));
+        out
+    }
+    fn save_task(&self, handle: &str, t: &Value) -> bool {
+        let Some(f) = self.task_file(handle, t["id"].as_str().unwrap_or("")) else { return false };
+        let _ = std::fs::create_dir_all(self.tasks_dir(handle));
+        let tmp = f.with_extension("tmp");
+        std::fs::write(&tmp, t.to_string()).and_then(|_| std::fs::rename(&tmp, &f)).is_ok()
     }
     fn load(&self, handle: &str) -> Option<Envelope> {
         if !portrait::handle_ok(handle) {
@@ -72,12 +106,12 @@ impl Server {
     /// A signed owner request: fresh (5 minutes; `time` in milliseconds), newer than the last
     /// one of its kind, by the portrait's key.
     fn owner(&self, what: &str, handle: &str, b: &Value) -> Result<Envelope, Response> {
-        let env = self.load(handle).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such portrait"))?;
+        let env = self.load(handle).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such profile"))?;
         let t = b["time"].as_i64().unwrap_or(0);
         if (now() * 1000 - t).abs() > 300_000 {
             return Err(err(StatusCode::UNAUTHORIZED, "too old"));
         }
-        portrait::verify_sig(&env.snapshot.key, format!("{what}\n{handle}\n{t}").as_bytes(), b["signature"].as_str().unwrap_or("")).map_err(|_| err(StatusCode::UNAUTHORIZED, "not signed by the portrait's owner"))?;
+        portrait::verify_sig(&env.snapshot.key, format!("{what}\n{handle}\n{t}").as_bytes(), b["signature"].as_str().unwrap_or("")).map_err(|_| err(StatusCode::UNAUTHORIZED, "not signed by the profile's owner"))?;
         let mut last = self.last_owner.lock().unwrap();
         let k = (what.to_string(), handle.to_string());
         if last.get(&k).is_some_and(|l| *l >= t) {
@@ -124,6 +158,52 @@ async fn withdraw(State(s): S, Path(handle): Path<String>, Json(b): Json<Value>)
     let _g = s.write.lock().unwrap();
     let _ = std::fs::remove_file(s.file(&handle));
     let _ = std::fs::remove_file(s.drop_file(&handle));
+    let _ = std::fs::remove_dir_all(s.tasks_dir(&handle));
+    Json(json!({ "ok": true })).into_response()
+}
+
+/// The owner's Mac takes the requests that wait for it: each sealed to its key, removed here as
+/// it goes (the task stays, without its content, for the answer).
+async fn take_tasks(State(s): S, Path(handle): Path<String>, Json(b): Json<Value>) -> Response {
+    if let Err(r) = s.owner("take-tasks", &handle, &b) {
+        return r;
+    }
+    let _g = s.write.lock().unwrap();
+    let mut out = vec![];
+    for mut t in s.tasks(&handle) {
+        let Some(sealed) = t["sealed"].as_str().map(String::from) else { continue };
+        out.push(json!({ "id": t["id"], "at": t["at"], "sealed": sealed }));
+        t.as_object_mut().map(|o| o.remove("sealed"));
+        t["state"] = json!("TASK_STATE_WORKING");
+        s.save_task(&handle, &t);
+    }
+    Json(Value::Array(out)).into_response()
+}
+
+/// The owner's answer to a task: its state, and its content sealed to the asker. Signed by the
+/// owner over the task, the state and the sealed content; once per task.
+async fn answer_task(State(s): S, Path(handle): Path<String>, Json(b): Json<Value>) -> Response {
+    let task = b["id"].as_str().unwrap_or("");
+    let state = b["state"].as_str().unwrap_or("");
+    let sealed = b["sealed"].as_str().unwrap_or("");
+    if !matches!(state, "TASK_STATE_COMPLETED" | "TASK_STATE_REJECTED" | "TASK_STATE_CANCELED") || sealed.len() > 64 * 1024 {
+        return err(StatusCode::BAD_REQUEST, "a final state and an answer of up to 64 KB");
+    }
+    let what = format!("answer {task} {}", hex::encode(sha2::Sha256::digest(format!("{state}\n{sealed}").as_bytes())));
+    if let Err(r) = s.owner(&what, &handle, &b) {
+        return r;
+    }
+    let _g = s.write.lock().unwrap();
+    let Some(f) = s.task_file(&handle, task) else { return err(StatusCode::NOT_FOUND, "no such task") };
+    let Some(mut t) = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return err(StatusCode::NOT_FOUND, "no such task") };
+    if t["answered"].as_bool() == Some(true) {
+        return err(StatusCode::CONFLICT, "answered already");
+    }
+    t["state"] = json!(state);
+    t["answered"] = json!(true);
+    t["answered_at"] = json!(now());
+    t["result"] = json!(sealed);
+    s.save_task(&handle, &t);
     Json(json!({ "ok": true })).into_response()
 }
 
@@ -171,33 +251,12 @@ async fn list(State(s): S, h: HeaderMap, Query(q): Query<Q>) -> Response {
 async fn card(State(s): S, Path(handle): Path<String>) -> Response {
     match s.load(&handle) {
         Some(e) => Json(e.snapshot.card).into_response(),
-        None => err(StatusCode::NOT_FOUND, "no such portrait"),
-    }
-}
-
-async fn answer(s: &Server, who: &str, handle: &str, question: &str) -> Result<Value, Response> {
-    let env = s.load(handle).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such portrait"))?;
-    let q = question.trim();
-    if q.is_empty() || q.len() > 1000 {
-        return Err(err(StatusCode::BAD_REQUEST, "a question, up to 1000 characters"));
-    }
-    if !s.allow(who, "ask", handle, 30) || !s.allow("*", "ask", handle, 1000) {
-        return Err(err(StatusCode::TOO_MANY_REQUESTS, "enough questions for today"));
-    }
-    let p = &env.snapshot;
-    let (a, used) = portrait::answer_from(&s.model, &p.name, p.published_at, &p.entries, q).await.map_err(|e| err(StatusCode::BAD_GATEWAY, &e))?;
-    Ok(json!({ "answer": a, "used": used, "as_of": p.published_at }))
-}
-
-async fn ask(State(s): S, ConnectInfo(a): ConnectInfo<SocketAddr>, Path(handle): Path<String>, Json(b): Json<Value>) -> Response {
-    match answer(&s, &a.ip().to_string(), &handle, b["question"].as_str().unwrap_or("")).await {
-        Ok(v) => Json(v).into_response(),
-        Err(r) => r,
+        None => err(StatusCode::NOT_FOUND, "no such profile"),
     }
 }
 
 fn leave(s: &Server, who: &str, handle: &str, from: &str, text: &str) -> Result<(), Response> {
-    let env = s.load(handle).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such portrait"))?;
+    let env = s.load(handle).ok_or_else(|| err(StatusCode::NOT_FOUND, "no such profile"))?;
     let text = text.trim();
     if text.is_empty() || text.chars().count() > 2000 || from.chars().count() > 200 {
         return Err(err(StatusCode::BAD_REQUEST, "a message of up to 2000 characters"));
@@ -208,7 +267,7 @@ fn leave(s: &Server, who: &str, handle: &str, from: &str, text: &str) -> Result<
     let _g = s.write.lock().unwrap();
     let pending = std::fs::read_to_string(s.drop_file(handle)).map(|t| t.lines().count()).unwrap_or(0);
     if pending >= 200 {
-        return Err(err(StatusCode::TOO_MANY_REQUESTS, "this portrait's messages are full until its person looks"));
+        return Err(err(StatusCode::TOO_MANY_REQUESTS, "the messages are full until its person looks"));
     }
     let sealed = portrait::seal_to(&env.snapshot.drop_key, json!({ "from": from.trim(), "text": text }).to_string().as_bytes()).map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, &e))?;
     let _ = std::fs::create_dir_all(s.dir.join("drops"));
@@ -224,29 +283,88 @@ async fn message(State(s): S, ConnectInfo(a): ConnectInfo<SocketAddr>, Path(hand
     }
 }
 
-/// A2A: `SendMessage` with a text; skill `message` (in `metadata`) leaves it, else it is asked.
-async fn a2a(State(s): S, ConnectInfo(a): ConnectInfo<SocketAddr>, Path(handle): Path<String>, Json(req): Json<Value>) -> Response {
+/// A2A at `/p/<handle>/a2a`: the relay in front of its owner's agent. Requests are signed by the
+/// asking agent (Zetlyn's signed-requests extension: key, time, signature over "<time>\n<body>").
+/// `SendMessage` is kept as a task, sealed to the owner, answered at once with its id and the
+/// state "submitted"; `GetTask` gives the asker (only) the state and, once there, the answer
+/// sealed to them; `CancelTask` withdraws a request not answered yet.
+async fn a2a(State(s): S, ConnectInfo(a): ConnectInfo<SocketAddr>, Path(handle): Path<String>, h: HeaderMap, body: String) -> Response {
+    let req: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
     let id = req["id"].clone();
     let fail = |code: i64, m: &str| Json(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": m } })).into_response();
-    if req["method"] != "SendMessage" {
-        return fail(-32601, "a portrait takes SendMessage only");
+    let ok = |result: Value| Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response();
+    let hv = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (key, time, sig) = (hv("x-zetlyn-agent-key"), hv("x-zetlyn-agent-time"), hv("x-zetlyn-agent-signature"));
+    let Some(env) = s.load(&handle) else { return fail(-32001, "no such profile") };
+    if key.is_empty() {
+        return fail(-32600, "sign your request as an agent (Zetlyn's signed requests), or leave a message on the profile page");
     }
-    let p = &req["params"];
-    let text: String = p["message"]["parts"].as_array().into_iter().flatten().filter_map(|x| x["text"].as_str()).collect::<Vec<_>>().join("\n");
+    let t: i64 = time.parse().unwrap_or(0);
+    if (now() - t).abs() > 300 || portrait::verify_sig(&key, format!("{time}\n{body}").as_bytes(), &sig).is_err() {
+        return fail(-32600, "the request's signature does not hold");
+    }
+    if body.len() > 16 * 1024 {
+        return fail(-32600, "a request of up to 16 KB");
+    }
     let who = a.ip().to_string();
-    let reply = if p["metadata"]["skill"] == "message" {
-        match leave(&s, &who, &handle, p["metadata"]["from"].as_str().unwrap_or("an agent"), &text) {
-            Ok(()) => "Left for them, sealed: only their own Mac can read it.".to_string(),
-            Err(_) => return fail(-32000, "not taken (limits, size or no such portrait)"),
+    let view = |t: &Value| {
+        let mut r = json!({ "id": t["id"], "contextId": t["id"], "status": { "state": t["state"] } });
+        if let Some(sealed) = t["result"].as_str().filter(|x| !x.is_empty()) {
+            r["metadata"] = json!({ "zetlyn_sealed": sealed });
         }
-    } else {
-        match answer(&s, &who, &handle, &text).await {
-            Ok(v) => v["answer"].as_str().unwrap_or("").to_string(),
-            Err(_) => return fail(-32000, "not answered (limits, size or no such portrait)"),
-        }
+        r
     };
-    let tid = format!("t-{}", now());
-    Json(json!({ "jsonrpc": "2.0", "id": id, "result": { "task": { "id": tid, "status": { "state": "TASK_STATE_COMPLETED", "message": { "role": "ROLE_AGENT", "messageId": format!("{tid}-a"), "parts": [{ "text": reply }] } } } } })).into_response()
+    match req["method"].as_str().unwrap_or("") {
+        "SendMessage" | "message/send" => {
+            if !s.allow(&who, "task", &handle, 30) || !s.allow(&key, "task", &handle, 30) {
+                return fail(-32600, "enough requests for today");
+            }
+            let _g = s.write.lock().unwrap();
+            if s.tasks(&handle).iter().filter(|t| t["sealed"].is_string()).count() >= TASKS_PENDING {
+                return fail(-32600, "the requests are full until its person looks");
+            }
+            let sealed = match portrait::seal_to(&env.snapshot.drop_key, json!({ "key": key, "time": time, "signature": sig, "body": body }).to_string().as_bytes()) {
+                Ok(x) => x,
+                Err(_) => return fail(-32603, "could not keep it"),
+            };
+            let mut r = [0u8; 12];
+            let _ = getrandom_fill(&mut r);
+            let task = json!({ "id": format!("rt-{}", hex::encode(r)), "at": now(), "asker": key, "state": "TASK_STATE_SUBMITTED", "sealed": sealed });
+            if !s.save_task(&handle, &task) {
+                return fail(-32603, "could not keep it");
+            }
+            ok(json!({ "task": view(&task) }))
+        }
+        "GetTask" | "tasks/get" | "CancelTask" | "tasks/cancel" => {
+            let tid = req["params"]["id"].as_str().unwrap_or("");
+            let _g = s.write.lock().unwrap();
+            let Some(f) = s.task_file(&handle, tid) else { return fail(-32001, "task not found") };
+            let Some(mut t) = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).filter(|t| t["asker"] == json!(key)) else { return fail(-32001, "task not found") };
+            if req["method"].as_str().is_some_and(|m| m.contains("ancel")) {
+                if t["answered"].as_bool() == Some(true) {
+                    return fail(-32002, "task cannot be cancelled");
+                }
+                t["state"] = json!("TASK_STATE_CANCELED");
+                t["answered"] = json!(true);
+                t.as_object_mut().map(|o| o.remove("sealed"));
+                s.save_task(&handle, &t);
+            } else if t["answered"].as_bool() == Some(true) && t["result"].is_string() {
+                // Fetched: the answer leaves the relay.
+                let shown = view(&t);
+                t["result"] = json!("");
+                s.save_task(&handle, &t);
+                return ok(shown);
+            }
+            ok(view(&t))
+        }
+        _ => fail(-32601, "SendMessage, GetTask or CancelTask"),
+    }
+}
+
+/// Random bytes for task ids.
+fn getrandom_fill(b: &mut [u8]) -> Result<(), ()> {
+    use std::io::Read;
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(b)).map_err(|_| ())
 }
 
 fn esc(s: &str) -> String {
@@ -256,26 +374,24 @@ fn esc(s: &str) -> String {
 const STYLE: &str = "body{font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;color:#16202a;background:#f2efe8}h1{margin:0 0 4px}.k{color:#6b7280;font-size:14px}textarea,input{width:100%;box-sizing:border-box;padding:10px;font:inherit;border:1px solid #c9c4b8;background:#fbfaf7}button{padding:10px 18px;font:inherit;background:#16202a;color:#fff;border:0;margin-top:8px;cursor:pointer}.box{border:1px solid #c9c4b8;background:#fbfaf7;padding:16px;margin:18px 0}a{color:#16202a}";
 
 async fn page(State(s): S, Path(handle): Path<String>) -> Response {
-    let Some(env) = s.load(&handle) else { return (StatusCode::NOT_FOUND, Html("<p>No such portrait.</p>".to_string())).into_response() };
+    let Some(env) = s.load(&handle) else { return (StatusCode::NOT_FOUND, Html("<p>No such profile.</p>".to_string())).into_response() };
     let p = &env.snapshot;
     let day = crate::world::day_string(p.published_at.div_euclid(86_400));
-    let topics: Vec<String> = p.entries.iter().map(|e| esc(&e.title)).take(12).collect();
+    // What its person chose to show, as text: no model reads it out.
+    let facts: String = p.entries.iter().take(40).map(|e| format!(r#"<div class="box"><b>{}</b><div>{}</div></div>"#, esc(&e.title), esc(&e.text.chars().take(1500).collect::<String>()))).collect();
     Html(format!(
-        r#"<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{name} · a talking portrait</title><style>{STYLE}</style>
-<p class="k"><a href="/">Portraits</a> · a talking portrait on Zetlyn</p>
-<h1>{name}</h1><p class="k">A copy of what {name} chose to share, as of {day}. It answers from that copy alone; it cannot act for them.</p>
-<p>{intro}</p><p class="k">Knows about: {topics}</p>
-<div class="box"><b>Ask</b><textarea id="q" rows="2" placeholder="What would you like to know?"></textarea><button id="ask">Ask</button><p id="a"></p></div>
-<div class="box"><b>Leave a message</b> <span class="k">· sealed: only {name}'s own Mac can read it</span><input id="from" placeholder="Your name and how to reach you"><textarea id="m" rows="3" placeholder="Your message"></textarea><button id="send">Leave it</button><p id="r" class="k"></p></div>
-<p class="k">For agents: <a href="/p/{h}/.well-known/agent-card.json">Agent Card (A2A)</a></p>
+        r#"<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{name} · a public agent</title><style>{STYLE}</style>
+<p class="k"><a href="/">Agents</a> · a public agent on Zetlyn</p>
+<h1>{name}</h1><p>{intro}</p>{facts}
+<div class="box"><b>Leave a message</b> <span class="k">· sealed: only {name}'s own Mac can read it, when it is on</span><input id="from" placeholder="Your name and how to reach you"><textarea id="m" rows="3" placeholder="Your message"></textarea><button id="send">Leave it</button><p id="r" class="k"></p></div>
+<p class="k">For agents: <a href="/p/{h}/.well-known/agent-card.json">Agent Card (A2A)</a>. {name}'s agent answers asynchronously, with {name}'s consent, when their Mac is on. This relay keeps requests and answers sealed: it sees who asks whom and when, never what. Profile as of {day}.</p>
 <script>
 const post=(u,b)=>fetch(u,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(b)}}).then(r=>r.json());
-document.getElementById('ask').onclick=async()=>{{const a=document.getElementById('a');a.textContent='…';const r=await post('/p/{h}/ask',{{question:document.getElementById('q').value}});a.textContent=r.answer||r.error;}};
 document.getElementById('send').onclick=async()=>{{const r=await post('/p/{h}/message',{{from:document.getElementById('from').value,text:document.getElementById('m').value}});document.getElementById('r').textContent=r.note||r.error;}};
 </script>"#,
         name = esc(&p.name),
         intro = esc(&p.intro),
-        topics = topics.join(" · "),
+        facts = facts,
         h = esc(&p.handle),
     ))
     .into_response()
@@ -287,43 +403,40 @@ async fn home(State(s): S, h: HeaderMap, Query(q): Query<Q>) -> Html<String> {
         .map(|p| format!(r#"<div class="box"><a href="/p/{h}"><b>{n}</b></a><div class="k">{i}</div></div>"#, h = esc(p["handle"].as_str().unwrap_or("")), n = esc(p["name"].as_str().unwrap_or("")), i = esc(p["intro"].as_str().unwrap_or(""))))
         .collect();
     Html(format!(
-        r#"<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Talking portraits</title><style>{STYLE}</style>
-<h1>Talking portraits</h1><p class="k">Copies of what people chose to share, each answering from its copy alone. Agents find them at /api/portraits?q=…</p>
+        r#"<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Public agents</title><style>{STYLE}</style>
+<h1>Public agents</h1><p class="k">People's own agents, reachable here and answering when their person's Mac is on. Agents find them at /api/portraits?q=…</p>
 <form><input name="q" value="{q}" placeholder="Search by topic, name, skill"></form>{rows}"#,
         q = esc(&q.q),
         rows = if rows.is_empty() { "<p class=\"k\">None found.</p>".to_string() } else { rows }
     ))
 }
 
-pub fn router(dir: PathBuf, model: String) -> Router {
-    let s = Arc::new(Server { dir, model, counts: Default::default(), last_owner: Default::default(), write: Mutex::new(()) });
+pub fn router(dir: PathBuf) -> Router {
+    let s = Arc::new(Server { dir, counts: Default::default(), last_owner: Default::default(), write: Mutex::new(()) });
     Router::new()
         .route("/", get(home))
         .route("/api/portraits", get(list).post(publish))
         .route("/api/portraits/{handle}/withdraw", post(withdraw))
         .route("/api/portraits/{handle}/drop/take", post(take))
+        .route("/api/portraits/{handle}/tasks/take", post(take_tasks))
+        .route("/api/portraits/{handle}/tasks/answer", post(answer_task))
         .route("/p/{handle}", get(page))
         .route("/p/{handle}/.well-known/agent-card.json", get(card))
-        .route("/p/{handle}/ask", post(ask))
         .route("/p/{handle}/message", post(message))
         .route("/p/{handle}/a2a", post(a2a))
         .layer(axum::extract::DefaultBodyLimit::max(portrait::MAX_BYTES + 64 * 1024))
         .with_state(s)
 }
 
-/// `zetlyn portrait-server [PORT] [FOLDER]`: 7600 and `./portraits-server` by default; the model
-/// from ZETLYN_PORTRAIT_MODEL, the built-in Qwen3 8B if not set (its file in `<FOLDER>/models/llm/`;
-/// an Ollama model's name works too). Listens on this Mac only unless
-/// ZETLYN_PORTRAIT_LISTEN says otherwise (e.g. 0.0.0.0 behind a proxy that does TLS).
+/// `zetlyn relay [PORT] [FOLDER]`: 7600 and `./relay` by default. Listens on this Mac only unless
+/// ZETLYN_RELAY_LISTEN says otherwise (e.g. 0.0.0.0 behind a proxy that does TLS).
 pub async fn run(port: Option<&str>, dir: Option<&str>) -> Result<(), kernable::BoxError> {
     let port: u16 = port.unwrap_or("7600").parse().map_err(|_| "the port is a number")?;
-    let dir = PathBuf::from(dir.unwrap_or("portraits-server"));
+    let dir = PathBuf::from(dir.unwrap_or("relay"));
     std::fs::create_dir_all(&dir)?;
-    crate::llm::init(&dir.join("models"));
-    let model = std::env::var("ZETLYN_PORTRAIT_MODEL").unwrap_or_else(|_| "builtin/qwen3-8b".into());
-    let host = std::env::var("ZETLYN_PORTRAIT_LISTEN").unwrap_or_else(|_| "127.0.0.1".into());
+    let host = std::env::var("ZETLYN_RELAY_LISTEN").unwrap_or_else(|_| "127.0.0.1".into());
     let l = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
-    println!("portrait server on http://{host}:{port} · folder {} · model {model}", dir.display());
-    axum::serve(l, router(dir, model).into_make_service_with_connect_info::<SocketAddr>()).await?;
+    println!("relay on http://{host}:{port} · folder {}", dir.display());
+    axum::serve(l, router(dir).into_make_service_with_connect_info::<SocketAddr>()).await?;
     Ok(())
 }

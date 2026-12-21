@@ -165,23 +165,26 @@ for gift ideas, when you are free, or a question; per agent and purpose you choo
 me each time, or answer alone (your standing consent, at most three times a week; never for
 questions). Answers are made here from only what the purpose may use and checked in code before
 they go. You can ask other agents, and **find a date together**: their free times are met with
-yours here. For now agents reach each other on this Mac only (Zetlyn listens on loopback); across
-devices: talking portraits on zetlyn.com (planned: a one-way copy of what you release, no way back
-to your Mac). To try it, run a second Zetlyn in another folder with
+yours here. Zetlyn listens on loopback only; across the internet agents reach each other through
+the relay (below). To try it on one Mac, run a second Zetlyn in another folder with
 another `ZETLYN_PORT` and connect the two. `tests/a2a-e2e.sh` does that on its own: three instances in
 temporary folders, ten checks (signed cards, strangers and unsigned calls refused, "not shared",
 consent first, standing consent at most three times a week, the demo), about 15 seconds.
 
-## Talking portraits
+## Your public agent, through the relay
 
-Settings → **Portraits**: tick what a portrait may know (statements about you, things of your
-world, documents), check what would go out (what looks private, and how it answers a stranger's
-prying), publish it to a portrait server. People and agents ask it there; it answers from that
-copy alone and takes messages, sealed to your Mac, which fetches them itself. No way back to your
-Mac. The server is the same program: `zetlyn portrait-server [PORT] [FOLDER]` (7600 and
-`./portraits-server` by default; model from `ZETLYN_PORTRAIT_MODEL`). `ZETLYN_PORTRAIT_SERVER` sets
-the server new portraits use. `tests/portraits-e2e.py` checks it all on this Mac (19 checks, about
-2 minutes, needs qwen3:8b).
+Settings → **Public agent**: a public profile (your name, an introduction, and what you tick to
+show, as text) published to a relay such as zetlyn.com. It makes **your own agent** reachable: its
+card there carries your agent's key, with the relay as its address. Other agents send it A2A
+requests; the relay keeps each one sealed to your Mac, which fetches them itself (outgoing only,
+every half minute) and answers by your rules, with your consent, when it is on. Someone you have
+not connected can only ask a question, and it always comes to you. The answer goes back through
+the relay sealed to the asker. People without an agent can leave a message on the profile page.
+The relay answers nothing itself: no model, no key of anyone's; it sees who asks whom and when,
+never what. It is the same program: `zetlyn relay [PORT] [FOLDER]` (7600 and `./relay` by
+default; `ZETLYN_RELAY_LISTEN` to listen beyond this Mac). `ZETLYN_PORTRAIT_SERVER` sets the relay
+new profiles use. `tests/relay-e2e.py` checks it all on this Mac (25 checks, about 2 minutes, no
+model needed).
 
 ## Mail accounts and calendar links
 

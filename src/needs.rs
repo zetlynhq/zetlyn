@@ -223,7 +223,7 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
         out.push(Need { kind: if kind == "agent" { "agent" } else { "agent_answer" }, mandate: String::new(), mandate_name: String::new(), area: String::new(), title, detail, at, refs });
     }
 
-    // Messages left at your talking portraits, fetched by this Mac.
+    // Messages left on your public profile page, fetched by this Mac.
     for (title, detail, at, refs) in crate::portrait::needs(z).await {
         out.push(Need { kind: "portrait_message", mandate: String::new(), mandate_name: String::new(), area: String::new(), title, detail, at, refs });
     }

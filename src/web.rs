@@ -150,7 +150,6 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/portraits/{id}/check", post(portrait_check))
         .route("/api/portraits/{id}/publish", post(portrait_publish))
         .route("/api/portraits/{id}/withdraw", post(portrait_withdraw))
-        .route("/api/portraits/{id}/ask", post(portrait_ask))
         .route("/api/portrait-messages/{id}/seen", post(portrait_seen))
         .route("/api/model", get(model_status))
         .route("/api/model/start", post(model_start))
@@ -1098,12 +1097,11 @@ async fn portrait_change(State(z): State<Zetlyn>, Path(id): Path<String>, Json(p
     Ok(Json(json!({ "ok": true, "id": id })))
 }
 
-/// What would go out, what looks private in it, and how it answers a stranger's prying.
+/// What would go out on the public profile, and what looks private in it.
 async fn portrait_check(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
     let v = crate::portrait::view(&z).await.map_err(fail)?;
-    let p = v.portraits.get(&id).ok_or((StatusCode::NOT_FOUND, "no such portrait".to_string()))?.set.clone();
-    let m = space_model(&z).await?.map(|m| m.model);
-    Ok(Json(crate::portrait::check(&z, &p, m.as_deref()).await))
+    let p = v.portraits.get(&id).ok_or((StatusCode::NOT_FOUND, "no such profile".to_string()))?.set.clone();
+    Ok(Json(crate::portrait::check(&z, &p).await))
 }
 
 async fn portrait_publish(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
@@ -1115,13 +1113,11 @@ async fn portrait_withdraw(State(z): State<Zetlyn>, Path(id): Path<String>) -> A
     Ok(Json(json!({ "ok": true })))
 }
 
-async fn portrait_ask(State(z): State<Zetlyn>, Path(id): Path<String>, Json(s): Json<Said>) -> ApiResult {
-    Ok(Json(crate::portrait::ask_published(&z, &id, &s.text).await.map_err(conflict)?))
-}
-
+/// Looks at the relay now: messages and requests in, answers out.
 async fn portrait_fetch(State(z): State<Zetlyn>) -> ApiResult {
     let n = crate::portrait::fetch_messages(&z).await.map_err(conflict)?;
-    Ok(Json(json!({ "ok": true, "new": n })))
+    let sent = crate::a2a::deliver_relayed(&crate::domain::card("a2a")).await;
+    Ok(Json(json!({ "ok": true, "new": n, "answers_sent": sent })))
 }
 
 async fn portrait_seen(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {

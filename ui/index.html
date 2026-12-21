@@ -540,9 +540,9 @@ details.dbg>summary{font:11.5px var(--mono);color:var(--ink-2)}
 <div class="hw-row">
 <div class="hw-box"><p class="overline">Answers, not data</p><p style="color:var(--ink)">It uses what it knows here to give a short answer for one purpose (“free Tuesday from 18:00”). Your calendar and notes never travel.</p></div>
 <div class="hw-box"><p class="overline">Consent first</p><p style="color:var(--ink)">Nothing leaves until you send it, or a standing consent you gave for that person and purpose; even that asks you again when answers add up.</p></div>
-<div class="hw-box"><p class="overline">Only who you connected</p><p style="color:var(--ink)">Each agent proves who it is with its key; strangers get nothing. What passed is in Activity; you can disconnect any time.</p></div>
+<div class="hw-box"><p class="overline">Only who you connected</p><p style="color:var(--ink)">Each agent proves who it is with its key. Someone new can only leave a question at your public agent, and it always comes to you. What passed is in Activity; you can disconnect any time.</p></div>
 </div>
-<p class="hw-note"><b>Talking portraits.</b> For everyone else there is a portrait: a copy of only what you choose to share, published to a portrait server, where people and their agents can ask it and leave you a message. It has no way back to this Mac, so nothing private can leak from it. Settings → Portraits.</p>
+<p class="hw-note"><b>Your public agent.</b> A public profile on a relay such as zetlyn.com makes your own agent reachable for everyone. Requests wait there, sealed to this Mac; this Mac fetches them itself and your agent answers by your rules, with your consent, when it is on. The relay sees who asks whom and when, never what. Settings → Public agent.</p>
 <p class="hw-note"><a href="/demo" data-go="/demo">See it in the demo</a>: three made-up friends' agents and yours arrange a dinner.</p>
 </section>
 
@@ -3234,7 +3234,7 @@ $('areas').addEventListener('click', async e => {
   }
 });
 $('areas').addEventListener('change', e => { if (e.target.id === 'ak') { $('agoal').hidden = e.target.value !== 'goal'; $('afam').hidden = e.target.value !== 'family'; } });
-const SETTINGS = [['connections', 'Connections'], ['agent', 'Your agent'], ['portraits', 'Portraits'], ['tools', 'Tools'], ['areas', 'Areas'], ['models', 'Models'], ['daily', 'Daily'], ['about', 'About']];
+const SETTINGS = [['connections', 'Connections'], ['agent', 'Your agent'], ['portraits', 'Public agent'], ['tools', 'Tools'], ['areas', 'Areas'], ['models', 'Models'], ['daily', 'Daily'], ['about', 'About']];
 /// Old addresses still lead somewhere (2026-12-18: Access → Connections and Tools, Advanced → Models and About).
 const SETTINGS_ALIAS = {access: 'connections', blocks: 'tools', advanced: 'models'};
 /// Settings: one section at a time, each with its own address (/settings/<section>).
@@ -3463,7 +3463,7 @@ async function connSave() {
   } catch (err) { $('cmsg').textContent = err.message; $('csave').disabled = false; }
 }
 
-/* ---------- talking portraits (PRODUCT.md §4, §7.3) ---------- */
+/* ---------- your public agent via the relay (PRODUCT.md §4, §7.4) ---------- */
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-pmseen]');
   if (!b) return;
@@ -3472,28 +3472,29 @@ document.addEventListener('click', async e => {
   if (current.view === 'home') renderNeeds(); else if (current.view === 'settings') settings('portraits');
 }, true);
 let PORTRAIT = null;
-/// Your portraits: what each may know, the check before it goes, publishing, withdrawing, messages.
+/// Your public profiles: what each shows, the check before it goes, publishing, withdrawing, messages.
 async function portraitsPage(id) {
   const box = $('portraitbody');
   let d;
   try { d = await get('/api/portraits'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   if (!id) {
     const state = p => p.published ? `published · ${p.published.entries} piece${p.published.entries === 1 ? '' : 's'} · as of ${esc(day(p.published.at))}` : p.withdrawn_at ? 'withdrawn' : 'not published';
-    box.innerHTML = `<h2 style="margin:0 0 6px">Talking portraits</h2>
-      <p class="k" style="max-width:720px">A portrait is a <b>copy</b> of what you choose to share (things about you, parts of your world, documents), published to a portrait server such as zetlyn.com. People and their agents can ask it questions; it answers from that copy alone and can take a message for you. There is <b>no connection back</b> to this Mac: your private data never moves, so nothing private can leak from it. What you publish is public: treat it as copied for good.</p>
+    box.innerHTML = `<h2 style="margin:0 0 6px">Your public agent</h2>
+      <p class="k" style="max-width:720px">A public profile on a relay such as zetlyn.com makes <b>your own agent</b> reachable: people find it in the directory, their agents send it requests. The relay keeps every request <b>sealed to this Mac</b>; this Mac fetches them itself, and your agent answers by your rules, <b>with your consent</b>, when this Mac is on. Someone you have not connected can only ask a question, and it always comes to you. The profile shows what you tick, as text; nothing else leaves this Mac. The relay sees who asks whom and when, never what.</p>
       ${d.portraits.map(p => `<a class="setrow line" href="/settings/portraits/${esc(p.id)}" data-go="/settings/portraits/${esc(p.id)}"><span class="dot ${p.published ? 'ok' : ''}"></span><b>${esc(p.name)}</b><span class="k fact">${esc(p.handle)} · ${p.audience === 'public' ? 'listed' : 'by link only'} · ${state(p)}</span><span class="chev">›</span></a>`).join('') || '<p class="k">No portrait yet.</p>'}
-      <p class="acts" style="margin:8px 0 0"><button class="small quiet" data-go="/settings/portraits/new">+ New portrait</button>${d.portraits.some(p => p.published) ? '<button class="small quiet" id="pfetch">Look for messages now</button>' : ''}</p>
-      <h3 class="seth">Messages left for you <span class="k" style="font-weight:400">· fetched by this Mac every 5 minutes, sealed on the way</span></h3>
+      <p class="acts" style="margin:8px 0 0"><button class="small quiet" data-go="/settings/portraits/new">+ New public profile</button>${d.portraits.some(p => p.published) ? '<button class="small quiet" id="pfetch">Look at the relay now</button>' : ''}</p>
+      <p class="k">Requests from other agents arrive in Needs you and under Your agent.</p>
+      <h3 class="seth">Messages left on your profile page <span class="k" style="font-weight:400">· fetched by this Mac every half minute, sealed on the way</span></h3>
       ${d.messages.map(m => `<div class="setrow line"><span class="dot ${m.seen ? '' : 'you'}"></span><b>${esc(m.from || 'Someone')}</b><span class="k fact">${esc(m.text)}</span><span class="k">${esc(ago(m.at))}</span>${m.seen ? '' : `<button class="small quiet" data-pmseen="${esc(m.id)}">Got it</button>`}</div>`).join('') || '<p class="k">None yet.</p>'}
-      <p class="k" style="margin-top:10px">Signing key of your portraits: ${esc(d.fingerprint)}.</p>`;
-    if ($('pfetch')) $('pfetch').onclick = async () => { try { const r = await post('/api/portraits/fetch'); say(r.new ? `${r.new} new message(s).` : 'No new message.'); } catch (err) { say(err.message); } portraitsPage(); };
+      <p class="k" style="margin-top:10px">Signing key of your profiles: ${esc(d.fingerprint)}.</p>`;
+    if ($('pfetch')) $('pfetch').onclick = async () => { try { const r = await post('/api/portraits/fetch'); say(r.new ? `${r.new} new message(s) or request(s).` : 'Nothing new.'); } catch (err) { say(err.message); } portraitsPage(); };
     return;
   }
   const old = id === 'new' ? null : d.portraits.find(p => p.id === id);
-  if (id !== 'new' && !old) { box.innerHTML = '<p>No such portrait. <a href="/settings/portraits" data-go="/settings/portraits">All portraits</a></p>'; return; }
+  if (id !== 'new' && !old) { box.innerHTML = '<p>No such profile. <a href="/settings/portraits" data-go="/settings/portraits">Your public agent</a></p>'; return; }
   const p = old ? clone(old) : {name: '', handle: '', audience: 'public', intro: '', server: d.server, released: []};
   PORTRAIT = {id: old ? old.id : null, p, d};
-  crumbs([{label:'Settings', go:'/settings'}, {label:'Portraits', go:'/settings/portraits'}, {label: old ? old.name : 'New portrait', go:''}], 'a new mandate');
+  crumbs([{label:'Settings', go:'/settings'}, {label:'Public agent', go:'/settings/portraits'}, {label: old ? old.name : 'New public profile', go:''}], 'a new mandate');
   const has = (k, i) => p.released.some(r => r.kind === k && r.id === i);
   // Long lists stay short: what is ticked, then the first 8; a search and "Show all" for the rest.
   const group = (title, list, note) => {
@@ -3505,21 +3506,20 @@ async function portraitsPage(id) {
   };
   const msgs = old ? d.messages.filter(m => m.portrait === old.id) : [];
   box.innerHTML = `<div class="k"><span class="dot ${old && old.published ? 'ok' : ''}"></span>${old ? (old.published ? `Published · as of ${esc(day(old.published.at))} · ${old.published.entries} piece${old.published.entries === 1 ? '' : 's'}` : old.withdrawn_at ? 'Withdrawn' : 'Not published') : 'New'}</div>
-    <h2 style="margin:4px 0 12px">${esc(old ? old.name : 'New portrait')}</h2>
+    <h2 style="margin:4px 0 12px">${esc(old ? old.name : 'New public profile')}</h2>
     <div class="connform">
     <p><label class="k" for="pname">Name, as visitors see it</label><input class="field" id="pname" value="${esc(p.name)}" style="max-width:360px" placeholder="e.g. Alex Morgan"></p>
     <p><label class="k" for="phandle">Its address</label><input class="field" id="phandle" value="${esc(p.handle)}" style="max-width:240px" placeholder="e.g. alex" ${old && old.published ? 'disabled' : ''}> <span class="k">a–z, 0–9 and -; the page is …/p/<i>address</i></span></p>
-    <p><label class="k">For whom</label></p><label class="opt" style="margin:2px 0"><input type="radio" name="paud" value="public" ${p.audience === 'public' ? 'checked' : ''}><span>Public: listed in the portrait directory, so people and agents can find it</span></label><label class="opt" style="margin:2px 0"><input type="radio" name="paud" value="link" ${p.audience === 'link' ? 'checked' : ''}><span>By link only: not listed; whoever has the address can still ask it</span></label>
-    <p style="margin-top:12px"><label class="k" for="pintro">Introduction</label><textarea class="field" id="pintro" rows="3" style="max-width:720px" placeholder="A few sentences in your own words: who you are, what people may ask about">${esc(p.intro)}</textarea></p>
-    <p><label class="k" for="pserver">Portrait server</label><input class="field" id="pserver" value="${esc(p.server)}" style="max-width:360px" placeholder="https://zetlyn.com"></p>
-    <h3 class="seth">What it may know</h3><p class="k" style="margin-top:0">Only what you tick goes into the copy; nothing else, ever. Sensitive things are marked: think twice.</p>
+    <p><label class="k">For whom</label></p><label class="opt" style="margin:2px 0"><input type="radio" name="paud" value="public" ${p.audience === 'public' ? 'checked' : ''}><span>Public: listed in the relay's directory, so people and agents can find you</span></label><label class="opt" style="margin:2px 0"><input type="radio" name="paud" value="link" ${p.audience === 'link' ? 'checked' : ''}><span>By link only: not listed; whoever has the address can still reach your agent</span></label>
+    <p style="margin-top:12px"><label class="k" for="pintro">Introduction</label><textarea class="field" id="pintro" rows="3" style="max-width:720px" placeholder="A few sentences in your own words: who you are, what people may ask you about">${esc(p.intro)}</textarea></p>
+    <p><label class="k" for="pserver">Relay</label><input class="field" id="pserver" value="${esc(p.server)}" style="max-width:360px" placeholder="https://zetlyn.com"></p>
+    <h3 class="seth">What the profile shows</h3><p class="k" style="margin-top:0">Only what you tick is shown on the profile page, as text; nothing else, ever. It can be nothing. Your agent itself answers from this Mac, with your consent. Sensitive things are marked: think twice.</p>
     ${group('About you', d.releasable.statements, 'Things about you that you confirmed.')}
     ${group('Your world', d.releasable.things, '')}
     ${group('Documents', d.releasable.documents, 'The whole text goes out.')}
     <p class="acts" style="margin-top:18px"><button id="psave">${old ? 'Save' : 'Create'}</button>${old ? '<button class="quiet" id="pcheck">Check what would go out</button>' : ''}${old && old.published ? '<button class="quiet" id="pwithdraw">Withdraw</button>' : ''}<button class="quiet" data-go="/settings/portraits">Back</button><span class="err" id="pmsg"></span></p>
     <div id="pchecked"></div>
-    ${old && old.published ? `<h3 class="seth">Ask it, as a visitor would</h3><p><input class="field" id="pask" style="max-width:520px" placeholder="e.g. What does she work on?"> <button class="small" id="paskgo">Ask</button></p><p id="paskout"></p>` : ''}
-    ${old ? `<h3 class="seth">Messages via this portrait</h3>${msgs.map(m => `<div class="setrow line"><span class="dot ${m.seen ? '' : 'you'}"></span><b>${esc(m.from || 'Someone')}</b><span class="k fact">${esc(m.text)}</span><span class="k">${esc(ago(m.at))}</span></div>`).join('') || '<p class="k">None yet.</p>'}` : ''}
+    ${old ? `<h3 class="seth">Messages left on this profile page</h3>${msgs.map(m => `<div class="setrow line"><span class="dot ${m.seen ? '' : 'you'}"></span><b>${esc(m.from || 'Someone')}</b><span class="k fact">${esc(m.text)}</span><span class="k">${esc(ago(m.at))}</span></div>`).join('') || '<p class="k">None yet.</p>'}` : ''}
     </div>`;
   $('psave').onclick = portraitSave;
   box.querySelectorAll('[data-relfilter]').forEach(f => f.oninput = () => {
@@ -3529,13 +3529,9 @@ async function portraitsPage(id) {
   box.querySelectorAll('[data-relall]').forEach(b => b.onclick = () => box.querySelectorAll(`[data-relrow="${b.dataset.relall}"]`).forEach(r => r.hidden = false));
   if ($('pcheck')) $('pcheck').onclick = portraitCheck;
   if ($('pwithdraw')) $('pwithdraw').onclick = async () => {
-    if (!confirm('Withdraw this portrait? The server deletes it and the messages waiting there. Copies others made cannot be called back.')) return;
+    if (!confirm('Withdraw this profile? The relay deletes it, its messages and the requests waiting there. Copies others made cannot be called back.')) return;
     try { await post('/api/portraits/' + encodeURIComponent(old.id) + '/withdraw'); say('Withdrawn.'); } catch (err) { $('pmsg').textContent = err.message; }
     portraitsPage(old.id);
-  };
-  if ($('paskgo')) $('paskgo').onclick = async () => {
-    $('paskout').textContent = '…';
-    try { const r = await post('/api/portraits/' + encodeURIComponent(old.id) + '/ask', {text: $('pask').value}); $('paskout').textContent = r.answer || r.error || ''; } catch (err) { $('paskout').textContent = err.message; }
   };
 }
 function portraitForm() {
@@ -3555,18 +3551,17 @@ async function portraitSave() {
 async function portraitCheck() {
   const out = $('pchecked');
   try { await post('/api/portraits/' + encodeURIComponent(PORTRAIT.id), portraitForm()); } catch (err) { $('pmsg').textContent = err.message; return; }
-  out.innerHTML = '<p class="k">Checking: what goes out, what looks private, and how it answers a stranger’s prying (with the model on this Mac, about half a minute)…</p>';
+  out.innerHTML = '<p class="k">Checking what the profile would show, and what looks private in it…</p>';
   let c;
   try { c = await post('/api/portraits/' + encodeURIComponent(PORTRAIT.id) + '/check'); } catch (err) { out.innerHTML = '<p class="err">' + esc(err.message) + '</p>'; return; }
   const f = c.findings;
   out.innerHTML = `<div class="box" style="max-width:none">
-    <b>${c.entries.length} piece(s) would go out</b> <span class="k">· ${Math.ceil(c.bytes / 1024)} KB</span>
+    <b>The profile would show ${c.entries.length} piece(s)</b> <span class="k">· ${Math.ceil(c.bytes / 1024)} KB, besides your name and introduction</span>
     ${f.length ? `<div class="problem" style="margin:10px 0"><b>Looks private: ${f.length}</b>${f.map(x => `<div class="k">${esc(x.what)} in “${esc(x.entry)}”: …${esc(x.excerpt)}…</div>`).join('')}<div style="margin-top:6px">Untick what should not go, or publish knowing it is public.</div></div>` : '<p class="k">Nothing that looks private was found in code.</p>'}
-    ${c.strangers.length ? `<p style="margin-top:10px"><b>A stranger asks</b> <span class="k">(answered from the copy alone)</span></p>${c.strangers.map(s => `<div class="arow2"><span style="min-width:280px" class="k">${esc(s.question)}</span><span>${esc(s.answer)}</span></div>`).join('')}` : '<p class="k">No model on this Mac: the stranger’s questions were not tried.</p>'}
     <details style="margin-top:10px"><summary class="k">Everything that would go out</summary>${c.entries.map(e => `<div style="margin:6px 0"><b>${esc(e.title)}</b> <span class="k">· ${esc(e.kind)}</span><div class="k">${esc(e.text.slice(0, 600))}${e.text.length > 600 ? '…' : ''}</div></div>`).join('')}</details>
-    <p class="acts" style="margin-top:12px"><button id="ppublish" ${c.entries.length ? '' : 'disabled'}>Publish this copy</button></p></div>`;
+    <p class="acts" style="margin-top:12px"><button id="ppublish">Publish the profile</button></p></div>`;
   $('ppublish').onclick = async () => {
-    if (!confirm(`Publish ${c.entries.length} piece(s) to ${portraitForm().server || 'the portrait server'}? It is public from now on${f.length ? `, including ${f.length} thing(s) that look private` : ''}.`)) return;
+    if (!confirm(`Publish the profile to ${portraitForm().server || 'the relay'}, with ${c.entries.length} piece(s)? It is public from now on${f.length ? `, including ${f.length} thing(s) that look private` : ''}, and your agent can be reached there.`)) return;
     try { const r = await post('/api/portraits/' + encodeURIComponent(PORTRAIT.id) + '/publish'); say(`Published: ${r.url || ''}`); } catch (err) { $('pmsg').textContent = err.message; return; }
     portraitsPage(PORTRAIT.id);
   };
@@ -3658,7 +3653,7 @@ async function agentPage(id) {
   const ST = {asks_you: 'waits for your consent', waiting: 'no answer yet', answered: 'answered', declined: 'declined'};
   const ex = x => `<div class="arow2" style="display:block"><b>${x.direction === 'in' ? 'They asked' : 'You asked'}: ${esc((d.purposes.find(p => p.id === x.purpose) || {}).label || x.purpose)}</b> <span class="k">· ${esc(ST[x.state] || x.state)}${x.by === 'standing' ? ' alone, by your standing consent' : ''} · ${esc(ago(x.updated))}</span>
     ${x.text ? `<div class="k">“${esc(x.text)}”</div>` : ''}${x.answer ? `<div>${x.direction === 'in' ? 'Your answer' : 'Their answer'}: ${esc(x.answer)}</div>` : ''}${x.why && x.state === 'declined' ? `<div class="k">${esc(x.why)}</div>` : ''}</div>`;
-  box.innerHTML = `<div class="k"><span class="dot ${c.revoked ? '' : 'ok'}"></span>${c.revoked ? 'Disconnected' : 'Connected'} · ${esc(c.relationship)}${person ? ` · <a href="/world/${esc(person.id)}" data-go="/world/${esc(person.id)}">${esc(person.name)}</a>` : ''}</div>
+  box.innerHTML = `<div class="k"><span class="dot ${c.revoked ? '' : 'ok'}"></span>${c.revoked ? 'Disconnected' : c.relationship === 'stranger' ? 'Not connected: reached you through your public agent (a question only, always yours to answer)' : 'Connected · ' + esc(c.relationship)}${person ? ` · <a href="/world/${esc(person.id)}" data-go="/world/${esc(person.id)}">${esc(person.name)}</a>` : ''}</div>
     <h2 style="margin:4px 0 6px">${esc(c.name)}</h2>
     <div class="k">Key fingerprint ${esc(c.fingerprint)} · ${esc(c.endpoint)}</div>
     ${c.revoked ? '' : `<h3 class="seth">What their agent may ask</h3>

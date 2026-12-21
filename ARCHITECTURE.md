@@ -111,6 +111,11 @@ models are rebuilt from the log. A listener reads another domain's events by the
 
 ## Open questions
 
+- Read models in memory, pages asking for everything: at 95,000 events Your world is 7 MB and
+  Today 0.85 s (scale test 2026-12-21). Large answers travel gzip-packed (a query's answer is one
+  gRPC message, 4 MB at most); the lasting answer is pages asking for what they show and read
+  models in kernable snapshots.
+
 - Mandates while the computer sleeps: they wait and catch up once; running them elsewhere would
   move private data.
 - Several devices: one working folder, one seed; nothing is synced today.

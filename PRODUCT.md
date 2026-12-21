@@ -633,6 +633,38 @@ exist); it is now sorted out. Checked: 94 unit tests (a fake IMAP server records
 and `tests/connections-e2e.py`, 15 checks against a fake server and link with made-up mail.
 Not checked: a real Gmail or iCloud account (needs the founder's app password).
 
+**Hours on my own, the second** (2026-12-21 evening, founder: "alles machen": A–D), each tested,
+made-up data only:
+- **A. Every page in the browser** (46 pages, desktop and phone, a test world with mandates,
+  documents, a calendar link, two agents, a relay and a public profile): no script error, no
+  failed call, no refusal of the narrow keys. Fixed: a short English sentence drafted a French
+  mandate (whatlang's guess was used even when unsure; now only when sure); two pages wider than
+  a phone (long paths now wrap, wide tables scroll within themselves); "Your agent" showed the
+  model's id and an old "reach" text.
+- **B. Scale** (one Zetlyn, 95,000 events: 5,500 things, 3,000 documents through a mandate):
+  **Your world and Today gave no answer at all** (the kernel's 60 s timeout). Cause: a query's
+  answer passes the kernel as one gRPC message, limited to 4 MB (kernable raises it for files
+  only); Your world at 5,500 things is 7 MB. Fixed in Zetlyn: answers above 512 KB travel
+  gzip-packed (`domain::pack`/`ask`). Now Your world 0.19 s, Today 0.85 s, start 2.7 s, memory
+  462 MB (Zetlyn) and ~90 MB (kernel), 132 MB log and 24 MB vault. **For kernable** (not changed
+  by Zetlyn): under steady parallel writes (4–16 writers) its throughput falls as the log grows
+  (36 → under 2 adds a second at ~10,000 events with 16 writers; a single writer stays at 39 ms);
+  the kernel then mostly waits on locks (sampled: mutex and SQLite file locks, a journal file made
+  and removed for each vault write). Endurance: see the soak entry below.
+- **C. The relay, attacked** (zetlyn-relay `tests/attack.py`, 26 attacks against a local relay,
+  all refused, the relay running throughout): unsigned, forged, old and replayed requests; floods;
+  oversized bodies; path tricks; other people's tasks; profile spam; reserved addresses; an owner
+  request replayed after a restart. Hardened: new profiles 10 a day per caller and 100,000 in
+  all, reserved addresses, a signed request counts once, owner requests kept on disk, the day's
+  counter capped, small body limits for requests and messages.
+- **D. Answers for visitors without an agent** (§7.4 step 4): the profile page's script makes the
+  visitor's browser a small agent (Ed25519 and X25519 from WebCrypto); the question goes as a signed
+  A2A request, the answer comes back sealed with X25519 + AES-256-GCM (`web1:` keys), which the
+  browser opens; kept in the browser until answered. `tests/relay-web-e2e.py`: 13 checks in a real
+  browser. Browsers without that crypto keep the plain message form.
+- Relay changes (C, D) and Zetlyn's use of them are committed but **not pushed or deployed**:
+  both wait for the founder's OK.
+
 **The local model, tested for feasibility** (2026-12-20, founder: A, B and C; made-up data only,
 on this Mac). Numbers in §8.
 - **A. Quality per step,** 80 made-up documents (invoices, reminders, shipping, contracts,
@@ -1013,6 +1045,15 @@ consent rules); the server's model and the portrait's knowledge base go.
    tasks; limits hold.
 
 ## 8. Risks and open questions
+
+- **Read models hold everything and pages ask for everything** (scale test 2026-12-21): with
+  95,000 events Your world sends 7 MB to the browser and Today takes 0.85 s, because both work
+  through every thing; the packing above only moved the wall (to tens of thousands of things).
+  Decision open: pages ask for what they show (filtered, paged, computed in the read model), and
+  read models keep their state in kernable snapshots instead of rebuilding it at every start.
+- **kernable under parallel writes** (scale test 2026-12-21): throughput collapses when several
+  writers write steadily into a growing log (lock waits in the kernel). Zetlyn's own use is mostly
+  one writer, but a first look back over a large mailbox or folder is many; for kernable to look at.
 
 - **Local model quality** (measured 2026-12-20, §6): qwen3:8b and gemma3:4b sort and read made-up
   documents without error (labels, senders, amounts, IBANs 100 %), but **invent due dates** where

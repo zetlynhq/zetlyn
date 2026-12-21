@@ -1,7 +1,7 @@
 """The public agent via the relay (PRODUCT.md §7.4), end to end on this Mac with made-up data only;
 no model needed. Builds nothing: run `cargo build --release` first.
 
-A relay on 7600, Alex's Zetlyn (A, 7360) publishes a public profile there, Sam's Zetlyn (B, 7364)
+A relay on 7620, Alex's Zetlyn (A, 7380) publishes a public profile there, Sam's Zetlyn (B, 7384)
 connects to Alex's agent by the profile's card and asks a question. Checked: publishing (another
 key cannot take the address, a changed or older copy is refused); the card is Alex's own agent
 (same key) with the relay as its address; while A is off the request waits on the relay, sealed;
@@ -14,7 +14,7 @@ import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 BIN = os.path.join(ROOT, "target", "release", "zetlyn")
-SRV, A, B = "http://127.0.0.1:7600", "http://127.0.0.1:7360", "http://127.0.0.1:7364"
+SRV, A, B = "http://127.0.0.1:7620", "http://127.0.0.1:7380", "http://127.0.0.1:7384"
 PRIVATE = ["DE89370400440532013000", "DE89 3704", "7.200", "Gehalt", "diabetes", "Metformin"]
 QUESTION = "Would you give a talk about Zetlyn in March?"
 ANSWER = "Gladly: write me the date and the place."
@@ -66,8 +66,8 @@ if not os.access(BIN, os.X_OK):
     sys.exit("build first: cargo build --release")
 tmp = tempfile.mkdtemp(prefix="zetlyn-relay-e2e-")
 os.makedirs(os.path.join(tmp, "a")); os.makedirs(os.path.join(tmp, "b"))
-relay = subprocess.Popen([BIN, "relay", "7600", os.path.join(tmp, "relay")], cwd=tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-pa, pb = start("a", 7360, tmp), start("b", 7364, tmp)
+relay = subprocess.Popen([BIN, "relay", "7620", os.path.join(tmp, "relay")], cwd=tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+pa, pb = start("a", 7380, tmp), start("b", 7384, tmp)
 res = {}
 try:
     assert up(SRV) and up(A) and up(B), "did not start"
@@ -98,7 +98,7 @@ try:
     xb = ask.get("exchange")
     res["waits on the relay, sealed"] = len(os.listdir(os.path.join(tmp, "relay", "tasks", "alex-example"))) == 1 and QUESTION.encode() not in relay_bytes(tmp)
     # Alex's Mac is back: it fetches the request; it waits for Alex.
-    pa = start("a", 7360, tmp)
+    pa = start("a", 7380, tmp)
     assert up(A), "A did not start again"
     res["fetched"] = call(A, "POST", "/api/portraits/fetch")
     ag = call(A, "GET", "/api/agents")

@@ -1,0 +1,423 @@
+//! The local model through Ollama (http://127.0.0.1:11434, or `OLLAMA_HOST`). Zetlyn checks
+//! whether Ollama is installed and running, recommends a model for this Mac, downloads it through
+//! Ollama with progress, and tests it with one real request before a space uses it.
+
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+/// Models Zetlyn knows how to recommend, largest first: (name, minimum memory GB, download GB).
+const CHOICES: [(&str, u64, f64); 3] = [("qwen3:8b", 16, 5.2), ("qwen3:4b", 8, 2.5), ("qwen3:1.7b", 0, 1.4)];
+
+pub fn host() -> String {
+    let h = std::env::var("OLLAMA_HOST").unwrap_or_else(|_| "127.0.0.1:11434".into());
+    if h.starts_with("http") { h } else { format!("http://{h}") }
+}
+
+fn client(timeout: Duration) -> reqwest::Client {
+    reqwest::Client::builder().timeout(timeout).build().expect("http client")
+}
+
+#[derive(Clone, Serialize)]
+pub struct Status {
+    /// The `ollama` program or Ollama.app exists on this Mac.
+    pub installed: bool,
+    /// Ollama answers at `host`.
+    pub running: bool,
+    pub host: String,
+    pub version: Option<String>,
+    /// Models Ollama has downloaded.
+    pub models: Vec<Installed>,
+    pub memory_gb: u64,
+    pub free_disk_gb: u64,
+    /// The model Zetlyn recommends for this Mac.
+    pub recommended: Recommended,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Installed {
+    pub name: String,
+    pub size: u64,
+}
+
+#[derive(Clone, Serialize)]
+pub struct Recommended {
+    pub name: String,
+    pub download_gb: f64,
+    pub why: String,
+}
+
+pub async fn status() -> Status {
+    let memory_gb = memory_gb();
+    let (name, _, download_gb) = CHOICES.iter().find(|(_, min, _)| memory_gb >= *min).copied().unwrap_or(CHOICES[2]);
+    let why = match name {
+        "qwen3:8b" => format!("This Mac has {memory_gb} GB of memory: enough for qwen3:8b, the model Zetlyn is tested with."),
+        _ => format!("This Mac has {memory_gb} GB of memory; qwen3:8b needs 16 GB, so a smaller model fits better."),
+    };
+    let mut s = Status {
+        installed: installed(),
+        running: false,
+        host: host(),
+        version: None,
+        models: vec![],
+        memory_gb,
+        free_disk_gb: free_disk_gb(),
+        recommended: Recommended { name: name.into(), download_gb, why },
+    };
+    let c = client(Duration::from_secs(3));
+    if let Ok(r) = c.get(format!("{}/api/version", s.host)).send().await {
+        if let Ok(v) = r.json::<Value>().await {
+            s.running = true;
+            s.installed = true;
+            s.version = v["version"].as_str().map(String::from);
+        }
+    }
+    if s.running {
+        if let Ok(r) = c.get(format!("{}/api/tags", s.host)).send().await {
+            if let Ok(v) = r.json::<Value>().await {
+                s.models = serde_json::from_value(v["models"].clone()).unwrap_or_default();
+            }
+        }
+    }
+    s
+}
+
+fn installed() -> bool {
+    std::path::Path::new("/Applications/Ollama.app").exists()
+        || std::env::var("PATH")
+            .unwrap_or_default()
+            .split(':')
+            .chain(["/opt/homebrew/bin", "/usr/local/bin"])
+            .any(|d| std::path::Path::new(d).join("ollama").exists())
+}
+
+fn memory_gb() -> u64 {
+    let mut size: u64 = 0;
+    let mut len = std::mem::size_of::<u64>();
+    let name = c"hw.memsize";
+    // SAFETY: sysctlbyname writes at most `len` bytes into `size`.
+    let rc = unsafe { libc::sysctlbyname(name.as_ptr(), (&mut size as *mut u64).cast(), &mut len, std::ptr::null_mut(), 0) };
+    if rc == 0 { size >> 30 } else { 0 }
+}
+
+fn free_disk_gb() -> u64 {
+    let home = std::ffi::CString::new(std::env::var("HOME").unwrap_or_else(|_| "/".into())).unwrap_or_default();
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: statvfs fills `st` for an existing path.
+    if unsafe { libc::statvfs(home.as_ptr(), &mut st) } == 0 {
+        (st.f_bavail as u64 * st.f_frsize as u64) >> 30
+    } else {
+        0
+    }
+}
+
+/// Starts Ollama: the app if there is one, else `ollama serve` in the background (it keeps
+/// running after Zetlyn stops, like the app would).
+pub async fn start() -> Result<(), String> {
+    if std::path::Path::new("/Applications/Ollama.app").exists() {
+        let ok = tokio::process::Command::new("open").args(["-a", "Ollama"]).status().await.map_err(|e| e.to_string())?;
+        return if ok.success() { Ok(()) } else { Err("Ollama.app did not start".into()) };
+    }
+    let bin = ["/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).exists())
+        .map(String::from)
+        .unwrap_or_else(|| "ollama".into());
+    let log = std::env::var("HOME").map(|h| format!("{h}/.ollama/zetlyn-started.log")).unwrap_or_else(|_| "/dev/null".into());
+    std::process::Command::new("/bin/sh")
+        .args(["-c", "nohup \"$0\" serve >>\"$1\" 2>&1 &", &bin, &log])
+        .status()
+        .map_err(|e| format!("ollama could not be started: {e}"))?;
+    Ok(())
+}
+
+/// A download of a model through Ollama, watched by the setup screen.
+#[derive(Clone, Default, Serialize)]
+pub struct Pull {
+    pub model: String,
+    pub running: bool,
+    pub status: String,
+    pub completed: u64,
+    pub total: u64,
+    pub error: Option<String>,
+    pub done: bool,
+}
+
+pub type Pulls = Arc<Mutex<Pull>>;
+
+/// Starts downloading `model` in the background unless a download is running.
+pub fn pull(state: &Pulls, model: &str) -> Result<(), String> {
+    {
+        let mut p = state.lock().unwrap();
+        if p.running {
+            return Err(format!("{} is being downloaded", p.model));
+        }
+        *p = Pull { model: model.into(), running: true, status: "starting".into(), ..Pull::default() };
+    }
+    let state = Arc::clone(state);
+    let model = model.to_string();
+    tokio::spawn(async move {
+        let result = run_pull(&state, &model).await;
+        let mut p = state.lock().unwrap();
+        p.running = false;
+        match result {
+            Ok(()) => p.done = true,
+            Err(e) => p.error = Some(e),
+        }
+    });
+    Ok(())
+}
+
+async fn run_pull(state: &Pulls, model: &str) -> Result<(), String> {
+    let c = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).build().map_err(|e| e.to_string())?;
+    let mut r = c
+        .post(format!("{}/api/pull", host()))
+        .json(&json!({ "model": model, "stream": true }))
+        .send()
+        .await
+        .map_err(|e| format!("Ollama does not answer: {e}"))?;
+    if !r.status().is_success() {
+        return Err(format!("Ollama refused the download: {}", r.text().await.unwrap_or_default()));
+    }
+    let mut buf = Vec::new();
+    while let Some(chunk) = r.chunk().await.map_err(|e| format!("the download stopped: {e}"))? {
+        buf.extend_from_slice(&chunk);
+        while let Some(nl) = buf.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=nl).collect();
+            let Ok(v) = serde_json::from_slice::<Value>(&line) else { continue };
+            if let Some(e) = v["error"].as_str() {
+                return Err(e.to_string());
+            }
+            let mut p = state.lock().unwrap();
+            if let Some(s) = v["status"].as_str() {
+                p.status = s.to_string();
+            }
+            if let (Some(c), Some(t)) = (v["completed"].as_u64(), v["total"].as_u64()) {
+                p.completed = c;
+                p.total = t;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Serialize)]
+pub struct Test {
+    pub ok: bool,
+    pub model: String,
+    pub answer: String,
+    pub tokens_per_second: f64,
+    pub seconds: f64,
+    pub error: Option<String>,
+}
+
+/// One real request in fast mode with a JSON answer: the way Zetlyn will use the model.
+pub async fn test(model: &str) -> Test {
+    let started = Instant::now();
+    let mut t = Test { ok: false, model: model.into(), answer: String::new(), tokens_per_second: 0.0, seconds: 0.0, error: None };
+    let body = json!({
+        "model": model,
+        "stream": false,
+        "think": false,
+        "options": { "temperature": 0, "num_ctx": 4096, "num_predict": 200 },
+        "format": { "type": "object", "properties": { "amount": { "type": "number" }, "currency": { "type": "string" }, "due": { "type": "string" } }, "required": ["amount", "currency", "due"] },
+        "messages": [
+            { "role": "system", "content": "Read the text. Answer only with JSON." },
+            { "role": "user", "content": "Invoice 2026-118 from Hetzner Online GmbH: total 47.60 EUR, due 2027-01-05." }
+        ]
+    });
+    let r = client(Duration::from_secs(180)).post(format!("{}/api/chat", host())).json(&body).send().await;
+    t.seconds = started.elapsed().as_secs_f64();
+    let v: Value = match r {
+        Ok(r) if r.status().is_success() => match r.json().await {
+            Ok(v) => v,
+            Err(e) => {
+                t.error = Some(format!("the model's answer could not be read: {e}"));
+                return t;
+            }
+        },
+        Ok(r) => {
+            t.error = Some(format!("Ollama answered {}: {}", r.status(), r.text().await.unwrap_or_default()));
+            return t;
+        }
+        Err(e) => {
+            t.error = Some(format!("Ollama did not answer: {e}"));
+            return t;
+        }
+    };
+    t.answer = v["message"]["content"].as_str().unwrap_or("").to_string();
+    let eval = v["eval_count"].as_f64().unwrap_or(0.0);
+    let dur = v["eval_duration"].as_f64().unwrap_or(0.0) / 1e9;
+    if dur > 0.0 {
+        t.tokens_per_second = (eval / dur * 10.0).round() / 10.0;
+    }
+    match serde_json::from_str::<Value>(&t.answer) {
+        Ok(a) if (a["amount"].as_f64().unwrap_or(0.0) - 47.6).abs() < 0.01 && a["currency"].as_str() == Some("EUR") => t.ok = true,
+        Ok(_) => t.error = Some("the model answered, but read the test invoice wrong".into()),
+        Err(_) => t.error = Some("the model did not answer with JSON".into()),
+    }
+    t
+}
+
+/// One call to the model, recorded for debugging: exactly what it got and what it gave back.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Call {
+    /// The request as sent to Ollama: model, options, JSON schema, every message.
+    pub request: Value,
+    /// The model's answer as it came, before any parsing.
+    pub response: String,
+    pub seconds: f64,
+    pub tokens_in: u64,
+    pub tokens_out: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Sends a chat request and records it as a `Call`.
+async fn chat(body: Value, timeout: u64) -> (Result<String, String>, Call) {
+    let started = Instant::now();
+    let mut call = Call { request: body.clone(), ..Call::default() };
+    let r = client(Duration::from_secs(timeout)).post(format!("{}/api/chat", host())).json(&body).send().await;
+    let result = match r {
+        Err(e) => Err(format!("the model did not answer: {e}")),
+        Ok(r) if !r.status().is_success() => Err(format!("the model answered {}", r.status())),
+        Ok(r) => match r.json::<Value>().await {
+            Err(e) => Err(e.to_string()),
+            Ok(v) => {
+                call.tokens_in = v["prompt_eval_count"].as_u64().unwrap_or(0);
+                call.tokens_out = v["eval_count"].as_u64().unwrap_or(0);
+                Ok(v["message"]["content"].as_str().unwrap_or("").to_string())
+            }
+        },
+    };
+    call.seconds = (started.elapsed().as_secs_f64() * 100.0).round() / 100.0;
+    match &result {
+        Ok(text) => call.response = text.clone(),
+        Err(e) => call.error = Some(e.clone()),
+    }
+    (result, call)
+}
+
+/// Asks the model in fast mode for a JSON answer that follows `schema`; with the recorded call.
+pub async fn ask_json_call(model: &str, system: &str, user: &str, schema: Value) -> (Result<Value, String>, Call) {
+    let body = json!({
+        "model": model,
+        "stream": false,
+        "think": false,
+        "options": { "temperature": 0, "num_ctx": 8192, "num_predict": 800 },
+        "format": schema,
+        "messages": [ { "role": "system", "content": system }, { "role": "user", "content": user } ]
+    });
+    let (r, call) = chat(body, 120).await;
+    (r.and_then(|t| serde_json::from_str(&t).map_err(|_| "the model did not answer with JSON".to_string())), call)
+}
+
+/// Asks the model in fast mode for a JSON answer that follows `schema`.
+pub async fn ask_json(model: &str, system: &str, user: &str, schema: Value) -> Result<Value, String> {
+    ask_json_call(model, system, user, schema).await.0
+}
+
+/// A conversation turn for the model: `user` (you) or `assistant` (Zetlyn).
+#[derive(Clone)]
+pub struct Turn {
+    pub role: &'static str,
+    pub text: String,
+}
+
+/// Asks the model in fast mode for a JSON answer to a conversation; with the recorded call.
+/// A short exact task (a correction): temperature 0, a small context, examples as turns.
+pub async fn ask_json_exact(model: &str, system: &str, turns: &[Turn], schema: Value) -> (Result<Value, String>, Call) {
+    let mut messages = vec![json!({ "role": "system", "content": system })];
+    messages.extend(turns.iter().map(|t| json!({ "role": t.role, "content": t.text })));
+    let body = json!({
+        "model": model,
+        "stream": false,
+        "think": false,
+        "options": { "temperature": 0, "num_ctx": 4096, "num_predict": 1200 },
+        "format": schema,
+        "messages": messages
+    });
+    let (r, call) = chat(body, 60).await;
+    (r.and_then(|t| serde_json::from_str(&t).map_err(|_| "the model did not answer with JSON".to_string())), call)
+}
+
+pub async fn ask_json_turns(model: &str, system: &str, turns: &[Turn], schema: Value) -> (Result<Value, String>, Call) {
+    let mut messages = vec![json!({ "role": "system", "content": system })];
+    messages.extend(turns.iter().map(|t| json!({ "role": t.role, "content": t.text })));
+    let body = json!({
+        "model": model,
+        "stream": false,
+        "think": false,
+        "options": { "temperature": 0.2, "num_ctx": 16384, "num_predict": 1500 },
+        "format": schema,
+        "messages": messages
+    });
+    let (r, call) = chat(body, 180).await;
+    (r.and_then(|t| serde_json::from_str(&t).map_err(|_| "the model did not answer with JSON".to_string())), call)
+}
+
+/// A mandate drafted from what you wrote, for you to check before handing it over.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Draft {
+    pub name: String,
+    /// `one-off` or `ongoing`.
+    pub kind: String,
+    pub goal: String,
+    /// What the mandate needs from outside: `mail` or nothing yet.
+    pub needs: Vec<String>,
+    /// The first steps the mandate would take.
+    pub first_steps: Vec<String>,
+    /// What the mandate needs to know from you before it starts, if anything.
+    pub questions: Vec<String>,
+}
+
+const DRAFT_SYSTEM: &str = "You help someone hand work to an assistant. From their words, draft one task.\n\
+- name: 2-5 words, in the language they wrote in.\n\
+- kind: \"ongoing\" if the work repeats or keeps running (every day, every month, whenever something arrives, \
+keep an overview); \"one-off\" only if it ends once a result is reached.\n\
+- goal: one or two sentences, in their language, saying what done or well kept looks like, from their view.\n\
+- needs: [\"mail\"] only if the work starts from incoming mail, else [].\n\
+- first_steps: up to 4 short steps the assistant takes.\n\
+- questions: only what the assistant cannot start without (e.g. which embassy, which deadline); usually none. \
+Never ask about formats, tools or preferences.\n\
+Never invent facts, amounts, names or dates they did not give. The assistant never pays, signs or sends anything \
+without asking. Mail is only read: steps never move, sort, label, delete or answer mail; the assistant keeps \
+documents itself. Results are shown to them in the app; steps never send mail or messages.";
+
+pub async fn draft_mandate(model: &str, text: &str) -> Result<Draft, String> {
+    let schema = json!({
+        "type": "object",
+        "properties": {
+            "name": { "type": "string" },
+            "kind": { "type": "string", "enum": ["one-off", "ongoing"] },
+            "goal": { "type": "string" },
+            "needs": { "type": "array", "items": { "type": "string", "enum": ["mail"] } },
+            "first_steps": { "type": "array", "items": { "type": "string" } },
+            "questions": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["name", "kind", "goal", "needs", "first_steps", "questions"]
+    });
+    // Small models drift into other languages: name the one they wrote in.
+    let language = whatlang::detect(text).map(|i| i.lang().eng_name()).unwrap_or("English");
+    let system = format!("{DRAFT_SYSTEM}\nWrite name, goal, steps and questions in {language}.");
+    let v = ask_json(model, &system, text, schema).await?;
+    let mut d: Draft = serde_json::from_value(v).map_err(|e| format!("the model's draft is incomplete: {e}"))?;
+    // Zetlyn sends nothing (no sending connection yet): steps or questions about sending mail go.
+    let sends = |t: &String| {
+        let t = t.to_lowercase();
+        t.contains("mail") && ["send", "sende", "schick", "verschick"].iter().any(|w| t.contains(w))
+    };
+    d.first_steps.retain(|t| !sends(t));
+    d.questions.retain(|t| !sends(t));
+    d.first_steps.truncate(4);
+    d.questions.truncate(3);
+    // Mail only if they spoke of mail: the model sets it too eagerly.
+    let lower = text.to_lowercase();
+    let mail_said = ["mail", "inbox", "postfach", "posteingang"].iter().any(|w| lower.contains(w));
+    d.needs.retain(|n| n == "mail" && mail_said);
+    Ok(d)
+}

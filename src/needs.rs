@@ -1,0 +1,262 @@
+//! "Needs you": everything that waits for you, from every task, in one ordered list.
+//!
+//! Gathered from what is already there (nothing new is stored): items waiting for your answer,
+//! problems, changes Zetlyn proposed in a conversation, block apps waiting for your approval,
+//! flows that wait for such a block, and new results. Most pressing first.
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::{blockapps, conversations, domain, domain::Zetlyn, flows, problems, results};
+
+#[derive(Serialize)]
+pub struct Need {
+    /// `answer`, `problem`, `proposal`, `approve`, `learned`, `results`.
+    pub kind: &'static str,
+    /// The task it belongs to (empty: the whole space).
+    pub mandate: String,
+    pub mandate_name: String,
+    /// The area of life it belongs to (the task's; empty: all of Zetlyn).
+    pub area: String,
+    pub title: String,
+    pub detail: String,
+    /// Unix seconds: since when.
+    pub at: i64,
+    /// What it is about: an item, a problem, a conversation and message, a block app's kind.
+    pub refs: Value,
+}
+
+/// How pressing a kind is (lower first).
+fn rank(kind: &str) -> u8 {
+    match kind {
+        "problem" => 0,
+        "answer" => 1,
+        "due" => 1,
+        "approve" => 2,
+        "agent" => 2,
+        "agent_answer" => 3,
+        "proposal" => 3,
+        "learned" => 4,
+        _ => 5,
+    }
+}
+
+pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
+    let o = domain::overview(z).await?;
+    let names: std::collections::HashMap<String, String> =
+        o["mandates"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v["name"].as_str().unwrap_or(k).to_string())).collect()).unwrap_or_default();
+    let name = |m: &str| names.get(m).cloned().unwrap_or_default();
+    let mut out = vec![];
+
+    for p in problems::list(z, None).await? {
+        out.push(Need {
+            area: String::new(),
+            kind: "problem",
+            mandate_name: name(&p.opened.mandate),
+            title: p.opened.title.clone(),
+            detail: format!("{}{}", p.opened.detail, if p.times > 1 { format!(" ({} times)", p.times) } else { String::new() }),
+            at: p.since,
+            refs: json!({ "problem": p.id, "item": p.opened.item, "items": p.items, "kind": p.opened.kind }),
+            mandate: p.opened.mandate,
+        });
+    }
+
+    for i in flows::items(z, json!({ "status": "waiting" })).await? {
+        let d = &i.data;
+        let title = [d["subject"].as_str(), d["title"].as_str(), d["name"].as_str()].into_iter().flatten().find(|s| !s.is_empty()).unwrap_or(&i.id).to_string();
+        let question = i.history.iter().rev().find_map(|s| s.output["question"].as_str().map(String::from)).unwrap_or_else(|| "Take it?".into());
+        let from = d["sender_name"].as_str().filter(|s| !s.is_empty()).or(d["sender"].as_str()).unwrap_or("");
+        out.push(Need {
+            area: String::new(),
+            kind: "answer",
+            mandate_name: name(&i.mandate),
+            title,
+            detail: if from.is_empty() { question } else { format!("From {from}. {question}") },
+            at: i.at,
+            refs: json!({ "item": i.id, "sender": d["sender"] }),
+            mandate: i.mandate,
+        });
+    }
+
+    for a in blockapps::list(z).await? {
+        if let (Some(p), None, false) = (&a.proposed, &a.approved, a.removed) {
+            out.push(Need {
+                area: String::new(),
+                kind: "approve",
+                mandate: String::new(),
+                mandate_name: String::new(),
+                title: format!("The building block “{}” waits for your OK", a.manifest.name),
+                detail: a.manifest.does.clone(),
+                at: p.at,
+                refs: json!({ "app": a.kind, "go": "/settings/advanced" }),
+            });
+        }
+    }
+
+    // Programs and MCP servers that wait for your OK (or changed since), and approved tools whose
+    // effects are not named yet (the gate holds them back until you do).
+    for p in crate::programs::list(z).await.unwrap_or_default() {
+        let changed = p.approved
+            && crate::programs::scripts(std::path::Path::new(&p.folder)).ok().is_some_and(|s| crate::programs::fingerprint(&p.folder, &p.command, &s) != p.fingerprint);
+        let unnamed = p.approved && p.effects.is_none();
+        if p.approved && !changed && !unnamed {
+            continue;
+        }
+        out.push(Need {
+            area: String::new(),
+            kind: "approve",
+            mandate: String::new(),
+            mandate_name: String::new(),
+            title: format!("The program “{}” waits for your OK", p.title),
+            detail: if changed { "It changed since you approved it: look at it again.".into() } else if unnamed { "Say what it does, so Zetlyn may run it.".into() } else { format!("It would run `{}` in {}.", p.command.join(" "), p.folder) },
+            at: p.at,
+            refs: json!({ "go": format!("/settings/tools/{}", crate::access::program(&p.name)) }),
+        });
+    }
+    for m in crate::mcp::servers(z).await.unwrap_or_default() {
+        if m.approved && m.effects.is_some() {
+            continue;
+        }
+        out.push(Need {
+            area: String::new(),
+            kind: "approve",
+            mandate: String::new(),
+            mandate_name: String::new(),
+            title: format!("The MCP server “{}” waits for your OK", m.name),
+            detail: if m.approved { "Say what its tools do, so Zetlyn may use them.".into() } else { format!("Started with `{}`.", m.command.join(" ")) },
+            at: m.at,
+            refs: json!({ "go": format!("/settings/tools/{}", crate::access::mcp(&m.name)) }),
+        });
+    }
+
+    for (id, m) in o["mandates"].as_object().into_iter().flatten() {
+        // Changes Zetlyn proposed in a conversation, not applied or discarded yet.
+        if let Some(list) = conversations::list(z, id).await?.as_array() {
+            for c in list {
+                let Some(cid) = c["id"].as_str() else { continue };
+                let Some(conv) = conversations::get(z, cid).await? else { continue };
+                for (n, msg) in conv.messages.iter().enumerate() {
+                    if let (Some(p), None) = (&msg.proposal, &msg.resolved) {
+                        out.push(Need {
+                            area: String::new(),
+                            kind: "proposal",
+                            mandate: id.clone(),
+                            mandate_name: name(id),
+                            title: p.summary.clone(),
+                            detail: format!("In the conversation “{}”", conv.title),
+                            at: msg.at,
+                            refs: json!({ "conversation": cid, "message": n }),
+                        });
+                    }
+                }
+            }
+        }
+        let _ = m;
+    }
+
+    // What Zetlyn learned about you and you have not looked at yet.
+    for s in crate::you::list(z, Some("new")).await? {
+        out.push(Need {
+            area: String::new(),
+            kind: "learned",
+            mandate: s.from.mandate.clone(),
+            mandate_name: name(&s.from.mandate),
+            title: s.text.clone(),
+            detail: if s.quote.is_empty() { String::new() } else { format!("From your words: “{}”", s.quote.chars().take(160).collect::<String>()) },
+            at: s.at,
+            refs: json!({ "statement": s.id, "kind": s.kind }),
+        });
+    }
+
+    // What Zetlyn learned about your world and you have not looked at yet; and what of it is due
+    // now (open loops within their lead time, overdue, or whose "Later" date has come).
+    if let Ok(w) = crate::world::get(z).await {
+        for l in crate::world::open_loops(&w, crate::world::today_days()).into_iter().filter(|l| l.due_now) {
+            let when = match l.days {
+                Some(d) if d < 0 => format!("{} day(s) overdue", -d),
+                Some(0) => "today".to_string(),
+                Some(d) => format!("in {d} day(s)"),
+                None => "you asked to be reminded".to_string(),
+            };
+            out.push(Need {
+                area: String::new(),
+                kind: "due",
+                mandate: String::new(),
+                mandate_name: String::new(),
+                title: l.name.clone(),
+                detail: format!("{}{}{}", if l.why.is_empty() { String::new() } else { format!("{}: ", l.why) }, when, if l.by.is_empty() { String::new() } else { format!(" ({})", l.by) }),
+                at: l.since,
+                refs: json!({ "thing": l.id, "kind": l.kind, "ball": l.ball }),
+            });
+        }
+        for t in w.things.values().filter(|t| t.new) {
+            let kind = match t.kind.as_str() {
+                "person" => "a person",
+                "project" => "a project",
+                "responsibility" => "a responsibility",
+                "commitment" => "something you promised",
+                "waiting" => "something you wait for",
+                "decision" => "a decision",
+                "agreement" => "a contract or agreement",
+                "asset" => "something you own",
+                "routine" => "a routine",
+                "opportunity" => "an opportunity",
+                "resource" => "a resource",
+                "organisation" => "an organisation",
+                _ => "your state",
+            };
+            out.push(Need {
+                area: String::new(),
+                kind: "learned",
+                mandate: t.from.mandate.clone(),
+                mandate_name: name(&t.from.mandate),
+                title: format!("{}{}", t.name, if t.note.is_empty() { String::new() } else { format!(": {}", t.note) }),
+                detail: format!("In your world, {kind}{}", if t.due.is_empty() { String::new() } else { format!(", by {}", t.due) }),
+                at: t.at,
+                refs: json!({ "thing": t.id, "kind": t.kind }),
+            });
+        }
+    }
+
+    // Other people's agents: requests that wait for your consent, answers you asked for.
+    for (kind, title, detail, at, refs) in crate::a2a::needs(z).await {
+        out.push(Need { kind: if kind == "agent" { "agent" } else { "agent_answer" }, mandate: String::new(), mandate_name: String::new(), area: String::new(), title, detail, at, refs });
+    }
+
+    // Messages left at your talking portraits, fetched by this Mac.
+    for (title, detail, at, refs) in crate::portrait::needs(z).await {
+        out.push(Need { kind: "portrait_message", mandate: String::new(), mandate_name: String::new(), area: String::new(), title, detail, at, refs });
+    }
+
+    // New results, one line per task.
+    let mut by_task: std::collections::BTreeMap<String, Vec<results::ResultView>> = Default::default();
+    for r in results::list(z, None, Some("new")).await? {
+        by_task.entry(r.kept.mandate.clone()).or_default().push(r);
+    }
+    for (m, list) in by_task {
+        let newest = list.iter().map(|r| r.kept.at).max().unwrap_or(0);
+        let titles: Vec<String> = list.iter().take(3).map(|r| r.kept.title.chars().take(80).collect()).collect();
+        out.push(Need {
+            area: String::new(),
+            kind: "results",
+            mandate_name: name(&m),
+            title: format!("{} new result{}", list.len(), if list.len() > 1 { "s" } else { "" }),
+            detail: titles.join(" · "),
+            at: newest,
+            refs: json!({ "count": list.len() }),
+            mandate: m,
+        });
+    }
+
+    // Each need in its area: the task's, or for what Zetlyn learned, the statement's.
+    let areas = crate::you::list(z, None).await.unwrap_or_default();
+    for n in &mut out {
+        n.area = if n.kind == "learned" {
+            areas.iter().find(|s| Some(s.id.as_str()) == n.refs["statement"].as_str()).map(|s| crate::you::area_of(s).to_string()).unwrap_or_default()
+        } else {
+            o["mandates"][&n.mandate]["space"].as_str().unwrap_or("").to_string()
+        };
+    }
+    out.sort_by(|a, b| rank(a.kind).cmp(&rank(b.kind)).then(b.at.cmp(&a.at)));
+    Ok(out)
+}

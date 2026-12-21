@@ -1,0 +1,9 @@
+# Zetlyn
+
+> Your life, less work. The open-source personal agent that manages your tasks, automates your routines and represents you — on your behalf, under your control. Zetlyn runs on the user's own computer with a local model, carries out mandates given in plain words as durable workflows, and speaks for its person to other people's agents over A2A 1.0, only with that person's consent.
+
+- Status: pre-alpha. Code: https://github.com/zetlynhq/assistant
+- Private data never leaves the user's computer. Mail and calendar access is read-only.
+- Never alone: paying, signing, deleting. Sending only after the person's consent.
+- Talking portraits: one-way, signed copies of what a person released; agents can ask them questions and leave sealed messages. Not hosted on zetlyn.com yet.
+- Contact: hello@zetlyn.com

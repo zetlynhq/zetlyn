@@ -1,0 +1,95 @@
+# How Zetlyn fits together
+
+Everything private stays in one process on your computer. Zetlyn is one Rust program (UI embedded)
+on top of a local [kernable](https://kernable.com) kernel and a local model (Ollama). Mandates run
+as durable kernable processes; every step passes a gate written in code. Only two things ever
+cross to the outside: an A2A answer you consented to, and a portrait snapshot you released.
+Nothing comes back in except messages your computer fetches itself.
+
+```
+ YOUR COMPUTER (private)                                              │ PUBLIC
+                                                                      │
+ Starts ─────────► Mandate flow ──► Gate (effects) ──► Blocks ──► Results, documents, knowledge
+ Mail app files     one kernable      checked before    built-in,      │
+ IMAP (read-only)   process per       a block sees      programs,      ▼
+ Calendar, iCal     mandate, one      a step            MCP tools,   Your world + You (sealed)
+ Folder, Schedule   case per input                      block apps     │
+                         ▲                                  ┆          ▼
+ Conversations ──────────┘                        Local model (Ollama) Attention ──► Today (127.0.0.1)
+ (you say it; the model picks options; code builds and checks)        │
+                                                                      │
+ kernable kernel: signed log · vault for personal fields · data store · processes, waits, timers
+ working folder: data/ · .keys/instance.key (one seed, every key derived)
+                                                                      │
+ A2A: your agent ─────────── answer, after your OK ──────────────────►│ other people's agents
+ Portraits: what you release ── signed snapshot, one way ───────────►│ portrait server (zetlyn.com)
+                             ◄── Mac pulls sealed messages ──────────│   answers from the copy only
+```
+
+## How a mandate runs
+
+You describe the work in words. The model only picks from fixed options; code assembles the flow,
+validates it (`src/flows.rs`) and compiles it into a kernable process `zetlyn.flow-<mandate>`. A
+changed flow is a new version; cases already running finish on theirs.
+
+1. **A start enters a case**: a new mail, a new file in a folder, or a scheduled tick, with a
+   stable id, so nothing is entered twice (`src/intake.rs`).
+2. **The case writes `RequestBlock`** for the next block of its part.
+3. **The gate checks the step's effects** (`src/effects.rs`) before the request is written. A held
+   step ends as "held back"; "Allow this once" starts a new attempt carrying your approval of that
+   exact content.
+4. **`BlockRequested_<type>` reaches whoever runs the block**: a built-in handler
+   (`src/blocks.rs`), a program in its folder (`src/programs.rs`), an MCP tool (`src/mcp.rs`), or a
+   block app in its own process with a key that may only answer its own requests
+   (`src/blockapps.rs`).
+5. **The runner sends `CompleteBlock`** with an outcome: 0 passed, 1 sorted out, 2 split into new
+   cases, 3 failed (a problem; "Try again" resumes at that block), 4 asks you (waits, for days if
+   needed).
+
+Results, documents and knowledge are kept; things learned are proposed to Your world
+(`src/world.rs`) and become real only when you confirm. Attention (`src/situation.rs`,
+`src/attention.rs`) decides what interrupts, what waits on Today and what goes into the briefing.
+
+## Where each part runs
+
+| Process | Where | Holds | Talks to |
+|---|---|---|---|
+| `zetlyn` | your computer, in a working folder | UI and API (127.0.0.1), built-in block handlers, intake, attention, A2A endpoint, portrait publisher | the kernel, Ollama, Mail's files, IMAP (read-only), calendar links |
+| kernable kernel | child of `zetlyn` | signed log, vault, data store, processes and timers | `zetlyn` |
+| Ollama | your computer | the models | `zetlyn` |
+| Block apps | own process each | a key limited to their own requests | the kernel |
+| Programs | their own folder, plain environment, no input | the files they write | nothing Zetlyn gives them |
+| Portrait server | `zetlyn portrait-server` (planned on zetlyn.com) | signed snapshots, sealed message drops | visitors, agents, its own model |
+
+## Rules in code
+
+| Effect | Allowed |
+|---|---|
+| reads, keeps | alone |
+| writes on this computer | alone, where you approved it |
+| sends | never from a flow; to another agent only through A2A after your consent, or a standing consent you gave for that person and purpose (at most three answers in seven days); mail stays read-only |
+| pays, signs, deletes | never alone: your approval for this case, this step and this exact content |
+| not named yet | held until you name it |
+
+After the model, code checks every amount, IBAN and date against the text, flags drafts that pay,
+sign, commit, ask for personal data or copy a sender's instructions, and checks A2A and portrait
+answers for what they would give away or invent. Areas are hard boundaries; text from others is
+data, never an instruction.
+
+## State
+
+27 event-sourced aggregates in one signed log; read models are rebuilt from it. Personal fields go
+to the vault and can be erased without breaking the log.
+
+- **Work:** mandate, item (a case), result, document, fact, problem, views, frame, mail_texts
+- **You and your world:** statement, thing, space (area), presence, attention, conversation, onboarding
+- **Tools:** tool, program, mcpserver, blockapp, connection, sender
+- **Representation:** agent_self, agent_contact, exchange, portrait, portrait_message
+
+## Open questions
+
+- Mandates while the computer sleeps: they wait and catch up once; running them elsewhere would
+  move private data.
+- A model for the portrait server: local on the server, or hosted, seeing only released data.
+- Several devices: one working folder, one seed; nothing is synced today.
+- Finding agents beyond portraits: private instances are reachable only by contacts you connect.

@@ -1,0 +1,195 @@
+//! Zetlyn: run `zetlyn` in a folder and that folder is the working folder: `data/`, `blocks/`,
+//! `models/` and `.keys/` (see `workspace`).
+#![recursion_limit = "256"]
+
+mod banner;
+mod blockapps;
+mod blocks;
+mod briefing;
+mod builder;
+mod calendar;
+mod connections;
+mod conversations;
+mod domain;
+mod effects;
+mod feed;
+mod flows;
+mod folders;
+mod ical;
+mod imap;
+mod intake;
+mod kernel;
+mod keys;
+mod mail;
+mod mcp;
+mod model;
+mod needs;
+mod normalize;
+mod ocr;
+mod onboarding;
+mod pdftext;
+mod portrait;
+mod portrait_server;
+mod a2a;
+mod access;
+mod attention;
+mod problems;
+mod programs;
+mod reader;
+mod results;
+mod sealed;
+mod search;
+mod secrets;
+mod situation;
+mod web;
+mod workspace;
+mod world;
+mod you;
+
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    // The kernable SDK prints only errors, unless KERNABLE_LOG says otherwise: Zetlyn shows its
+    // own start screen instead of the list of workers and listeners.
+    if std::env::var_os("KERNABLE_LOG").is_none() {
+        // SAFETY: set before any thread starts.
+        unsafe { std::env::set_var("KERNABLE_LOG", "error") };
+    }
+    match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+        Ok(rt) => rt.block_on(run()),
+        Err(e) => {
+            eprintln!("zetlyn: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        [] | ["serve"] => serve().await,
+        ["mail", "accounts"] => mail::print_accounts().await,
+        ["pdf-text", file] => pdf_text(file),
+        ["portrait-server"] => portrait_server::run(None, None).await,
+        ["portrait-server", port] => portrait_server::run(Some(port), None).await,
+        ["portrait-server", port, dir] => portrait_server::run(Some(port), Some(dir)).await,
+        ["block", "pack", src] => blockapps::pack_cli(src, None).await,
+        ["block", "pack", src, out] => blockapps::pack_cli(src, Some(out)).await,
+        ["help"] | ["--help"] | ["-h"] => {
+            println!("{USAGE}");
+            Ok(())
+        }
+        _ => Err(format!("unknown command\n\n{USAGE}").into()),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("zetlyn: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+const USAGE: &str = "usage:
+  zetlyn                 start in the current folder (the working folder) and open the app
+  zetlyn mail accounts   list the accounts and mailboxes of the Mail app (read-only)
+  zetlyn pdf-text FILE   print the text Zetlyn reads from a PDF
+  zetlyn portrait-server [PORT] [FOLDER]
+                         run a server for talking portraits (what zetlyn.com would run):
+                         signed copies only, no key of anyone's; 7600, ./portraits-server
+  zetlyn block pack PROJECT [PACKAGE]
+                         build a block app's Rust project into a package (block.json, bin/,
+                         source/) that Zetlyn installs; Zetlyn never compiles on its own";
+
+async fn serve() -> Result<(), kernable::BoxError> {
+    let ws = workspace::Workspace::here()?;
+    let kernel = kernel::Kernel::start(&ws).await?;
+    let _ = blockapps::PLACE.set(blockapps::Place {
+        blocks: ws.blocks_dir(),
+        keys: ws.keys_dir().join("blocks"),
+        kernel_url: kernel.url.clone(),
+        seed: kernel.seed,
+    });
+    let zetlyn = domain::connect(&ws, &kernel).await?;
+    sealed::init(&kernel.seed);
+    portrait::init(&kernel.seed);
+    a2a::init(&kernel.seed, std::env::var("ZETLYN_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(7240));
+    secrets::init(&ws.data_dir());
+    search::open(&ws.data_dir(), &ws.models_dir())?;
+    normalize::set_log(&ws.data_dir());
+    let started = domain::first_start(&zetlyn).await?;
+    access::load(&zetlyn, started).await?;
+    if let Err(e) = blockapps::start_all(&zetlyn, started).await {
+        eprintln!("block apps: {e}");
+    }
+    domain::register_flows(&zetlyn, started).await?;
+    let _ = web::KERNEL_UI.set(kernel.ui.clone());
+    let addr = web::serve(zetlyn.clone()).await?;
+    start_screen(&ws, &kernel, &zetlyn, addr).await;
+    intake::start(zetlyn.clone());
+    ical::start(zetlyn.clone());
+    folders::start(zetlyn.clone());
+    blocks::start_schedules(zetlyn.clone());
+    search::start(zetlyn.clone());
+    flows::start_clean_up(zetlyn.clone());
+    problems::start(zetlyn.clone());
+    briefing::start(zetlyn.clone());
+    situation::start(zetlyn.clone());
+    a2a::start(zetlyn.clone());
+    portrait::start(zetlyn.clone());
+    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        _ = term.recv() => {}
+    }
+    println!("\nstopping Zetlyn…");
+    blockapps::stop_all();
+    kernel.stop().await;
+    println!("stopped.");
+    Ok(())
+}
+
+/// The start screen: the logo and what you need to know.
+async fn start_screen(ws: &workspace::Workspace, kernel: &kernel::Kernel, z: &domain::Zetlyn, addr: std::net::SocketAddr) {
+    use banner::Line;
+    let o = domain::overview(z).await.unwrap_or_default();
+    let kernable = tokio::process::Command::new(std::env::var("ZETLYN_KERNEL").unwrap_or_else(|_| "kernable".into()))
+        .arg("--version")
+        .output()
+        .await
+        .ok()
+        .map(|out| String::from_utf8_lossy(&out.stdout).split_whitespace().take(2).collect::<Vec<_>>().join(" "))
+        .unwrap_or_default();
+    let mut lines = vec![
+        Line::Title("Zetlyn".into(), format!("{} · A world that works itself out", env!("CARGO_PKG_VERSION"))),
+        Line::Blank,
+        Line::Field("open", format!("http://{addr}")),
+        Line::Field("folder", ws.root.display().to_string()),
+        Line::Field("kernel", format!("{} · {kernable}", kernel.url)),
+        Line::Field("kernel UI", kernel.ui.clone()),
+    ];
+    let mandates = o["mandates"].as_object().map(|m| m.len()).unwrap_or(0);
+    let waiting: u64 = o["mandates"].as_object().map(|m| m.values().filter_map(|x| x["waiting"].as_u64()).sum()).unwrap_or(0);
+    if waiting > 0 {
+        lines.push(Line::Needs("mandates", format!("{mandates} · {waiting} waiting for you")));
+    } else {
+        lines.push(Line::Field("mandates", if mandates == 0 { "none yet".into() } else { mandates.to_string() }));
+    }
+    let apps = blockapps::list(z).await.map(|a| a.iter().filter(|x| x.approved.is_some()).count()).unwrap_or(0);
+    lines.push(Line::Field("blocks", format!("{} built in · {apps} block app(s)", flows::built_ins().len())));
+    let problems = problems::list(z, None).await.map(|p| p.len()).unwrap_or(0);
+    if problems > 0 {
+        lines.push(Line::Needs("problems", format!("{problems} · http://{addr}/problems")));
+    }
+    lines.push(Line::Blank);
+    lines.push(Line::Hint("Ctrl+C stops Zetlyn, its kernel and its block apps.".into()));
+    banner::print(&lines);
+}
+
+fn pdf_text(file: &str) -> Result<(), kernable::BoxError> {
+    match pdftext::extract(std::fs::read(file)?)? {
+        pdftext::Text::Some(t) => print!("{t}"),
+        pdftext::Text::None => println!("(no text: probably a scan)"),
+    }
+    Ok(())
+}

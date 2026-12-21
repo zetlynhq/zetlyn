@@ -1,0 +1,195 @@
+# Zetlyn
+
+**Your life, less work.** The open-source personal agent that manages your tasks, automates your
+routines and represents you — on your behalf, under your control.
+
+> **Pre-alpha.** It runs and is tested, but it is not ready for everyday use: there is no
+> installer, formats still change without migration, and it is built and run on macOS first.
+> MIT licensed. Website: [zetlyn.com](https://zetlyn.com) · How it fits together:
+> [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Your personal agent: you hand it work as **mandates** (they live in **areas of life**: Personal,
+Family, a company, a goal); it reads through **connections** (Mail and Calendar on this Mac, mail
+accounts over IMAP with an app password, calendar links; as many as you like, read-only), keeps a model of **your world**, shows on **Today** only what needs you,
+and talks to other people's agents over **A2A**, with your consent first. See [PRODUCT.md](PRODUCT.md): vision, rules, decisions, how it works, where it stands and how it got here, and in its appendix the concept as people see it (the same text as the app's page "How Zetlyn works"); [USE-CASES.md](USE-CASES.md): the real cases, with checks.
+
+Zetlyn runs on [kernable](https://kernable.com) and uses it unchanged.
+
+## Requirements
+
+- **kernable**, next to Zetlyn: `./get-kernable.sh` puts the kernable release Zetlyn is built for
+  (0.6.0, checked against its checksum) into `target/release/`, beside `zetlyn`. No installation
+  needed. Zetlyn takes `ZETLYN_KERNEL=/path/to/kernable` if set, else the `kernable` next to its
+  own executable, else the one on the PATH.
+- **Rust** (to build Zetlyn).
+- **Ollama** with `qwen3:8b` for the local model.
+- Optional, for search by meaning: the embedding model **multilingual-e5-small** (about 490 MB).
+  Zetlyn downloads it when you ask: in the last step of the first setup, or later in
+  Space settings → Model. It runs locally. Without it, search works by words only.
+- Optional, to correct spelling and grammar before the model: **qwen3:0.6b** in Ollama (about
+  520 MB, downloadable in Space settings → Model, then switched on there).
+- Optional, to read scans and photos: **text recognition** (PaddleOCR PP-OCRv5 detection and
+  Latin recognition, about 13 MB, run in Rust on RTen; no macOS library). Downloaded when you ask
+  in Settings → Models → Text recognition, each file checked against a fixed checksum. It reads
+  German with ä, ö, ü, ß and € and 31 other Latin-alphabet languages. Without it, Zetlyn reads
+  only PDFs that have a text layer.
+- **macOS Mail** for reading mail, read-only. Zetlyn reads Mail's local store
+  (`~/Library/Mail/V10`), so the program that starts Zetlyn (e.g. your terminal) needs
+  **Full Disk Access** (System Settings → Privacy & Security). macOS also asks once whether
+  Zetlyn may control Mail (for the account names). Zetlyn needs no passwords and never sends,
+  moves or deletes mail.
+
+## The working folder
+
+Zetlyn works in the folder it is started in:
+
+- `data/`: the data. The kernel's event log (`events.db`), vault (`vault.db`), snapshots
+  (`snapshots.db`), the data store with all documents (`files/`) and the kernel's log
+  (`kernel.log`); Zetlyn's search index (`search.db`, rebuilt by itself). The `-wal`, `-shm`
+  and `.lock` files beside them are SQLite's and kernable's own.
+- `blocks/`: installed block apps, their shared Rust build folder, blocks built with Claude Code.
+- `models/`: models downloaded on request (search by meaning; text recognition in `models/ocr/`).
+- `.keys/`: the keys. **`.keys/instance.key` is the one key that matters**: Zetlyn derives every
+  other key from it (the root key that signs grants stays in memory; `root.pub`,
+  `app.key`/`app.grant` and `blocks/…` are written again at every start). Back up `data/` and
+  this one file; never replace it.
+
+Zetlyn starts only in an empty folder or in an existing working folder (it has
+`.keys/instance.key`); anywhere else it refuses, so it never spreads files into a folder.
+
+## Run
+
+```sh
+cargo build --release
+./get-kernable.sh          # once: kernable next to zetlyn
+cd /path/to/your/working/folder
+/path/to/target/release/zetlyn
+```
+
+The app opens at http://127.0.0.1:7240 (`ZETLYN_PORT` to change it); kernable's own read-only
+dashboard at http://127.0.0.1:7241 (`ZETLYN_KERNEL_UI`). Stop with Ctrl+C: running work finishes
+and the kernel stops with it.
+
+For trying things out there is a helper next to the repo (not part of it):
+
+```sh
+../run-assistant-test.sh           # build, get kernable, run it in ../assistant-test, open the app
+../run-assistant-test.sh --reset   # the same, starting from scratch (keeps .keys/ and models/)
+```
+
+`ZETLYN_TEST_DIR` and `ZETLYN_PORT` change the folder and the port.
+
+Other commands:
+
+```sh
+zetlyn mail accounts       # list Mail accounts and mailboxes (read-only; asks macOS once)
+zetlyn pdf-text FILE       # print the text Zetlyn reads from a PDF
+zetlyn block pack PROJECT [PACKAGE]   # build a block app's Rust project into a package
+zetlyn help
+```
+
+## How a task runs
+
+A task (mandate) runs as a **flow**: a start, then blocks, run as one kernable process. You set
+it up by telling Zetlyn in words; the flow editor shows and changes it.
+
+**Starts:**
+
+- **New mail**: new received mail (with PDFs, or all mail) from the mail connections the mandate names, else from every mail connection of its area. Each connection (Settings → Connections) has its own accounts, area, cycle and filters.
+- **Schedule**: on a rhythm or at a time of day (optionally weekdays only); with **For each**, once
+  per value (e.g. per person).
+- **Folder**: each new file in a folder on this Mac, subfolders too (PDFs, scans, photos, text);
+  optionally also the files already there. Read only: nothing is changed, moved or deleted. It has
+  its own access switch, "Folders on this Mac".
+
+**The 11 built-in blocks**, general steps set by their settings:
+
+| Block | What it does |
+|---|---|
+| Fetch from the web | Reads a feed, or a web page's readable text (no login, no cookies); a page goes on only when its text changed |
+| Attachments | Keeps a mail's PDFs; each goes on alone |
+| Run a program | Runs a program you approved (Settings → Tools); files it writes can go with the result. Never anything that sends |
+| MCP tool | Calls a tool of an MCP server you approved |
+| Check files are recent | Flags files older than their days under Needs you |
+| Model sorts | The local model gives a label (and drops the ones you name), or judges a question |
+| Model reads out | The model copies named fields out of the text; every value is checked against the text |
+| Model writes | A summary, or a reply draft that stays in Zetlyn (never in Mail, never sent) |
+| Filter | Tests on a field: is new, changed, a limit like "under 500" compared as a number |
+| Ask you | Waits for your answer under Needs you |
+| Keep | Keeps the document or result; can propose an open thing with its date to Your world |
+
+Text is read when a block needs it: mail text, PDF text, and scans or photos through text
+recognition. The invoice template, for example: New mail → Ask you → Attachments → Model sorts
+→ Model reads out (invoice fields) → Keep.
+
+**Block apps** are for what the built-in blocks cannot do. They come as **packages**: a folder
+with `block.json` (what it does, what it reaches, `start` and `test`), the finished program in
+`bin/` and its source in `source/` to read. Zetlyn never compiles a block on its own; a block's
+Rust project becomes a package with
+
+```sh
+zetlyn block pack examples/blocks/sample_news sample_news-package
+```
+
+(needs [Rust](https://rustup.rs) where you pack, not where it runs). Install a package under
+⚙ Space settings → Building blocks → "Install a block app from a folder", run its tests, approve
+it. With Claude Code installed and logged in, the same page builds new blocks from a description;
+Zetlyn packs Claude Code's project itself. (Python blocks: a package of scripts, with
+`"language": "python"`, `start` like `["uv", "run", "block.py"]`.)
+
+## The app
+
+- **Today:** what needs you (at most three, grouped), today's appointments, Taken care of, Ahead,
+  the next briefing, and whether Zetlyn has everything in view. Modes: normal, focused, away.
+- **Mandates**, **Your world** (people, promises, contracts, what you wait for), **Activity** (what
+  Zetlyn did, what you decided, what passed between agents; `/activity?who=agents`).
+- **Settings:** Connections (Mail, Calendar, other people's agents), **Your agent** (A2A: its card,
+  key, rules, standing consents, history), Tools, Areas, Models, Daily, About.
+- **The demo** (`/demo`, also before the model is set up): three fictional friends' agents and
+  yours agree a dinner, in real signed A2A messages.
+
+## Other people's agents (A2A)
+
+Zetlyn speaks A2A 1.0 (JSON-RPC): its signed Agent Card is at
+`http://127.0.0.1:7240/.well-known/agent-card.json`, its endpoint at `/a2a` (`SendMessage`,
+`GetTask`, `CancelTask`). Only agents you connected (Settings → Connections → Other people's
+agents; compare the key's fingerprint) are heard, each request signed by their key. They may ask
+for gift ideas, when you are free, or a question; per agent and purpose you choose: not shared, ask
+me each time, or answer alone (your standing consent, at most three times a week; never for
+questions). Answers are made here from only what the purpose may use and checked in code before
+they go. You can ask other agents, and **find a date together**: their free times are met with
+yours here. For now agents reach each other on this Mac only (Zetlyn listens on loopback); across
+devices: talking portraits on zetlyn.com (planned: a one-way copy of what you release, no way back
+to your Mac). To try it, run a second Zetlyn in another folder with
+another `ZETLYN_PORT` and connect the two. `tests/a2a-e2e.sh` does that on its own: three instances in
+temporary folders, ten checks (signed cards, strangers and unsigned calls refused, "not shared",
+consent first, standing consent at most three times a week, the demo), about 15 seconds.
+
+## Talking portraits
+
+Settings → **Portraits**: tick what a portrait may know (statements about you, things of your
+world, documents), check what would go out (what looks private, and how it answers a stranger's
+prying), publish it to a portrait server. People and agents ask it there; it answers from that
+copy alone and takes messages, sealed to your Mac, which fetches them itself. No way back to your
+Mac. The server is the same program: `zetlyn portrait-server [PORT] [FOLDER]` (7600 and
+`./portraits-server` by default; model from `ZETLYN_PORTRAIT_MODEL`). `ZETLYN_PORTRAIT_SERVER` sets
+the server new portraits use. `tests/portraits-e2e.py` checks it all on this Mac (19 checks, about
+2 minutes, needs qwen3:8b).
+
+## Mail accounts and calendar links
+
+Settings → Connections → Add a mail connection → **Mail account (IMAP)**: your address and an app
+password (Gmail, iCloud, Outlook, GMX, web.de give one); the server is filled in for known
+providers, the login is tried first. Zetlyn's IMAP client knows only reading commands and never
+marks mail as read. **Calendar link (iCal)**: a calendar's secret iCal address, read every 15
+minutes. Passwords and links stay on this Mac in one sealed file (`data/secrets.sealed`), never in
+the log. `tests/connections-e2e.py` checks both against a fake server with made-up mail (15
+checks, about 20 seconds; build first).
+
+## What Zetlyn never does
+
+It sends nothing without your consent first (to other agents only what you sent or allowed; no
+mail, no drafts in Mail), changes nothing in Mail, Calendar or your folders,
+and never pays, signs or deletes on its own. Text that is forwarded or pasted in never becomes an
+action. Every read of mail, files and the web is recorded. See [PRODUCT.md](PRODUCT.md) for the
+rules.

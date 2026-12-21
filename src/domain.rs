@@ -1,0 +1,774 @@
+//! Zetlyn's domain on kernable: spaces, mandates and documents (first cut). Knowledge, history and every
+//! change are events; the event log versions them.
+
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+};
+
+use kernable::{App, Kernable, NewEvent, Options, Outcome, Query, Rejected, Submit, domain};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::{flows::Flow, kernel::Kernel, reader::DocumentRead, workspace::Workspace};
+
+pub const DOMAIN: &str = "zetlyn";
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Space {
+    created: bool,
+    name: String,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Mandate {
+    opened: bool,
+    space: String,
+    name: String,
+    paused: bool,
+    deleted: bool,
+}
+
+/// You changed a mandate's name, goal or kind.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct MandateChanged {
+    pub name: String,
+    pub goal: String,
+    pub kind: String,
+}
+
+/// How long the mandate's finished runs stay in the list (days; 0: always). Results, documents
+/// and the signed log are not touched.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct KeepRunsSet {
+    pub days: u32,
+}
+
+/// Finished runs stay 30 days unless the mandate says otherwise.
+pub const KEEP_RUNS_DAYS: u32 = 30;
+
+/// A mandate was paused, resumed or deleted, with when (unix seconds).
+#[derive(Clone, Serialize, Deserialize)]
+pub struct MandateStateChanged {
+    pub at: i64,
+}
+
+/// A document: a file in the data store under `key`, its SHA-256 the aggregate's id.
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Document {
+    added: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct DocumentData {
+    pub space: String,
+    pub mandate: String,
+    pub name: String,
+    /// The file's key in the data store (domain `zetlyn`).
+    pub key: String,
+    pub sha256: String,
+    pub size: u64,
+    pub content_type: String,
+    pub source: Source,
+}
+
+/// Where a document came from.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Source {
+    /// `mail` for now.
+    pub kind: String,
+    pub account: String,
+    pub mailbox: String,
+    /// Mail's id of the message.
+    pub message: i64,
+    pub sender: String,
+    pub sender_name: String,
+    pub subject: String,
+    /// Unix seconds.
+    pub received: i64,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct SpaceData {
+    name: String,
+    /// `personal`, `family`, `company`, `goal` or `other`.
+    #[serde(default = "personal")]
+    kind: String,
+    /// For a goal: what it is, and by when (`YYYY-MM-DD`).
+    #[serde(default)]
+    goal: String,
+    #[serde(default)]
+    until: String,
+}
+
+fn check_area(a: &SpaceData) -> Result<(), Rejected> {
+    if a.name.trim().is_empty() || a.name.len() > 80 {
+        return Err(Rejected::new("an area needs a name (up to 80 characters)"));
+    }
+    if !AREA_KINDS.contains(&a.kind.as_str()) {
+        return Err(Rejected::new("kind: personal, family, company, goal or other"));
+    }
+    if !a.until.is_empty() && !(a.until.len() == 10 && a.until.chars().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() })) {
+        return Err(Rejected::new("until: a date like 2027-03-31"));
+    }
+    Ok(())
+}
+
+fn personal() -> String {
+    "personal".into()
+}
+
+/// The kinds of areas of life.
+pub const AREA_KINDS: [&str; 5] = ["personal", "family", "company", "goal", "other"];
+
+/// The personal area: the space Zetlyn starts with (its id stays `default`).
+pub const PERSONAL: &str = "default";
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct MandateData {
+    pub space: String,
+    pub name: String,
+    pub kind: String,
+    pub goal: String,
+    /// What the mandate needs from outside, e.g. `mail`.
+    #[serde(default)]
+    pub needs: Vec<String>,
+}
+
+/// The model a space works with, set once the setup's test passed.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ModelSet {
+    /// `ollama` for now.
+    pub provider: String,
+    pub host: String,
+    pub model: String,
+    /// Where the space's data may go: `local-only` for now.
+    pub data_rule: String,
+    pub tokens_per_second: f64,
+    /// Unix seconds.
+    pub tested_at: i64,
+}
+
+/// What the dashboard shows, kept by the read model `overview`.
+#[derive(Clone, Default, Serialize)]
+struct Overview {
+    spaces: BTreeMap<String, SpaceRow>,
+    mandates: BTreeMap<String, MandateRow>,
+}
+
+#[derive(Clone, Serialize)]
+struct SpaceRow {
+    name: String,
+    kind: String,
+    goal: String,
+    until: String,
+    model: Option<ModelSet>,
+    /// Text normalization before the model (see `normalize`).
+    normalize: bool,
+    /// The morning briefing: when, and whether a notification tells you.
+    briefing: Value,
+}
+
+#[derive(Clone, Serialize)]
+struct MandateRow {
+    space: String,
+    name: String,
+    kind: String,
+    goal: String,
+    needs: Vec<String>,
+    documents: usize,
+    flow: Option<Flow>,
+    paused: bool,
+    keep_runs_days: u32,
+}
+
+/// A mandate's flow was set or changed.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct FlowSet {
+    pub flow: Flow,
+}
+
+#[derive(Clone)]
+pub struct Zetlyn {
+    pub kernable: Kernable,
+}
+
+impl Zetlyn {
+    /// Submits a command. "Committed, but not every listener has caught up" (the blocks may be
+    /// busy, e.g. while the model reads) is committed: the read models follow shortly.
+    pub async fn submit(&self, cmd: Submit) -> Result<Outcome, kernable::Error> {
+        match self.kernable.submit(cmd).await {
+            Err(kernable::Error::NotSettled(events)) => Ok(Outcome::Committed(events)),
+            other => other,
+        }
+    }
+}
+
+pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernable::BoxError> {
+    let d = domain(DOMAIN);
+
+    let space = d.aggregate("space", Space::default());
+    space.apply("SpaceCreated", |s, data: SpaceData, _evt, _ctx| {
+        s.created = true;
+        s.name = data.name;
+    });
+    // Each start of Zetlyn is on record; its position tells when the read models have caught up.
+    space.apply("ZetlynStarted", |_s, _e: Value, _evt, _ctx| {});
+    space.apply("NormalizeSet", |_s, _e: Value, _evt, _ctx| {});
+    space.apply("BriefingSet", |_s, _e: Value, _evt, _ctx| {});
+    space.command("SetBriefing", |_s, e: Value, _cmd, _ctx| {
+        let t = e["time"].as_str().unwrap_or("");
+        let ok = t.is_empty() || (t.len() == 5 && &t[2..3] == ":" && t[..2].parse::<u8>().is_ok_and(|h| h < 24) && t[3..].parse::<u8>().is_ok_and(|m| m < 60));
+        if !ok || !e["notify"].is_boolean() {
+            return Err(Rejected::new("time like 07:30 (empty: off), notify true or false"));
+        }
+        Ok(vec![NewEvent::new("BriefingSet", e)])
+    });
+    space.command("SetNormalize", |_s, e: Value, _cmd, _ctx| {
+        if !e["on"].is_boolean() {
+            return Err(Rejected::new("on: true or false"));
+        }
+        Ok(vec![NewEvent::new("NormalizeSet", e)])
+    });
+    space.command("NoteStart", |_s, e: Value, _cmd, _ctx| Ok(vec![NewEvent::new("ZetlynStarted", e)]));
+    space.apply("AreaChanged", |s, data: SpaceData, _evt, _ctx| s.name = data.name);
+    space.command("ChangeArea", |s, data: SpaceData, _cmd, _ctx| {
+        if !s.created {
+            return Err(Rejected::new("no such area"));
+        }
+        check_area(&data)?;
+        Ok(vec![NewEvent::new("AreaChanged", data)])
+    });
+    space.command("CreateSpace", |s, data: SpaceData, _cmd, _ctx| {
+        if s.created {
+            return Err(Rejected::new("space exists").code("exists"));
+        }
+        check_area(&data)?;
+        if data.name.trim().is_empty() {
+            return Err(Rejected::new("a space needs a name"));
+        }
+        Ok(vec![NewEvent::new("SpaceCreated", data)])
+    });
+    space.apply("ModelSet", |_s, _data: ModelSet, _evt, _ctx| {});
+    space.command("SetModel", |s, data: ModelSet, _cmd, _ctx| {
+        if !s.created {
+            return Err(Rejected::new("no such space"));
+        }
+        if data.provider != "ollama" || data.data_rule != "local-only" {
+            return Err(Rejected::new("only a local model through Ollama for now"));
+        }
+        if data.model.trim().is_empty() {
+            return Err(Rejected::new("which model?"));
+        }
+        Ok(vec![NewEvent::new("ModelSet", data)])
+    });
+
+    let mandate = d.aggregate("mandate", Mandate::default());
+    mandate.apply("MandateOpened", |m, data: MandateData, _evt, _ctx| {
+        m.opened = true;
+        m.space = data.space;
+        m.name = data.name;
+    });
+    mandate.apply("MandateChanged", |m, e: MandateChanged, _evt, _ctx| m.name = e.name);
+    mandate.apply("MandatePaused", |m, _e: MandateStateChanged, _evt, _ctx| m.paused = true);
+    mandate.apply("MandateResumed", |m, _e: MandateStateChanged, _evt, _ctx| m.paused = false);
+    mandate.apply("MandateDeleted", |m, _e: MandateStateChanged, _evt, _ctx| m.deleted = true);
+    let live = |m: &Mandate| -> Result<(), Rejected> {
+        if !m.opened || m.deleted {
+            return Err(Rejected::new("no such task"));
+        }
+        Ok(())
+    };
+    mandate.command("ChangeMandate", move |m, e: MandateChanged, _cmd, _ctx| {
+        live(m)?;
+        if !matches!(e.kind.as_str(), "one-off" | "ongoing") {
+            return Err(Rejected::new("kind is one-off or ongoing"));
+        }
+        if e.name.trim().is_empty() || e.goal.trim().is_empty() {
+            return Err(Rejected::new("a task needs a name and a goal"));
+        }
+        Ok(vec![NewEvent::new("MandateChanged", e)])
+    });
+    mandate.apply("KeepRunsSet", |_m, _e: KeepRunsSet, _evt, _ctx| {});
+    mandate.command("SetKeepRuns", move |m, e: KeepRunsSet, _cmd, _ctx| {
+        live(m)?;
+        if e.days > 3650 {
+            return Err(Rejected::new("at most 3650 days (0: always)"));
+        }
+        Ok(vec![NewEvent::new("KeepRunsSet", e)])
+    });
+    mandate.apply("MandateAreaSet", |_m, _e: Value, _evt, _ctx| {});
+    mandate.command("SetMandateArea", move |m, e: Value, _cmd, _ctx| {
+        live(m)?;
+        if e["space"].as_str().is_none_or(|s| s.is_empty()) {
+            return Err(Rejected::new("which area?"));
+        }
+        Ok(vec![NewEvent::new("MandateAreaSet", e)])
+    });
+    mandate.command("PauseMandate", move |m, e: MandateStateChanged, _cmd, _ctx| {
+        live(m)?;
+        if m.paused {
+            return Ok(vec![]);
+        }
+        Ok(vec![NewEvent::new("MandatePaused", e)])
+    });
+    mandate.command("ResumeMandate", move |m, e: MandateStateChanged, _cmd, _ctx| {
+        live(m)?;
+        if !m.paused {
+            return Ok(vec![]);
+        }
+        Ok(vec![NewEvent::new("MandateResumed", e)])
+    });
+    mandate.command("DeleteMandate", move |m, e: MandateStateChanged, _cmd, _ctx| {
+        live(m)?;
+        Ok(vec![NewEvent::new("MandateDeleted", e)])
+    });
+    mandate.command("OpenMandate", |m, data: MandateData, _cmd, _ctx| {
+        if m.opened {
+            return Err(Rejected::new("task exists").code("exists"));
+        }
+        if !matches!(data.kind.as_str(), "one-off" | "ongoing") {
+            return Err(Rejected::new("kind is one-off or ongoing"));
+        }
+        if data.name.trim().is_empty() || data.goal.trim().is_empty() {
+            return Err(Rejected::new("a task needs a name and a goal"));
+        }
+        Ok(vec![NewEvent::new("MandateOpened", data)])
+    });
+    mandate.apply("FlowSet", |_m, _f: FlowSet, _evt, _ctx| {});
+    mandate.command("SetFlow", |m, f: FlowSet, _cmd, _ctx| {
+        if !m.opened {
+            return Err(Rejected::new("no such task"));
+        }
+        for seg in &f.flow.segments {
+            for b in &seg.blocks {
+                // A block app not approved yet is allowed: the flow waits for it (nothing enters).
+                let plain = !b.kind.is_empty() && b.kind.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+                if crate::flows::block_type(&b.kind).is_none() && !plain {
+                    return Err(Rejected::new(format!("unknown block type {}", b.kind)));
+                }
+            }
+        }
+        Ok(vec![NewEvent::new("FlowSet", f)])
+    });
+
+    let document = d.aggregate("document", Document::default());
+    document.apply("DocumentAdded", |doc, _data: DocumentData, _evt, _ctx| {
+        doc.added = true;
+    });
+    document.command("AddDocument", |doc, data: DocumentData, cmd, _ctx| {
+        if doc.added {
+            return Err(Rejected::new("document exists").code("exists"));
+        }
+        if cmd.aggregate_id != data.sha256 {
+            return Err(Rejected::new("a document's id is its SHA-256"));
+        }
+        Ok(vec![NewEvent::new("DocumentAdded", data)])
+    });
+    // Reading again replaces the earlier reading; the log keeps both.
+    document.apply("DocumentRead", |_doc, _data: DocumentRead, _evt, _ctx| {});
+    document.command("ReadDocument", |doc, data: DocumentRead, _cmd, _ctx| {
+        if !doc.added {
+            return Err(Rejected::new("no such document"));
+        }
+        Ok(vec![NewEvent::new("DocumentRead", data)])
+    });
+
+    let state = Arc::new(Mutex::new(Overview::default()));
+    let overview = d.read_model("overview");
+    let st = Arc::clone(&state);
+    overview.on("AreaChanged", move |data: SpaceData, evt, _ctx| {
+        if let Some(s) = st.lock().unwrap().spaces.get_mut(&evt.aggregate_id) {
+            s.name = data.name;
+            s.kind = data.kind;
+            s.goal = data.goal;
+            s.until = data.until;
+        }
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
+    overview.on("MandateAreaSet", move |e: Value, evt, _ctx| {
+        if let (Some(m), Some(a)) = (st.lock().unwrap().mandates.get_mut(&evt.aggregate_id), e["space"].as_str()) {
+            m.space = a.into();
+        }
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
+    overview.on("SpaceCreated", move |data: SpaceData, evt, _ctx| {
+        st.lock().unwrap().spaces.insert(evt.aggregate_id.clone(), SpaceRow { name: data.name, kind: data.kind, goal: data.goal, until: data.until, model: None, normalize: false, briefing: Value::Null });
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
+    overview.on("ModelSet", move |data: ModelSet, evt, _ctx| {
+        if let Some(s) = st.lock().unwrap().spaces.get_mut(&evt.aggregate_id) {
+            s.model = Some(data);
+        }
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
+    overview.on("MandateOpened", move |data: MandateData, evt, _ctx| {
+        st.lock().unwrap().mandates.insert(
+            evt.aggregate_id.clone(),
+            MandateRow { space: data.space, name: data.name, kind: data.kind, goal: data.goal, needs: data.needs, documents: 0, flow: None, paused: false, keep_runs_days: KEEP_RUNS_DAYS },
+        );
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
+    overview.on("MandateChanged", move |e: MandateChanged, evt, _ctx| {
+        if let Some(m) = st.lock().unwrap().mandates.get_mut(&evt.aggregate_id) {
+            m.name = e.name;
+            m.goal = e.goal;
+            m.kind = e.kind;
+        }
+        async { Ok(()) }
+    });
+    for (event, paused) in [("MandatePaused", true), ("MandateResumed", false)] {
+        let st = Arc::clone(&state);
+        overview.on(event, move |_e: MandateStateChanged, evt, _ctx| {
+            if let Some(m) = st.lock().unwrap().mandates.get_mut(&evt.aggregate_id) {
+                m.paused = paused;
+            }
+            async { Ok(()) }
+        });
+    }
+    let st = Arc::clone(&state);
+    overview.on("BriefingSet", move |e: Value, evt, _ctx| {
+        if let Some(s) = st.lock().unwrap().spaces.get_mut(&evt.aggregate_id) {
+            s.briefing = e;
+        }
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
+    overview.on("NormalizeSet", move |e: Value, evt, _ctx| {
+        if let Some(s) = st.lock().unwrap().spaces.get_mut(&evt.aggregate_id) {
+            s.normalize = e["on"].as_bool().unwrap_or(false);
+        }
+        async { Ok(()) }
+    });
+    // Seen, so a query can wait for the start's position (nothing to keep).
+    overview.on("ZetlynStarted", |_e: Value, _evt, _ctx| async { Ok(()) });
+    let st = Arc::clone(&state);
+    overview.on("KeepRunsSet", move |e: KeepRunsSet, evt, _ctx| {
+        if let Some(m) = st.lock().unwrap().mandates.get_mut(&evt.aggregate_id) {
+            m.keep_runs_days = e.days;
+        }
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
+    overview.on("MandateDeleted", move |_e: MandateStateChanged, evt, _ctx| {
+        st.lock().unwrap().mandates.remove(&evt.aggregate_id);
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
+    overview.on("FlowSet", move |f: FlowSet, evt, _ctx| {
+        if let Some(m) = st.lock().unwrap().mandates.get_mut(&evt.aggregate_id) {
+            m.flow = Some(f.flow);
+        }
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
+    overview.on("DocumentAdded", move |data: DocumentData, _evt, _ctx| {
+        if let Some(m) = st.lock().unwrap().mandates.get_mut(&data.mandate) {
+            m.documents += 1;
+        }
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
+    overview.query("Overview", move |_q: Value, _qry, _ctx| {
+        let v = serde_json::to_value(&*st.lock().unwrap());
+        async move { Ok(v?) }
+    });
+
+    // The documents, newest first by when they arrived.
+    let docs: Arc<Mutex<Vec<DocumentRow>>> = Arc::default();
+    let documents = d.read_model("documents");
+    let dd = Arc::clone(&docs);
+    documents.on("DocumentAdded", move |data: DocumentData, _evt, _ctx| {
+        let mut v = dd.lock().unwrap();
+        let at = v.partition_point(|x| x.data.source.received > data.source.received);
+        v.insert(at, DocumentRow { data, read: None });
+        async { Ok(()) }
+    });
+    let dd = Arc::clone(&docs);
+    documents.on("DocumentRead", move |data: DocumentRead, evt, _ctx| {
+        if let Some(row) = dd.lock().unwrap().iter_mut().find(|x| x.data.sha256 == evt.aggregate_id) {
+            row.read = Some(data);
+        }
+        async { Ok(()) }
+    });
+    let dd = Arc::clone(&docs);
+    documents.on("MandateDeleted", move |_e: MandateStateChanged, evt, _ctx| {
+        dd.lock().unwrap().retain(|x| x.data.mandate != evt.aggregate_id);
+        async { Ok(()) }
+    });
+    let dd = Arc::clone(&docs);
+    documents.query("Documents", move |q: DocumentsQuery, _qry, _ctx| {
+        let v: Vec<DocumentRow> = dd
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|x| q.mandate.as_ref().is_none_or(|m| &x.data.mandate == m))
+            .cloned()
+            .collect();
+        async move { Ok(serde_json::to_value(v)?) }
+    });
+
+    crate::connections::register(&d);
+    crate::flows::register_domain(&d);
+    crate::blocks::register(&d);
+    crate::blockapps::register(&d);
+    crate::mcp::register(&d);
+    crate::conversations::register(&d);
+    crate::results::register(&d);
+    crate::problems::register(&d);
+    crate::programs::register(&d);
+    crate::access::register(&d);
+    crate::attention::register(&d);
+    crate::you::register(&d);
+    crate::world::register(&d);
+    crate::onboarding::register(&d);
+    crate::situation::register(&d);
+    crate::a2a::register(&d);
+    crate::portrait::register(&d);
+
+    // With the domain, commands are sealed: their personal fields go to the vault, not the log.
+    let kernable = Kernable::new(Options::new(kernel.app_key()).url(kernel.url.clone()))?.with_domain(&d);
+    // The blocks need the connection as soon as the reactors run.
+    let _ = crate::blocks::ZETLYN.set(Zetlyn { kernable: kernable.clone() });
+    let app = kernable.app(App::new().service("zetlyn").domain(&d))?;
+    tokio::spawn({
+        let app = app.clone();
+        async move {
+            if let Err(e) = app.run().await {
+                eprintln!("zetlyn app stopped: {e}");
+            }
+        }
+    });
+    app.ready().await;
+    Ok(Zetlyn { kernable })
+}
+
+/// On the first start: the space "Default". Mandates come from what you ask for.
+/// At each start: the default space (once), and the start on record. Gives the start's position
+/// in the log: read models that reached it know everything from before (see `caught_up`).
+pub async fn first_start(z: &Zetlyn) -> Result<u64, kernable::BoxError> {
+    let space = Submit::new(DOMAIN, "space", PERSONAL, "CreateSpace").data(json!({ "name": "Personal", "kind": "personal" }));
+    z.submit(space).await?;
+    let e = json!({ "at": now(), "version": env!("CARGO_PKG_VERSION") });
+    match z.submit(Submit::new(DOMAIN, "space", "default", "NoteStart").data(e)).await? {
+        Outcome::Committed(events) => Ok(events.iter().map(|e| e.position).max().unwrap_or(0)),
+        Outcome::Rejected(r) => Err(r.message.into()),
+    }
+}
+
+/// Creates an area of life; its id comes from its name. The id.
+pub async fn create_area(z: &Zetlyn, name: &str, kind: &str, goal: &str, until: &str) -> Result<String, kernable::BoxError> {
+    let base: String = name.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect::<String>().split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
+    let base = if base.is_empty() || base == PERSONAL { "area".to_string() } else { base.chars().take(40).collect() };
+    for n in 1..100 {
+        let id = if n == 1 { base.clone() } else { format!("{base}-{n}") };
+        let data = json!({ "name": name.trim(), "kind": kind, "goal": goal.trim(), "until": until.trim() });
+        match z.submit(Submit::new(DOMAIN, "space", &id, "CreateSpace").data(data)).await? {
+            Outcome::Committed(_) => return Ok(id),
+            Outcome::Rejected(r) if r.code == "exists" => continue,
+            Outcome::Rejected(r) => return Err(r.message.into()),
+        }
+    }
+    Err("too many areas with this name".into())
+}
+
+pub async fn change_area(z: &Zetlyn, id: &str, name: &str, kind: &str, goal: &str, until: &str) -> Result<(), kernable::BoxError> {
+    let data = json!({ "name": name.trim(), "kind": kind, "goal": goal.trim(), "until": until.trim() });
+    match z.submit(Submit::new(DOMAIN, "space", id, "ChangeArea").data(data)).await? {
+        Outcome::Committed(_) => Ok(()),
+        Outcome::Rejected(r) => Err(r.message.into()),
+    }
+}
+
+/// Moves a task into another area (its mail and its knowledge go with it).
+pub async fn set_mandate_area(z: &Zetlyn, mandate: &str, area: &str) -> Result<(), kernable::BoxError> {
+    let o = overview(z).await?;
+    if o["spaces"][area].is_null() {
+        return Err("no such area".into());
+    }
+    mandate_command(z, mandate, "SetMandateArea", json!({ "space": area })).await
+}
+
+pub async fn set_normalize(z: &Zetlyn, on: bool) -> Result<(), kernable::BoxError> {
+    match z.submit(Submit::new(DOMAIN, "space", "default", "SetNormalize").data(json!({ "on": on }))).await? {
+        Outcome::Committed(_) => Ok(()),
+        Outcome::Rejected(r) => Err(r.message.into()),
+    }
+}
+
+/// The model for text normalization, if it is on and on this Mac.
+pub async fn normalizer(z: &Zetlyn) -> Option<&'static str> {
+    let o = overview(z).await.ok()?;
+    if o["spaces"]["default"]["normalize"].as_bool() != Some(true) {
+        return None;
+    }
+    let s = crate::model::status().await;
+    (s.running && s.models.iter().any(|m| m.name == crate::normalize::MODEL)).then_some(crate::normalize::MODEL)
+}
+
+/// A query answered only once its read model has seen everything up to Zetlyn's start.
+pub fn caught_up(q: Query, position: u64) -> Query {
+    q.min_position(position).timeout(std::time::Duration::from_secs(120))
+}
+
+/// Sets the model of a space.
+pub async fn set_model(z: &Zetlyn, space: &str, m: &ModelSet) -> Result<(), kernable::BoxError> {
+    match z.submit(Submit::new(DOMAIN, "space", space, "SetModel").data(m)).await? {
+        Outcome::Committed(_) => Ok(()),
+        Outcome::Rejected(r) => Err(r.message.into()),
+    }
+}
+
+/// Opens a mandate; its id comes from its name. The id.
+pub async fn open_mandate(z: &Zetlyn, m: &MandateData) -> Result<String, kernable::BoxError> {
+    let base: String = m
+        .name
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .split('-')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let base = if base.is_empty() { "mandate".to_string() } else { base.chars().take(60).collect() };
+    for n in 1..100 {
+        let id = if n == 1 { base.clone() } else { format!("{base}-{n}") };
+        match z.submit(Submit::new(DOMAIN, "mandate", &id, "OpenMandate").data(m)).await? {
+            Outcome::Committed(_) => return Ok(id),
+            Outcome::Rejected(r) if r.code == "exists" => continue,
+            Outcome::Rejected(r) => return Err(r.message.into()),
+        }
+    }
+    Err("too many tasks with this name".into())
+}
+
+/// The dashboard: spaces, mandates, and per mandate how many mails wait for your answer.
+pub async fn overview(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
+    let mut o: Value = z.kernable.query(Query::new(DOMAIN, "Overview")).await?;
+    let waiting = crate::flows::items(z, json!({ "status": "waiting" })).await?;
+    if let Some(ms) = o.get_mut("mandates").and_then(Value::as_object_mut) {
+        for (id, m) in ms.iter_mut() {
+            m["waiting"] = json!(waiting.iter().filter(|i| &i.mandate == id).count());
+        }
+    }
+    Ok(o)
+}
+
+#[derive(Deserialize, Default)]
+struct DocumentsQuery {
+    #[serde(default)]
+    mandate: Option<String>,
+}
+
+/// The documents, of one mandate or all, newest first.
+/// A document with what reading it found, if it was read yet.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct DocumentRow {
+    #[serde(flatten)]
+    pub data: DocumentData,
+    pub read: Option<DocumentRead>,
+}
+
+pub async fn documents(z: &Zetlyn, mandate: Option<&str>) -> Result<Vec<DocumentRow>, kernable::BoxError> {
+    let v = z.kernable.query(Query::new(DOMAIN, "Documents").data(json!({ "mandate": mandate }))).await?;
+    Ok(serde_json::from_value(v)?)
+}
+
+/// Records a document whose file is already in the data store. `Ok(false)` if it was known.
+pub async fn add_document(z: &Zetlyn, doc: &DocumentData) -> Result<bool, kernable::BoxError> {
+    let cmd = Submit::new(DOMAIN, "document", &doc.sha256, "AddDocument").data(doc);
+    match z.submit(cmd).await? {
+        Outcome::Committed(_) => Ok(true),
+        Outcome::Rejected(r) if r.code == "exists" => Ok(false),
+        Outcome::Rejected(r) => Err(format!("document {} rejected: {}", doc.name, r.message).into()),
+    }
+}
+
+/// Sets a mandate's flow and registers its processes.
+pub async fn set_flow(z: &Zetlyn, mandate: &str, mut flow: Flow) -> Result<(), kernable::BoxError> {
+    // A folder's files are new from when it was first set up: a changed flow keeps that time.
+    if let Some(seg) = flow.segments.first_mut().filter(|s| s.input == "folder" && s.since.is_none()) {
+        let before = self::flow(z, mandate).await?.and_then(|f| f.segments.into_iter().next()).filter(|s| s.input == "folder" && s.folder == seg.folder).and_then(|s| s.since);
+        seg.since = Some(before.unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)));
+    }
+    let f = FlowSet { flow };
+    match z.submit(Submit::new(DOMAIN, "mandate", mandate, "SetFlow").data(&f)).await? {
+        Outcome::Committed(_) => crate::flows::register(z, mandate, &f.flow).await,
+        Outcome::Rejected(r) => Err(r.message.into()),
+    }
+}
+
+/// A mandate's flow, if it has one.
+pub async fn flow(z: &Zetlyn, mandate: &str) -> Result<Option<Flow>, kernable::BoxError> {
+    let o = overview(z).await?;
+    Ok(serde_json::from_value(o["mandates"][mandate]["flow"].clone()).ok().flatten())
+}
+
+/// Registers the processes of every flow (on start: the kernel keeps them, this only makes sure
+/// the newest version is there and active).
+/// Registers every mandate's flow as it is now: asked only once the overview has caught up with
+/// the start, so a flow changed just before is never registered in an older version.
+pub async fn register_flows(z: &Zetlyn, start: u64) -> Result<(), kernable::BoxError> {
+    let o: Value = z.kernable.query(caught_up(Query::new(DOMAIN, "Overview"), start)).await?;
+    for (id, m) in o["mandates"].as_object().into_iter().flatten() {
+        if let Ok(Some(f)) = serde_json::from_value::<Option<Flow>>(m["flow"].clone()) {
+            if let Err(e) = crate::flows::register(z, id, &f).await {
+                eprintln!("flow of {id}: {e}");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+async fn mandate_command(z: &Zetlyn, id: &str, command: &str, data: Value) -> Result<(), kernable::BoxError> {
+    match z.submit(Submit::new(DOMAIN, "mandate", id, command).data(data)).await? {
+        Outcome::Committed(_) => Ok(()),
+        Outcome::Rejected(r) => Err(r.message.into()),
+    }
+}
+
+pub async fn set_keep_runs(z: &Zetlyn, id: &str, days: u32) -> Result<(), kernable::BoxError> {
+    mandate_command(z, id, "SetKeepRuns", json!({ "days": days })).await
+}
+
+pub async fn change_mandate(z: &Zetlyn, id: &str, c: &MandateChanged) -> Result<(), kernable::BoxError> {
+    mandate_command(z, id, "ChangeMandate", serde_json::to_value(c)?).await
+}
+
+/// Paused: the mandate takes nothing new (no new mail, no scheduled runs); what runs finishes.
+pub async fn pause_mandate(z: &Zetlyn, id: &str, paused: bool) -> Result<(), kernable::BoxError> {
+    mandate_command(z, id, if paused { "PauseMandate" } else { "ResumeMandate" }, json!({ "at": now() })).await
+}
+
+/// Deletes a mandate: what waits for your answer ends as not needed, its documents' files and
+/// texts leave the data store (unless another mandate keeps the same file), and it is gone from
+/// Zetlyn. The signed log keeps its history.
+pub async fn delete_mandate(z: &Zetlyn, id: &str) -> Result<usize, kernable::BoxError> {
+    for item in crate::flows::items(z, json!({ "mandate": id, "status": "waiting" })).await? {
+        let a = crate::flows::ItemAnswered { take: false, by: "closed".into(), always: false };
+        let _ = crate::flows::answer(z, &item.id, &a).await;
+    }
+    let all = documents(z, None).await?;
+    let mut removed = 0;
+    for d in all.iter().filter(|d| d.data.mandate == id) {
+        let shared = all.iter().any(|o| o.data.mandate != id && o.data.sha256 == d.data.sha256);
+        if !shared {
+            if z.kernable.data().delete(DOMAIN, &d.data.key).await.unwrap_or(false) {
+                removed += 1;
+            }
+            let _ = z.kernable.data().delete(DOMAIN, &format!("texts/{}", d.data.sha256)).await;
+        }
+    }
+    mandate_command(z, id, "DeleteMandate", json!({ "at": now() })).await?;
+    Ok(removed)
+}

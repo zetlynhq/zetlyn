@@ -1,0 +1,39 @@
+[package]
+name = "zetlyn"
+version = "0.0.1"
+edition = "2024"
+publish = false
+description = "Zetlyn: the open-source personal agent that manages your tasks, automates your routines and represents you."
+license = "MIT"
+repository = "https://github.com/zetlynhq/zetlyn"
+homepage = "https://zetlyn.com"
+
+[dependencies]
+kernable = { package = "kernable-sdk", version = "=0.6.0" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "signal", "time", "net", "fs", "io-util"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+axum = "0.8"
+rusqlite = { version = "0.41", features = ["serialize"] }
+chacha20poly1305 = "0.10"
+walkdir = "3.1.1"
+mail-parser = "0.11.9"
+sha2 = "0.11.3"
+hex = "0.4.3"
+libc = "0.2.191"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+whatlang = "0.18.0"
+pdf-extract = "0.12.1"
+fastembed = "7.8.2"
+kernable-core = "=0.6.0"
+ed25519-dalek = "3"
+prost = "0.14"
+quick-xml = "0.37"
+regex = "1.13.2"
+rustls = "0.23"
+curve25519-dalek = "5"
+rustls-platform-verifier = "0.7"
+rten = "0.24"
+rten-tensor = "0.24"
+lopdf = "0.42"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }

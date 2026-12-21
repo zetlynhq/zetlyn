@@ -1,0 +1,469 @@
+//! What Zetlyn reaches, and when: every tool's accesses, and your switch to take access away.
+//!
+//! - A **tool** is anything Zetlyn uses to read or act: the Mail app, the Calendar app, the web
+//!   (feeds and pages), each program, each MCP server, Claude Code. Its id: `mail`, `calendar`,
+//!   `web`, `claude-code`, `program:<name>`, `mcp:<name>`.
+//! - Every access that read or did something is an event (`ToolAccessed`: what, how many, for
+//!   which task); the things read (subjects, appointment titles, addresses) are **sealed** and go
+//!   with "Forget its history" (`AccessForgotten`, erasing). A look that found nothing (the mail
+//!   check every 5 minutes) is only kept in memory as "last checked", with the next one.
+//! - **Off** (`ToolSwitched`): code checks it before every access; nothing of that tool runs until
+//!   you allow it again.
+
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{Arc, Mutex, OnceLock},
+};
+
+use kernable::{Domain, NewEvent, Query, Submit};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::domain::{DOMAIN, Zetlyn};
+
+pub const MAIL: &str = "mail";
+pub const CALENDAR: &str = "calendar";
+pub const WEB: &str = "web";
+pub const FILES: &str = "files";
+pub const CLAUDE: &str = "claude-code";
+/// Other people's agents (A2A).
+pub const AGENTS: &str = "agents";
+/// Not a tool: the one switch that pauses everything (every access off, no mandate runs).
+pub const EVERYTHING: &str = "everything";
+
+pub fn program(name: &str) -> String {
+    format!("program:{name}")
+}
+
+pub fn mcp(name: &str) -> String {
+    format!("mcp:{name}")
+}
+
+/// Accesses kept per tool in the view (the log keeps all).
+const KEEP: usize = 200;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ToolAccessed {
+    pub tool: String,
+    /// What it did, in words: "found new mail", "read a mail's text", "read appointments", …
+    pub what: String,
+    pub count: usize,
+    /// What was read or done, one line each (sealed; empty once forgotten: the vault gives null).
+    #[serde(default, deserialize_with = "or_empty")]
+    pub items: Vec<String>,
+    /// For which task (its id), or "briefing", "answer", "settings", "you".
+    pub by: String,
+    pub at: i64,
+}
+
+fn or_empty<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(Option::<Vec<String>>::deserialize(d)?.unwrap_or_default())
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ToolSwitched {
+    pub on: bool,
+    pub at: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ToolView {
+    pub off: bool,
+    pub switched_at: Option<i64>,
+    pub accesses: Vec<ToolAccessed>,
+    pub total: usize,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Tool {
+    off: bool,
+}
+
+/// What the last look found, and when the next one comes (memory only: since Zetlyn started).
+#[derive(Clone, Debug, Serialize)]
+pub struct Look {
+    pub at: i64,
+    pub note: String,
+    pub next: Option<i64>,
+}
+
+fn looks() -> &'static Mutex<HashMap<String, Look>> {
+    static L: OnceLock<Mutex<HashMap<String, Look>>> = OnceLock::new();
+    L.get_or_init(Mutex::default)
+}
+
+/// Which tools are off (kept in step with the view, so a check needs no query).
+fn offs() -> &'static Mutex<HashMap<String, bool>> {
+    static O: OnceLock<Mutex<HashMap<String, bool>>> = OnceLock::new();
+    O.get_or_init(Mutex::default)
+}
+
+pub fn register(d: &Domain) {
+    // The things read are personal data of the tool's history: forgetting it erases them.
+    let subject = |_: &Value, id: &str| id.to_owned();
+    d.command("RecordAccess").personal(&["items"], subject);
+    d.event("ToolAccessed", 1).personal(&["items"], subject);
+    d.event("AccessForgotten", 1).erases(subject);
+
+    let tool = d.aggregate("tool", Tool::default());
+    tool.apply("ToolSwitched", |t, e: ToolSwitched, _evt, _ctx| t.off = !e.on);
+    tool.command("RecordAccess", |_t, e: ToolAccessed, _cmd, _ctx| Ok(vec![NewEvent::new("ToolAccessed", e)]));
+    tool.command("SwitchTool", |_t, e: ToolSwitched, _cmd, _ctx| Ok(vec![NewEvent::new("ToolSwitched", e)]));
+    tool.command("ForgetAccess", |_t, e: Value, _cmd, _ctx| Ok(vec![NewEvent::new("AccessForgotten", json!({ "at": e["at"] }))]));
+
+    let view: Arc<Mutex<BTreeMap<String, ToolView>>> = Arc::default();
+    let rm = d.read_model("tools");
+    let v = Arc::clone(&view);
+    rm.on("ToolAccessed", move |e: ToolAccessed, evt, _ctx| {
+        let mut all = v.lock().unwrap();
+        let t = all.entry(evt.aggregate_id.clone()).or_default();
+        t.total += 1;
+        t.accesses.insert(0, e);
+        t.accesses.truncate(KEEP);
+        async { Ok(()) }
+    });
+    let v = Arc::clone(&view);
+    rm.on("ToolSwitched", move |e: ToolSwitched, evt, _ctx| {
+        let mut all = v.lock().unwrap();
+        let t = all.entry(evt.aggregate_id.clone()).or_default();
+        t.off = !e.on;
+        t.switched_at = Some(e.at);
+        offs().lock().unwrap().insert(evt.aggregate_id.clone(), !e.on);
+        async { Ok(()) }
+    });
+    let v = Arc::clone(&view);
+    rm.on("AccessForgotten", move |_e: Value, evt, _ctx| {
+        if let Some(t) = v.lock().unwrap().get_mut(&evt.aggregate_id) {
+            t.accesses.clear();
+            t.total = 0;
+        }
+        async { Ok(()) }
+    });
+    rm.on("ZetlynStarted", |_e: Value, _evt, _ctx| async { Ok(()) });
+    let v = Arc::clone(&view);
+    rm.query("Tools", move |_q: Value, _qry, _ctx| {
+        let all = v.lock().unwrap().clone();
+        async move { Ok(serde_json::to_value(all)?) }
+    });
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// Whether Zetlyn may use the tool now (you did not switch it off).
+pub fn allowed(tool: &str) -> bool {
+    let o = offs().lock().unwrap();
+    !o.get(tool).copied().unwrap_or(false) && !o.get(EVERYTHING).copied().unwrap_or(false)
+}
+
+/// Whether you paused everything.
+pub fn paused() -> bool {
+    offs().lock().unwrap().get(EVERYTHING).copied().unwrap_or(false)
+}
+
+/// The sentence for a refused access.
+pub fn off_note(name: &str) -> String {
+    if paused() {
+        return "Everything is paused: resume it with the switch at the top of every page".into();
+    }
+    format!("Access to {name} is off: allow it again in Settings → Tools")
+}
+
+/// Records an access that read or did something. Never fails the work it describes.
+pub async fn record(z: &Zetlyn, tool: &str, what: &str, items: Vec<String>, by: &str) {
+    let items: Vec<String> = items.into_iter().map(|i| i.chars().take(300).collect()).take(50).collect();
+    let e = ToolAccessed { tool: tool.into(), what: what.into(), count: items.len(), items, by: by.into(), at: now() };
+    if let Err(err) = z.submit(Submit::new(DOMAIN, "tool", tool, "RecordAccess").data(&e)).await {
+        eprintln!("access: {tool}: {err}");
+    }
+    looked(tool, what, None);
+}
+
+/// Records a look in memory only (it found nothing worth a log entry), and when the next comes.
+pub fn looked(tool: &str, note: &str, next: Option<i64>) {
+    let mut l = looks().lock().unwrap();
+    let keep_next = l.get(tool).and_then(|x| x.next);
+    l.insert(tool.into(), Look { at: now(), note: note.into(), next: next.or(keep_next) });
+}
+
+pub fn look(tool: &str) -> Option<Look> {
+    looks().lock().unwrap().get(tool).cloned()
+}
+
+pub async fn switch(z: &Zetlyn, tool: &str, on: bool) -> Result<(), kernable::BoxError> {
+    z.submit(Submit::new(DOMAIN, "tool", tool, "SwitchTool").data(&ToolSwitched { on, at: now() })).await?;
+    offs().lock().unwrap().insert(tool.into(), !on);
+    Ok(())
+}
+
+pub async fn forget(z: &Zetlyn, tool: &str) -> Result<(), kernable::BoxError> {
+    z.submit(Submit::new(DOMAIN, "tool", tool, "ForgetAccess").data(json!({ "at": now() }))).await?;
+    Ok(())
+}
+
+/// At start, once the view has everything from before: the switches are known before any access.
+pub async fn load(z: &Zetlyn, position: u64) -> Result<(), kernable::BoxError> {
+    let all: BTreeMap<String, ToolView> = serde_json::from_value(z.kernable.query(crate::domain::caught_up(Query::new(DOMAIN, "Tools"), position)).await?)?;
+    let mut o = offs().lock().unwrap();
+    for (id, t) in all {
+        o.insert(id, t.off);
+    }
+    Ok(())
+}
+
+pub async fn views(z: &Zetlyn) -> Result<BTreeMap<String, ToolView>, kernable::BoxError> {
+    let all: BTreeMap<String, ToolView> = serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "Tools")).await?)?;
+    // The switches as the log has them (after a start, before anything changed).
+    let mut o = offs().lock().unwrap();
+    for (id, t) in &all {
+        o.entry(id.clone()).or_insert(t.off);
+    }
+    Ok(all)
+}
+
+/// One task that uses a tool, and when it next runs.
+#[derive(Clone, Debug, Serialize)]
+pub struct Use {
+    pub mandate: String,
+    pub name: String,
+    pub area: String,
+    /// How it runs, in words.
+    pub when: String,
+    pub next: Option<i64>,
+    pub paused: bool,
+}
+
+/// A tool as Settings shows it.
+#[derive(Clone, Debug, Serialize)]
+pub struct ToolInfo {
+    pub id: String,
+    pub name: String,
+    /// `mac` (reads or runs on this Mac), `outside` (reads from outside), `sends` (sends out).
+    pub reach: String,
+    pub what: String,
+    /// When Zetlyn uses it, in words.
+    pub when: String,
+    pub set_up: bool,
+    /// Can be switched off here (block apps are taken away by removing them).
+    pub switchable: bool,
+    pub off: bool,
+    pub switched_at: Option<i64>,
+    /// For programs, MCP servers, block apps: approved, waiting, changed since.
+    pub approval: Option<String>,
+    pub uses: Vec<Use>,
+    pub last: Option<ToolAccessed>,
+    pub look: Option<Look>,
+    pub next: Option<i64>,
+    pub total: usize,
+    pub accesses: Vec<ToolAccessed>,
+    /// For programs, MCP servers, block apps: what it does, as you named it (`None`: not named).
+    pub effects: Option<Vec<String>>,
+    /// Whether its effects are named by you here (programs, MCP servers, block apps).
+    pub names_effects: bool,
+}
+
+/// Every tool Zetlyn has or can use, with how and when it is used. `detail`: with its accesses.
+pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, kernable::BoxError> {
+    let views = views(z).await?;
+    let o = crate::domain::overview(z).await?;
+    let last = crate::blocks::last_runs(z).await?;
+    let names: BTreeMap<String, String> = o["spaces"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v["name"].as_str().unwrap_or(k).to_string())).collect();
+    // Each task's flow: which tools its blocks use, and when it runs.
+    let mut uses: BTreeMap<String, Vec<Use>> = BTreeMap::new();
+    for (id, m) in o["mandates"].as_object().into_iter().flatten() {
+        let Ok(Some(flow)) = serde_json::from_value::<Option<crate::flows::Flow>>(m["flow"].clone()) else { continue };
+        let Some(first) = flow.segments.first() else { continue };
+        let paused = m["paused"].as_bool() == Some(true);
+        let (when, next) = match first.input.as_str() {
+            "mail" => ("with each new mail (looked for every 5 minutes)".to_string(), None),
+            "folder" => (format!("with each new file in {} (looked for every 5 minutes)", first.folder.as_deref().unwrap_or("")), None),
+            _ => {
+                let when = match &first.at {
+                    Some(at) => format!("{} at {at}", if first.weekdays_only { "Monday to Friday" } else { "every day" }),
+                    None => {
+                        let e = first.every_minutes.unwrap_or(360);
+                        if e % 1440 == 0 { format!("every {} day(s)", e / 1440) } else if e % 60 == 0 { format!("every {} hour(s)", e / 60) } else { format!("every {e} minutes") }
+                    }
+                };
+                (when, (!paused).then(|| crate::blocks::next_run(first, last.get(id).copied())))
+            }
+        };
+        let area = m["space"].as_str().unwrap_or(crate::domain::PERSONAL).to_string();
+        let u = Use { mandate: id.clone(), name: m["name"].as_str().unwrap_or(id).to_string(), area: names.get(&area).cloned().unwrap_or(area), when, next, paused };
+        let mut tools: Vec<String> = vec![];
+        if first.input == "mail" {
+            tools.push(MAIL.into());
+        }
+        if first.input == "folder" {
+            tools.push(FILES.into());
+        }
+        for b in flow.segments.iter().flat_map(|s| s.blocks.iter()) {
+            match b.kind.as_str() {
+                "model_sort" | "model_read" | "model_write" if first.input == "mail" => tools.push(MAIL.into()),
+                "fetch_feed" => tools.push(WEB.into()),
+                "run_program" => tools.push(program(b.settings["program"].as_str().unwrap_or(""))),
+                "mcp_tool" => tools.push(mcp(b.settings["server"].as_str().unwrap_or(""))),
+                k if !crate::blocks::BUILT_IN.contains(&k) => tools.push(format!("app:{k}")),
+                _ => {}
+            }
+        }
+        tools.sort();
+        tools.dedup();
+        for t in tools {
+            uses.entry(t).or_default().push(u.clone());
+        }
+    }
+
+    let mut out = vec![];
+    let mut push = |id: String, name: String, reach: &str, what: String, when: String, set_up: bool, switchable: bool, approval: Option<String>, extra: Vec<Use>| {
+        let v = views.get(&id).cloned().unwrap_or_default();
+        let mut u = uses.remove(&id).unwrap_or_default();
+        u.extend(extra);
+        let look = look(&id);
+        let next = u.iter().filter_map(|x| x.next).min().or(look.as_ref().and_then(|l| l.next));
+        let want = detail == Some(id.as_str());
+        out.push(ToolInfo {
+            name,
+            reach: reach.into(),
+            what,
+            when,
+            set_up,
+            switchable,
+            // Pause everything shows every switchable tool as off.
+            off: v.off || (switchable && paused()),
+            switched_at: v.switched_at,
+            approval,
+            uses: u,
+            last: v.accesses.first().cloned(),
+            look,
+            next,
+            total: v.total,
+            accesses: if want { v.accesses } else { vec![] },
+            effects: crate::effects::named_for(&id),
+            names_effects: id.starts_with("program:") || id.starts_with("mcp:") || id.starts_with("app:"),
+            id,
+        });
+    };
+
+    let conns: Vec<_> = crate::intake::of_kind(z, "mail").await.unwrap_or_default().into_iter().filter(|c| c.set.on).collect();
+    push(
+        MAIL.into(),
+        "Mail app on this Mac".into(),
+        "mac",
+        format!(
+            "Reads incoming mail from the Mail app's own files: senders, subjects and, where a task asks, a mail's text. Never sends, moves, marks or deletes. {}",
+            if conns.is_empty() { "No mail connection is on.".to_string() } else { format!("{} mail connection(s) on.", conns.len()) }
+        ),
+        "each mail connection on its own cycle, while a task works from it".into(),
+        !conns.is_empty(),
+        true,
+        None,
+        vec![],
+    );
+    let by_area = crate::calendar::by_area(z).await;
+    let briefing = crate::briefing::settings_from(&o);
+    let mut cal_uses: Vec<Use> = by_area
+        .keys()
+        .map(|a| Use { mandate: String::new(), name: "Answers in this area".into(), area: names.get(a).cloned().unwrap_or(a.clone()), when: "before each answer".into(), next: None, paused: false })
+        .collect();
+    if !by_area.is_empty() && !briefing.time.is_empty() {
+        let seg = crate::flows::Segment { folder: None, existing: false, connections: vec![], since: None, id: "b".into(), input: "tick".into(), blocks: vec![], every_minutes: None, all_mail: false, at: Some(briefing.time.clone()), weekdays_only: false };
+        let made = crate::briefing::made_today();
+        cal_uses.insert(0, Use { mandate: String::new(), name: "Morning briefing".into(), area: "all areas".into(), when: format!("every day at {}", briefing.time), next: Some(crate::blocks::next_run(&seg, made)), paused: false });
+    }
+    push(
+        CALENDAR.into(),
+        "Calendar app on this Mac".into(),
+        "mac",
+        format!("Reads appointments and scheduled reminders of the calendars linked to an area, from the Calendar app's own data. Writes nothing. {} calendar(s) linked.", by_area.values().map(Vec::len).sum::<usize>()),
+        "for the morning briefing, before answering in an area with calendars, and when Settings lists the calendars".into(),
+        !by_area.is_empty(),
+        true,
+        None,
+        cal_uses,
+    );
+    push(
+        FILES.into(),
+        "Folders on this Mac".into(),
+        "mac",
+        "Reads the files (PDFs, scans, text) in the folders a task starts from, subfolders included. Never changes, moves, renames or deletes a file.".into(),
+        "every 5 minutes, while a task works from a folder".into(),
+        true,
+        true,
+        None,
+        vec![],
+    );
+    push(
+        WEB.into(),
+        "Web pages and feeds".into(),
+        "outside",
+        "Reads the RSS and Atom feeds and web pages a task names (no login, no cookies). The address is visible to the site; nothing of yours is sent.".into(),
+        "when a task that reads a feed runs".into(),
+        true,
+        true,
+        None,
+        vec![],
+    );
+    for p in crate::programs::list(z).await.unwrap_or_default() {
+        let unchanged = crate::programs::scripts(std::path::Path::new(&p.folder)).ok().is_some_and(|s| crate::programs::fingerprint(&p.folder, &p.command, &s) == p.fingerprint);
+        let approval = Some(if !p.approved { "waits for your approval" } else if !unchanged { "changed since you approved it" } else { "approved" }.to_string());
+        push(
+            program(&p.name),
+            p.title.clone(),
+            "mac",
+            {
+                let takes = crate::programs::params(&p.command);
+                format!(
+                    "Runs `{}` in {} as you, with no input{}; Zetlyn keeps its output. Programs of the same folder run one at a time. It cannot see what the program does.",
+                    p.command.join(" "),
+                    p.folder,
+                    if takes.is_empty() { String::new() } else { format!("; it takes {} from the item (one plain word each, e.g. from \"For each\")", takes.iter().map(|t| format!("{{{t}}}")).collect::<Vec<_>>().join(", ")) }
+                )
+            },
+            "when a task that runs it runs".into(),
+            true,
+            true,
+            approval,
+            vec![],
+        );
+    }
+    for s in crate::mcp::servers(z).await.unwrap_or_default() {
+        push(
+            mcp(&s.name),
+            format!("MCP server {}", s.name),
+            "outside",
+            format!("Started with `{}`; tools: {}. What it reaches depends on the server: it runs as you.", s.command.join(" "), s.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", ")),
+            "when a task calls one of its tools".into(),
+            true,
+            true,
+            Some(if s.approved { "approved" } else { "waits for your approval" }.into()),
+            vec![],
+        );
+    }
+    for a in crate::blockapps::list(z).await.unwrap_or_default().into_iter().filter(|a| !a.removed) {
+        push(
+            format!("app:{}", a.kind),
+            a.manifest.name.clone(),
+            "mac",
+            format!("{} Its own key lets it take only its own requests; on this Mac it runs as you.", a.manifest.does),
+            "while Zetlyn runs (a service), for each item a task gives it".into(),
+            true,
+            false,
+            Some(if a.approved.is_some() { "approved" } else { "waits for your approval" }.into()),
+            vec![],
+        );
+    }
+    push(
+        CLAUDE.into(),
+        "Claude Code".into(),
+        "sends",
+        "Builds new building blocks when you ask. What you describe goes to Anthropic; never your mail, documents or what Zetlyn knows about you.".into(),
+        "only when you ask it to build a block".into(),
+        true,
+        true,
+        None,
+        vec![],
+    );
+    Ok(out)
+}

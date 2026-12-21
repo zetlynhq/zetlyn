@@ -1,0 +1,7 @@
+/target
+data/
+blocks/
+.keys/
+experiments/model-test/*.log
+examples/**/target/
+models/

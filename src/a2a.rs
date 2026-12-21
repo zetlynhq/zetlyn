@@ -581,9 +581,17 @@ pub async fn overview(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
     ex.sort_by_key(|x| std::cmp::Reverse(x.updated));
     let o = crate::domain::overview(z).await.unwrap_or(Value::Null);
     let model = o["spaces"]["default"]["model"]["model"].as_str().unwrap_or("").to_string();
+    // A built-in model by its name, not its id.
+    let model = crate::llm::choice(&model).map(|c| format!("{} (built in)", c.name)).unwrap_or(model);
+    let public = crate::portrait::view(z).await.ok().map(|p| p.portraits.values().filter(|x| x.published.is_some()).map(|x| format!("{}/p/{}", x.set.server.trim_end_matches('/'), x.set.handle)).collect::<Vec<_>>()).unwrap_or_default();
+    let reach = if public.is_empty() {
+        "this Mac only (loopback); everyone else through your public agent, once you publish a profile (Settings → Public agent)".to_string()
+    } else {
+        format!("this Mac directly; everyone else through your public agent: {}", public.join(", "))
+    };
     Ok(json!({
         "me": { "name": if v.name.is_empty() { "Zetlyn".to_string() } else { v.name.clone() }, "card_url": card_url(), "endpoint": endpoint(), "fingerprint": fingerprint(&public_key()),
-                "protocol": "A2A 1.0 · JSON-RPC", "model": model, "paused": crate::access::paused(), "reach": "this Mac only (loopback); other Macs need the relay" },
+                "protocol": "A2A 1.0 · JSON-RPC", "model": model, "paused": crate::access::paused(), "reach": reach },
         "limits": { "alone_per_week": ALONE_PER_WEEK, "per_day": 30, "fresh_seconds": 300, "answer_chars": 600, "checks": ["health and feelings", "e-mail addresses", "account numbers", "phone numbers", "what Zetlyn knows, word for word", "length"] },
         "purposes": PURPOSES.iter().map(|(k, l)| json!({ "id": k, "label": l })).collect::<Vec<_>>(),
         "relationships": RELATIONSHIPS,

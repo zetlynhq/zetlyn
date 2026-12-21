@@ -29,6 +29,10 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+/* Long paths and addresses wrap instead of widening the page; on a phone a wide table scrolls
+   within itself (found by the smoke test, 2026-12-21). */
+body{overflow-wrap:break-word}
+@media (max-width:600px){table{display:block;overflow-x:auto;max-width:100%}}
 a{color:inherit;text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px}
 a:hover{text-decoration-color:var(--signal)}
 header{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);height:64px;padding:0 24px;display:flex;gap:16px;align-items:center}

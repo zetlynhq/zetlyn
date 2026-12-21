@@ -393,6 +393,13 @@ Never invent facts, amounts, names or dates they did not give. The assistant nev
 without asking. Mail is only read: steps never move, sort, label, delete or answer mail; the assistant keeps \
 documents itself. Results are shown to them in the app; steps never send mail or messages.";
 
+/// The language to draft in: the one the text is written in, when that is clear; a short sentence
+/// is often not (whatlang took "Remind me before my contracts run out." for French), and then the
+/// model is told to keep to the language of the text instead of a wrong guess.
+fn draft_language(text: &str) -> &'static str {
+    whatlang::detect(text).filter(|i| i.is_reliable()).map(|i| i.lang().eng_name()).unwrap_or("the language they wrote in")
+}
+
 pub async fn draft_mandate(model: &str, text: &str) -> Result<Draft, String> {
     let schema = json!({
         "type": "object",
@@ -407,8 +414,7 @@ pub async fn draft_mandate(model: &str, text: &str) -> Result<Draft, String> {
         "required": ["name", "kind", "goal", "needs", "first_steps", "questions"]
     });
     // Small models drift into other languages: name the one they wrote in.
-    let language = whatlang::detect(text).map(|i| i.lang().eng_name()).unwrap_or("English");
-    let system = format!("{DRAFT_SYSTEM}\nWrite name, goal, steps and questions in {language}.");
+    let system = format!("{DRAFT_SYSTEM}\nWrite name, goal, steps and questions in {}.", draft_language(text));
     let v = ask_json(model, &system, text, schema).await?;
     let mut d: Draft = serde_json::from_value(v).map_err(|e| format!("the model's draft is incomplete: {e}"))?;
     // Zetlyn sends nothing (no sending connection yet): steps or questions about sending mail go.
@@ -425,4 +431,13 @@ pub async fn draft_mandate(model: &str, text: &str) -> Result<Draft, String> {
     let mail_said = ["mail", "inbox", "postfach", "posteingang"].iter().any(|w| lower.contains(w));
     d.needs.retain(|n| n == "mail" && mail_said);
     Ok(d)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_short_sentence_gets_no_wrong_language() {
+        assert_ne!(super::draft_language("Remind me before my contracts run out."), "French");
+        assert_eq!(super::draft_language("Bitte sammle jeden Monat meine Rechnungen aus dem Postfach und sag mir, was fällig ist."), "German");
+    }
 }

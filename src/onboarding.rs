@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 use crate::{
     access, briefing, calendar,
     connections::{self, AccountLink, CalendarLink, ConnectionSet, EVERY_SPACE, MACOS_CALENDAR, MACOS_MAIL, SenderRuleSet},
-    domain::{self, DOMAIN, Zetlyn},
+    domain::{self, TOOLS, Zetlyn},
     intake, mail,
 };
 
@@ -108,7 +108,7 @@ fn now() -> i64 {
 }
 
 async fn view(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
-    Ok(z.kernable.query(Query::new(DOMAIN, "Onboarding")).await?)
+    Ok(z.kernable.query(Query::new(TOOLS, "Onboarding")).await?)
 }
 
 /// Where you are: rungs taken or skipped, week 1, the look back, the pause.
@@ -135,11 +135,11 @@ pub async fn state(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
 
 pub async fn mark(z: &Zetlyn, step: &str, outcome: &str) -> Result<(), kernable::BoxError> {
     let e = OnboardingStepDone { step: step.into(), outcome: outcome.into(), at: now() };
-    committed(z.submit(Submit::new(DOMAIN, "onboarding", "you", "MarkStep").data(&e)).await?)
+    committed(z.submit(Submit::new(TOOLS, "onboarding", "you", "MarkStep").data(&e)).await?)
 }
 
 pub async fn dismiss_look_back(z: &Zetlyn) -> Result<(), kernable::BoxError> {
-    committed(z.submit(Submit::new(DOMAIN, "onboarding", "you", "DismissLookBack").data(&LookBackDismissed { at: now() })).await?)
+    committed(z.submit(Submit::new(TOOLS, "onboarding", "you", "DismissLookBack").data(&LookBackDismissed { at: now() })).await?)
 }
 
 fn committed(o: kernable::Outcome) -> Result<(), kernable::BoxError> {
@@ -218,7 +218,7 @@ pub async fn calendar_allow(z: &Zetlyn) -> Result<(), kernable::BoxError> {
 }
 
 async fn never_list(z: &Zetlyn) -> Vec<String> {
-    z.kernable.query(Query::new(DOMAIN, "NeverSenders")).await.ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+    z.kernable.query(Query::new(TOOLS, "NeverSenders")).await.ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
 }
 
 /// What Zetlyn would see of one account's mail: only envelopes (sender, subject, date), counted.
@@ -320,13 +320,13 @@ pub async fn never(z: &Zetlyn, address: &str, on: bool) -> Result<(), kernable::
         return Err("an address, or @domain".into());
     }
     let rule = SenderRuleSet { space: EVERY_SPACE.into(), address: a.clone(), rule: if on { "never" } else { "look" }.into(), from_mail: String::new() };
-    committed(z.submit(Submit::new(DOMAIN, "sender", &connections::sender_id(EVERY_SPACE, &a), "SetRule").data(&rule)).await?)
+    committed(z.submit(Submit::new(TOOLS, "sender", &connections::sender_id(EVERY_SPACE, &a), "SetRule").data(&rule)).await?)
 }
 
 /// Which kinds of mail Zetlyn may read the text of.
 pub async fn set_kinds(z: &Zetlyn, kinds: Vec<String>) -> Result<(), kernable::BoxError> {
     let e = connections::MailKindsSet { kinds, at: now() };
-    committed(z.submit(Submit::new(DOMAIN, "mail_texts", "all", "SetMailKinds").data(&e)).await?)?;
+    committed(z.submit(Submit::new(TOOLS, "mail_texts", "all", "SetMailKinds").data(&e)).await?)?;
     mark(z, "texts", "done").await
 }
 

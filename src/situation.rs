@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
-    domain::{self, DOMAIN, Zetlyn},
+    domain::{self, ATTENTION, Zetlyn},
     flows,
     needs::Need,
     world::{self, Loop, ThingView},
@@ -232,7 +232,7 @@ pub fn register(d: &Domain) {
 
 pub async fn set_presence(z: &Zetlyn, mode: &str, until: &str) -> Result<(), kernable::BoxError> {
     let e = PresenceSet { mode: mode.into(), until: until.into(), at: now() };
-    match z.submit(Submit::new(DOMAIN, "presence", "you", "SetPresence").data(&e)).await? {
+    match z.submit(Submit::new(ATTENTION, "presence", "you", "SetPresence").data(&e)).await? {
         kernable::Outcome::Committed(_) => Ok(()),
         kernable::Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -241,7 +241,7 @@ pub async fn set_presence(z: &Zetlyn, mode: &str, until: &str) -> Result<(), ker
 /// The mode in effect: `normal`, `focus`, `away`, or `back` (an absence whose end has passed, until
 /// you say you are back). With the start of the last absence.
 pub async fn presence(z: &Zetlyn) -> (String, String, i64) {
-    let v = z.kernable.query(Query::new(DOMAIN, "Presence")).await.unwrap_or(Value::Null);
+    let v = z.kernable.query(Query::new(ATTENTION, "Presence")).await.unwrap_or(Value::Null);
     let mode = v["mode"].as_str().filter(|m| !m.is_empty()).unwrap_or("normal").to_string();
     let until = v["until"].as_str().unwrap_or("").to_string();
     let away_since = v["away_since"].as_i64().unwrap_or(0);

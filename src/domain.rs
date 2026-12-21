@@ -12,7 +12,18 @@ use serde_json::{Value, json};
 
 use crate::{flows::Flow, kernel::Kernel, reader::DocumentRead, workspace::Workspace};
 
-pub const DOMAIN: &str = "zetlyn";
+/// Zetlyn's five domains, along its layers (decided 2026-12-21). An event of another domain is
+/// named `<domain>.<Type>` where a listener reads it.
+/// Execution: mandates, their runs (items), results, documents, knowledge, problems, conversations.
+pub const WORK: &str = "work";
+/// You and your world: areas, statements about you, people, projects, promises, views.
+pub const WORLD: &str = "world";
+/// What reaches you and when: attention spent, presence.
+pub const ATTENTION: &str = "attention";
+/// What Zetlyn reads from and runs: connections, tools, programs, MCP servers, block apps, setup.
+pub const TOOLS: &str = "tools";
+/// Representation: your agent, its contacts and exchanges, portraits and their messages.
+pub const AGENT: &str = "agent";
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Space {
@@ -205,9 +216,13 @@ impl Zetlyn {
 }
 
 pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernable::BoxError> {
-    let d = domain(DOMAIN);
+    let d = domain(WORK);
+    let world = domain(WORLD);
+    let attention = domain(ATTENTION);
+    let tools = domain(TOOLS);
+    let agent = domain(AGENT);
 
-    let space = d.aggregate("space", Space::default());
+    let space = world.aggregate("space", Space::default());
     space.apply("SpaceCreated", |s, data: SpaceData, _evt, _ctx| {
         s.created = true;
         s.name = data.name;
@@ -377,7 +392,7 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
     let state = Arc::new(Mutex::new(Overview::default()));
     let overview = d.read_model("overview");
     let st = Arc::clone(&state);
-    overview.on("AreaChanged", move |data: SpaceData, evt, _ctx| {
+    overview.on("world.AreaChanged", move |data: SpaceData, evt, _ctx| {
         if let Some(s) = st.lock().unwrap().spaces.get_mut(&evt.aggregate_id) {
             s.name = data.name;
             s.kind = data.kind;
@@ -394,12 +409,12 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
         async { Ok(()) }
     });
     let st = Arc::clone(&state);
-    overview.on("SpaceCreated", move |data: SpaceData, evt, _ctx| {
+    overview.on("world.SpaceCreated", move |data: SpaceData, evt, _ctx| {
         st.lock().unwrap().spaces.insert(evt.aggregate_id.clone(), SpaceRow { name: data.name, kind: data.kind, goal: data.goal, until: data.until, model: None, normalize: false, briefing: Value::Null });
         async { Ok(()) }
     });
     let st = Arc::clone(&state);
-    overview.on("ModelSet", move |data: ModelSet, evt, _ctx| {
+    overview.on("world.ModelSet", move |data: ModelSet, evt, _ctx| {
         if let Some(s) = st.lock().unwrap().spaces.get_mut(&evt.aggregate_id) {
             s.model = Some(data);
         }
@@ -432,21 +447,21 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
         });
     }
     let st = Arc::clone(&state);
-    overview.on("BriefingSet", move |e: Value, evt, _ctx| {
+    overview.on("world.BriefingSet", move |e: Value, evt, _ctx| {
         if let Some(s) = st.lock().unwrap().spaces.get_mut(&evt.aggregate_id) {
             s.briefing = e;
         }
         async { Ok(()) }
     });
     let st = Arc::clone(&state);
-    overview.on("NormalizeSet", move |e: Value, evt, _ctx| {
+    overview.on("world.NormalizeSet", move |e: Value, evt, _ctx| {
         if let Some(s) = st.lock().unwrap().spaces.get_mut(&evt.aggregate_id) {
             s.normalize = e["on"].as_bool().unwrap_or(false);
         }
         async { Ok(()) }
     });
     // Seen, so a query can wait for the start's position (nothing to keep).
-    overview.on("ZetlynStarted", |_e: Value, _evt, _ctx| async { Ok(()) });
+    overview.on("world.ZetlynStarted", |_e: Value, _evt, _ctx| async { Ok(()) });
     let st = Arc::clone(&state);
     overview.on("KeepRunsSet", move |e: KeepRunsSet, evt, _ctx| {
         if let Some(m) = st.lock().unwrap().mandates.get_mut(&evt.aggregate_id) {
@@ -513,49 +528,119 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
         async move { Ok(serde_json::to_value(v)?) }
     });
 
-    crate::connections::register(&d);
     crate::flows::register_domain(&d);
     crate::blocks::register(&d);
-    crate::blockapps::register(&d);
-    crate::mcp::register(&d);
     crate::conversations::register(&d);
     crate::results::register(&d);
     crate::problems::register(&d);
-    crate::programs::register(&d);
-    crate::access::register(&d);
-    crate::attention::register(&d);
-    crate::you::register(&d);
-    crate::world::register(&d);
-    crate::onboarding::register(&d);
-    crate::situation::register(&d);
-    crate::a2a::register(&d);
-    crate::portrait::register(&d);
+    crate::you::register(&world);
+    crate::world::register(&world);
+    crate::attention::register(&attention);
+    crate::situation::register(&attention);
+    crate::connections::register(&tools);
+    crate::blockapps::register(&tools);
+    crate::mcp::register(&tools);
+    crate::programs::register(&tools);
+    crate::access::register(&tools);
+    crate::onboarding::register(&tools);
+    crate::a2a::register(&agent);
+    crate::portrait::register(&agent);
 
-    // With the domain, commands are sealed: their personal fields go to the vault, not the log.
-    let kernable = Kernable::new(Options::new(kernel.app_key()).url(kernel.url.clone()))?.with_domain(&d);
-    // The blocks need the connection as soon as the reactors run.
-    let _ = crate::blocks::ZETLYN.set(Zetlyn { kernable: kernable.clone() });
-    let app = kernable.app(App::new().service("zetlyn").domain(&d))?;
-    tokio::spawn({
-        let app = app.clone();
-        async move {
-            if let Err(e) = app.run().await {
-                eprintln!("zetlyn app stopped: {e}");
-            }
+    // With its domains, commands are sealed: their personal fields go to the vault, not the log.
+    let all = [&d, &world, &attention, &tools, &agent];
+    let connect = |key: std::path::PathBuf| -> Result<Kernable, kernable::BoxError> {
+        let mut k = Kernable::new(Options::new(key).url(kernel.url.clone()))?;
+        for x in all {
+            k = k.with_domain(x);
         }
-    });
-    app.ready().await;
-    Ok(Zetlyn { kernable })
+        Ok(k)
+    };
+    // One connection per card (see `CARDS`), each signing with its own narrow key.
+    let mut cards = std::collections::HashMap::new();
+    for name in CARDS {
+        let path = crate::keys::card(&kernel.keys, &kernel.seed, name, &grants(name))?;
+        cards.insert(name.to_string(), Zetlyn { kernable: connect(path)? });
+    }
+    // The blocks need their connection as soon as the reactors run.
+    let _ = crate::blocks::ZETLYN.set(cards[WORK].clone());
+    let _ = CARD.set(cards.clone());
+    // Each domain runs as an app of its own, under its card: its reactors and read models can
+    // write only what their card allows.
+    let mut apps = Vec::new();
+    for x in all {
+        let app = cards[x.name()].kernable.app(App::new().service(&format!("zetlyn-{}", x.name())).domain(x))?;
+        tokio::spawn({
+            let app = app.clone();
+            let name = x.name().to_string();
+            async move {
+                if let Err(e) = app.run().await {
+                    eprintln!("zetlyn app {name} stopped: {e}");
+                }
+            }
+        });
+        apps.push(app);
+    }
+    for app in &apps {
+        app.ready().await;
+    }
+    // What you do in Zetlyn's window: the full key (you may do everything).
+    Ok(Zetlyn { kernable: connect(kernel.app_key())? })
+}
+
+/// Zetlyn's narrow keys ("cards", decided 2026-12-21, K2): one for each domain's background work
+/// (its reactors, read models and processes), and one for each place where text from outside
+/// comes in: other agents (`a2a`), messages left at a portrait (`portrait`), mail, files and
+/// calendar links (`intake`). What you do in Zetlyn's window keeps the full key. All are
+/// derived from the instance key; their rights are written here, not set anywhere.
+pub const CARDS: [&str; 8] = [WORK, WORLD, ATTENTION, TOOLS, AGENT, "a2a", "portrait", "intake"];
+
+static CARD: std::sync::OnceLock<std::collections::HashMap<String, Zetlyn>> = std::sync::OnceLock::new();
+
+/// The connection with the card `name` (one of `CARDS`).
+pub fn card(name: &str) -> Zetlyn {
+    CARD.get().and_then(|c| c.get(name)).cloned().expect("the cards are made when Zetlyn connects")
+}
+
+/// What each card may do. Reading is wide (answers need context); writing is narrow.
+pub fn grants(name: &str) -> Vec<String> {
+    let v = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    match name {
+        // A domain's background work: everything in its own domain, reading everywhere.
+        WORK | WORLD | ATTENTION | TOOLS | AGENT => {
+            let mut g = vec![
+                format!("submit={name}.*"),
+                format!("run={name}.*"),
+                format!("answer={name}.*"),
+                format!("vault_erase={name}.*"),
+                format!("manage=zetlyn-{name}"),
+                "listen=*".into(),
+                "query=*".into(),
+                "vault_read=*".into(),
+                "data_read=work.*".into(),
+            ];
+            if name == WORK {
+                g.extend(v(&["process=work.*", "data_write=work.*"]));
+            }
+            g
+        }
+        // Other people's agents: only conversations with agents; reads your world to answer.
+        "a2a" => v(&["submit=agent.*", "query=agent.*,world.*,attention.*", "vault_read=agent.*,world.*"]),
+        // Messages left at a portrait: only taken in, nothing else.
+        "portrait" => v(&["submit=agent.ReceivePortraitMessage", "query=agent.*"]),
+        // Mail, files, calendar links: new runs and what was read, nothing about agents or you.
+        "intake" => v(&["submit=work.*,tools.RecordCheck,tools.RecordAccess", "query=*", "vault_read=work.*,tools.*", "data_read=work.*", "data_write=work.*"]),
+        _ => Vec::new(),
+    }
 }
 
 /// On the first start: the space "Default". Mandates come from what you ask for.
 /// At each start: the default space (once), and the start on record. Gives the start's position
 /// in the log: read models that reached it know everything from before (see `caught_up`).
 pub async fn first_start(z: &Zetlyn) -> Result<u64, kernable::BoxError> {
-    let space = Submit::new(DOMAIN, "space", PERSONAL, "CreateSpace").data(json!({ "name": "Personal", "kind": "personal" }));
+    let space = Submit::new(WORLD, "space", PERSONAL, "CreateSpace").data(json!({ "name": "Personal", "kind": "personal" }));
     z.submit(space).await?;
     let e = json!({ "at": now(), "version": env!("CARGO_PKG_VERSION") });
-    match z.submit(Submit::new(DOMAIN, "space", "default", "NoteStart").data(e)).await? {
+    match z.submit(Submit::new(WORLD, "space", "default", "NoteStart").data(e)).await? {
         Outcome::Committed(events) => Ok(events.iter().map(|e| e.position).max().unwrap_or(0)),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -568,7 +653,7 @@ pub async fn create_area(z: &Zetlyn, name: &str, kind: &str, goal: &str, until: 
     for n in 1..100 {
         let id = if n == 1 { base.clone() } else { format!("{base}-{n}") };
         let data = json!({ "name": name.trim(), "kind": kind, "goal": goal.trim(), "until": until.trim() });
-        match z.submit(Submit::new(DOMAIN, "space", &id, "CreateSpace").data(data)).await? {
+        match z.submit(Submit::new(WORLD, "space", &id, "CreateSpace").data(data)).await? {
             Outcome::Committed(_) => return Ok(id),
             Outcome::Rejected(r) if r.code == "exists" => continue,
             Outcome::Rejected(r) => return Err(r.message.into()),
@@ -579,7 +664,7 @@ pub async fn create_area(z: &Zetlyn, name: &str, kind: &str, goal: &str, until: 
 
 pub async fn change_area(z: &Zetlyn, id: &str, name: &str, kind: &str, goal: &str, until: &str) -> Result<(), kernable::BoxError> {
     let data = json!({ "name": name.trim(), "kind": kind, "goal": goal.trim(), "until": until.trim() });
-    match z.submit(Submit::new(DOMAIN, "space", id, "ChangeArea").data(data)).await? {
+    match z.submit(Submit::new(WORLD, "space", id, "ChangeArea").data(data)).await? {
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -595,7 +680,7 @@ pub async fn set_mandate_area(z: &Zetlyn, mandate: &str, area: &str) -> Result<(
 }
 
 pub async fn set_normalize(z: &Zetlyn, on: bool) -> Result<(), kernable::BoxError> {
-    match z.submit(Submit::new(DOMAIN, "space", "default", "SetNormalize").data(json!({ "on": on }))).await? {
+    match z.submit(Submit::new(WORLD, "space", "default", "SetNormalize").data(json!({ "on": on }))).await? {
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -618,7 +703,7 @@ pub fn caught_up(q: Query, position: u64) -> Query {
 
 /// Sets the model of a space.
 pub async fn set_model(z: &Zetlyn, space: &str, m: &ModelSet) -> Result<(), kernable::BoxError> {
-    match z.submit(Submit::new(DOMAIN, "space", space, "SetModel").data(m)).await? {
+    match z.submit(Submit::new(WORLD, "space", space, "SetModel").data(m)).await? {
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -639,7 +724,7 @@ pub async fn open_mandate(z: &Zetlyn, m: &MandateData) -> Result<String, kernabl
     let base = if base.is_empty() { "mandate".to_string() } else { base.chars().take(60).collect() };
     for n in 1..100 {
         let id = if n == 1 { base.clone() } else { format!("{base}-{n}") };
-        match z.submit(Submit::new(DOMAIN, "mandate", &id, "OpenMandate").data(m)).await? {
+        match z.submit(Submit::new(WORK, "mandate", &id, "OpenMandate").data(m)).await? {
             Outcome::Committed(_) => return Ok(id),
             Outcome::Rejected(r) if r.code == "exists" => continue,
             Outcome::Rejected(r) => return Err(r.message.into()),
@@ -650,7 +735,7 @@ pub async fn open_mandate(z: &Zetlyn, m: &MandateData) -> Result<String, kernabl
 
 /// The dashboard: spaces, mandates, and per mandate how many mails wait for your answer.
 pub async fn overview(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
-    let mut o: Value = z.kernable.query(Query::new(DOMAIN, "Overview")).await?;
+    let mut o: Value = z.kernable.query(Query::new(WORK, "Overview")).await?;
     let waiting = crate::flows::items(z, json!({ "status": "waiting" })).await?;
     if let Some(ms) = o.get_mut("mandates").and_then(Value::as_object_mut) {
         for (id, m) in ms.iter_mut() {
@@ -676,13 +761,13 @@ pub struct DocumentRow {
 }
 
 pub async fn documents(z: &Zetlyn, mandate: Option<&str>) -> Result<Vec<DocumentRow>, kernable::BoxError> {
-    let v = z.kernable.query(Query::new(DOMAIN, "Documents").data(json!({ "mandate": mandate }))).await?;
+    let v = z.kernable.query(Query::new(WORK, "Documents").data(json!({ "mandate": mandate }))).await?;
     Ok(serde_json::from_value(v)?)
 }
 
 /// Records a document whose file is already in the data store. `Ok(false)` if it was known.
 pub async fn add_document(z: &Zetlyn, doc: &DocumentData) -> Result<bool, kernable::BoxError> {
-    let cmd = Submit::new(DOMAIN, "document", &doc.sha256, "AddDocument").data(doc);
+    let cmd = Submit::new(WORK, "document", &doc.sha256, "AddDocument").data(doc);
     match z.submit(cmd).await? {
         Outcome::Committed(_) => Ok(true),
         Outcome::Rejected(r) if r.code == "exists" => Ok(false),
@@ -698,7 +783,7 @@ pub async fn set_flow(z: &Zetlyn, mandate: &str, mut flow: Flow) -> Result<(), k
         seg.since = Some(before.unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)));
     }
     let f = FlowSet { flow };
-    match z.submit(Submit::new(DOMAIN, "mandate", mandate, "SetFlow").data(&f)).await? {
+    match z.submit(Submit::new(WORK, "mandate", mandate, "SetFlow").data(&f)).await? {
         Outcome::Committed(_) => crate::flows::register(z, mandate, &f.flow).await,
         Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -715,7 +800,7 @@ pub async fn flow(z: &Zetlyn, mandate: &str) -> Result<Option<Flow>, kernable::B
 /// Registers every mandate's flow as it is now: asked only once the overview has caught up with
 /// the start, so a flow changed just before is never registered in an older version.
 pub async fn register_flows(z: &Zetlyn, start: u64) -> Result<(), kernable::BoxError> {
-    let o: Value = z.kernable.query(caught_up(Query::new(DOMAIN, "Overview"), start)).await?;
+    let o: Value = z.kernable.query(caught_up(Query::new(WORK, "Overview"), start)).await?;
     for (id, m) in o["mandates"].as_object().into_iter().flatten() {
         if let Ok(Some(f)) = serde_json::from_value::<Option<Flow>>(m["flow"].clone()) {
             if let Err(e) = crate::flows::register(z, id, &f).await {
@@ -731,7 +816,7 @@ fn now() -> i64 {
 }
 
 async fn mandate_command(z: &Zetlyn, id: &str, command: &str, data: Value) -> Result<(), kernable::BoxError> {
-    match z.submit(Submit::new(DOMAIN, "mandate", id, command).data(data)).await? {
+    match z.submit(Submit::new(WORK, "mandate", id, command).data(data)).await? {
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -763,10 +848,10 @@ pub async fn delete_mandate(z: &Zetlyn, id: &str) -> Result<usize, kernable::Box
     for d in all.iter().filter(|d| d.data.mandate == id) {
         let shared = all.iter().any(|o| o.data.mandate != id && o.data.sha256 == d.data.sha256);
         if !shared {
-            if z.kernable.data().delete(DOMAIN, &d.data.key).await.unwrap_or(false) {
+            if z.kernable.data().delete(WORK, &d.data.key).await.unwrap_or(false) {
                 removed += 1;
             }
-            let _ = z.kernable.data().delete(DOMAIN, &format!("texts/{}", d.data.sha256)).await;
+            let _ = z.kernable.data().delete(WORK, &format!("texts/{}", d.data.sha256)).await;
         }
     }
     mandate_command(z, id, "DeleteMandate", json!({ "at": now() })).await?;

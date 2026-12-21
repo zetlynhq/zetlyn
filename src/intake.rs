@@ -15,7 +15,7 @@ use serde_json::json;
 
 use crate::{
     connections::{self, ConnectionSet, ConnectionView, IMAP, MACOS_MAIL, SenderRuleSet},
-    domain::{self, DOMAIN, Zetlyn},
+    domain::{self, WORK, TOOLS, Zetlyn},
     flows::{self, Flow, ItemAnswered, ItemEntered},
     mail::{self, Problem},
 };
@@ -94,7 +94,7 @@ pub async fn check(z: &Zetlyn) -> Result<Check, kernable::BoxError> {
         }
     }
     for c in of_kind(z, "mail").await?.into_iter().filter(|c| c.set.type_ == MACOS_MAIL) {
-        let cmd = Submit::new(DOMAIN, "connection", &c.id, "RecordCheck")
+        let cmd = Submit::new(TOOLS, "connection", &c.id, "RecordCheck")
             .data(json!({ "ok": out.ok, "problems": out.problems, "at": now() }));
         z.submit(cmd).await?;
     }
@@ -107,7 +107,7 @@ fn own_addresses(accounts: &[mail::Account]) -> HashSet<String> {
 
 /// Every connection, mail and calendar.
 pub async fn connections(z: &Zetlyn) -> Result<Vec<ConnectionView>, kernable::BoxError> {
-    let v = z.kernable.query(Query::new(DOMAIN, "Connections")).await?;
+    let v = z.kernable.query(Query::new(TOOLS, "Connections")).await?;
     Ok(serde_json::from_value(v)?)
 }
 
@@ -152,7 +152,7 @@ pub async fn set(z: &Zetlyn, id: Option<&str>, mut c: ConnectionSet) -> Result<S
             taken.extend(["new".to_string(), MACOS_MAIL.to_string()]);
             loop {
                 let id = new_id(&c.name, &taken);
-                let probe = Submit::new(DOMAIN, "connection", &id, "Set").data(&c);
+                let probe = Submit::new(TOOLS, "connection", &id, "Set").data(&c);
                 match z.submit(probe).await? {
                     kernable::Outcome::Committed(_) => {
                         last_looks().lock().unwrap().remove(&id);
@@ -166,13 +166,13 @@ pub async fn set(z: &Zetlyn, id: Option<&str>, mut c: ConnectionSet) -> Result<S
             }
         }
     };
-    committed(z.submit(Submit::new(DOMAIN, "connection", &id, "Set").data(&c)).await?)?;
+    committed(z.submit(Submit::new(TOOLS, "connection", &id, "Set").data(&c)).await?)?;
     last_looks().lock().unwrap().remove(&id);
     Ok(id)
 }
 
 pub async fn remove(z: &Zetlyn, id: &str) -> Result<(), kernable::BoxError> {
-    committed(z.submit(Submit::new(DOMAIN, "connection", id, "Remove").data(json!({ "at": now() }))).await?)
+    committed(z.submit(Submit::new(TOOLS, "connection", id, "Remove").data(json!({ "at": now() }))).await?)
 }
 
 /// Looks every minute which mail connection is due, as long as Zetlyn runs.
@@ -295,11 +295,11 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
                 }
                 Err(e) => {
                     let p = Problem::new("imap", e);
-                    let _ = z.submit(Submit::new(DOMAIN, "connection", &c.id, "RecordCheck").data(json!({ "ok": false, "problems": [p], "at": t }))).await;
+                    let _ = z.submit(Submit::new(TOOLS, "connection", &c.id, "RecordCheck").data(json!({ "ok": false, "problems": [p], "at": t }))).await;
                     continue;
                 }
             }
-            let _ = z.submit(Submit::new(DOMAIN, "connection", &c.id, "RecordCheck").data(json!({ "ok": true, "problems": [], "at": t }))).await;
+            let _ = z.submit(Submit::new(TOOLS, "connection", &c.id, "RecordCheck").data(json!({ "ok": true, "problems": [], "at": t }))).await;
         }
         for all_mail in [false, true] {
             let group: Vec<&(String, String, bool)> = mandates.iter().filter(|(_, _, a)| *a == all_mail).collect();
@@ -374,7 +374,7 @@ async fn imap_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<i
     let found = tokio::task::spawn_blocking(move || crate::imap::find(&id, &login, since, inbox_only, &known, &own, 200)).await.map_err(|e| e.to_string())??;
     let mut out = vec![];
     for f in found {
-        z.kernable.data().put(DOMAIN, &format!("imapmail/{}", f.message), f.raw, "message/rfc822").await.map_err(|e| e.to_string())?;
+        z.kernable.data().put(WORK, &format!("imapmail/{}", f.message), f.raw, "message/rfc822").await.map_err(|e| e.to_string())?;
         out.push(mail::MailInfo { message: f.message, account_id: c.id.clone(), mailbox: f.mailbox, sender: f.sender, sender_name: f.sender_name, subject: f.subject, received: f.received, pdf_names: f.pdf_names, bulk: f.bulk });
     }
     out.sort_by_key(|m| m.received);
@@ -407,7 +407,7 @@ pub async fn answer(z: &Zetlyn, id: &str, take: bool, always: bool) -> Result<()
     if always && !sender.is_empty() {
         let space = item.data["space"].as_str().unwrap_or("default").to_string();
         let rule = SenderRuleSet { space: space.clone(), address: sender.clone(), rule: if take { "take" } else { "ignore" }.into(), from_mail: id.into() };
-        let cmd = Submit::new(DOMAIN, "sender", &connections::sender_id(&space, &sender), "SetRule").data(&rule);
+        let cmd = Submit::new(TOOLS, "sender", &connections::sender_id(&space, &sender), "SetRule").data(&rule);
         committed(z.submit(cmd).await?)?;
         for other in flows::items(z, json!({ "status": "waiting", "mandate": item.mandate })).await? {
             if other.id != id && other.data["sender"].as_str().unwrap_or("").to_lowercase() == sender {

@@ -313,7 +313,7 @@ pub async fn refresh(z: &crate::domain::Zetlyn) {
             Ok(_) => vec![],
             Err(e) => vec![crate::mail::Problem::new("ics", e.clone())],
         };
-        let _ = z.submit(kernable::Submit::new(crate::domain::DOMAIN, "connection", &c.id, "RecordCheck").data(serde_json::json!({ "ok": r.is_ok(), "problems": problems, "at": crate::calendar::unix_now() }))).await;
+        let _ = z.submit(kernable::Submit::new(crate::domain::TOOLS, "connection", &c.id, "RecordCheck").data(serde_json::json!({ "ok": r.is_ok(), "problems": problems, "at": crate::calendar::unix_now() }))).await;
     }
 }
 

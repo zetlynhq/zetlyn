@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::domain::{DOMAIN, Zetlyn};
+use crate::domain::{AGENT, Zetlyn};
 
 /* ---------- identity ---------- */
 
@@ -436,11 +436,11 @@ pub fn register(d: &Domain) {
 }
 
 async fn view(z: &Zetlyn) -> Result<View, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "Agents")).await?)?)
+    Ok(serde_json::from_value(z.kernable.query(Query::new(AGENT, "Agents")).await?)?)
 }
 
 async fn submit(z: &Zetlyn, agg: &str, id: &str, cmd: &str, data: impl Serialize) -> Result<(), kernable::BoxError> {
-    match z.submit(Submit::new(DOMAIN, agg, id, cmd).data(&data)).await? {
+    match z.submit(Submit::new(AGENT, agg, id, cmd).data(&data)).await? {
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
     }

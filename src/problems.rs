@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
-    domain::{self, DOMAIN, MandateStateChanged, Zetlyn},
+    domain::{self, WORK, MandateStateChanged, Zetlyn},
     flows::{self, BlockCompleted, BlockLate, outcome},
 };
 
@@ -180,7 +180,7 @@ async fn block_name(z: &Zetlyn, mandate: &str, block: &str) -> String {
 pub async fn open(z: &Zetlyn, kind: &str, mandate: &str, subject: &str, title: &str, detail: &str, item: Option<&str>) -> Result<(), kernable::BoxError> {
     let e = ProblemOpened { kind: kind.into(), mandate: mandate.into(), subject: subject.into(), title: title.into(), detail: detail.into(), item: item.map(String::from), at: now() };
     // A redelivered event opens it once: the item and the kind make the command's id.
-    let mut cmd = Submit::new(DOMAIN, "problem", &problem_id(kind, mandate, subject), "OpenProblem").data(&e);
+    let mut cmd = Submit::new(WORK, "problem", &problem_id(kind, mandate, subject), "OpenProblem").data(&e);
     if let Some(i) = item {
         cmd = cmd.id(format!("problem-{kind}-{i}-{subject}"));
     }
@@ -191,11 +191,11 @@ pub async fn open(z: &Zetlyn, kind: &str, mandate: &str, subject: &str, title: &
 /// Closes a problem if it is open.
 pub async fn resolve(z: &Zetlyn, id: &str, by: &str) -> Result<bool, kernable::BoxError> {
     let e = ProblemResolved { by: by.into(), at: now() };
-    Ok(matches!(z.submit(Submit::new(DOMAIN, "problem", id, "ResolveProblem").data(&e)).await?, kernable::Outcome::Committed(_)))
+    Ok(matches!(z.submit(Submit::new(WORK, "problem", id, "ResolveProblem").data(&e)).await?, kernable::Outcome::Committed(_)))
 }
 
 pub async fn list(z: &Zetlyn, mandate: Option<&str>) -> Result<Vec<ProblemView>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "Problems").data(json!({ "mandate": mandate }))).await?)?)
+    Ok(serde_json::from_value(z.kernable.query(Query::new(WORK, "Problems").data(json!({ "mandate": mandate }))).await?)?)
 }
 
 /// Opens or closes a space-wide problem by whether it is there now.

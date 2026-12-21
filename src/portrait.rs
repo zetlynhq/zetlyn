@@ -30,7 +30,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     a2a::{b64, unb64},
-    domain::{DOMAIN, Zetlyn},
+    domain::{WORK, AGENT, Zetlyn},
 };
 
 /* ---------- keys ---------- */
@@ -471,11 +471,11 @@ pub fn register(d: &Domain) {
 }
 
 pub async fn view(z: &Zetlyn) -> Result<View, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "Portraits")).await?)?)
+    Ok(serde_json::from_value(z.kernable.query(Query::new(AGENT, "Portraits")).await?)?)
 }
 
 async fn submit(z: &Zetlyn, agg: &str, id: &str, cmd: &str, data: impl Serialize) -> Result<bool, kernable::BoxError> {
-    match z.submit(Submit::new(DOMAIN, agg, id, cmd).data(&data)).await? {
+    match z.submit(Submit::new(AGENT, agg, id, cmd).data(&data)).await? {
         Outcome::Committed(_) => Ok(true),
         Outcome::Rejected(r) if r.code == "exists" => Ok(false),
         Outcome::Rejected(r) => Err(r.message.into()),
@@ -559,10 +559,10 @@ pub async fn project(z: &Zetlyn, p: &PortraitSet) -> Vec<Entry> {
 }
 
 async fn document_text(z: &Zetlyn, d: &crate::domain::DocumentData) -> Option<String> {
-    if let Ok(Some(t)) = z.kernable.data().get(DOMAIN, &format!("texts/{}", d.sha256)).await {
+    if let Ok(Some(t)) = z.kernable.data().get(WORK, &format!("texts/{}", d.sha256)).await {
         return Some(String::from_utf8_lossy(&t.data).into_owned());
     }
-    let bytes = z.kernable.data().get(DOMAIN, &d.key).await.ok()??.data;
+    let bytes = z.kernable.data().get(WORK, &d.key).await.ok()??.data;
     if d.content_type.starts_with("text/") {
         return Some(String::from_utf8_lossy(&bytes).into_owned());
     }

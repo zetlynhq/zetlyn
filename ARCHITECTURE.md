@@ -29,7 +29,7 @@ Nothing comes back in except messages your computer fetches itself.
 ## How a mandate runs
 
 You describe the work in words. The model only picks from fixed options; code assembles the flow,
-validates it (`src/flows.rs`) and compiles it into a kernable process `zetlyn.flow-<mandate>`. A
+validates it (`src/flows.rs`) and compiles it into a kernable process `work.flow-<mandate>`. A
 changed flow is a new version; cases already running finish on theirs.
 
 1. **A start enters a case**: a new mail, a new file in a folder, or a scheduled tick, with a
@@ -61,6 +61,23 @@ Results, documents and knowledge are kept; things learned are proposed to Your w
 | Programs | their own folder, plain environment, no input | the files they write | nothing Zetlyn gives them |
 | Portrait server | `zetlyn portrait-server` (planned on zetlyn.com) | signed snapshots, sealed message drops | visitors, agents, its own model |
 
+## Keys: one seed, narrow cards
+
+`.keys/instance.key` is the one secret; every other key is derived from it at each start. What you
+do in Zetlyn's window signs with the full key (`app.key`). Everything else signs with a narrow
+"card" (`.keys/cards/`), each its own connection to the same kernel; the rights are in
+`domain::grants`:
+
+| Card | May write | Used by |
+|---|---|---|
+| `work`, `world`, `attention`, `tools`, `agent` | its own domain only | that domain's reactors, read models and processes |
+| `a2a` | `agent.*` (reads `agent`, `world`, `attention`) | requests from other people's agents |
+| `portrait` | `agent.ReceivePortraitMessage` | fetching messages left at a portrait |
+| `intake` | `work.*`, `tools.RecordCheck`, `tools.RecordAccess` | Mail, IMAP, folders, calendar links |
+
+Block apps have cards of their own: they may only take their own requests and complete them.
+`tests/cards-e2e.sh` checks that forbidden writes are refused by the kernel.
+
 ## Rules in code
 
 | Effect | Allowed |
@@ -78,13 +95,17 @@ data, never an instruction.
 
 ## State
 
-27 event-sourced aggregates in one signed log; read models are rebuilt from it. Personal fields go
-to the vault and can be erased without breaking the log.
+27 event-sourced aggregates in one signed log, in five kernable domains along Zetlyn's layers; read
+models are rebuilt from the log. A listener reads another domain's events by their qualified name
+(`world.SpaceCreated`). Personal fields go to the vault and can be erased without breaking the log.
 
-- **Work:** mandate, item (a case), result, document, fact, problem, views, frame, mail_texts
-- **You and your world:** statement, thing, space (area), presence, attention, conversation, onboarding
-- **Tools:** tool, program, mcpserver, blockapp, connection, sender
-- **Representation:** agent_self, agent_contact, exchange, portrait, portrait_message
+| Domain | Aggregates |
+|---|---|
+| `work` | mandate, item (a case), result, document, fact, problem, conversation |
+| `world` | space (area), statement, thing, views, frame |
+| `attention` | attention, presence |
+| `tools` | tool, program, mcpserver, blockapp, connection, sender, mail_texts, onboarding |
+| `agent` | agent_self, agent_contact, exchange, portrait, portrait_message |
 
 ## Open questions
 

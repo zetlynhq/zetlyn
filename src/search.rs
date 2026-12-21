@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     conversations,
-    domain::{self, DOMAIN, Zetlyn},
+    domain::{self, WORK, Zetlyn},
     flows,
 };
 
@@ -201,7 +201,7 @@ pub async fn refresh(z: &Zetlyn) -> Result<usize, kernable::BoxError> {
         };
         if known.get(&d.id) != Some(&hash(&d)) {
             if let Some(key) = read.and_then(|r| r.text_key.clone()) {
-                if let Ok(Some(t)) = z.kernable.data().get(DOMAIN, &key).await {
+                if let Ok(Some(t)) = z.kernable.data().get(WORK, &key).await {
                     texts.insert(d.id.clone(), cut(&String::from_utf8_lossy(&t.data), 6000));
                 }
             }

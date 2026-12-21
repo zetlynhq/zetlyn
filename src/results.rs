@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::domain::{DOMAIN, MandateStateChanged, Zetlyn};
+use crate::domain::{WORK, MandateStateChanged, Zetlyn};
 
 pub const STATES: [&str; 4] = ["new", "seen", "pursue", "dismissed"];
 
@@ -144,7 +144,7 @@ pub fn register(d: &Domain) {
 /// Keeps a result. `false`: it was kept before (found again).
 pub async fn keep(z: &Zetlyn, e: &ResultKept) -> Result<bool, kernable::BoxError> {
     let id = result_id(&e.mandate, &e.url, &e.title);
-    match z.submit(Submit::new(DOMAIN, "result", &id, "KeepResult").id(format!("keep-{id}")).data(e)).await? {
+    match z.submit(Submit::new(WORK, "result", &id, "KeepResult").id(format!("keep-{id}")).data(e)).await? {
         Outcome::Committed(_) => Ok(true),
         Outcome::Rejected(r) if r.code == "exists" => Ok(false),
         Outcome::Rejected(r) => Err(r.message.into()),
@@ -192,13 +192,13 @@ pub async fn keep_anyway(z: &Zetlyn, item: &crate::flows::ItemView, remember: bo
 }
 
 pub async fn list(z: &Zetlyn, mandate: Option<&str>, state: Option<&str>) -> Result<Vec<ResultView>, kernable::BoxError> {
-    let v = z.kernable.query(Query::new(DOMAIN, "Results").data(json!({ "mandate": mandate, "state": state }))).await?;
+    let v = z.kernable.query(Query::new(WORK, "Results").data(json!({ "mandate": mandate, "state": state }))).await?;
     Ok(serde_json::from_value(v)?)
 }
 
 pub async fn mark(z: &Zetlyn, id: &str, state: &str, note: Option<String>) -> Result<(), kernable::BoxError> {
     let e = ResultMarked { state: state.into(), note, at: now() };
-    match z.submit(Submit::new(DOMAIN, "result", id, "MarkResult").data(&e)).await? {
+    match z.submit(Submit::new(WORK, "result", id, "MarkResult").data(&e)).await? {
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
     }

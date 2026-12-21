@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use crate::{
     connections::{ConnectionSet, MAIL_EVERY, TYPES},
-    domain::{self, DOMAIN, MandateData, ModelSet, Zetlyn},
+    domain::{self, WORK, MandateData, ModelSet, Zetlyn},
     blockapps, builder, conversations, flows, intake, mcp, model,
 };
 
@@ -449,7 +449,7 @@ async fn briefing_get(State(z): State<Zetlyn>, axum::extract::Query(q): axum::ex
 }
 
 async fn briefing_settings(State(z): State<Zetlyn>, Json(s): Json<crate::briefing::Settings>) -> ApiResult {
-    match z.submit(kernable::Submit::new(domain::DOMAIN, "space", domain::PERSONAL, "SetBriefing").data(&s)).await.map_err(fail)? {
+    match z.submit(kernable::Submit::new(domain::WORLD, "space", domain::PERSONAL, "SetBriefing").data(&s)).await.map_err(fail)? {
         kernable::Outcome::Committed(_) => Ok(Json(json!({ "ok": true }))),
         kernable::Outcome::Rejected(r) => Err((StatusCode::BAD_REQUEST, r.message)),
     }
@@ -519,9 +519,9 @@ async fn agent_card(State(z): State<Zetlyn>) -> Json<Value> {
 
 /// Other agents call here: no X-Zetlyn header (they are not this page), but a signature by a
 /// connected agent's key, checked before anything else.
-async fn a2a_rpc(State(z): State<Zetlyn>, headers: axum::http::HeaderMap, body: String) -> Json<Value> {
+async fn a2a_rpc(State(_z): State<Zetlyn>, headers: axum::http::HeaderMap, body: String) -> Json<Value> {
     let h = |n: &str| headers.get(n).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    Json(crate::a2a::handle(&z, &h("x-zetlyn-agent-key"), &h("x-zetlyn-agent-time"), &h("x-zetlyn-agent-signature"), &body).await)
+    Json(crate::a2a::handle(&domain::card("a2a"), &h("x-zetlyn-agent-key"), &h("x-zetlyn-agent-time"), &h("x-zetlyn-agent-signature"), &body).await)
 }
 
 /* ---------- the demo friends' agents (fictional) ---------- */
@@ -853,7 +853,7 @@ async fn stored_file(State(z): State<Zetlyn>, Query(k): Query<FileKey>) -> Respo
     if !k.key.starts_with("programs/") || k.key.split('/').any(|p| p == ".." || p.is_empty()) {
         return (StatusCode::BAD_REQUEST, "not a kept file").into_response();
     }
-    match z.kernable.data().get(DOMAIN, &k.key).await {
+    match z.kernable.data().get(WORK, &k.key).await {
         Ok(Some(d)) => {
             let ct = match d.content_type.as_str() {
                 c if c.starts_with("text/html") => "text/html; charset=utf-8",
@@ -881,7 +881,7 @@ async fn document_file(State(z): State<Zetlyn>, Path(sha256): Path<String>) -> R
     if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
         return (StatusCode::BAD_REQUEST, "not a SHA-256").into_response();
     }
-    match z.kernable.data().get(DOMAIN, &format!("documents/{sha256}")).await {
+    match z.kernable.data().get(WORK, &format!("documents/{sha256}")).await {
         Ok(Some(d)) if d.sha256 == sha256 => {
             let ct = if d.content_type == "application/pdf" { "application/pdf" } else { "application/octet-stream" };
             ([(header::CONTENT_TYPE, ct), (header::CONTENT_DISPOSITION, "inline")], d.data).into_response()

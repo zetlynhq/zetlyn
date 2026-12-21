@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::domain::{DOMAIN, Zetlyn};
+use crate::domain::{TOOLS, Zetlyn};
 
 const SCRIPT_EXTENSIONS: [&str; 8] = ["py", "sh", "rb", "js", "ts", "pl", "r", "mjs"];
 
@@ -266,7 +266,7 @@ pub fn register(d: &Domain) {
 }
 
 pub async fn list(z: &Zetlyn) -> Result<Vec<ProgramAdded>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "Programs")).await?)?)
+    Ok(serde_json::from_value(z.kernable.query(Query::new(TOOLS, "Programs")).await?)?)
 }
 
 fn committed(o: Outcome) -> Result<(), kernable::BoxError> {
@@ -302,18 +302,18 @@ pub async fn add(z: &Zetlyn, name: &str, title: &str, folder: &str, command: Vec
         at: now(),
         effects: None,
     };
-    committed(z.submit(Submit::new(DOMAIN, "program", name, "AddProgram").data(&e)).await?)?;
+    committed(z.submit(Submit::new(TOOLS, "program", name, "AddProgram").data(&e)).await?)?;
     Ok(e)
 }
 
 /// Approves the program as added, with what it does as you name it (`effects::ALL`).
 pub async fn approve(z: &Zetlyn, name: &str, effects: &[String]) -> Result<(), kernable::BoxError> {
     let p = list(z).await?.into_iter().find(|p| p.name == name).ok_or("no such program")?;
-    committed(z.submit(Submit::new(DOMAIN, "program", name, "ApproveProgram").data(json!({ "fingerprint": p.fingerprint, "effects": effects, "at": now() }))).await?)
+    committed(z.submit(Submit::new(TOOLS, "program", name, "ApproveProgram").data(json!({ "fingerprint": p.fingerprint, "effects": effects, "at": now() }))).await?)
 }
 
 pub async fn remove(z: &Zetlyn, name: &str) -> Result<(), kernable::BoxError> {
-    committed(z.submit(Submit::new(DOMAIN, "program", name, "RemoveProgram").data(json!({}))).await?)
+    committed(z.submit(Submit::new(TOOLS, "program", name, "RemoveProgram").data(json!({}))).await?)
 }
 
 /// The approved program, if it is still what you approved; else why not.

@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use crate::{
-    domain::{DOMAIN, Zetlyn},
+    domain::{TOOLS, Zetlyn},
     flows::{BlockCompleted, BlockRequested, outcome},
 };
 
@@ -206,7 +206,7 @@ pub fn register(d: &Domain) {
 }
 
 pub async fn servers(z: &Zetlyn) -> Result<Vec<McpServerAdded>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "McpServers")).await?)?)
+    Ok(serde_json::from_value(z.kernable.query(Query::new(TOOLS, "McpServers")).await?)?)
 }
 
 fn committed(o: Outcome) -> Result<(), kernable::BoxError> {
@@ -224,17 +224,17 @@ fn now() -> i64 {
 pub async fn add(z: &Zetlyn, name: &str, command: Vec<String>) -> Result<McpServerAdded, kernable::BoxError> {
     let tools = list_tools(&command).await?;
     let e = McpServerAdded { name: name.into(), command, tools, approved: false, at: now(), effects: None };
-    committed(z.submit(Submit::new(DOMAIN, "mcpserver", name, "AddMcpServer").data(&e)).await?)?;
+    committed(z.submit(Submit::new(TOOLS, "mcpserver", name, "AddMcpServer").data(&e)).await?)?;
     Ok(e)
 }
 
 pub async fn approve(z: &Zetlyn, name: &str, effects: &[String]) -> Result<(), kernable::BoxError> {
     let s = servers(z).await?.into_iter().find(|s| s.name == name).ok_or("no such MCP server")?;
-    committed(z.submit(Submit::new(DOMAIN, "mcpserver", name, "ApproveMcpServer").data(json!({ "command": s.command, "effects": effects, "at": now() }))).await?)
+    committed(z.submit(Submit::new(TOOLS, "mcpserver", name, "ApproveMcpServer").data(json!({ "command": s.command, "effects": effects, "at": now() }))).await?)
 }
 
 pub async fn remove(z: &Zetlyn, name: &str) -> Result<(), kernable::BoxError> {
-    committed(z.submit(Submit::new(DOMAIN, "mcpserver", name, "RemoveMcpServer").data(json!({}))).await?)
+    committed(z.submit(Submit::new(TOOLS, "mcpserver", name, "RemoveMcpServer").data(json!({}))).await?)
 }
 
 /// Fills `{{data.x.y}}` (or `{{settings.x}}`) in the argument values from the request.

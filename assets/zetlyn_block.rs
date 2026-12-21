@@ -224,14 +224,14 @@ where
     let kind = std::env::var("ZETLYN_BLOCK_KIND")?;
     let service = std::env::var("KERNABLE_SERVICE").unwrap_or_else(|_| format!("block-{}", kind.replace('_', "-")));
     let handle = Arc::new(handle);
-    let zetlyn = domain("zetlyn");
+    let zetlyn = domain("work");
     zetlyn.reactor(&format!("block-app-{}", kind.replace('_', "-"))).on(format!("BlockRequested_{kind}").as_str(), move |data: Value, evt, ctx| {
         let handle = Arc::clone(&handle);
         async move {
             let req: Request = serde_json::from_value(data)?;
             let block = req.block.clone();
             let payload = safe(handle.as_ref(), req).await;
-            let cmd = Submit::new("zetlyn", "item", &evt.aggregate_id, "CompleteBlock").id(format!("done-{}-{block}", evt.aggregate_id)).data(payload);
+            let cmd = Submit::new("work", "item", &evt.aggregate_id, "CompleteBlock").id(format!("done-{}-{block}", evt.aggregate_id)).data(payload);
             match ctx.submit(cmd).await {
                 Ok(_) => Ok(()),
                 // Late already, or done before a redelivery; or committed and not settled yet.

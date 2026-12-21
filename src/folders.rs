@@ -10,7 +10,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    domain::{self, DOMAIN, Zetlyn},
+    domain::{self, WORK, Zetlyn},
     flows::{self, Flow, ItemEntered},
 };
 
@@ -112,7 +112,7 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
             let name = path.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
             let key = format!("documents/{sha256}");
             let size = bytes.len();
-            let stored = z.kernable.data().put(DOMAIN, &key, bytes, content_type(&name)).await?;
+            let stored = z.kernable.data().put(WORK, &key, bytes, content_type(&name)).await?;
             if stored != sha256 {
                 continue;
             }

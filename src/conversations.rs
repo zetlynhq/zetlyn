@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 use crate::{
-    domain::{self, DOMAIN, Zetlyn},
+    domain::{self, WORK, Zetlyn},
     flows, model, search,
 };
 
@@ -316,16 +316,16 @@ fn committed(o: Outcome) -> Result<(), kernable::BoxError> {
 }
 
 pub async fn list(z: &Zetlyn, mandate: &str) -> Result<Value, kernable::BoxError> {
-    Ok(z.kernable.query(Query::new(DOMAIN, "Conversations").data(json!({ "mandate": mandate }))).await?)
+    Ok(z.kernable.query(Query::new(WORK, "Conversations").data(json!({ "mandate": mandate }))).await?)
 }
 
 pub async fn get(z: &Zetlyn, id: &str) -> Result<Option<ConversationView>, kernable::BoxError> {
-    let v: Value = z.kernable.query(Query::new(DOMAIN, "Conversations").data(json!({ "id": id }))).await?;
+    let v: Value = z.kernable.query(Query::new(WORK, "Conversations").data(json!({ "id": id }))).await?;
     Ok(v.as_array().and_then(|a| a.first()).and_then(|c| serde_json::from_value(c.clone()).ok()))
 }
 
 pub async fn knowledge(z: &Zetlyn, mandate: &str) -> Result<Vec<FactView>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "Knowledge").data(json!({ "mandate": mandate }))).await?)?)
+    Ok(serde_json::from_value(z.kernable.query(Query::new(WORK, "Knowledge").data(json!({ "mandate": mandate }))).await?)?)
 }
 
 /// You save a message of a conversation as knowledge of the mandate.
@@ -337,7 +337,7 @@ pub async fn remember(z: &Zetlyn, mandate: &str, text: &str, conversation: &str,
     let at = now();
     let id = format!("f-{mandate}-{at}-{message}");
     let e = FactRecorded { mandate: mandate.into(), text: text.trim().into(), conversation: conversation.into(), message, at };
-    committed(z.submit(Submit::new(DOMAIN, "fact", &id, "RecordFact").data(&e)).await?)?;
+    committed(z.submit(Submit::new(WORK, "fact", &id, "RecordFact").data(&e)).await?)?;
     Ok(id)
 }
 
@@ -347,17 +347,17 @@ pub async fn remember_correction(z: &Zetlyn, mandate: &str, text: &str, source: 
     let at = now();
     let id = format!("f-{mandate}-{at}-c");
     let e = FactRecorded { mandate: mandate.into(), text: text.trim().into(), conversation: source.into(), message: 0, at };
-    committed(z.submit(Submit::new(DOMAIN, "fact", &id, "RecordFact").data(&e)).await?)?;
+    committed(z.submit(Submit::new(WORK, "fact", &id, "RecordFact").data(&e)).await?)?;
     Ok(id)
 }
 
 /// Deletes a conversation for good: the vault erases what was written in it.
 pub async fn delete(z: &Zetlyn, conversation: &str) -> Result<(), kernable::BoxError> {
-    committed(z.submit(Submit::new(DOMAIN, "conversation", conversation, "DeleteConversation").data(json!({ "at": now() }))).await?)
+    committed(z.submit(Submit::new(WORK, "conversation", conversation, "DeleteConversation").data(json!({ "at": now() }))).await?)
 }
 
 pub async fn forget(z: &Zetlyn, fact: &str) -> Result<(), kernable::BoxError> {
-    committed(z.submit(Submit::new(DOMAIN, "fact", fact, "ForgetFact").data(json!({ "at": now() }))).await?)
+    committed(z.submit(Submit::new(WORK, "fact", fact, "ForgetFact").data(json!({ "at": now() }))).await?)
 }
 
 const SYSTEM: &str = "You are Zetlyn, an assistant that works on one task for its owner. The CONTEXT below is \
@@ -646,12 +646,12 @@ pub async fn ask(z: &Zetlyn, mandate: &str, conversation: Option<&str>, text: &s
             let id = format!("c-{mandate}-{at}");
             let title: String = text.chars().take(70).collect();
             let e = ConversationStarted { mandate: mandate.into(), title, at };
-            committed(z.submit(Submit::new(DOMAIN, "conversation", &id, "StartConversation").data(&e)).await?)?;
+            committed(z.submit(Submit::new(WORK, "conversation", &id, "StartConversation").data(&e)).await?)?;
             id
         }
     };
     let mine = MessageAdded { page: page.map(|p| p.label.clone()), from: "you".into(), text: text.into(), at: now(), model: None, proposal: None, resolved: None, resolved_note: None, calls: vec![], search: None, sources: vec![] };
-    committed(z.submit(Submit::new(DOMAIN, "conversation", &id, "AddMessage").data(&mine)).await?)?;
+    committed(z.submit(Submit::new(WORK, "conversation", &id, "AddMessage").data(&mine)).await?)?;
 
     let history = get(z, &id).await?.map(|c| c.messages).unwrap_or_default();
     let mut calls = vec![];
@@ -714,7 +714,7 @@ pub async fn ask(z: &Zetlyn, mandate: &str, conversation: Option<&str>, text: &s
     }
     let model_name_for_learning = model_name.clone();
     let theirs = MessageAdded { page: None, from: "zetlyn".into(), text: answer.clone(), at: now(), model: Some(model_name), proposal, resolved: None, resolved_note: None, calls, search: Some(search_debug), sources };
-    committed(z.submit(Submit::new(DOMAIN, "conversation", &id, "AddMessage").data(&theirs)).await?)?;
+    committed(z.submit(Submit::new(WORK, "conversation", &id, "AddMessage").data(&theirs)).await?)?;
     // What your message says about you, learned in the background (it shows in "Needs you").
     let (zz, m, said) = (z.clone(), model_name_for_learning, original.to_string());
     let from = crate::you::From { kind: "conversation".into(), mandate: mandate.into(), conversation: id.clone(), message: history.len().saturating_sub(1) };
@@ -1823,7 +1823,7 @@ pub async fn apply(z: &Zetlyn, conversation: &str, message: usize, internal: std
         other => return Err(format!("unknown change {other}").into()),
     };
     let e = ProposalResolved { message, applied: true, note: note.clone(), at: now() };
-    committed(z.submit(Submit::new(DOMAIN, "conversation", conversation, "ResolveProposal").data(&e)).await?)?;
+    committed(z.submit(Submit::new(WORK, "conversation", conversation, "ResolveProposal").data(&e)).await?)?;
     Ok(note)
 }
 
@@ -1834,7 +1834,7 @@ pub async fn discard(z: &Zetlyn, conversation: &str, message: usize) -> Result<(
         return Err("nothing to discard".into());
     }
     let e = ProposalResolved { message, applied: false, note: "Not applied.".into(), at: now() };
-    committed(z.submit(Submit::new(DOMAIN, "conversation", conversation, "ResolveProposal").data(&e)).await?)
+    committed(z.submit(Submit::new(WORK, "conversation", conversation, "ResolveProposal").data(&e)).await?)
 }
 
 #[cfg(test)]

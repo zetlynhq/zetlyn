@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    domain::{DOMAIN, Zetlyn},
+    domain::{WORLD, Zetlyn},
     model,
 };
 
@@ -211,11 +211,11 @@ pub fn register(d: &Domain) {
 }
 
 pub async fn list(z: &Zetlyn, state: Option<&str>) -> Result<Vec<StatementView>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "You").data(json!({ "state": state }))).await?)?)
+    Ok(serde_json::from_value(z.kernable.query(Query::new(WORLD, "You").data(json!({ "state": state }))).await?)?)
 }
 
 async fn command(z: &Zetlyn, id: &str, name: &str, data: Value) -> Result<(), kernable::BoxError> {
-    match z.submit(Submit::new(DOMAIN, "statement", id, name).data(data)).await? {
+    match z.submit(Submit::new(WORLD, "statement", id, name).data(data)).await? {
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -382,7 +382,7 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
             from: from.clone(),
             at: now(),
         };
-        match z.submit(Submit::new(DOMAIN, "statement", &id, "LearnStatement").data(&e)).await? {
+        match z.submit(Submit::new(WORLD, "statement", &id, "LearnStatement").data(&e)).await? {
             Outcome::Committed(_) => learned.push((t.to_string(), id)),
             Outcome::Rejected(r) if r.code == "exists" => {}
             Outcome::Rejected(r) => return Err(r.message.into()),

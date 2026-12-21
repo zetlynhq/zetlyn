@@ -113,6 +113,17 @@ pub fn block(dir: &Path, seed: &[u8; 32], name: &str, perms: &[String]) -> Resul
     Ok((path, key_id(&key)))
 }
 
+/// One of Zetlyn's own narrow keys (a "card", `.keys/cards/<name>.key`) and its grant, written
+/// again from the seed at every start: the same seed always gives the same card, so nothing
+/// besides the instance key needs keeping.
+pub fn card(dir: &Path, seed: &[u8; 32], name: &str, perms: &[String]) -> Result<PathBuf, String> {
+    let key = derive(seed, &format!("card/{name}"));
+    let dir = dir.join("cards");
+    let path = write_key(&dir, name, &key)?;
+    write_grant(&dir, name, &root(seed), &key, perms)?;
+    Ok(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,7 +142,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("zetlyn-keys-{}", std::process::id()));
         let app = derive(&seed, "app");
         write_key(&dir, "app", &app).unwrap();
-        write_grant(&dir, "app", &root(&seed), &app, &["submit=zetlyn.*".into(), "*".into()]).unwrap();
+        write_grant(&dir, "app", &root(&seed), &app, &["submit=work.*".into(), "*".into()]).unwrap();
         let hex_text = fs::read_to_string(dir.join("app.grant")).unwrap();
         let g = kernable_core::proto::Grant::decode(hex::decode(hex_text.trim()).unwrap().as_slice()).unwrap();
         assert_eq!(g.key_id, key_id(&app));

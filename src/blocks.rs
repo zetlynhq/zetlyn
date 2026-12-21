@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    domain::{self, DOMAIN, DocumentData, Source, Zetlyn},
+    domain::{self, WORK, TOOLS, DocumentData, Source, Zetlyn},
     flows::{self, BlockCompleted, BlockRequested, ItemEntered, outcome},
     mail, model, pdftext,
     reader::{self, DocumentRead},
@@ -96,7 +96,7 @@ pub fn register(d: &Domain) {
                     // again; the flow reports it as late if that takes too long.
                     Err(Retry(e)) => return Err(e.into()),
                 };
-                let cmd = Submit::new(DOMAIN, "item", &item, "CompleteBlock").id(format!("done-{item}-{}", r.block)).data(&done);
+                let cmd = Submit::new(WORK, "item", &item, "CompleteBlock").id(format!("done-{item}-{}", r.block)).data(&done);
                 match ctx.submit(cmd).await {
                     Ok(_) => Ok(()),
                     // Late already, or done before a redelivery: nothing to do.
@@ -157,7 +157,7 @@ async fn attachments(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<Block
     }
     let (pdfs, missing) = if message < 0 {
         // An IMAP account's mail: kept whole in the data store when it was found.
-        match z.kernable.data().get(DOMAIN, &format!("imapmail/{message}")).await.map_err(|e| Retry(e.to_string()))? {
+        match z.kernable.data().get(WORK, &format!("imapmail/{message}")).await.map_err(|e| Retry(e.to_string()))? {
             Some(x) => (mail::pdfs_of(&x.data), 0),
             None => return Ok(done(b, outcome::FAILED, json!({}), "The mail is no longer in the data store")),
         }
@@ -189,7 +189,7 @@ async fn attachments(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<Block
         let sha256 = hex::encode(Sha256::digest(&pdf.bytes));
         let key = format!("documents/{sha256}");
         let size = pdf.bytes.len();
-        let stored = z.kernable.data().put(DOMAIN, &key, pdf.bytes, "application/pdf").await.map_err(|e| Retry(e.to_string()))?;
+        let stored = z.kernable.data().put(WORK, &key, pdf.bytes, "application/pdf").await.map_err(|e| Retry(e.to_string()))?;
         if stored != sha256 {
             return Ok(done(b, outcome::FAILED, json!({}), format!("The data store hashed {} differently", pdf.name)));
         }
@@ -240,7 +240,7 @@ async fn seen(z: &Zetlyn, r: &BlockRequested) -> Result<Result<Seen, BlockComple
     }
     // A file: the PDF's text (no OCR: a scan has none).
     if let (Some(key), Some(sha)) = (d["key"].as_str(), d["sha256"].as_str()) {
-        let bytes = match z.kernable.data().get(DOMAIN, key).await.map_err(|e| Retry(e.to_string()))? {
+        let bytes = match z.kernable.data().get(WORK, key).await.map_err(|e| Retry(e.to_string()))? {
             Some(x) if x.sha256 == sha => x.data,
             _ => return Ok(Err(done(b, outcome::FAILED, json!({}), "The file is missing or changed in the data store"))),
         };
@@ -272,7 +272,7 @@ async fn seen(z: &Zetlyn, r: &BlockRequested) -> Result<Result<Seen, BlockComple
         };
         let chars = text.chars().count();
         let text_key = format!("texts/{sha}");
-        let text_sha = z.kernable.data().put(DOMAIN, &text_key, text.clone().into_bytes(), "text/plain; charset=utf-8").await.map_err(|e| Retry(e.to_string()))?;
+        let text_sha = z.kernable.data().put(WORK, &text_key, text.clone().into_bytes(), "text/plain; charset=utf-8").await.map_err(|e| Retry(e.to_string()))?;
         return Ok(Ok(Seen { text: Some(text.chars().take(reader::MODEL_CHARS).collect()), real: true, added: json!({ "text_key": text_key, "text_sha256": text_sha, "chars": chars }) }));
     }
     // A mail: its text from Mail's files on this Mac (read-only), only if you allowed this kind.
@@ -284,7 +284,7 @@ async fn seen(z: &Zetlyn, r: &BlockRequested) -> Result<Result<Seen, BlockComple
             return Ok(Err(done(b, outcome::FAILED, json!({}), note)));
         }
         let read = if message < 0 {
-            match z.kernable.data().get(DOMAIN, &format!("imapmail/{message}")).await.map_err(|e| Retry(e.to_string()))? {
+            match z.kernable.data().get(WORK, &format!("imapmail/{message}")).await.map_err(|e| Retry(e.to_string()))? {
                 Some(x) => Ok(mail::text_of(&x.data)),
                 None => return Ok(Err(done(b, outcome::FAILED, json!({}), "The mail is no longer in the data store"))),
             }
@@ -302,7 +302,7 @@ async fn seen(z: &Zetlyn, r: &BlockRequested) -> Result<Result<Seen, BlockComple
         crate::access::record(z, crate::access::MAIL, "read a mail's text", vec![line], &r.mandate).await;
         let key = format!("mailtexts/{message}");
         let shown: String = t.text.chars().take(reader::MODEL_CHARS).collect();
-        let sha = z.kernable.data().put(DOMAIN, &key, t.text.into_bytes(), "text/plain; charset=utf-8").await.map_err(|e| Retry(e.to_string()))?;
+        let sha = z.kernable.data().put(WORK, &key, t.text.into_bytes(), "text/plain; charset=utf-8").await.map_err(|e| Retry(e.to_string()))?;
         return Ok(Ok(Seen { text: Some(shown), real: true, added: json!({ "text_key": key, "text_sha256": sha, "chars": chars, "message_id": t.message_id }) }));
     }
     let mut shown = d.clone();
@@ -326,7 +326,7 @@ fn plus(mut d: BlockCompleted, added: &Value) -> BlockCompleted {
 
 async fn text_of(z: &Zetlyn, d: &Value) -> Result<Option<String>, Retry> {
     let Some(key) = d["text_key"].as_str() else { return Ok(None) };
-    match z.kernable.data().get(DOMAIN, key).await.map_err(|e| Retry(e.to_string()))? {
+    match z.kernable.data().get(WORK, key).await.map_err(|e| Retry(e.to_string()))? {
         Some(t) => Ok(Some(String::from_utf8_lossy(&t.data).into_owned())),
         None => Ok(None),
     }
@@ -377,7 +377,7 @@ async fn ask_you(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Retry
             let space = d["space"].as_str().unwrap_or("default");
             let rule: Option<String> = z
                 .kernable
-                .query(Query::new(DOMAIN, "SenderRule").data(json!({ "space": space, "address": sender })))
+                .query(Query::new(TOOLS, "SenderRule").data(json!({ "space": space, "address": sender })))
                 .await
                 .map_err(|e| Retry(e.to_string()))?;
             match rule.as_deref() {
@@ -420,7 +420,7 @@ async fn fetch_feed(z: &Zetlyn, r: &BlockRequested) -> BlockCompleted {
         let sha = hex::encode(Sha256::digest(text.as_bytes()));
         let key = format!("pages/{sha}");
         let chars = text.chars().count();
-        let stored = match z.kernable.data().put(DOMAIN, &key, text.into_bytes(), "text/plain; charset=utf-8").await {
+        let stored = match z.kernable.data().put(WORK, &key, text.into_bytes(), "text/plain; charset=utf-8").await {
             Ok(s) => s,
             Err(e) => return done(b, outcome::FAILED, json!({}), e.to_string()),
         };
@@ -736,7 +736,7 @@ async fn run_program(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<Block
     }
     crate::access::record(z, &tool, "ran", items, &r.mandate).await;
     let out_key = format!("programs/{item}/{b}/output.txt");
-    z.kernable.data().put(DOMAIN, &out_key, ran.output.clone().into_bytes(), "text/plain; charset=utf-8").await.map_err(|e| Retry(e.to_string()))?;
+    z.kernable.data().put(WORK, &out_key, ran.output.clone().into_bytes(), "text/plain; charset=utf-8").await.map_err(|e| Retry(e.to_string()))?;
     let data = json!({ "output_key": out_key, "exit_code": ran.code, "seconds": (ran.seconds * 10.0).round() / 10.0 });
     let who = if values.is_empty() { String::new() } else { format!(" for {}", values.values().cloned().collect::<Vec<_>>().join(", ")) };
     if ran.timed_out {
@@ -847,7 +847,7 @@ async fn kept_files(z: &Zetlyn, item: &str, folder: &std::path::Path, patterns: 
                 _ => "text/plain; charset=utf-8",
             };
             let key = format!("programs/{item}/{rel}");
-            let sha = z.kernable.data().put(DOMAIN, &key, bytes, ct).await.map_err(|e| Retry(e.to_string()))?;
+            let sha = z.kernable.data().put(WORK, &key, bytes, ct).await.map_err(|e| Retry(e.to_string()))?;
             files.retain(|x| x["path"] != json!(rel));
             files.push(json!({ "path": rel, "key": key, "sha256": sha, "bytes": size }));
         }
@@ -1121,7 +1121,7 @@ async fn keep_document(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted,
         error: d["model_error"].as_str().or(d["text_error"].as_str()).map(String::from),
         read_at: now(),
     };
-    let cmd = Submit::new(DOMAIN, "document", &doc.sha256, "ReadDocument").id(format!("read-{}-{}", doc.sha256, read.read_at)).data(&read);
+    let cmd = Submit::new(WORK, "document", &doc.sha256, "ReadDocument").id(format!("read-{}-{}", doc.sha256, read.read_at)).data(&read);
     z.submit(cmd).await.map_err(|e| Retry(e.to_string()))?;
     Ok(done(b, outcome::NEXT, json!({}), if new { "Kept as a document" } else { "Already kept; what was found out is updated" }))
 }

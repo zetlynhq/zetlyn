@@ -126,17 +126,17 @@ async fn serve() -> Result<(), kernable::BoxError> {
     let _ = web::KERNEL_UI.set(kernel.ui.clone());
     let addr = web::serve(zetlyn.clone()).await?;
     start_screen(&ws, &kernel, &zetlyn, addr).await;
-    intake::start(zetlyn.clone());
-    ical::start(zetlyn.clone());
-    folders::start(zetlyn.clone());
+    intake::start(domain::card("intake"));
+    ical::start(domain::card("intake"));
+    folders::start(domain::card("intake"));
     blocks::start_schedules(zetlyn.clone());
     search::start(zetlyn.clone());
     flows::start_clean_up(zetlyn.clone());
     problems::start(zetlyn.clone());
     briefing::start(zetlyn.clone());
     situation::start(zetlyn.clone());
-    a2a::start(zetlyn.clone());
-    portrait::start(zetlyn.clone());
+    a2a::start(domain::card("a2a"));
+    portrait::start(domain::card("portrait"));
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}

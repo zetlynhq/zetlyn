@@ -78,7 +78,7 @@ def run(handle):
     from kernable import Kernable, Rejected, domain
 
     kind = os.environ["ZETLYN_BLOCK_KIND"]
-    zetlyn = domain("zetlyn")
+    zetlyn = domain("work")
     reactor = zetlyn.reactor("block-app-" + kind.replace("_", "-"))
 
     @reactor.on("BlockRequested_" + kind)

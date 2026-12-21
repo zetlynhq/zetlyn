@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    domain::{DOMAIN, Zetlyn},
+    domain::{WORLD, Zetlyn},
     model,
     you::From,
 };
@@ -401,7 +401,7 @@ pub fn register(d: &Domain) {
         async { Ok(()) }
     });
     let x = Arc::clone(&w);
-    rm.on("MandateDeleted", move |_e: Value, evt, _ctx| {
+    rm.on("work.MandateDeleted", move |_e: Value, evt, _ctx| {
         let mut g = x.lock().unwrap();
         g.frames.remove(&evt.aggregate_id);
         let m = format!("mandate:{}", evt.aggregate_id);
@@ -422,7 +422,7 @@ pub fn register(d: &Domain) {
 }
 
 pub async fn get(z: &Zetlyn) -> Result<World, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "World")).await?)?)
+    Ok(serde_json::from_value(z.kernable.query(Query::new(WORLD, "World")).await?)?)
 }
 
 fn now() -> i64 {
@@ -430,7 +430,7 @@ fn now() -> i64 {
 }
 
 async fn command(z: &Zetlyn, agg: &str, id: &str, name: &str, data: Value) -> Result<(), kernable::BoxError> {
-    match z.submit(Submit::new(DOMAIN, agg, id, name).data(data)).await? {
+    match z.submit(Submit::new(WORLD, agg, id, name).data(data)).await? {
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -626,7 +626,7 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
             at: now(),
         };
         let event = e.life_event;
-        match z.submit(Submit::new(DOMAIN, "thing", &id, "LearnThing").data(&e)).await? {
+        match z.submit(Submit::new(WORLD, "thing", &id, "LearnThing").data(&e)).await? {
             Outcome::Committed(_) => learned.push((id.clone(), name.to_string())),
             Outcome::Rejected(r) if r.code == "exists" => {}
             Outcome::Rejected(r) => return Err(r.message.into()),
@@ -678,7 +678,7 @@ pub async fn propose(z: &Zetlyn, kind: &str, name: &str, note: &str, due: &str, 
         from: From { kind: "flow".into(), mandate: mandate.into(), conversation: String::new(), message: 0 },
         at: now(),
     };
-    match z.submit(Submit::new(DOMAIN, "thing", &id, "LearnThing").data(&e)).await? {
+    match z.submit(Submit::new(WORLD, "thing", &id, "LearnThing").data(&e)).await? {
         Outcome::Committed(_) => Ok(Some(id)),
         Outcome::Rejected(r) if r.code == "exists" => Ok(None),
         Outcome::Rejected(r) => Err(r.message.into()),
@@ -732,7 +732,7 @@ pub async fn add(z: &Zetlyn, a: &Added) -> Result<Option<String>, kernable::BoxE
         from: From { kind: "you".into(), mandate: String::new(), conversation: String::new(), message: 0 },
         at: now(),
     };
-    match z.submit(Submit::new(DOMAIN, "thing", &id, "LearnThing").data(&e)).await? {
+    match z.submit(Submit::new(WORLD, "thing", &id, "LearnThing").data(&e)).await? {
         Outcome::Committed(_) => {}
         Outcome::Rejected(r) if r.code == "exists" => return Ok(None),
         Outcome::Rejected(r) => return Err(r.message.into()),
@@ -799,7 +799,7 @@ async fn propose_parts(z: &Zetlyn, model_name: &str, name: &str, note: &str, lan
             from: from.clone(),
             at: now(),
         };
-        if let Outcome::Committed(_) = z.submit(Submit::new(DOMAIN, "thing", &id, "LearnThing").data(&e)).await? {
+        if let Outcome::Committed(_) = z.submit(Submit::new(WORLD, "thing", &id, "LearnThing").data(&e)).await? {
             out.push(id);
         }
     }

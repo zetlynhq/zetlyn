@@ -20,7 +20,7 @@ use kernable::{Domain, NewEvent, Query, Submit};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::domain::{DOMAIN, Zetlyn};
+use crate::domain::{ATTENTION, Zetlyn};
 
 /// The kinds of ask: what it is, which kind of attention, and its fixed estimate in seconds.
 pub const ASKS: [(&str, &str, u32, &str); 18] = [
@@ -180,7 +180,7 @@ pub async fn record(z: &Zetlyn, kind_of_ask: &str, what: &str, task: &str, verdi
         verdict: if matches!(verdict, "confirmed" | "changed") { verdict.into() } else { String::new() },
         at,
     };
-    match z.submit(Submit::new(DOMAIN, "attention", &id, "RecordAttention").data(&e)).await {
+    match z.submit(Submit::new(ATTENTION, "attention", &id, "RecordAttention").data(&e)).await {
         Ok(_) => Some(id),
         Err(err) => {
             eprintln!("attention: {err}");
@@ -203,7 +203,7 @@ pub async fn reason(z: &Zetlyn, id: &str, reason: &str) -> Result<(), kernable::
         return Ok(());
     }
     let e = AttentionReasoned { reason: r.chars().take(500).collect(), at: now() };
-    match z.submit(Submit::new(DOMAIN, "attention", id, "GiveReason").data(&e)).await? {
+    match z.submit(Submit::new(ATTENTION, "attention", id, "GiveReason").data(&e)).await? {
         kernable::Outcome::Committed(_) => Ok(()),
         kernable::Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -237,14 +237,14 @@ impl Counts {
 
 /// Every ask since `since`, oldest first (for Activity: what you decided).
 pub async fn since(z: &Zetlyn, since: i64) -> Result<Vec<Spent>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "Attention").data(json!({ "since": since }))).await?)?)
+    Ok(serde_json::from_value(z.kernable.query(Query::new(ATTENTION, "Attention").data(json!({ "since": since }))).await?)?)
 }
 
 /// The attention page: the last `days` days, in total, per task and per kind of ask, with the
 /// reasons you gave and the latest asks.
 pub async fn summary(z: &Zetlyn, days: i64) -> Result<Value, kernable::BoxError> {
     let since = now() - days.clamp(1, 365) * 86400;
-    let list: Vec<Spent> = serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "Attention").data(json!({ "since": since }))).await?)?;
+    let list: Vec<Spent> = serde_json::from_value(z.kernable.query(Query::new(ATTENTION, "Attention").data(json!({ "since": since }))).await?)?;
     let o = crate::domain::overview(z).await?;
     let mut total = Counts::default();
     let mut by_task: BTreeMap<String, Counts> = BTreeMap::new();

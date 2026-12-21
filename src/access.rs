@@ -19,7 +19,7 @@ use kernable::{Domain, NewEvent, Query, Submit};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::domain::{DOMAIN, Zetlyn};
+use crate::domain::{TOOLS, Zetlyn};
 
 pub const MAIL: &str = "mail";
 pub const CALENDAR: &str = "calendar";
@@ -139,7 +139,7 @@ pub fn register(d: &Domain) {
         }
         async { Ok(()) }
     });
-    rm.on("ZetlynStarted", |_e: Value, _evt, _ctx| async { Ok(()) });
+    rm.on("world.ZetlynStarted", |_e: Value, _evt, _ctx| async { Ok(()) });
     let v = Arc::clone(&view);
     rm.query("Tools", move |_q: Value, _qry, _ctx| {
         let all = v.lock().unwrap().clone();
@@ -174,7 +174,7 @@ pub fn off_note(name: &str) -> String {
 pub async fn record(z: &Zetlyn, tool: &str, what: &str, items: Vec<String>, by: &str) {
     let items: Vec<String> = items.into_iter().map(|i| i.chars().take(300).collect()).take(50).collect();
     let e = ToolAccessed { tool: tool.into(), what: what.into(), count: items.len(), items, by: by.into(), at: now() };
-    if let Err(err) = z.submit(Submit::new(DOMAIN, "tool", tool, "RecordAccess").data(&e)).await {
+    if let Err(err) = z.submit(Submit::new(TOOLS, "tool", tool, "RecordAccess").data(&e)).await {
         eprintln!("access: {tool}: {err}");
     }
     looked(tool, what, None);
@@ -192,19 +192,19 @@ pub fn look(tool: &str) -> Option<Look> {
 }
 
 pub async fn switch(z: &Zetlyn, tool: &str, on: bool) -> Result<(), kernable::BoxError> {
-    z.submit(Submit::new(DOMAIN, "tool", tool, "SwitchTool").data(&ToolSwitched { on, at: now() })).await?;
+    z.submit(Submit::new(TOOLS, "tool", tool, "SwitchTool").data(&ToolSwitched { on, at: now() })).await?;
     offs().lock().unwrap().insert(tool.into(), !on);
     Ok(())
 }
 
 pub async fn forget(z: &Zetlyn, tool: &str) -> Result<(), kernable::BoxError> {
-    z.submit(Submit::new(DOMAIN, "tool", tool, "ForgetAccess").data(json!({ "at": now() }))).await?;
+    z.submit(Submit::new(TOOLS, "tool", tool, "ForgetAccess").data(json!({ "at": now() }))).await?;
     Ok(())
 }
 
 /// At start, once the view has everything from before: the switches are known before any access.
 pub async fn load(z: &Zetlyn, position: u64) -> Result<(), kernable::BoxError> {
-    let all: BTreeMap<String, ToolView> = serde_json::from_value(z.kernable.query(crate::domain::caught_up(Query::new(DOMAIN, "Tools"), position)).await?)?;
+    let all: BTreeMap<String, ToolView> = serde_json::from_value(z.kernable.query(crate::domain::caught_up(Query::new(TOOLS, "Tools"), position)).await?)?;
     let mut o = offs().lock().unwrap();
     for (id, t) in all {
         o.insert(id, t.off);
@@ -213,7 +213,7 @@ pub async fn load(z: &Zetlyn, position: u64) -> Result<(), kernable::BoxError> {
 }
 
 pub async fn views(z: &Zetlyn) -> Result<BTreeMap<String, ToolView>, kernable::BoxError> {
-    let all: BTreeMap<String, ToolView> = serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "Tools")).await?)?;
+    let all: BTreeMap<String, ToolView> = serde_json::from_value(z.kernable.query(Query::new(TOOLS, "Tools")).await?)?;
     // The switches as the log has them (after a start, before anything changed).
     let mut o = offs().lock().unwrap();
     for (id, t) in &all {

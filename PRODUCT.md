@@ -376,6 +376,34 @@ carried out when it is back, after the content check. Shown there: what needs yo
 sessions, results of the last 7 days. Backend (kernable Cloud or an own server): later. This makes
 "local first" mean "nothing readable leaves the Mac".
 
+**Public pre-alpha** (founder, 2026-12-21). Zetlyn is public under MIT at
+[zetlynhq/zetlyn](https://github.com/zetlynhq/zetlyn), pre-release `v0.0.1-prealpha`; family names
+in code and docs replaced by made-up ones. zetlyn.com is a static site ("Your life, less work."),
+kept in its own private repository (`zetlynhq/zetlyn-website`). The web watcher is retired:
+its repository is `zetlynhq/zetlyn-watch`, archived; its service stopped, its data kept.
+
+**Five domains** (founder: A, 2026-12-21). Zetlyn's 27 aggregates live in five kernable domains
+along its layers instead of one: `work` (mandates, runs, results, documents, knowledge, problems,
+conversations), `world` (areas, statements about you, things, views), `attention` (attention,
+presence), `tools` (connections, tools, programs, MCP servers, block apps, setup) and `agent` (your
+agent, contacts, exchanges, portraits). A listener reads another domain's events by their full
+name (`world.SpaceCreated`). Formats stay at version 1; existing working folders start fresh.
+
+**Narrow keys, "cards"** (founder: K2, 2026-12-21). One kernel, one log, one `instance.key`; from
+it, eight narrow keys, each with its own connection: one per domain for its background work
+(write only in its own domain), and one for each place where text from outside comes in: other
+agents (`a2a`: writes only conversations with agents, reads your world to answer), messages at a
+portrait (`portrait`: only takes them in), mail, files and calendar links (`intake`: new runs and
+what was read). What you do in Zetlyn's window keeps the full key. The rights are written in the
+code (`domain::grants`); keys are derived at every start, never added with use.
+`tests/cards-e2e.sh` checks against a real kernel that forbidden writes are refused.
+
+**Which model** (founder, 2026-12-21). Local first. The default becomes Qwen run inside Zetlyn
+through mistral.rs (no separate program), once it reaches today's figures in the 80-document test.
+Ollama stays a choice. Vendor models (OpenAI, Anthropic, …) only by your explicit choice; how that
+fits "private data never moves" (per area, switched on, what would go out shown) is still to
+decide.
+
 ## 5. How it works
 
 **Layers** (2026-12-20): Experience (Needs you, Ahead, Taken care of, Your world, What I did,
@@ -392,7 +420,7 @@ kernable).
   `instance.key` at each start; never rotate it. A local kernable kernel underneath (signed log,
   vault, data store, processes, scheduled commands). At each start Zetlyn records `ZetlynStarted`
   and reads the views only once they reached that position (fixes a race after restarts).
-- **Flows are kernable processes:** one process per mandate (`zetlyn.flow-<mandate>`); a changed flow is
+- **Flows are kernable processes:** one process per mandate (`work.flow-<mandate>`); a changed flow is
   a new version, running items finish on theirs. Each item is a case, entering at its part.
   Protocol, the same for built-in blocks and block apps: `RequestBlock` → `BlockRequested_<type>`
   → whoever runs it sends `CompleteBlock {outcome, data, note}`; outcomes 0 passed, 1 sorted out,

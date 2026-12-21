@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    domain::{DOMAIN, Zetlyn},
+    domain::{WORK, TOOLS, Zetlyn},
     flows::{self, BlockType},
 };
 
@@ -357,7 +357,7 @@ pub fn register(d: &Domain) {
         async { Ok(()) }
     });
     let v = Arc::clone(&view);
-    rm.on("ZetlynStarted", |_e: Value, _evt, _ctx| async { Ok(()) });
+    rm.on("world.ZetlynStarted", |_e: Value, _evt, _ctx| async { Ok(()) });
     rm.query("BlockApps", move |_q: Value, _qry, _ctx| {
         let list: Vec<AppView> = v.lock().unwrap().values().filter(|a| !a.removed).cloned().collect();
         async move { Ok(serde_json::to_value(list)?) }
@@ -365,7 +365,7 @@ pub fn register(d: &Domain) {
 }
 
 pub async fn list(z: &Zetlyn) -> Result<Vec<AppView>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "BlockApps")).await?)?)
+    Ok(serde_json::from_value(z.kernable.query(Query::new(TOOLS, "BlockApps")).await?)?)
 }
 
 fn now() -> i64 {
@@ -407,7 +407,7 @@ pub async fn install(z: &Zetlyn, from: &Path, source: &str) -> Result<Proposal, 
         let _ = std::fs::remove_dir_all(&staging);
     }
     let e = BlockAppProposed { manifest: manifest.clone(), code_sha256: sha.clone(), source: source.into(), at: now() };
-    committed(z.submit(Submit::new(DOMAIN, "blockapp", &manifest.kind, "ProposeBlockApp").data(&e)).await?)?;
+    committed(z.submit(Submit::new(TOOLS, "blockapp", &manifest.kind, "ProposeBlockApp").data(&e)).await?)?;
     Ok(Proposal { manifest, code_sha256: sha, source: source.into(), at: e.at })
 }
 
@@ -548,12 +548,12 @@ pub async fn test(kind: &str, sha: &str, manifest: &Manifest) -> Result<TestRun,
 /// The grants a block app gets, from its manifest.
 pub fn grants(m: &Manifest) -> Vec<String> {
     let mut g = vec![
-        format!("listen={DOMAIN}.BlockRequested_{}", m.kind),
-        format!("submit={DOMAIN}.CompleteBlock"),
+        format!("listen={WORK}.BlockRequested_{}", m.kind),
+        format!("submit={WORK}.CompleteBlock"),
         format!("manage={}", service(&m.kind)),
     ];
     if m.reaches.files {
-        g.push(format!("data_read={DOMAIN}"));
+        g.push(format!("data_read={WORK}.*"));
     }
     g
 }
@@ -579,18 +579,18 @@ pub async fn approve(z: &Zetlyn, kind: &str, sha: &str, effects: &[String]) -> R
     let g = grants(&p.manifest);
     let (_, key_id) = crate::keys::block(&key_dir()?, &place()?.seed, &name, &g)?;
     let e = BlockAppApproved { code_sha256: sha.into(), key_id, grants: g, at: now(), effects: Some(effects.to_vec()) };
-    committed(z.submit(Submit::new(DOMAIN, "blockapp", kind, "ApproveBlockApp").data(&e)).await?)?;
+    committed(z.submit(Submit::new(TOOLS, "blockapp", kind, "ApproveBlockApp").data(&e)).await?)?;
     supervise(kind, &p.manifest, sha);
     Ok(())
 }
 
 /// Names what the approved version does (`effects::ALL`).
 pub async fn name_effects(z: &Zetlyn, kind: &str, effects: &[String]) -> Result<(), kernable::BoxError> {
-    committed(z.submit(Submit::new(DOMAIN, "blockapp", kind, "NameBlockAppEffects").data(json!({ "effects": effects, "at": now() }))).await?)
+    committed(z.submit(Submit::new(TOOLS, "blockapp", kind, "NameBlockAppEffects").data(json!({ "effects": effects, "at": now() }))).await?)
 }
 
 pub async fn remove(z: &Zetlyn, kind: &str) -> Result<(), kernable::BoxError> {
-    committed(z.submit(Submit::new(DOMAIN, "blockapp", kind, "RemoveBlockApp").data(&BlockAppRemoved { at: now() })).await?)?;
+    committed(z.submit(Submit::new(TOOLS, "blockapp", kind, "RemoveBlockApp").data(&BlockAppRemoved { at: now() })).await?)?;
     stop(kind);
     Ok(())
 }
@@ -630,7 +630,7 @@ fn set(kind: &str, f: impl FnOnce(&mut Running)) {
 /// Starts every approved app: asked only once the read model has caught up with the start, so
 /// none is missed.
 pub async fn start_all(z: &Zetlyn, start: u64) -> Result<(), kernable::BoxError> {
-    let apps: Vec<AppView> = serde_json::from_value(z.kernable.query(crate::domain::caught_up(Query::new(DOMAIN, "BlockApps"), start)).await?)?;
+    let apps: Vec<AppView> = serde_json::from_value(z.kernable.query(crate::domain::caught_up(Query::new(TOOLS, "BlockApps"), start)).await?)?;
     *flows::INSTALLED.write().unwrap() = apps.iter().filter_map(|a| a.approved.as_ref().map(|x| x.manifest.block_type())).collect();
     for a in apps {
         if stops().lock().unwrap().contains_key(&a.kind) {
@@ -833,9 +833,9 @@ mod tests {
     #[test]
     fn grants_are_narrow() {
         let mut m = manifest("tenders");
-        assert_eq!(grants(&m), vec!["listen=zetlyn.BlockRequested_tenders", "submit=zetlyn.CompleteBlock", "manage=block-tenders"]);
+        assert_eq!(grants(&m), vec!["listen=work.BlockRequested_tenders", "submit=work.CompleteBlock", "manage=block-tenders"]);
         m.reaches.files = true;
-        assert!(grants(&m).contains(&"data_read=zetlyn".to_string()));
+        assert!(grants(&m).contains(&"data_read=work.*".to_string()));
     }
 
     #[test]

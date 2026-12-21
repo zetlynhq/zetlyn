@@ -2,7 +2,7 @@
 //!
 //! - A flow has **parts** (segments). A part is a list of blocks that one item runs through; where
 //!   a block turns one item into several (a mail into its PDFs), the next part follows, one item
-//!   each. The whole flow is one kernable process `zetlyn.flow-<mandate>`, registered at runtime:
+//!   each. The whole flow is one kernable process `work.flow-<mandate>`, registered at runtime:
 //!   every item is a case of it and starts at its part. A changed flow registers a new version,
 //!   running items finish on theirs.
 //! - An **item** is an aggregate. `EnterItem` writes `ItemEntered` (for the read models) and
@@ -25,7 +25,7 @@ use kernable::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::domain::{DOMAIN, Zetlyn};
+use crate::domain::{WORK, Zetlyn};
 
 /// How a block ended for an item; numbers, because process conditions compare numbers.
 pub mod outcome {
@@ -588,7 +588,7 @@ pub fn requested_event(kind: &str) -> String {
 /// part: a mail or a schedule run at the first, each thing a block split off at the part after
 /// it. So one run of the tender block and each tender it found are cases of the same process.
 pub fn compile(mandate: &str, flow: &Flow) -> Result<kernable::process::Process, String> {
-    let d = domain(DOMAIN);
+    let d = domain(WORK);
     let mut p = d
         .process(&process_name(mandate))
         .start_named(&entered_event(mandate), Start::key("aggregate_id").data([("item", "aggregate_id"), ("part", "data.part"), ("step", "data.step")]));
@@ -898,7 +898,7 @@ pub fn register_domain(d: &Domain) {
     d.reactor("gate").on("BlockHeld", |h: BlockHeld, evt, ctx| {
         let item = evt.aggregate_id.clone();
         async move {
-            let cmd = Submit::new(DOMAIN, "item", &item, "HoldBlock").id(format!("held-{item}-{}", h.block)).data(json!({}));
+            let cmd = Submit::new(WORK, "item", &item, "HoldBlock").id(format!("held-{item}-{}", h.block)).data(json!({}));
             match ctx.submit(cmd).await {
                 Ok(_) | Err(kernable::Error::NotSettled(_)) => Ok(()),
                 Err(kernable::Error::Rejected(r)) if r.code == "not_running" => Ok(()),
@@ -1191,16 +1191,16 @@ struct ItemsQuery {
 }
 
 pub async fn items(z: &Zetlyn, q: Value) -> Result<Vec<ItemView>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(DOMAIN, "Items").data(q)).await?)?)
+    Ok(serde_json::from_value(z.kernable.query(Query::new(WORK, "Items").data(q)).await?)?)
 }
 
 pub async fn counts(z: &Zetlyn, mandate: &str) -> Result<Value, kernable::BoxError> {
-    Ok(z.kernable.query(Query::new(DOMAIN, "BlockCounts").data(json!({ "mandate": mandate }))).await?)
+    Ok(z.kernable.query(Query::new(WORK, "BlockCounts").data(json!({ "mandate": mandate }))).await?)
 }
 
 /// Enters an item into the first segment of a mandate's flow. `Ok(false)` if it was there.
 pub async fn enter(z: &Zetlyn, id: &str, e: &ItemEntered) -> Result<bool, kernable::BoxError> {
-    match z.submit(Submit::new(DOMAIN, "item", id, "EnterItem").data(e)).await? {
+    match z.submit(Submit::new(WORK, "item", id, "EnterItem").data(e)).await? {
         Outcome::Committed(_) => Ok(true),
         Outcome::Rejected(r) if r.code == "exists" => Ok(false),
         Outcome::Rejected(r) => Err(r.message.into()),
@@ -1262,7 +1262,7 @@ async fn retry_with(z: &Zetlyn, id: &str, approved: Vec<crate::effects::StepAppr
     let e = ItemEntered { mandate: i.mandate.clone(), segment: seg.id.clone(), part, kind: i.kind.clone(), data, parent: i.parent.clone(), at: now, from, retry_of: Some(id.into()), approved };
     enter(z, &attempt, &e).await?;
     let mark = ItemRetried { attempt: attempt.clone(), at: now };
-    match z.submit(Submit::new(DOMAIN, "item", id, "MarkRetried").data(&mark)).await? {
+    match z.submit(Submit::new(WORK, "item", id, "MarkRetried").data(&mark)).await? {
         Outcome::Committed(_) => Ok(attempt),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -1270,7 +1270,7 @@ async fn retry_with(z: &Zetlyn, id: &str, approved: Vec<crate::effects::StepAppr
 
 /// Your answer to an item that waits for you (or a rule's).
 pub async fn answer(z: &Zetlyn, id: &str, a: &ItemAnswered) -> Result<(), kernable::BoxError> {
-    match z.submit(Submit::new(DOMAIN, "item", id, "AnswerItem").data(a)).await? {
+    match z.submit(Submit::new(WORK, "item", id, "AnswerItem").data(a)).await? {
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
@@ -1316,9 +1316,9 @@ mod tests {
     fn the_invoice_flow_compiles_to_valid_models() {
         let p = compile("incoming-invoices", &invoice_flow()).unwrap();
         let m = p.model().unwrap();
-        assert_eq!(m["name"], "zetlyn.flow-incoming-invoices");
+        assert_eq!(m["name"], "work.flow-incoming-invoices");
         let t = compile("tender-watch", &tender_flow("Fits?")).unwrap();
-        assert_eq!(t.model().unwrap()["name"], "zetlyn.flow-tender-watch");
+        assert_eq!(t.model().unwrap()["name"], "work.flow-tender-watch");
     }
 
     #[test]
@@ -1347,7 +1347,7 @@ mod tests {
 }
 
 pub async fn block_runs(z: &Zetlyn, mandate: &str, block: &str) -> Result<Value, kernable::BoxError> {
-    Ok(z.kernable.query(Query::new(DOMAIN, "BlockRuns").data(json!({ "mandate": mandate, "block": block }))).await?)
+    Ok(z.kernable.query(Query::new(WORK, "BlockRuns").data(json!({ "mandate": mandate, "block": block }))).await?)
 }
 
 /// The statuses of a run that is still going.
@@ -1367,7 +1367,7 @@ pub async fn stop(z: &Zetlyn, id: &str) -> Result<usize, kernable::BoxError> {
     }
     let mut n = 0;
     for x in all.iter().filter(|x| ids.contains(&x.id) && going(&x.status)) {
-        match z.submit(Submit::new(DOMAIN, "item", &x.id, "StopItem").data(json!({ "by": "you" }))).await? {
+        match z.submit(Submit::new(WORK, "item", &x.id, "StopItem").data(json!({ "by": "you" }))).await? {
             Outcome::Committed(_) => n += 1,
             Outcome::Rejected(r) => return Err(r.message.into()),
         }
@@ -1456,7 +1456,7 @@ async fn delete_by(z: &Zetlyn, ids: &[String], by: &str) -> Result<usize, kernab
     }
     let mut n = 0;
     for x in all.iter().filter(|x| todo.contains(&x.id)) {
-        if let Outcome::Committed(_) = z.submit(Submit::new(DOMAIN, "item", &x.id, "DeleteItem").data(json!({ "by": by }))).await? {
+        if let Outcome::Committed(_) = z.submit(Submit::new(WORK, "item", &x.id, "DeleteItem").data(json!({ "by": by }))).await? {
             n += 1;
         }
     }

@@ -176,22 +176,28 @@
     <div class="split">
       <div>
         <h2>Your private data does not move</h2>
-        <p class="lead">The model runs on your computer. Your mail, calendar, documents and everything Zetlyn learns stay there, sealed. Not on a server, not even encrypted.</p>
+        <p class="lead">Zetlyn is built for local models. Qwen or Gemma runs on your computer through Ollama, so your mail, calendar, documents and everything Zetlyn learns never have to leave it. Not to a cloud model, not to a server, not even encrypted.</p>
+        <p>Small local models make mistakes, so Zetlyn never relies on them alone: the model reads and proposes, and code checks every amount, account number and date against the text before anything is kept.</p>
       </div>
-      <figure aria-label="Mail, calendar, documents, what Zetlyn learns and the model all stay inside your computer; no server.">
+      <figure aria-label="Mail, calendar, documents, what Zetlyn learns and the local model (Qwen or Gemma) all stay inside your computer; no server.">
       <svg viewBox="0 0 520 330" role="img" aria-label="Inside your computer: mail, calendar, documents, what Zetlyn knows and the local model. A server outside is crossed out.">
         <rect x="10" y="60" width="360" height="230" class="pc"/><text x="30" y="88" font-size="14" font-weight="700">Your computer</text>
         <g class="ico" font-size="12">
           <rect x="36" y="110" width="56" height="40" class="chip"/><path d="M36 110 L64 134 L92 110" class="ln"/><text x="64" y="170" text-anchor="middle">Mail</text>
           <rect x="128" y="106" width="50" height="46" class="chip"/><line x1="128" y1="120" x2="178" y2="120" class="ln"/><text x="153" y="142" text-anchor="middle" font-size="14" font-weight="700">21</text><text x="153" y="170" text-anchor="middle">Calendar</text>
           <rect x="216" y="102" width="40" height="52" class="chip"/><line x1="224" y1="118" x2="248" y2="118" class="ln"/><line x1="224" y1="128" x2="248" y2="128" class="ln"/><line x1="224" y1="138" x2="240" y2="138" class="ln"/><text x="236" y="170" text-anchor="middle">Documents</text>
-          <circle cx="314" cy="128" r="24" class="core"/><circle cx="314" cy="128" r="24" class="spin"/><text x="314" y="170" text-anchor="middle">Local model</text>
+          <circle cx="314" cy="128" r="24" class="core"/><circle cx="314" cy="128" r="24" class="spin"/><text x="314" y="170" text-anchor="middle">Local model</text><text x="314" y="186" text-anchor="middle" class="soft" font-size="11">Qwen, Gemma</text>
           <rect x="36" y="196" width="310" height="66" class="sealed"/><text x="52" y="222" font-size="13" font-weight="600">What Zetlyn knows about you</text><text x="52" y="244" class="soft">people, promises, contracts · sealed, erasable</text>
         </g>
         <g class="cloud"><path d="M410 120 a26 26 0 0 1 48 -14 a20 20 0 0 1 34 18 a18 18 0 0 1 -6 34 h-74 a20 20 0 0 1 -2 -38z" class="cl"/><text x="452" y="186" text-anchor="middle" font-size="12" class="soft">a server</text><line x1="404" y1="92" x2="504" y2="170" class="x"/></g>
         <path d="M370 140 H398" class="back"/>
       </svg>
       </figure>
+    </div>
+    <div class="facts">
+      <div><b>8B</b><span>the model size Zetlyn is built and tested for: qwen3:8b; gemma3:4b works too</span></div>
+      <div><b>~2 s</b><span>per step with the model on a Mac, so 80 documents take a few minutes</span></div>
+      <div><b>80 of 80</b><span>made-up test documents with amount, account number and due date right, once code checked what the model read</span></div>
     </div>
     <div class="never">
       <div><b>Never pays, signs or deletes alone</b><span>Each needs your OK for that exact content, whatever the trust.</span></div>
@@ -201,7 +207,7 @@
       <div><b>Never crosses your areas</b><span>Personal, family and a company stay apart, kept by code.</span></div>
       <div><b>One switch</b><span>Pause everything at any moment; it waits where it stands.</span></div>
     </div>
-    <p class="dim" style="margin-top:18px">These are rules in code, not the model's judgement. The model reads and proposes; code checks every amount, date and account number against the text.</p>
+    <p class="dim" style="margin-top:18px">These are rules in code, not the model's judgement.</p>
   </div>
 </section>
 

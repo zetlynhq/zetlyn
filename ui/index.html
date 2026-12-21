@@ -623,7 +623,7 @@ details.dbg>summary{font:11.5px var(--mono);color:var(--ink-2)}
 <div id="areas"></div></div>
 <div data-sec="models"><h2>Models</h2>
 <div class="k">All run on this Mac; nothing you hand over leaves it.</div>
-<p class="acts" style="margin:10px 0 0"><button class="small quiet" data-go="/setup" title="Ollama, the model, its test, search by meaning">Run the setup again</button></p>
+<p class="acts" style="margin:10px 0 0"><button class="small quiet" data-go="/setup" title="The model, its test, search by meaning">Run the setup again</button></p>
 <div id="modelcard"></div>
 <div id="searchcard"></div><div id="ocrcard"></div>
 <div id="normcard"></div></div>
@@ -761,7 +761,7 @@ function welcome() {
       <div><div class="overline" style="color:var(--good)">Your data stays</div><p style="margin:6px 0 0">On this Mac. The model runs here too. What you forget is erased for good.</p></div>
       <div><div class="overline" style="color:var(--ink)">You take it back</div><p style="margin:6px 0 0">Take any access away at once. See everything it read. One switch pauses everything.</p></div></div>
     <div class="box" style="max-width:780px"><b>First: the model that thinks for Zetlyn, on this Mac.</b>
-      <p>Zetlyn reads, sorts and writes with a language model that runs here, through Ollama. That is why nothing you hand over leaves this Mac. Setting it up takes a few minutes and one download of about 5 GB; while it downloads, you see how Zetlyn works.</p>
+      <p>Zetlyn reads, sorts and writes with a language model that runs here, built into Zetlyn. That is why nothing you hand over leaves this Mac. Setting it up takes a few minutes and one download of about 5 GB; while it downloads, you see how Zetlyn works.</p>
       <p class="acts"><button id="welcomego">Set up the model</button><button class="quiet" data-go="/demo">First see it at work (2 minutes, nothing to set up)</button><a href="/how" target="_blank" rel="noopener" class="k">How Zetlyn works ↗</a></p></div>`;
 }
 /// The concept in short cards, shown while a model downloads (the same words as /how).
@@ -799,8 +799,25 @@ async function setup(inSettings) {
   crumbs(inSettings ? [{label:'Settings', go:'/settings'}, {label:'Model', go:'/settings/model'}] : [{label:'Setup', go:'/setup'}, {label:'Model', go:'/setup'}], inSettings ? 'a new mandate' : null);
   await setupStep(inSettings);
 }
+/// Whether the space's model can answer: a built-in model whose file is here, or Ollama running
+/// with the model. With why not, in words.
+function modelReady(m) {
+  const sp = m.space;
+  if (!sp) return {ok:false, why:'no model yet'};
+  if (sp.provider === 'builtin') {
+    const x = (m.status.builtin?.models || []).find(b => b.id === sp.model);
+    return x?.present ? {ok:true} : {ok:false, why:'Its model file is no longer on this Mac.'};
+  }
+  if (!m.status.running) return {ok:false, why:'Ollama, which runs its model, is not running.'};
+  return m.status.models.some(x => x.name === sp.model) ? {ok:true} : {ok:false, why:'Its model is no longer on this Mac.'};
+}
+/// The name people see for a model: "Qwen3 8B (built in)", or Ollama's name.
+function modelName(m, id) {
+  const x = (m.status.builtin?.models || []).find(b => b.id === id);
+  return x ? x.name + ' (built in)' : id;
+}
 function stepper(n) {
-  const names = ['Welcome', 'Ollama', 'Start', 'Model', 'Test', 'Search'];
+  const names = setupState.ollama ? ['Welcome', 'Ollama', 'Start', 'Model', 'Test', 'Search'] : ['Welcome', 'Built in', 'This Mac', 'Model', 'Test', 'Search'];
   return `<div class="steps">${names.map((s, i) => `<span class="${i + 1 === n ? 'on' : i + 1 < n ? 'done' : ''}">${i + 1 < n ? '✓' : i + 1 + '.'} ${s}</span>`).join('')}</div>`;
 }
 async function setupStep(inSettings) {
@@ -813,11 +830,14 @@ async function setupStep(inSettings) {
   let d;
   try { d = await get('/api/model'); } catch (e) { b.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const s = d.status, pull = d.pull;
+  if (!setupState.ollama) return builtinStep(d, inSettings);
   if (!s.installed) {
     b.innerHTML = stepper(2) + `<div class="box"><b>Ollama is not on this Mac yet.</b>
       <p>Ollama runs models on your Mac. Zetlyn uses it and needs no account and no internet once the model is downloaded.</p>
       <ol><li>Download Ollama for macOS and open the downloaded file.</li><li>Move Ollama to Applications and open it once.</li></ol>
-      <p class="acts"><a class="btn" href="https://ollama.com/download/mac" target="_blank" rel="noopener">Download Ollama</a><span class="k">Zetlyn notices by itself when Ollama is there.</span></p></div>`;
+      <p class="acts"><a class="btn" href="https://ollama.com/download/mac" target="_blank" rel="noopener">Download Ollama</a><span class="k">Zetlyn notices by itself when Ollama is there.</span></p>
+      <p class="k"><a href="#" id="usebuiltin">Use the model built into Zetlyn instead</a> (no other program needed).</p></div>`;
+    $('usebuiltin').onclick = e => { e.preventDefault(); setupState = {welcomed:true, chosen:null, testing:false, test:null}; setupStep(inSettings); };
     return later(() => setupStep(inSettings), 3000);
   }
   if (!s.running) {
@@ -869,11 +889,62 @@ async function setupStep(inSettings) {
          <p><button data-go="/">${inSettings ? 'Back' : 'Go to the dashboard'}</button></p>`
       : `<div class="problem"><b>The test did not pass.</b><div>${esc(t.error)}</div></div><p class="acts"><button id="again">Test again</button>${have.length > 1 ? '<button class="quiet" id="other">Choose another model</button>' : ''}</p>`);
     if ($('again')) $('again').onclick = () => runTest(chosen, inSettings);
-    if ($('other')) $('other').onclick = () => { setupState = {chosen:null, testing:false, test:null}; setupStep(inSettings); };
+    if ($('other')) $('other').onclick = () => { setupState = {ollama:true, welcomed:true, chosen:null, testing:false, test:null}; setupStep(inSettings); };
     if (t.ok) say(inSettings ? 'The space uses ' + t.model + ' from now on.' : 'The model is ready. Next: what should I take care of?');
     return;
   }
   b.innerHTML = stepper(5) + `<div class="box"><b>${esc(chosen)} is on this Mac.</b><p>Zetlyn now tests it with one short request: reading a small invoice. The first request can take a little longer while the model loads.</p><p class="k" id="testing">Testing…</p></div>`;
+  runTest(chosen, inSettings);
+}
+/// The model built into Zetlyn (the default): Zetlyn runs it itself, no other program needed.
+/// It gets the model's file once (or uses Ollama's, if Ollama has the same model), then tests it.
+function builtinStep(d, inSettings) {
+  const b = $('setup-body'), bi = d.status.builtin, pull = d.pull;
+  const byId = id => bi.models.find(m => m.id === id);
+  const toOllama = `<p class="k" style="margin-top:10px"><a href="#" id="useollama">Use a model through Ollama instead</a></p>`;
+  const wire = () => { if ($('useollama')) $('useollama').onclick = e => { e.preventDefault(); setupState = {ollama:true, welcomed:true, chosen:null, testing:false, test:null}; setupStep(inSettings); }; };
+  if (inSettings && !setupState.chosen) {
+    b.innerHTML = stepper(4) + `<div class="box"><b>Which model should this space use?</b><p class="k">Now: ${esc(d.space?.model || 'none')}. ${esc(bi.why)}</p>
+      ${bi.models.map(m => `<p class="acts"><button class="small ${m.id === bi.recommended ? '' : 'quiet'}" data-use="${esc(m.id)}">${m.present ? 'Use' : m.from_ollama ? 'Use from Ollama' : 'Download and use'} ${esc(m.name)}</button>${m.id === bi.recommended ? '<span class="k">recommended</span>' : ''}${m.id === d.space?.model ? '<span class="k">in use</span>' : ''}</p>`).join('')}
+      <p class="k">Built into Zetlyn: it runs on this Mac, inside Zetlyn. Zetlyn is tested with Qwen3; other models may read less reliably.</p>${toOllama}</div>`;
+    b.querySelectorAll('[data-use]').forEach(x => x.onclick = () => { setupState.chosen = x.dataset.use; setupStep(inSettings); });
+    return wire();
+  }
+  const chosen = setupState.chosen && byId(setupState.chosen) ? setupState.chosen : bi.recommended;
+  const m = byId(chosen);
+  if ((pull.running || (pull.model && !pull.done && pull.error)) && pull.model === chosen) {
+    const pct = pull.total ? Math.round(pull.completed / pull.total * 100) : 0;
+    const checking = (pull.status || '').startsWith('checking');
+    b.innerHTML = stepper(4) + `<div class="box"><b>${checking ? 'Checking Ollama’s copy of' : 'Downloading'} ${esc(m.name)}…</b>
+      ${pull.error ? `<p class="err">It stopped: ${esc(pull.error)}</p><button id="retry">Try again</button>` :
+      `<div class="bar"><i style="width:${pct}%"></i></div><div class="k">${gb(pull.completed)} of ${gb(pull.total)} · ${pct}%. ${checking ? 'Zetlyn checks the file before it uses it; nothing is downloaded.' : 'Into ' + esc(bi.folder) + ', checked against its checksum.'}</div>`}</div>` + (pull.error ? '' : conceptCard());
+    if ($('retry')) $('retry').onclick = () => startPull(chosen, inSettings);
+    return later(() => setupStep(inSettings), 1000);
+  }
+  if (!m.present) {
+    const enough = d.status.free_disk_gb >= m.size / 1e9 + 2;
+    b.innerHTML = stepper(4) + `<div class="box"><b>Zetlyn recommends ${esc(m.name)}, built in.</b>
+      <p>${esc(chosen === bi.recommended ? bi.why : '')} It runs inside Zetlyn, on this Mac: no other program, no account, no internet once it is here. License: ${esc(m.license)}.</p>
+      ${m.from_ollama
+        ? `<p>Ollama already has this model on this Mac. Zetlyn can use that file: nothing is downloaded, Ollama stays as it is.</p><p><button id="pull">Use the model from Ollama</button></p>`
+        : `<p>The download is about ${(m.size / 1e9).toFixed(1)} GB, once. ${d.status.free_disk_gb} GB are free on this Mac.</p>${enough ? '' : `<p class="err">That is tight: free some disk space first, or the download may fail.</p>`}<p><button id="pull">Download ${esc(m.name)}</button></p>`}
+      ${toOllama}</div>`;
+    $('pull').onclick = () => startPull(chosen, inSettings);
+    return wire();
+  }
+  // The model is there: test it.
+  if (setupState.test && setupState.test.model === chosen) {
+    const t = setupState.test;
+    if (t.ok && !inSettings) return searchStep({...t, name: m.name});
+    b.innerHTML = stepper(5) + (t.ok
+      ? `<div class="good"><b>${esc(m.name)} works.</b> It read a test invoice correctly in ${t.seconds.toFixed(1)} s (${t.tokens_per_second} tokens per second).</div>
+         <p><button data-go="/">${inSettings ? 'Back' : 'Go to the dashboard'}</button></p>`
+      : `<div class="problem"><b>The test did not pass.</b><div>${esc(t.error)}</div></div><p class="acts"><button id="again">Test again</button></p>${toOllama}`);
+    if ($('again')) $('again').onclick = () => runTest(chosen, inSettings);
+    if (t.ok) say(inSettings ? 'The space uses ' + m.name + ' from now on.' : 'The model is ready. Next: what should I take care of?');
+    return wire();
+  }
+  b.innerHTML = stepper(5) + `<div class="box"><b>${esc(m.name)} is on this Mac.</b><p>Zetlyn now tests it with one short request: reading a small invoice. The first request takes a few seconds longer while the model loads.</p><p class="k" id="testing">Testing…</p></div>`;
   runTest(chosen, inSettings);
 }
 /// Step 5 of the first setup: the model for search by meaning (multilingual-e5-small), into models/.
@@ -882,7 +953,7 @@ async function searchStep(t) {
   if ($('setup').hidden) return;
   let st;
   try { st = await get('/api/search/model'); } catch (e) { b.innerHTML = stepper(6) + '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const worked = `<div class="good"><b>${esc(t.model)} works.</b> It read a test invoice correctly in ${t.seconds.toFixed(1)} s (${t.tokens_per_second} tokens per second).</div>`;
+  const worked = `<div class="good"><b>${esc(t.name || t.model)} works.</b> It read a test invoice correctly in ${t.seconds.toFixed(1)} s (${t.tokens_per_second} tokens per second).</div>`;
   const state = st.state || 'missing';
   if (state === 'ready' || state === 'downloaded' || setupState.skipSearch) {
     b.innerHTML = stepper(7) + worked + (setupState.skipSearch && state !== 'ready' && state !== 'downloaded'
@@ -942,8 +1013,8 @@ async function home() {
   try { [o, m] = await Promise.all([get('/api/overview'), get('/api/model')]); } catch (e) { $('banner').innerHTML = '<p class="err">Could not load: ' + esc(e.message) + '</p>'; return; }
   if (!m.space) { go('/setup', true); return; }
   const ms = Object.entries(o.mandates || {});
-  const modelOk = m.status.running && m.status.models.some(x => x.name === m.space.model);
-  $('banner').innerHTML = modelOk ? '' : `<div class="problem"><b>Zetlyn cannot think right now.</b> ${m.status.running ? 'Its model is no longer on this Mac.' : 'Ollama, which runs its model, is not running.'} Your mandates wait until it works again. <button class="small" data-go="/settings/model">Fix it</button></div>`;
+  const ready = modelReady(m), modelOk = ready.ok;
+  $('banner').innerHTML = modelOk ? '' : `<div class="problem"><b>Zetlyn cannot think right now.</b> ${ready.why} Your mandates wait until it works again. <button class="small" data-go="/settings/model">Fix it</button></div>`;
   $('empty').hidden = ms.length > 0;
   startCards();
   $('askform').hidden = !ms.length;
@@ -3191,10 +3262,10 @@ function modelCard() {
   get('/api/model').then(m => {
     const sp = m.space;
     if (!sp) { $('modelcard').innerHTML = '<div class="problem">No model yet. <button class="small" data-go="/setup">Set it up</button></div>'; return; }
-    const ok = m.status.running && m.status.models.some(x => x.name === sp.model);
-    $('modelcard').innerHTML = modelRow(ok ? 'ok' : 'you', 'Main model', sp.model, (ok ? 'works' : m.status.running ? 'no longer on this Mac' : 'Ollama is not running') + ` · ${sp.tokens_per_second} tokens/s`,
+    const ready = modelReady(m), ok = ready.ok;
+    $('modelcard').innerHTML = modelRow(ok ? 'ok' : 'you', 'Main model', modelName(m, sp.model), (ok ? 'works' : ready.why) + ` · ${sp.tokens_per_second} tokens/s`,
       `<button class="small quiet" id="retest">Test again</button><button class="small quiet" data-go="/settings/model">Change</button>`,
-      `Reads, sorts, answers and drafts. Runs in Ollama on this Mac; tested ${esc(day(sp.tested_at))}. <span id="retestmsg"></span>`);
+      `Reads, sorts, answers and drafts. ${sp.provider === 'builtin' ? 'Built into Zetlyn, runs on this Mac' : 'Runs in Ollama on this Mac'}; tested ${esc(day(sp.tested_at))}. <span id="retestmsg"></span>`);
     $('retest').onclick = async () => {
       $('retest').disabled = true; $('retestmsg').textContent = 'Testing…';
       try { const t = await post('/api/model/use', {model: sp.model}); { const msg = t.ok ? `Works: ${t.tokens_per_second} tokens per second.` : t.error; $('retestmsg').textContent = msg; say(msg); } }

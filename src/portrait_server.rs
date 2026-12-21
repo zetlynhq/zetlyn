@@ -312,13 +312,15 @@ pub fn router(dir: PathBuf, model: String) -> Router {
 }
 
 /// `zetlyn portrait-server [PORT] [FOLDER]`: 7600 and `./portraits-server` by default; the model
-/// from ZETLYN_PORTRAIT_MODEL (Ollama), qwen3:8b if not set. Listens on this Mac only unless
+/// from ZETLYN_PORTRAIT_MODEL, the built-in Qwen3 8B if not set (its file in `<FOLDER>/models/llm/`;
+/// an Ollama model's name works too). Listens on this Mac only unless
 /// ZETLYN_PORTRAIT_LISTEN says otherwise (e.g. 0.0.0.0 behind a proxy that does TLS).
 pub async fn run(port: Option<&str>, dir: Option<&str>) -> Result<(), kernable::BoxError> {
     let port: u16 = port.unwrap_or("7600").parse().map_err(|_| "the port is a number")?;
     let dir = PathBuf::from(dir.unwrap_or("portraits-server"));
     std::fs::create_dir_all(&dir)?;
-    let model = std::env::var("ZETLYN_PORTRAIT_MODEL").unwrap_or_else(|_| "qwen3:8b".into());
+    crate::llm::init(&dir.join("models"));
+    let model = std::env::var("ZETLYN_PORTRAIT_MODEL").unwrap_or_else(|_| "builtin/qwen3-8b".into());
     let host = std::env::var("ZETLYN_PORTRAIT_LISTEN").unwrap_or_else(|_| "127.0.0.1".into());
     let l = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
     println!("portrait server on http://{host}:{port} · folder {} · model {model}", dir.display());

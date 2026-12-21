@@ -149,7 +149,7 @@ pub struct MandateData {
 /// The model a space works with, set once the setup's test passed.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ModelSet {
-    /// `ollama` for now.
+    /// `builtin` (run inside Zetlyn) or `ollama`.
     pub provider: String,
     pub host: String,
     pub model: String,
@@ -269,8 +269,8 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
         if !s.created {
             return Err(Rejected::new("no such space"));
         }
-        if data.provider != "ollama" || data.data_rule != "local-only" {
-            return Err(Rejected::new("only a local model through Ollama for now"));
+        if !matches!(data.provider.as_str(), "builtin" | "ollama") || data.data_rule != "local-only" {
+            return Err(Rejected::new("only a local model for now: built in, or through Ollama"));
         }
         if data.model.trim().is_empty() {
             return Err(Rejected::new("which model?"));

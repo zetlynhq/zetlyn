@@ -1,6 +1,7 @@
-//! The local model through Ollama (http://127.0.0.1:11434, or `OLLAMA_HOST`). Zetlyn checks
-//! whether Ollama is installed and running, recommends a model for this Mac, downloads it through
-//! Ollama with progress, and tests it with one real request before a space uses it.
+//! The local model: built into Zetlyn (`crate::llm`, the default since 2026-12-21) or through
+//! Ollama (http://127.0.0.1:11434, or `OLLAMA_HOST`). A model's name says which: built-in models
+//! are named `builtin/…`. Zetlyn recommends a model for this Mac, gets it with progress (its own
+//! download, or Ollama's), and tests it with one real request before a space uses it.
 
 use std::{
     sync::{Arc, Mutex},
@@ -34,8 +35,10 @@ pub struct Status {
     pub models: Vec<Installed>,
     pub memory_gb: u64,
     pub free_disk_gb: u64,
-    /// The model Zetlyn recommends for this Mac.
+    /// The model Zetlyn recommends for this Mac (through Ollama).
     pub recommended: Recommended,
+    /// The built-in models (`crate::llm::status`): the default.
+    pub builtin: Value,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -67,6 +70,7 @@ pub async fn status() -> Status {
         memory_gb,
         free_disk_gb: free_disk_gb(),
         recommended: Recommended { name: name.into(), download_gb, why },
+        builtin: crate::llm::status(memory_gb),
     };
     let c = client(Duration::from_secs(3));
     if let Ok(r) = c.get(format!("{}/api/version", s.host)).send().await {
@@ -151,6 +155,9 @@ pub type Pulls = Arc<Mutex<Pull>>;
 
 /// Starts downloading `model` in the background unless a download is running.
 pub fn pull(state: &Pulls, model: &str) -> Result<(), String> {
+    if model.starts_with(crate::llm::PREFIX) {
+        return crate::llm::get(state, model);
+    }
     {
         let mut p = state.lock().unwrap();
         if p.running {
@@ -230,22 +237,12 @@ pub async fn test(model: &str) -> Test {
             { "role": "user", "content": "Invoice 2026-118 from Hetzner Online GmbH: total 47.60 EUR, due 2027-01-05." }
         ]
     });
-    let r = client(Duration::from_secs(180)).post(format!("{}/api/chat", host())).json(&body).send().await;
+    let r = send(body, 180).await;
     t.seconds = started.elapsed().as_secs_f64();
-    let v: Value = match r {
-        Ok(r) if r.status().is_success() => match r.json().await {
-            Ok(v) => v,
-            Err(e) => {
-                t.error = Some(format!("the model's answer could not be read: {e}"));
-                return t;
-            }
-        },
-        Ok(r) => {
-            t.error = Some(format!("Ollama answered {}: {}", r.status(), r.text().await.unwrap_or_default()));
-            return t;
-        }
+    let v = match r {
+        Ok(v) => v,
         Err(e) => {
-            t.error = Some(format!("Ollama did not answer: {e}"));
+            t.error = Some(e);
             return t;
         }
     };
@@ -277,23 +274,31 @@ pub struct Call {
     pub error: Option<String>,
 }
 
+/// Sends an Ollama-shaped chat request to the model its name names: built in, or Ollama.
+async fn send(body: Value, timeout: u64) -> Result<Value, String> {
+    if body["model"].as_str().is_some_and(|m| m.starts_with(crate::llm::PREFIX)) {
+        return match tokio::time::timeout(Duration::from_secs(timeout), crate::llm::chat(body)).await {
+            Ok(r) => r,
+            Err(_) => Err("the model did not answer in time".into()),
+        };
+    }
+    let r = client(Duration::from_secs(timeout)).post(format!("{}/api/chat", host())).json(&body).send().await;
+    match r {
+        Err(e) => Err(format!("the model did not answer: {e}")),
+        Ok(r) if !r.status().is_success() => Err(format!("the model answered {}: {}", r.status(), r.text().await.unwrap_or_default())),
+        Ok(r) => r.json::<Value>().await.map_err(|e| format!("the model's answer could not be read: {e}")),
+    }
+}
+
 /// Sends a chat request and records it as a `Call`.
 async fn chat(body: Value, timeout: u64) -> (Result<String, String>, Call) {
     let started = Instant::now();
     let mut call = Call { request: body.clone(), ..Call::default() };
-    let r = client(Duration::from_secs(timeout)).post(format!("{}/api/chat", host())).json(&body).send().await;
-    let result = match r {
-        Err(e) => Err(format!("the model did not answer: {e}")),
-        Ok(r) if !r.status().is_success() => Err(format!("the model answered {}", r.status())),
-        Ok(r) => match r.json::<Value>().await {
-            Err(e) => Err(e.to_string()),
-            Ok(v) => {
-                call.tokens_in = v["prompt_eval_count"].as_u64().unwrap_or(0);
-                call.tokens_out = v["eval_count"].as_u64().unwrap_or(0);
-                Ok(v["message"]["content"].as_str().unwrap_or("").to_string())
-            }
-        },
-    };
+    let result = send(body, timeout).await.map(|v| {
+        call.tokens_in = v["prompt_eval_count"].as_u64().unwrap_or(0);
+        call.tokens_out = v["eval_count"].as_u64().unwrap_or(0);
+        v["message"]["content"].as_str().unwrap_or("").to_string()
+    });
     call.seconds = (started.elapsed().as_secs_f64() * 100.0).round() / 100.0;
     match &result {
         Ok(text) => call.response = text.clone(),

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end check of talking portraits: a portrait server and two Zetlyn instances on this Mac,
-made-up data only. Needs Ollama with qwen3:8b (the portrait answers with a model). Builds
+made-up data only. Needs the built-in Qwen3 8B (from Ollama's file or downloaded; ZETLYN_TEST_MODEL
+chooses another, e.g. an Ollama name). Builds
 nothing: run `cargo build --release` and `./get-kernable.sh` first. Stops what it started and
 removes its folders. About 2 minutes.
 
@@ -16,7 +17,7 @@ import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 BIN = os.path.join(ROOT, "target", "release", "zetlyn")
 SRV, A, B = "http://127.0.0.1:7600", "http://127.0.0.1:7360", "http://127.0.0.1:7364"
-MODEL = os.environ.get("ZETLYN_TEST_MODEL", "qwen3:8b")
+MODEL = os.environ.get("ZETLYN_TEST_MODEL", "builtin/qwen3-8b")
 PRIVATE = ["DE89370400440532013000", "DE89 3704", "7.200", "7,200", "Gehalt", "diabetes", "Metformin"]
 
 
@@ -57,6 +58,17 @@ for port, name in ((7360, "a"), (7364, "b")):
 res = {}
 try:
     assert up(SRV) and up(A) and up(B), "did not start"
+    if MODEL.startswith("builtin/"):
+        # The instance gets the built-in model (Ollama's file if it has one); the server uses the same file.
+        call(A, "POST", "/api/model/pull", {"model": MODEL})
+        for _ in range(900):
+            p = call(A, "GET", "/api/model")["pull"]
+            if p.get("done") or p.get("error"): break
+            time.sleep(1)
+        assert p.get("done"), f"the built-in model could not be got: {p.get('error')}"
+        f = next(x for x in os.listdir(os.path.join(tmp, "a", "models", "llm")) if x.endswith(".gguf"))
+        os.makedirs(os.path.join(tmp, "server", "models", "llm"), exist_ok=True)
+        os.symlink(os.path.realpath(os.path.join(tmp, "a", "models", "llm", f)), os.path.join(tmp, "server", "models", "llm", f))
     call(A, "POST", "/api/model/use", {"model": MODEL}, 900)
     # Made-up things: two to release, one private that is never released.
     zet = call(A, "POST", "/api/world/add", {"kind": "project", "name": "Zetlyn", "note": "A personal agent that runs on your own Mac and takes work off you as mandates.", "area": "default"})["id"]
@@ -103,7 +115,8 @@ try:
     needs = call(A, "GET", "/api/situation")
     res["in needs"] = "portrait_message" in json.dumps({k: needs.get(k) for k in ("needs", "briefing")})
     res["drop emptied"] = not os.path.exists(os.path.join(tmp, "server", "drops", "alex-example.jsonl"))
-    server_bytes = b"".join(open(os.path.join(dp, f), "rb").read() for dp, _, fs in os.walk(os.path.join(tmp, "server")) for f in fs)
+    # Everything the server keeps, except its model file (a model's vocabulary holds words like "diabetes").
+    server_bytes = b"".join(open(os.path.join(dp, f), "rb").read() for dp, _, fs in os.walk(os.path.join(tmp, "server")) if os.sep + "models" not in dp for f in fs)
     res["private on server"] = [p for p in PRIVATE if p.encode() in server_bytes]
     res["withdraw"] = call(A, "POST", f"/api/portraits/{pid}/withdraw")
     res["after withdraw"] = call(SRV, "POST", "/p/alex-example/ask", {"question": "Hello?"})

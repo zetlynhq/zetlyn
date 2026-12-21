@@ -16,6 +16,7 @@ mod feed;
 mod flows;
 mod folders;
 mod ical;
+mod llm;
 mod imap;
 mod intake;
 mod kernel;
@@ -115,6 +116,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     portrait::init(&kernel.seed);
     a2a::init(&kernel.seed, std::env::var("ZETLYN_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(7240));
     secrets::init(&ws.data_dir());
+    llm::init(&ws.models_dir());
     search::open(&ws.data_dir(), &ws.models_dir())?;
     normalize::set_log(&ws.data_dir());
     let started = domain::first_start(&zetlyn).await?;
@@ -144,6 +146,8 @@ async fn serve() -> Result<(), kernable::BoxError> {
     }
     println!("\nstopping Zetlyn…");
     blockapps::stop_all();
+    // The built-in model gives its GPU memory back first (llama.cpp aborts otherwise while exiting).
+    let _ = tokio::task::spawn_blocking(llm::shutdown).await;
     kernel.stop().await;
     println!("stopped.");
     Ok(())

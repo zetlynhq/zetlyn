@@ -22,7 +22,13 @@ Zetlyn runs on [kernable](https://kernable.com) and uses it unchanged.
   needed. Zetlyn takes `ZETLYN_KERNEL=/path/to/kernable` if set, else the `kernable` next to its
   own executable, else the one on the PATH.
 - **Rust** (to build Zetlyn).
-- **Ollama** with `qwen3:8b` for the local model.
+- **The model** runs inside Zetlyn (llama.cpp with Metal, via `llama-cpp-2`): Qwen3 8B, or Gemma 3
+  4B on Macs with less memory. The first setup gets its file once, about 5 GB from Hugging Face,
+  checked by its SHA-256; if Ollama already has the same model, Zetlyn uses Ollama's file instead
+  and downloads nothing. Building needs CMake and Xcode's command line tools; no Metal Toolchain
+  (the GPU code is compiled when Zetlyn starts). The model is unloaded after 10 minutes without a
+  request (`ZETLYN_MODEL_IDLE`, seconds).
+- Optional: **Ollama**, if you prefer it: the setup offers "Use a model through Ollama instead".
 - Optional, for search by meaning: the embedding model **multilingual-e5-small** (about 490 MB).
   Zetlyn downloads it when you ask: in the last step of the first setup, or later in
   Space settings → Model. It runs locally. Without it, search works by words only.

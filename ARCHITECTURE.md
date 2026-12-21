@@ -1,7 +1,8 @@
 # How Zetlyn fits together
 
 Everything private stays in one process on your computer. Zetlyn is one Rust program (UI embedded)
-on top of a local [kernable](https://kernable.com) kernel and a local model (Ollama). Mandates run
+on top of a local [kernable](https://kernable.com) kernel and a local model it runs itself (llama.cpp;
+Ollama is a choice). Mandates run
 as durable kernable processes; every step passes a gate written in code. Only two things ever
 cross to the outside: an A2A answer you consented to, and a portrait snapshot you released.
 Nothing comes back in except messages your computer fetches itself.
@@ -15,7 +16,7 @@ Nothing comes back in except messages your computer fetches itself.
  Calendar, iCal     mandate, one      a step            MCP tools,   Your world + You (sealed)
  Folder, Schedule   case per input                      block apps     │
                          ▲                                  ┆          ▼
- Conversations ──────────┘                        Local model (Ollama) Attention ──► Today (127.0.0.1)
+ Conversations ──────────┘                        Local model (built in) Attention ──► Today (127.0.0.1)
  (you say it; the model picks options; code builds and checks)        │
                                                                       │
  kernable kernel: signed log · vault for personal fields · data store · processes, waits, timers
@@ -54,9 +55,9 @@ Results, documents and knowledge are kept; things learned are proposed to Your w
 
 | Process | Where | Holds | Talks to |
 |---|---|---|---|
-| `zetlyn` | your computer, in a working folder | UI and API (127.0.0.1), built-in block handlers, intake, attention, A2A endpoint, portrait publisher | the kernel, Ollama, Mail's files, IMAP (read-only), calendar links |
+| `zetlyn` | your computer, in a working folder | UI and API (127.0.0.1), built-in block handlers, intake, attention, A2A endpoint, portrait publisher | the kernel, Mail's files, IMAP (read-only), calendar links |
 | kernable kernel | child of `zetlyn` | signed log, vault, data store, processes and timers | `zetlyn` |
-| Ollama | your computer | the models | `zetlyn` |
+| The model | a thread inside `zetlyn` (`src/llm.rs`): llama.cpp with Metal; Ollama instead if you choose it | the model file in `models/llm/`, loaded on the first request, unloaded after 10 minutes idle; up to four requests side by side | `zetlyn` only |
 | Block apps | own process each | a key limited to their own requests | the kernel |
 | Programs | their own folder, plain environment, no input | the files they write | nothing Zetlyn gives them |
 | Portrait server | `zetlyn portrait-server` (planned on zetlyn.com) | signed snapshots, sealed message drops | visitors, agents, its own model |

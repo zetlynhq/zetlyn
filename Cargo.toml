@@ -32,6 +32,8 @@ quick-xml = "0.37"
 regex = "1.13.2"
 rustls = "0.23"
 curve25519-dalek = "5"
+# The built-in model: llama.cpp with Metal; its GPU code is compiled when Zetlyn starts.
+llama-cpp-2 = { version = "=0.1.161", features = ["metal"] }
 rustls-platform-verifier = "0.7"
 rten = "0.24"
 rten-tensor = "0.24"

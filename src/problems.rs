@@ -212,10 +212,12 @@ async fn set(z: &Zetlyn, kind: &str, subject: &str, now_bad: Option<(String, Str
 pub async fn check(z: &Zetlyn) -> Result<(), kernable::BoxError> {
     let open_ids: Vec<String> = list(z, None).await?.into_iter().map(|p| p.id).collect();
     let o = domain::overview(z).await?;
-    // The model: Ollama runs and has the space's model.
+    // The model: a built-in one whose file is here, or Ollama running with the space's model.
     if let Some(model) = o["spaces"]["default"]["model"]["model"].as_str() {
         let s = crate::model::status().await;
-        let bad = if !s.running {
+        let bad = if model.starts_with(crate::llm::PREFIX) {
+            (!crate::llm::present(model)).then(|| (format!("The model {model} is gone"), "Its file is no longer on this Mac: get it again or choose another (Settings → Models).".to_string()))
+        } else if !s.running {
             Some(("The model does not answer".to_string(), "Ollama is not running. Mandates wait until it works again: start Ollama (Space settings → Model).".to_string()))
         } else if !s.models.iter().any(|m| m.name == model) {
             Some((format!("The model {model} is gone"), "It is no longer on this Mac: download it again or choose another (Space settings → Model).".to_string()))

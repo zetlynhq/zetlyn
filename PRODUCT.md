@@ -398,9 +398,13 @@ what was read). What you do in Zetlyn's window keeps the full key. The rights ar
 code (`domain::grants`); keys are derived at every start, never added with use.
 `tests/cards-e2e.sh` checks against a real kernel that forbidden writes are refused.
 
-**Which model** (founder, 2026-12-21). Local first. The default becomes Qwen run inside Zetlyn
-through mistral.rs (no separate program), once it reaches today's figures in the 80-document test.
-Ollama stays a choice. Vendor models (OpenAI, Anthropic, …) only by your explicit choice; how that
+**Which model** (founder, 2026-12-21). Local first. The default is a model run inside Zetlyn: Qwen3
+8B (Gemma 3 4B on smaller Macs) through llama.cpp (`llama-cpp-2`; mistral.rs was dropped because it
+needs Xcode's Metal Toolchain to build). Built 2026-12-21 (`src/llm.rs`): official GGUF files from
+Hugging Face checked by SHA-256, or Ollama's file of the same model, linked without downloading;
+one engine thread, up to four requests side by side, the JSON schema as a lazily checked grammar,
+unloaded after 10 minutes idle. Measured on the 80 documents: the same accuracy as through Ollama.
+Ollama stays a choice ("Use a model through Ollama instead"). Vendor models (OpenAI, Anthropic, …) only by your explicit choice; how that
 fits "private data never moves" (per area, switched on, what would go out shown) is still to
 decide.
 
@@ -465,7 +469,7 @@ kernable).
 - **Text recognition** (2026-12-18): scans and photos read on this Mac in Rust only (PaddleOCR
   PP-OCRv5 detection and Latin recognition on RTen; German with umlauts and €); the models (13 MB)
   are downloaded only on your request, checked by their hash.
-- **Models via Ollama:** qwen3:8b, fast mode for everything interactive (thinking mode was precise
+- **Models:** built in (`src/llm.rs`, llama.cpp; Ollama as a choice): Qwen3 8B, fast mode for everything interactive (thinking mode was precise
   but 5–70 s and sometimes never finished: model test C, 2026-12-14); qwen3:0.6b optional for
   spell correction (protected parts, strict checks, the original goes on if anything fails).
 

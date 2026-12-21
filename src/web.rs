@@ -1259,8 +1259,8 @@ async fn model_use(State(z): State<Zetlyn>, Json(m): Json<ModelName>) -> ApiResu
     let t = model::test(&m.model).await;
     if t.ok {
         let set = ModelSet {
-            provider: "ollama".into(),
-            host: model::host(),
+            provider: if m.model.starts_with(crate::llm::PREFIX) { "builtin".into() } else { "ollama".into() },
+            host: if m.model.starts_with(crate::llm::PREFIX) { String::new() } else { model::host() },
             model: m.model.clone(),
             data_rule: "local-only".into(),
             tokens_per_second: t.tokens_per_second,

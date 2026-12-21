@@ -655,7 +655,8 @@ made-up data only:
   documents, questions between the agents, talks with Zetlyn and a calendar update): 310 → 6,279
   events, 124 documents read, 43 questions answered; no problem, refusal, crash or parked event;
   Today 73 ms in the middle (1.6 s once, while the model read documents); memory flat (Zetlyn
-  7.5 GB with both models loaded, 5.3 GB once the helper unloaded when idle; kernel 20–30 MB).
+  7.5 GB with the model loaded; 5.3 GB from minute 82, after the model was unloaded when idle
+  and loaded again; no growth; kernel 20–30 MB).
   Every page again in the browser afterwards: no findings.
 - **C. The relay, attacked** (zetlyn-relay `tests/attack.py`, 26 attacks against a local relay,
   all refused, the relay running throughout): unsigned, forged, old and replayed requests; floods;

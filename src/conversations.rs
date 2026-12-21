@@ -292,7 +292,7 @@ pub fn register(d: &Domain) {
             })
             .collect();
         list.sort_by(|a, b| b["at"].as_i64().cmp(&a["at"].as_i64()));
-        async move { Ok(json!(list)) }
+        async move { Ok(crate::domain::pack(json!(list))) }
     });
     let v = Arc::clone(&view);
     rm.query("Knowledge", move |q: Value, _qry, _ctx| {
@@ -300,7 +300,7 @@ pub fn register(d: &Domain) {
         let mandate = q["mandate"].as_str().unwrap_or("").to_string();
         let mut list: Vec<FactView> = g.facts.values().filter(|f| f.fact.mandate == mandate).cloned().collect();
         list.sort_by(|a, b| a.fact.at.cmp(&b.fact.at));
-        async move { Ok(serde_json::to_value(list)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(list)?)) }
     });
 }
 
@@ -316,16 +316,16 @@ fn committed(o: Outcome) -> Result<(), kernable::BoxError> {
 }
 
 pub async fn list(z: &Zetlyn, mandate: &str) -> Result<Value, kernable::BoxError> {
-    Ok(z.kernable.query(Query::new(WORK, "Conversations").data(json!({ "mandate": mandate }))).await?)
+    Ok(crate::domain::ask(&z.kernable, Query::new(WORK, "Conversations").data(json!({ "mandate": mandate }))).await?)
 }
 
 pub async fn get(z: &Zetlyn, id: &str) -> Result<Option<ConversationView>, kernable::BoxError> {
-    let v: Value = z.kernable.query(Query::new(WORK, "Conversations").data(json!({ "id": id }))).await?;
+    let v: Value = crate::domain::ask(&z.kernable, Query::new(WORK, "Conversations").data(json!({ "id": id }))).await?;
     Ok(v.as_array().and_then(|a| a.first()).and_then(|c| serde_json::from_value(c.clone()).ok()))
 }
 
 pub async fn knowledge(z: &Zetlyn, mandate: &str) -> Result<Vec<FactView>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(WORK, "Knowledge").data(json!({ "mandate": mandate }))).await?)?)
+    Ok(serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(WORK, "Knowledge").data(json!({ "mandate": mandate }))).await?)?)
 }
 
 /// You save a message of a conversation as knowledge of the mandate.

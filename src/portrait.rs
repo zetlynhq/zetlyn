@@ -269,7 +269,7 @@ pub fn register(d: &Domain) {
 }
 
 pub async fn view(z: &Zetlyn) -> Result<View, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(AGENT, "Portraits")).await?)?)
+    Ok(serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(AGENT, "Portraits")).await?)?)
 }
 
 async fn submit(z: &Zetlyn, agg: &str, id: &str, cmd: &str, data: impl Serialize) -> Result<bool, kernable::BoxError> {

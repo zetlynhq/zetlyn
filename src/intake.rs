@@ -107,7 +107,7 @@ fn own_addresses(accounts: &[mail::Account]) -> HashSet<String> {
 
 /// Every connection, mail and calendar.
 pub async fn connections(z: &Zetlyn) -> Result<Vec<ConnectionView>, kernable::BoxError> {
-    let v = z.kernable.query(Query::new(TOOLS, "Connections")).await?;
+    let v = crate::domain::ask(&z.kernable, Query::new(TOOLS, "Connections")).await?;
     Ok(serde_json::from_value(v)?)
 }
 

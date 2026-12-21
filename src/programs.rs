@@ -261,12 +261,12 @@ pub fn register(d: &Domain) {
     let v = Arc::clone(&view);
     rm.query("Programs", move |_q: Value, _qry, _ctx| {
         let list: Vec<ProgramAdded> = v.lock().unwrap().values().cloned().collect();
-        async move { Ok(serde_json::to_value(list)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(list)?)) }
     });
 }
 
 pub async fn list(z: &Zetlyn) -> Result<Vec<ProgramAdded>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(TOOLS, "Programs")).await?)?)
+    Ok(serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(TOOLS, "Programs")).await?)?)
 }
 
 fn committed(o: Outcome) -> Result<(), kernable::BoxError> {

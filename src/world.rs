@@ -417,12 +417,12 @@ pub fn register(d: &Domain) {
         if g.views.is_empty() {
             g.views = DEFAULT_VIEWS.iter().map(|s| s.to_string()).collect();
         }
-        async move { Ok(serde_json::to_value(g)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(g)?)) }
     });
 }
 
 pub async fn get(z: &Zetlyn) -> Result<World, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(WORLD, "World")).await?)?)
+    Ok(serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(WORLD, "World")).await?)?)
 }
 
 fn now() -> i64 {

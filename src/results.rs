@@ -137,7 +137,7 @@ pub fn register(d: &Domain) {
             .cloned()
             .collect();
         v.sort_by(|a, b| b.kept.at.cmp(&a.kept.at).then(a.kept.title.cmp(&b.kept.title)));
-        async move { Ok(serde_json::to_value(v)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(v)?)) }
     });
 }
 
@@ -192,7 +192,7 @@ pub async fn keep_anyway(z: &Zetlyn, item: &crate::flows::ItemView, remember: bo
 }
 
 pub async fn list(z: &Zetlyn, mandate: Option<&str>, state: Option<&str>) -> Result<Vec<ResultView>, kernable::BoxError> {
-    let v = z.kernable.query(Query::new(WORK, "Results").data(json!({ "mandate": mandate, "state": state }))).await?;
+    let v = crate::domain::ask(&z.kernable, Query::new(WORK, "Results").data(json!({ "mandate": mandate, "state": state }))).await?;
     Ok(serde_json::from_value(v)?)
 }
 

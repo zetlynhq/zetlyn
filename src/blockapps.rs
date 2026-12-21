@@ -360,12 +360,12 @@ pub fn register(d: &Domain) {
     rm.on("world.ZetlynStarted", |_e: Value, _evt, _ctx| async { Ok(()) });
     rm.query("BlockApps", move |_q: Value, _qry, _ctx| {
         let list: Vec<AppView> = v.lock().unwrap().values().filter(|a| !a.removed).cloned().collect();
-        async move { Ok(serde_json::to_value(list)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(list)?)) }
     });
 }
 
 pub async fn list(z: &Zetlyn) -> Result<Vec<AppView>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(TOOLS, "BlockApps")).await?)?)
+    Ok(serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(TOOLS, "BlockApps")).await?)?)
 }
 
 fn now() -> i64 {
@@ -630,7 +630,7 @@ fn set(kind: &str, f: impl FnOnce(&mut Running)) {
 /// Starts every approved app: asked only once the read model has caught up with the start, so
 /// none is missed.
 pub async fn start_all(z: &Zetlyn, start: u64) -> Result<(), kernable::BoxError> {
-    let apps: Vec<AppView> = serde_json::from_value(z.kernable.query(crate::domain::caught_up(Query::new(TOOLS, "BlockApps"), start)).await?)?;
+    let apps: Vec<AppView> = serde_json::from_value(crate::domain::ask(&z.kernable, crate::domain::caught_up(Query::new(TOOLS, "BlockApps"), start)).await?)?;
     *flows::INSTALLED.write().unwrap() = apps.iter().filter_map(|a| a.approved.as_ref().map(|x| x.manifest.block_type())).collect();
     for a in apps {
         if stops().lock().unwrap().contains_key(&a.kind) {

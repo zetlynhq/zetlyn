@@ -108,7 +108,7 @@ fn now() -> i64 {
 }
 
 async fn view(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
-    Ok(z.kernable.query(Query::new(TOOLS, "Onboarding")).await?)
+    Ok(crate::domain::ask(&z.kernable, Query::new(TOOLS, "Onboarding")).await?)
 }
 
 /// Where you are: rungs taken or skipped, week 1, the look back, the pause.
@@ -218,7 +218,7 @@ pub async fn calendar_allow(z: &Zetlyn) -> Result<(), kernable::BoxError> {
 }
 
 async fn never_list(z: &Zetlyn) -> Vec<String> {
-    z.kernable.query(Query::new(TOOLS, "NeverSenders")).await.ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+    crate::domain::ask(&z.kernable, Query::new(TOOLS, "NeverSenders")).await.ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
 }
 
 /// What Zetlyn would see of one account's mail: only envelopes (sender, subject, date), counted.

@@ -206,12 +206,12 @@ pub fn register(d: &Domain) {
         let state = q["state"].as_str().map(String::from);
         let mut v: Vec<StatementView> = r.lock().unwrap().values().filter(|x| state.as_ref().is_none_or(|s| &x.state == s)).cloned().collect();
         v.sort_by(|a, b| b.at.cmp(&a.at));
-        async move { Ok(serde_json::to_value(v)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(v)?)) }
     });
 }
 
 pub async fn list(z: &Zetlyn, state: Option<&str>) -> Result<Vec<StatementView>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(WORLD, "You").data(json!({ "state": state }))).await?)?)
+    Ok(serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(WORLD, "You").data(json!({ "state": state }))).await?)?)
 }
 
 async fn command(z: &Zetlyn, id: &str, name: &str, data: Value) -> Result<(), kernable::BoxError> {

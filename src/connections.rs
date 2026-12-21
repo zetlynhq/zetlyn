@@ -369,7 +369,7 @@ pub fn register(d: &Domain) {
     let v = Arc::clone(&view);
     rm.query("Connections", move |_q: Value, _qry, _ctx| {
         let list: Vec<ConnectionView> = v.lock().unwrap().connections.values().cloned().collect();
-        async move { Ok(serde_json::to_value(list)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(list)?)) }
     });
     let v = Arc::clone(&view);
     rm.query("SenderRule", move |q: RuleQuery, _qry, _ctx| {

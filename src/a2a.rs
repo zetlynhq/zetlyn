@@ -462,12 +462,12 @@ pub fn register(d: &Domain) {
     let v = Arc::clone(&view);
     rm.query("Agents", move |_q: Value, _qry, _ctx| {
         let g = serde_json::to_value(&*v.lock().unwrap());
-        async move { Ok(g?) }
+        async move { Ok(crate::domain::pack(g?)) }
     });
 }
 
 async fn view(z: &Zetlyn) -> Result<View, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(AGENT, "Agents")).await?)?)
+    Ok(serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(AGENT, "Agents")).await?)?)
 }
 
 async fn submit(z: &Zetlyn, agg: &str, id: &str, cmd: &str, data: impl Serialize) -> Result<(), kernable::BoxError> {

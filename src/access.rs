@@ -143,7 +143,7 @@ pub fn register(d: &Domain) {
     let v = Arc::clone(&view);
     rm.query("Tools", move |_q: Value, _qry, _ctx| {
         let all = v.lock().unwrap().clone();
-        async move { Ok(serde_json::to_value(all)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(all)?)) }
     });
 }
 
@@ -204,7 +204,7 @@ pub async fn forget(z: &Zetlyn, tool: &str) -> Result<(), kernable::BoxError> {
 
 /// At start, once the view has everything from before: the switches are known before any access.
 pub async fn load(z: &Zetlyn, position: u64) -> Result<(), kernable::BoxError> {
-    let all: BTreeMap<String, ToolView> = serde_json::from_value(z.kernable.query(crate::domain::caught_up(Query::new(TOOLS, "Tools"), position)).await?)?;
+    let all: BTreeMap<String, ToolView> = serde_json::from_value(crate::domain::ask(&z.kernable, crate::domain::caught_up(Query::new(TOOLS, "Tools"), position)).await?)?;
     let mut o = offs().lock().unwrap();
     for (id, t) in all {
         o.insert(id, t.off);
@@ -213,7 +213,7 @@ pub async fn load(z: &Zetlyn, position: u64) -> Result<(), kernable::BoxError> {
 }
 
 pub async fn views(z: &Zetlyn) -> Result<BTreeMap<String, ToolView>, kernable::BoxError> {
-    let all: BTreeMap<String, ToolView> = serde_json::from_value(z.kernable.query(Query::new(TOOLS, "Tools")).await?)?;
+    let all: BTreeMap<String, ToolView> = serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(TOOLS, "Tools")).await?)?;
     // The switches as the log has them (after a start, before anything changed).
     let mut o = offs().lock().unwrap();
     for (id, t) in &all {

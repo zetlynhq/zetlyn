@@ -525,7 +525,7 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
             .filter(|x| q.mandate.as_ref().is_none_or(|m| &x.data.mandate == m))
             .cloned()
             .collect();
-        async move { Ok(serde_json::to_value(v)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(v)?)) }
     });
 
     crate::flows::register_domain(&d);
@@ -695,6 +695,44 @@ pub async fn normalizer(z: &Zetlyn) -> Option<&'static str> {
     crate::llm::present(crate::normalize::MODEL).then_some(crate::normalize::MODEL)
 }
 
+/// Answers of read models above this size travel compressed: a query's answer and a listener's
+/// message are limited to 4 MB on their way through the kernel (gRPC's default; kernable raises it
+/// for files only). Found by the scale test (2026-12-21): Your world broke at about 5,500 things.
+const PACK_ABOVE: usize = 512 * 1024;
+
+/// A read model's answer, compressed (gzip, base64url) when it is large.
+pub fn pack(v: Value) -> Value {
+    let s = serde_json::to_vec(&v).unwrap_or_default();
+    if s.len() <= PACK_ABOVE {
+        return v;
+    }
+    use std::io::Write;
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    if e.write_all(&s).is_err() {
+        return v;
+    }
+    match e.finish() {
+        Ok(z) => json!({ "zetlyn_packed": crate::a2a::b64(&z) }),
+        Err(_) => v,
+    }
+}
+
+/// The answer as the read model gave it, unpacked if it travelled compressed.
+pub fn unpack(v: Value) -> Result<Value, kernable::BoxError> {
+    let Some(z) = v.get("zetlyn_packed").and_then(Value::as_str) else { return Ok(v) };
+    use std::io::Read;
+    let bytes = crate::a2a::unb64(z).ok_or("a packed answer that is not base64")?;
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(bytes.as_slice()).read_to_end(&mut out)?;
+    Ok(serde_json::from_slice(&out)?)
+}
+
+/// Asks a read model; a large answer is unpacked on the way (see `pack`).
+pub async fn ask<T: serde::de::DeserializeOwned>(k: &Kernable, q: Query) -> Result<T, kernable::BoxError> {
+    let v: Value = k.query(q).await?;
+    Ok(serde_json::from_value(unpack(v)?)?)
+}
+
 /// A query answered only once its read model has seen everything up to Zetlyn's start.
 pub fn caught_up(q: Query, position: u64) -> Query {
     q.min_position(position).timeout(std::time::Duration::from_secs(120))
@@ -734,7 +772,7 @@ pub async fn open_mandate(z: &Zetlyn, m: &MandateData) -> Result<String, kernabl
 
 /// The dashboard: spaces, mandates, and per mandate how many mails wait for your answer.
 pub async fn overview(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
-    let mut o: Value = z.kernable.query(Query::new(WORK, "Overview")).await?;
+    let mut o: Value = crate::domain::ask(&z.kernable, Query::new(WORK, "Overview")).await?;
     let waiting = crate::flows::items(z, json!({ "status": "waiting" })).await?;
     if let Some(ms) = o.get_mut("mandates").and_then(Value::as_object_mut) {
         for (id, m) in ms.iter_mut() {
@@ -760,7 +798,7 @@ pub struct DocumentRow {
 }
 
 pub async fn documents(z: &Zetlyn, mandate: Option<&str>) -> Result<Vec<DocumentRow>, kernable::BoxError> {
-    let v = z.kernable.query(Query::new(WORK, "Documents").data(json!({ "mandate": mandate }))).await?;
+    let v = crate::domain::ask(&z.kernable, Query::new(WORK, "Documents").data(json!({ "mandate": mandate }))).await?;
     Ok(serde_json::from_value(v)?)
 }
 
@@ -799,7 +837,7 @@ pub async fn flow(z: &Zetlyn, mandate: &str) -> Result<Option<Flow>, kernable::B
 /// Registers every mandate's flow as it is now: asked only once the overview has caught up with
 /// the start, so a flow changed just before is never registered in an older version.
 pub async fn register_flows(z: &Zetlyn, start: u64) -> Result<(), kernable::BoxError> {
-    let o: Value = z.kernable.query(caught_up(Query::new(WORK, "Overview"), start)).await?;
+    let o: Value = crate::domain::ask(&z.kernable, caught_up(Query::new(WORK, "Overview"), start)).await?;
     for (id, m) in o["mandates"].as_object().into_iter().flatten() {
         if let Ok(Some(f)) = serde_json::from_value::<Option<Flow>>(m["flow"].clone()) {
             if let Err(e) = crate::flows::register(z, id, &f).await {
@@ -855,4 +893,20 @@ pub async fn delete_mandate(z: &Zetlyn, id: &str) -> Result<usize, kernable::Box
     }
     mandate_command(z, id, "DeleteMandate", json!({ "at": now() })).await?;
     Ok(removed)
+}
+
+#[cfg(test)]
+mod pack_tests {
+    use serde_json::json;
+
+    #[test]
+    fn a_large_answer_travels_packed_and_comes_back_whole() {
+        let big = json!({ "things": (0..20_000).map(|i| json!({ "id": format!("t-{i}"), "name": format!("Made-up thing {i}"), "note": "x".repeat(40) })).collect::<Vec<_>>() });
+        let packed = super::pack(big.clone());
+        assert!(packed.get("zetlyn_packed").is_some());
+        assert!(serde_json::to_vec(&packed).unwrap().len() < serde_json::to_vec(&big).unwrap().len() / 5, "it shrinks a lot");
+        assert_eq!(super::unpack(packed).unwrap(), big);
+        let small = json!({ "a": 1 });
+        assert_eq!(super::pack(small.clone()), small, "small answers stay as they are");
+    }
 }

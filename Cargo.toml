@@ -31,6 +31,7 @@ prost = "0.14"
 quick-xml = "0.37"
 regex = "1.13.2"
 rustls = "0.23"
+flate2 = "1"
 curve25519-dalek = "5"
 # The relay and what Zetlyn shares with it (profile form, signatures, sealing): its own repository.
 zetlyn-relay = { git = "https://github.com/zetlynhq/zetlyn-relay", rev = "6ad7e75511cfe73fed898a9f5619597a50c7b4f4" }

@@ -127,7 +127,7 @@ pub fn register(d: &Domain) {
         let mandate = q["mandate"].as_str().map(String::from);
         let mut v: Vec<ProblemView> = o.lock().unwrap().values().filter(|x| mandate.as_ref().is_none_or(|m| &x.opened.mandate == m)).cloned().collect();
         v.sort_by(|a, b| b.opened.at.cmp(&a.opened.at));
-        async move { Ok(serde_json::to_value(v)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(v)?)) }
     });
 
     // A block that fails or is late opens a problem; the same block passing again closes it.
@@ -195,7 +195,7 @@ pub async fn resolve(z: &Zetlyn, id: &str, by: &str) -> Result<bool, kernable::B
 }
 
 pub async fn list(z: &Zetlyn, mandate: Option<&str>) -> Result<Vec<ProblemView>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(WORK, "Problems").data(json!({ "mandate": mandate }))).await?)?)
+    Ok(serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(WORK, "Problems").data(json!({ "mandate": mandate }))).await?)?)
 }
 
 /// Opens or closes a space-wide problem by whether it is there now.

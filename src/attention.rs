@@ -151,7 +151,7 @@ pub fn register(d: &Domain) {
     rm.query("Attention", move |q: Value, _qry, _ctx| {
         let since = q["since"].as_i64().unwrap_or(0);
         let list: Vec<Spent> = v.lock().unwrap().iter().filter(|s| s.e.at >= since).cloned().collect();
-        async move { Ok(serde_json::to_value(list)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(list)?)) }
     });
 }
 
@@ -237,14 +237,14 @@ impl Counts {
 
 /// Every ask since `since`, oldest first (for Activity: what you decided).
 pub async fn since(z: &Zetlyn, since: i64) -> Result<Vec<Spent>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(ATTENTION, "Attention").data(json!({ "since": since }))).await?)?)
+    Ok(serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(ATTENTION, "Attention").data(json!({ "since": since }))).await?)?)
 }
 
 /// The attention page: the last `days` days, in total, per task and per kind of ask, with the
 /// reasons you gave and the latest asks.
 pub async fn summary(z: &Zetlyn, days: i64) -> Result<Value, kernable::BoxError> {
     let since = now() - days.clamp(1, 365) * 86400;
-    let list: Vec<Spent> = serde_json::from_value(z.kernable.query(Query::new(ATTENTION, "Attention").data(json!({ "since": since }))).await?)?;
+    let list: Vec<Spent> = serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(ATTENTION, "Attention").data(json!({ "since": since }))).await?)?;
     let o = crate::domain::overview(z).await?;
     let mut total = Counts::default();
     let mut by_task: BTreeMap<String, Counts> = BTreeMap::new();

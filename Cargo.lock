@@ -5032,6 +5032,7 @@ dependencies = [
  "curve25519-dalek",
  "ed25519-dalek",
  "fastembed",
+ "flate2",
  "hex",
  "image",
  "kernable-core",

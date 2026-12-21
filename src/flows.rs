@@ -1100,7 +1100,7 @@ pub fn register_domain(d: &Domain) {
             .cloned()
             .collect();
         list.sort_by(|a, b| b.at.cmp(&a.at));
-        async move { Ok(serde_json::to_value(list)?) }
+        async move { Ok(crate::domain::pack(serde_json::to_value(list)?)) }
     });
     let v = Arc::clone(&view);
     rm.query("BlockRuns", move |q: Value, _qry, _ctx| {
@@ -1119,7 +1119,7 @@ pub fn register_domain(d: &Domain) {
             .collect();
         runs.sort_by(|a, b| b["step"]["at"].as_i64().cmp(&a["step"]["at"].as_i64()));
         runs.truncate(20);
-        async move { Ok(json!(runs)) }
+        async move { Ok(crate::domain::pack(json!(runs))) }
     });
     let v = Arc::clone(&view);
     rm.query("BlockCounts", move |q: ItemsQuery, _qry, _ctx| {
@@ -1191,11 +1191,11 @@ struct ItemsQuery {
 }
 
 pub async fn items(z: &Zetlyn, q: Value) -> Result<Vec<ItemView>, kernable::BoxError> {
-    Ok(serde_json::from_value(z.kernable.query(Query::new(WORK, "Items").data(q)).await?)?)
+    Ok(serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(WORK, "Items").data(q)).await?)?)
 }
 
 pub async fn counts(z: &Zetlyn, mandate: &str) -> Result<Value, kernable::BoxError> {
-    Ok(z.kernable.query(Query::new(WORK, "BlockCounts").data(json!({ "mandate": mandate }))).await?)
+    Ok(crate::domain::ask(&z.kernable, Query::new(WORK, "BlockCounts").data(json!({ "mandate": mandate }))).await?)
 }
 
 /// Enters an item into the first segment of a mandate's flow. `Ok(false)` if it was there.
@@ -1347,7 +1347,7 @@ mod tests {
 }
 
 pub async fn block_runs(z: &Zetlyn, mandate: &str, block: &str) -> Result<Value, kernable::BoxError> {
-    Ok(z.kernable.query(Query::new(WORK, "BlockRuns").data(json!({ "mandate": mandate, "block": block }))).await?)
+    Ok(crate::domain::ask(&z.kernable, Query::new(WORK, "BlockRuns").data(json!({ "mandate": mandate, "block": block }))).await?)
 }
 
 /// The statuses of a run that is still going.

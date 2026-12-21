@@ -32,8 +32,9 @@ Zetlyn runs on [kernable](https://kernable.com) and uses it unchanged.
 - Optional, for search by meaning: the embedding model **multilingual-e5-small** (about 490 MB).
   Zetlyn downloads it when you ask: in the last step of the first setup, or later in
   Space settings → Model. It runs locally. Without it, search works by words only.
-- Optional, to correct spelling and grammar before the model: **qwen3:0.6b** in Ollama (about
-  520 MB, downloadable in Space settings → Model, then switched on there).
+- Optional, to correct spelling and grammar before the model: **Qwen3 0.6B**, also built in (about
+  640 MB from Hugging Face, or Ollama's `qwen3:0.6b` without a download; in Settings → Models,
+  then switched on there). It stays loaded beside the main model, each in its own thread.
 - Optional, to read scans and photos: **text recognition** (PaddleOCR PP-OCRv5 detection and
   Latin recognition, about 13 MB, run in Rust on RTen; no macOS library). Downloaded when you ask
   in Settings → Models → Text recognition, each file checked against a fixed checksum. It reads

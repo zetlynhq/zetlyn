@@ -470,7 +470,7 @@ kernable).
   PP-OCRv5 detection and Latin recognition on RTen; German with umlauts and €); the models (13 MB)
   are downloaded only on your request, checked by their hash.
 - **Models:** built in (`src/llm.rs`, llama.cpp; Ollama as a choice): Qwen3 8B, fast mode for everything interactive (thinking mode was precise
-  but 5–70 s and sometimes never finished: model test C, 2026-12-14); qwen3:0.6b optional for
+  but 5–70 s and sometimes never finished: model test C, 2026-12-14); Qwen3 0.6B (built in too) optional for
   spell correction (protected parts, strict checks, the original goes on if anything fails).
 
 ## 6. Where it stands

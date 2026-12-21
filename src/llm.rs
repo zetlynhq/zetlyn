@@ -7,7 +7,7 @@
 //!   which Zetlyn checks once).
 //! - **Requests** look like Ollama's `/api/chat` (messages, `format` as a JSON schema, options,
 //!   `think`), so `model::chat` sends them here or to Ollama alike, and answers the same way.
-//! - **One engine thread** holds the model and one context with room for `SLOTS` requests side by
+//! - **One engine thread per model** holds it and one context with room for `SLOTS` requests side by
 //!   side: their tokens are computed together, one step for all. The model loads on the first
 //!   request and is unloaded after `idle()` without one (its memory, about 5–6 GB, is given back).
 //! - **The JSON schema** becomes a llama.cpp grammar, checked lazily as llama.cpp's own server
@@ -63,10 +63,13 @@ pub struct Choice {
     /// The same model in Ollama's library (`<name>/<tag>`), whose file can be used instead.
     ollama: &'static str,
     pub license: &'static str,
+    /// A main model (reads, sorts, writes); else a helper (text correction).
+    pub main: bool,
 }
 
-/// Largest first: the first that fits the Mac's memory is recommended.
-pub const CHOICES: [Choice; 2] = [
+/// The main models largest first (the first that fits the Mac's memory is recommended), then the
+/// helper for text correction.
+pub const CHOICES: [Choice; 3] = [
     Choice {
         id: "builtin/qwen3-8b",
         name: "Qwen3 8B",
@@ -77,6 +80,7 @@ pub const CHOICES: [Choice; 2] = [
         min_memory_gb: 16,
         ollama: "qwen3/8b",
         license: "Apache 2.0",
+        main: true,
     },
     Choice {
         id: "builtin/gemma3-4b",
@@ -88,6 +92,19 @@ pub const CHOICES: [Choice; 2] = [
         min_memory_gb: 8,
         ollama: "gemma3/4b",
         license: "Gemma",
+        main: true,
+    },
+    Choice {
+        id: "builtin/qwen3-0.6b",
+        name: "Qwen3 0.6B",
+        file: "Qwen3-0.6B-Q8_0.gguf",
+        url: "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf",
+        sha256: "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+        size: 639_446_688,
+        min_memory_gb: 0,
+        ollama: "qwen3/0.6b",
+        license: "Apache 2.0",
+        main: false,
     },
 ];
 
@@ -147,30 +164,30 @@ pub struct State {
 
 /// The built-in models and which of them are on this Mac.
 pub fn status(memory_gb: u64) -> Value {
-    let list: Vec<State> = CHOICES
-        .iter()
-        .map(|c| {
-            let p = path(c);
-            let linked = p.as_ref().and_then(|p| std::fs::symlink_metadata(p).ok()).is_some_and(|m| m.file_type().is_symlink());
-            State {
-                id: c.id.into(),
-                name: c.name.into(),
-                size: c.size,
-                min_memory_gb: c.min_memory_gb,
-                license: c.license.into(),
-                present: p.is_some(),
-                source: p.map(|_| if linked { "ollama".into() } else { "downloaded".into() }),
-                from_ollama: ollama_file(c).is_some(),
-            }
-        })
-        .collect();
-    let rec = CHOICES.iter().find(|c| memory_gb >= c.min_memory_gb).unwrap_or(&CHOICES[CHOICES.len() - 1]);
+    let state = |c: &Choice| {
+        let p = path(c);
+        let linked = p.as_ref().and_then(|p| std::fs::symlink_metadata(p).ok()).is_some_and(|m| m.file_type().is_symlink());
+        State {
+            id: c.id.into(),
+            name: c.name.into(),
+            size: c.size,
+            min_memory_gb: c.min_memory_gb,
+            license: c.license.into(),
+            present: p.is_some(),
+            source: p.map(|_| if linked { "ollama".into() } else { "downloaded".into() }),
+            from_ollama: ollama_file(c).is_some(),
+        }
+    };
+    let list: Vec<State> = CHOICES.iter().filter(|c| c.main).map(state).collect();
+    let helpers: Vec<State> = CHOICES.iter().filter(|c| !c.main).map(state).collect();
+    let mains: Vec<&Choice> = CHOICES.iter().filter(|c| c.main).collect();
+    let rec = mains.iter().find(|c| memory_gb >= c.min_memory_gb).copied().unwrap_or(mains[mains.len() - 1]);
     let why = if rec.id == CHOICES[0].id {
         format!("This Mac has {memory_gb} GB of memory: enough for {}, the model Zetlyn is tested with.", rec.name)
     } else {
         format!("This Mac has {memory_gb} GB of memory; {} needs {} GB, so {} fits better.", CHOICES[0].name, CHOICES[0].min_memory_gb, rec.name)
     };
-    json!({ "models": list, "recommended": rec.id, "why": why, "folder": dir().display().to_string() })
+    json!({ "models": list, "helpers": helpers, "recommended": rec.id, "why": why, "folder": dir().display().to_string() })
 }
 
 /// Gets the model's file in the background: links Ollama's if it has the same model (after
@@ -275,14 +292,30 @@ enum Msg {
     Stop(mpsc::Sender<()>),
 }
 
-static ENGINE: OnceLock<std::sync::Mutex<mpsc::Sender<Msg>>> = OnceLock::new();
+/// One engine thread per model (the main model and the text-correction helper stay loaded side
+/// by side), all on one llama.cpp backend.
+static ENGINES: OnceLock<std::sync::Mutex<std::collections::HashMap<String, mpsc::Sender<Msg>>>> = OnceLock::new();
+static BACKEND: OnceLock<Result<LlamaBackend, String>> = OnceLock::new();
 
-/// Unloads the model before Zetlyn ends (waits up to 10 s). Does nothing if it never ran.
+fn backend() -> Result<&'static LlamaBackend, String> {
+    BACKEND
+        .get_or_init(|| {
+            llama_cpp_2::send_logs_to_tracing(llama_cpp_2::LogOptions::default().with_logs_enabled(false));
+            LlamaBackend::init().map_err(|e| format!("the built-in model cannot start: {e}"))
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+/// Unloads every model before Zetlyn ends (waits up to 10 s each). Does nothing if none ran.
 pub fn shutdown() {
-    let Some(tx) = ENGINE.get() else { return };
-    let (done, wait) = mpsc::channel();
-    if tx.lock().unwrap().send(Msg::Stop(done)).is_ok() {
-        let _ = wait.recv_timeout(Duration::from_secs(10));
+    let Some(engines) = ENGINES.get() else { return };
+    let senders: Vec<mpsc::Sender<Msg>> = engines.lock().unwrap().drain().map(|(_, tx)| tx).collect();
+    for tx in senders {
+        let (done, wait) = mpsc::channel();
+        if tx.send(Msg::Stop(done)).is_ok() {
+            let _ = wait.recv_timeout(Duration::from_secs(10));
+        }
     }
 }
 
@@ -290,29 +323,30 @@ pub fn shutdown() {
 pub async fn chat(body: Value) -> Result<Value, String> {
     let model = body["model"].as_str().unwrap_or("").to_string();
     choice(&model).ok_or_else(|| format!("{model} is not a built-in model"))?;
-    let tx = ENGINE
-        .get_or_init(|| {
-            let (tx, rx) = mpsc::channel();
-            std::thread::Builder::new().name("zetlyn-llm".into()).spawn(move || engine(rx)).expect("the model's thread");
-            std::sync::Mutex::new(tx)
-        })
-        .lock()
-        .unwrap()
-        .clone();
+    let tx = {
+        let mut engines = ENGINES.get_or_init(Default::default).lock().unwrap();
+        engines
+            .entry(model.clone())
+            .or_insert_with(|| {
+                let (tx, rx) = mpsc::channel();
+                std::thread::Builder::new().name(format!("zetlyn-llm {model}")).spawn(move || engine(rx)).expect("the model's thread");
+                tx
+            })
+            .clone()
+    };
     let (reply, answer) = oneshot::channel();
     tx.send(Msg::Chat(Job { model, body, reply })).map_err(|_| "the built-in model stopped".to_string())?;
     answer.await.map_err(|_| "the built-in model stopped".to_string())?
 }
 
 fn engine(rx: mpsc::Receiver<Msg>) {
-    llama_cpp_2::send_logs_to_tracing(llama_cpp_2::LogOptions::default().with_logs_enabled(false));
-    let backend = match LlamaBackend::init() {
+    let backend = match backend() {
         Ok(b) => b,
         Err(e) => {
             while let Ok(m) = rx.recv() {
                 match m {
                     Msg::Chat(j) => {
-                        let _ = j.reply.send(Err(format!("the built-in model cannot start: {e}")));
+                        let _ = j.reply.send(Err(e.clone()));
                     }
                     Msg::Stop(done) => {
                         let _ = done.send(());
@@ -342,7 +376,7 @@ fn engine(rx: mpsc::Receiver<Msg>) {
             continue;
         };
         let started = Instant::now();
-        let model = match LlamaModel::load_from_file(&backend, &file, &LlamaModelParams::default().with_n_gpu_layers(1000)) {
+        let model = match LlamaModel::load_from_file(backend, &file, &LlamaModelParams::default().with_n_gpu_layers(1000)) {
             Ok(m) => m,
             Err(e) => {
                 let _ = first.reply.send(Err(format!("{id} could not be loaded: {e}")));
@@ -351,7 +385,7 @@ fn engine(rx: mpsc::Receiver<Msg>) {
         };
         eprintln!("model: {id} loaded in {:.1}s", started.elapsed().as_secs_f64());
         pending.push_front(first);
-        let stop = serve(&backend, &model, &id, &rx, &mut pending);
+        let stop = serve(backend, &model, &id, &rx, &mut pending);
         drop(model);
         eprintln!("model: {id} unloaded");
         if let Some(done) = stop {

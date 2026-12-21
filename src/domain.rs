@@ -692,8 +692,7 @@ pub async fn normalizer(z: &Zetlyn) -> Option<&'static str> {
     if o["spaces"]["default"]["normalize"].as_bool() != Some(true) {
         return None;
     }
-    let s = crate::model::status().await;
-    (s.running && s.models.iter().any(|m| m.name == crate::normalize::MODEL)).then_some(crate::normalize::MODEL)
+    crate::llm::present(crate::normalize::MODEL).then_some(crate::normalize::MODEL)
 }
 
 /// A query answered only once its read model has seen everything up to Zetlyn's start.

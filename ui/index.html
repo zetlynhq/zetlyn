@@ -813,7 +813,7 @@ function modelReady(m) {
 }
 /// The name people see for a model: "Qwen3 8B (built in)", or Ollama's name.
 function modelName(m, id) {
-  const x = (m.status.builtin?.models || []).find(b => b.id === id);
+  const x = [...(m.status.builtin?.models || []), ...(m.status.builtin?.helpers || [])].find(b => b.id === id);
   return x ? x.name + ' (built in)' : id;
 }
 function stepper(n) {
@@ -3161,7 +3161,7 @@ async function ocrCard() {
   if ($('ocrdl')) $('ocrdl').onclick = async () => { $('ocrdl').disabled = true; try { await post('/api/ocr/download'); } catch (e) { say(e.message); } ocrCard(); };
   if (state === 'downloading') ocrPoll = setTimeout(ocrCard, 1500);
 }
-/// Text correction before the model: qwen3:0.6b, on or off, with a field to try it.
+/// Text correction before the model: the built-in Qwen3 0.6B, on or off, with a field to try it.
 let normPoll = null;
 async function normCard() {
   clearTimeout(normPoll);
@@ -3171,10 +3171,11 @@ async function normCard() {
   const pull = m.pull || {};
   const pulling = pull.running && pull.model === st.model;
   const pct = pull.total ? Math.round(pull.completed / pull.total * 100) : 0;
-  const state = !st.ollama ? 'Ollama is not running' : pulling ? `Downloading… ${pct}%` : !st.downloaded ? 'Not downloaded' : st.on ? 'On' : 'Off';
-  $('normcard').innerHTML = modelRow(st.on && st.downloaded ? 'ok' : '', 'Text correction', st.model, state.toLowerCase(),
-    (!st.downloaded && !pulling ? `<button class="small quiet" id="normdl">Download</button>` : '') + (st.downloaded ? `<label class="opt" style="margin:0"><input type="checkbox" id="normon" ${st.on ? 'checked' : ''}><span>On</span></label>` : ''),
-    `Before what you write goes to the model, a small model corrects its spelling, grammar and punctuation, and nothing else. Code, JSON, XML, links, email addresses, IBANs, numbers and amounts are never touched; if the correction changes more than a correction would, your text goes on as you wrote it. ${esc(st.size)}, on this Mac.`
+  const checking = (pull.status || '').startsWith('checking');
+  const state = pulling ? `${checking ? 'Checking Ollama’s copy' : 'Downloading'}… ${pct}%` : !st.downloaded ? (st.from_ollama ? 'Not set up yet; Ollama has it' : 'Not downloaded') : st.on ? 'On' : 'Off';
+  $('normcard').innerHTML = modelRow(st.on && st.downloaded ? 'ok' : '', 'Text correction', modelName(m, st.model), state.toLowerCase(),
+    (!st.downloaded && !pulling ? `<button class="small quiet" id="normdl">${st.from_ollama ? 'Use it from Ollama' : 'Download'}</button>` : '') + (st.downloaded ? `<label class="opt" style="margin:0"><input type="checkbox" id="normon" ${st.on ? 'checked' : ''}><span>On</span></label>` : ''),
+    `Before what you write goes to the model, a small model corrects its spelling, grammar and punctuation, and nothing else. Code, JSON, XML, links, email addresses, IBANs, numbers and amounts are never touched; if the correction changes more than a correction would, your text goes on as you wrote it. ${esc(st.size)}, built into Zetlyn, on this Mac${st.from_ollama && !st.downloaded ? ' (Ollama’s copy can be used: nothing is downloaded)' : ''}.`
     + (pulling ? `<div class="bar" style="margin-top:8px"><i style="width:${pct}%"></i></div>` : '')
     + (st.downloaded ? `<div style="margin-top:8px"><textarea id="normtry" placeholder="Try it: write something with typos, a link or an amount"></textarea><p class="acts"><button class="small quiet" id="normgo">Correct</button><span class="k" id="normmsg"></span></p><div id="normout"></div></div>` : ''));
   if ($('normdl')) $('normdl').onclick = async () => { $('normdl').disabled = true; try { await post('/api/model/pull', {model: st.model}); } catch (e) { say(e.message); } normCard(); };

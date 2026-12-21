@@ -1186,8 +1186,8 @@ async fn normalize_status(State(z): State<Zetlyn>) -> ApiResult {
         "on": o["spaces"]["default"]["normalize"].as_bool().unwrap_or(false),
         "model": crate::normalize::MODEL,
         "size": crate::normalize::MODEL_SIZE,
-        "downloaded": s.models.iter().any(|m| m.name == crate::normalize::MODEL),
-        "ollama": s.running,
+        "downloaded": crate::llm::present(crate::normalize::MODEL),
+        "from_ollama": s.builtin["helpers"].as_array().and_then(|h| h.iter().find(|m| m["id"] == crate::normalize::MODEL)).is_some_and(|m| m["from_ollama"] == true),
     })))
 }
 

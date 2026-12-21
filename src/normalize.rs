@@ -4,7 +4,7 @@
 //! 1. **Segments, in code:** structured parts are found by deterministic parsers and protected:
 //!    code blocks and inline code, JSON, XML/HTML tags, URLs, email addresses, IBANs, numbers,
 //!    amounts, dates and times, paths, @names. Text that is JSON or XML as a whole is not touched.
-//! 2. **Correction:** a small model (qwen3:0.6b) gets the text with each protected part replaced by
+//! 2. **Correction:** a small model (the built-in Qwen3 0.6B) gets the text with each protected part replaced by
 //!    a placeholder `⟦n⟧`, so it sees whole sentences but never the protected parts.
 //! 3. **Merged back and checked:** every placeholder exactly once and in order, nothing added,
 //!    the text not changed more than a correction does (length, words, edit distance). Then the
@@ -22,8 +22,9 @@ use serde_json::{Value, json};
 use crate::model;
 
 /// The small model for corrections.
-pub const MODEL: &str = "qwen3:0.6b";
-pub const MODEL_SIZE: &str = "about 520 MB";
+/// The built-in helper model (`crate::llm`): Ollama's qwen3:0.6b is used without a download if it is there.
+pub const MODEL: &str = "builtin/qwen3-0.6b";
+pub const MODEL_SIZE: &str = "about 640 MB";
 
 static LOG: OnceLock<PathBuf> = OnceLock::new();
 

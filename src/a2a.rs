@@ -1037,7 +1037,7 @@ pub async fn deliver_relayed(z: &Zetlyn) -> usize {
     for x in v.exchanges.values().filter(|x| x.direction == "in" && x.relay.is_object() && !x.delivered && matches!(x.state.as_str(), "answered" | "declined")) {
         let (server, handle, task, reply_key) = (x.relay["server"].as_str().unwrap_or(""), x.relay["handle"].as_str().unwrap_or(""), x.relay["task"].as_str().unwrap_or(""), x.relay["reply_key"].as_str().unwrap_or(""));
         let t = task_of(x);
-        let sealed = if reply_key.is_empty() { String::new() } else { crate::portrait::seal_to(reply_key, t.to_string().as_bytes()).unwrap_or_default() };
+        let sealed = if reply_key.is_empty() { String::new() } else { zetlyn_relay::core::seal(reply_key, t.to_string().as_bytes()).unwrap_or_default() };
         let state = t["status"]["state"].as_str().unwrap_or("").to_string();
         let ms = now() * 1000 + (now_nanos() % 1000);
         let what = format!("answer {task} {}", hex::encode(Sha256::digest(format!("{state}\n{sealed}").as_bytes())));

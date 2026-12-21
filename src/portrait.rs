@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-pub use zetlyn_relay::core::{Entry, Envelope, Snapshot, handle_ok, seal_to, verify};
+pub use zetlyn_relay::core::{Entry, Envelope, Snapshot, handle_ok, verify};
 use zetlyn_relay::core::{canonical, drop_public, open_with};
 use crate::{
     a2a::b64,
@@ -571,7 +571,7 @@ pub async fn needs(z: &Zetlyn) -> Vec<(String, String, i64, Value)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zetlyn_relay::core::{unb64, verify_sig};
+    use zetlyn_relay::core::{seal_to, unb64, verify_sig};
 
     fn keys_for_tests() {
         init(&[9; 32]);

@@ -650,7 +650,13 @@ made-up data only:
   by Zetlyn): under steady parallel writes (4–16 writers) its throughput falls as the log grows
   (36 → under 2 adds a second at ~10,000 events with 16 writers; a single writer stays at 39 ms);
   the kernel then mostly waits on locks (sampled: mutex and SQLite file locks, a journal file made
-  and removed for each vault write). Endurance: see the soak entry below.
+  and removed for each vault write).
+- **B. Endurance** (2 hours, two Zetlyns with the built-in model and a relay; every minute new
+  documents, questions between the agents, talks with Zetlyn and a calendar update): 310 → 6,279
+  events, 124 documents read, 43 questions answered; no problem, refusal, crash or parked event;
+  Today 73 ms in the middle (1.6 s once, while the model read documents); memory flat (Zetlyn
+  7.5 GB with both models loaded, 5.3 GB once the helper unloaded when idle; kernel 20–30 MB).
+  Every page again in the browser afterwards: no findings.
 - **C. The relay, attacked** (zetlyn-relay `tests/attack.py`, 26 attacks against a local relay,
   all refused, the relay running throughout): unsigned, forged, old and replayed requests; floods;
   oversized bodies; path tricks; other people's tasks; profile spam; reserved addresses; an owner
@@ -662,8 +668,8 @@ made-up data only:
   A2A request, the answer comes back sealed with X25519 + AES-256-GCM (`web1:` keys), which the
   browser opens; kept in the browser until answered. `tests/relay-web-e2e.py`: 13 checks in a real
   browser. Browsers without that crypto keep the plain message form.
-- Relay changes (C, D) and Zetlyn's use of them are committed but **not pushed or deployed**:
-  both wait for the founder's OK.
+- Pushed and deployed with the founder's OK (relay 0ad2d04 on zetlyn.com); a live round trip
+  (a profile by link only, a question, the answer; withdrawn right after) passed.
 
 **The local model, tested for feasibility** (2026-12-20, founder: A, B and C; made-up data only,
 on this Mac). Numbers in §8.

@@ -53,7 +53,7 @@ jobs:
           (cd "$RUNNER_TEMP/rel" && python3 -m http.server 7259 --bind 127.0.0.1 >/dev/null 2>&1 &)
           sleep 1
           ZETLYN_VERSION=$v ZETLYN_DOWNLOAD=http://127.0.0.1:7259 ZETLYN_APP="$RUNNER_TEMP/Applications/Zetlyn.app" \
-            ZETLYN_FOLDER="$RUNNER_TEMP/Zetlyn" ZETLYN_OPEN=0 sh install.sh
+            ZETLYN_FOLDER="$RUNNER_TEMP/Zetlyn" ZETLYN_OPEN=0 ZETLYN_MIN_MEMORY_GB=4 sh install.sh
           curl -fs -H "X-Zetlyn: 1" http://127.0.0.1:7240/api/about
           ZETLYN_APP="$RUNNER_TEMP/Applications/Zetlyn.app" ZETLYN_FOLDER="$RUNNER_TEMP/Zetlyn" sh install.sh uninstall
 

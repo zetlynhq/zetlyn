@@ -16,7 +16,7 @@
 # Settings (for testing): ZETLYN_VERSION (default: the latest release), ZETLYN_DOWNLOAD (where
 # the releases lie; default GitHub), ZETLYN_APP (the app's path), ZETLYN_FOLDER (the working
 # folder), ZETLYN_PORT, ZETLYN_KERNEL_UI, ZETLYN_LABEL (the login item's name), ZETLYN_OPEN=0
-# (do not open the browser).
+# (do not open the browser), ZETLYN_MIN_MEMORY_GB (default 8; GitHub's test Mac has 7).
 set -eu
 
 REPO=https://github.com/zetlynhq/zetlyn
@@ -71,7 +71,7 @@ mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))
 free_gb=$(df -g "$HOME" | awk 'NR==2 {print $4}')
 say "  This Mac: Apple Silicon, macOS $(sw_vers -productVersion), $mem_gb GB memory, $free_gb GB free"
 [ "$free_gb" -ge 8 ] || fail "Zetlyn and its model need about 8 GB free on this Mac; $free_gb GB are free."
-[ "$mem_gb" -ge 8 ] || fail "Zetlyn's model needs at least 8 GB of memory; this Mac has $mem_gb GB."
+[ "$mem_gb" -ge "${ZETLYN_MIN_MEMORY_GB:-8}" ] || fail "Zetlyn's model needs at least 8 GB of memory; this Mac has $mem_gb GB."
 
 # The working folder: empty, or one Zetlyn made before.
 if [ -e "$FOLDER" ] && [ ! -f "$FOLDER/.keys/instance.key" ] && [ -n "$(ls -A "$FOLDER" 2>/dev/null)" ]; then

@@ -388,6 +388,17 @@ header{transition:opacity .5s}
 .ab-card button{white-space:nowrap}
 .ab-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:6px 0 0}
 .ab-leaves{margin-top:12px;text-align:left}
+.mm-main{margin:14px 0 0}
+.mm-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.mm-top h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.mm-name{display:block;font-size:clamp(24px,3vw,30px);letter-spacing:-.03em;line-height:1.1}
+.mm-acts{display:flex;gap:8px}
+.mm-figs{margin-top:14px}
+.mm-h{margin:26px 0 10px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.mm-ab{margin-top:12px}
+.mm-state{display:flex;gap:10px;align-items:center;font-size:14px}
+.mm-try{margin-top:10px}.mm-try summary{cursor:pointer;font-size:14px;color:var(--ink-2)}
+.mm-try textarea{width:100%;min-height:70px;margin-top:8px}
 .ab-leaves>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:13px}
 .ab-leaves>summary::-webkit-details-marker{display:none}
 .ab-leaves .lvgrid{grid-template-columns:minmax(0,1fr)}
@@ -849,11 +860,8 @@ header{transition:opacity .5s}
 <div class="k">Who may see what: an area's mandates, mail accounts, calendars and what Zetlyn knows there. Health and feelings always stay in Personal.</div>
 <div id="areas"></div></div>
 <div data-sec="models"><h2>Models</h2>
-<div class="k">All run on this computer; nothing you hand over leaves it.</div>
-<p class="acts" style="margin:10px 0 0"><button class="small quiet" data-go="/setup" title="The model, its test, search by meaning">Run the setup again</button></p>
-<div id="modelcard"></div>
-<div id="searchcard"></div><div id="ocrcard"></div>
-<div id="normcard"></div></div>
+<div class="k" id="modelssub">All run on this computer; nothing you hand over leaves it.</div>
+<div id="modelspage"></div></div>
 <div data-sec="notifications"><h2>Notifications</h2>
 <div class="k">When Zetlyn may tell you something on this computer, outside Zetlyn.</div>
 <div id="notifcard"></div></div>
@@ -3773,69 +3781,66 @@ $('tabbody').addEventListener('click', async e => {
 
 /* ---------- space settings ---------- */
 /// A model in Settings: one line (what it is for, which model, its state, one action), the rest under More.
-function modelRow(dot, name, model, state, actions, more) {
-  return `<div class="setrow line" style="cursor:default"><span class="dot ${dot}"></span><b>${esc(name)}</b><span class="k fact">${esc(model)} · ${esc(state)}</span>${actions}</div>${more ? `<details class="setmore" style="margin:2px 0 10px 18px"><summary class="k">More</summary><div class="k" style="max-width:720px;margin-top:4px">${more}</div></details>` : '<div style="height:8px"></div>'}`;
-}
-
-/// Search by meaning: its model is downloaded into models/ in the working folder only when you ask for it.
-let searchPoll = null;
-async function searchCard() {
-  clearTimeout(searchPoll);
-  if ($('settings').hidden) return;
-  let st;
-  try { st = await get('/api/search/model'); } catch (e) { $('searchcard').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const state = st.state || 'missing';
-  const ok = state === 'ready' || state === 'downloaded';
-  const what = {missing: 'not downloaded, searches by words only', downloading: 'downloading…', loading: 'loading…', ready: 'works', downloaded: 'works'}[state] || state;
-  $('searchcard').innerHTML = modelRow(ok ? 'ok' : 'you', 'Search by meaning', st.model, what,
-    ok || state === 'downloading' || state === 'loading' ? '' : `<button class="small" id="embdl">Download (${esc(st.size)})</button>`,
-    `Before answering, Zetlyn searches a mandate's runs, documents and knowledge by words and, with this model, by meaning ("remote maintenance" finds a tool by name). It runs on this computer, from <code>${esc(shortPath(st.folder))}</code>; ${esc(st.size)}.`);
-  if ($('embdl')) $('embdl').onclick = async () => { $('embdl').disabled = true; try { await post('/api/search/model/download'); } catch (e) { say(e.message); } searchCard(); };
-  if (state === 'downloading' || state === 'loading') searchPoll = setTimeout(searchCard, 2000);
-}
-/// Text recognition for scans and photos: downloaded only when you ask for it.
-let ocrPoll = null;
-async function ocrCard() {
-  clearTimeout(ocrPoll);
-  if ($('settings').hidden || !$('ocrcard')) return;
-  let st;
-  try { st = await get('/api/ocr'); } catch (e) { $('ocrcard').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const state = st.state || 'missing';
-  const what = {missing: 'not downloaded, scans are not read', downloading: 'downloading…', downloaded: 'works'}[state] || state;
-  $('ocrcard').innerHTML = modelRow(state === 'downloaded' ? 'ok' : 'you', 'Text recognition', 'PaddleOCR', what,
-    state === 'downloaded' || state === 'downloading' ? '' : '<button class="small" id="ocrdl">Download (13 MB)</button>',
-    `Reads scans and photos (PDFs without text, JPEG, PNG, TIFF) in German and 31 other Latin-script languages, with ä, ö, ü, ß and €. Without it, scans stay "no text, please check yourself". ${esc(st.models)}; runs on this computer, from <code>${esc(shortPath(st.folder))}</code>; about 13 MB.`);
-  if ($('ocrdl')) $('ocrdl').onclick = async () => { $('ocrdl').disabled = true; try { await post('/api/ocr/download'); } catch (e) { say(e.message); } ocrCard(); };
-  if (state === 'downloading') ocrPoll = setTimeout(ocrCard, 1500);
-}
-/// Text correction before the model: the built-in Qwen3 0.6B, on or off, with a field to try it.
-let normPoll = null;
-async function normCard() {
-  clearTimeout(normPoll);
-  if ($('settings').hidden) return;
-  let st, m;
-  try { [st, m] = await Promise.all([get('/api/normalize'), get('/api/model')]); } catch (e) { $('normcard').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const pull = m.pull || {};
-  const pulling = pull.running && pull.model === st.model;
-  const pct = pull.total ? Math.round(pull.completed / pull.total * 100) : 0;
-  const checking = (pull.status || '').startsWith('checking');
-  const state = pulling ? `${checking ? 'Checking Ollama’s copy' : 'Downloading'}… ${pct}%` : !st.downloaded ? (st.from_ollama ? 'Not set up yet; Ollama has it' : 'Not downloaded') : st.on ? 'On' : 'Off';
-  $('normcard').innerHTML = modelRow(st.on && st.downloaded ? 'ok' : '', 'Text correction', modelName(m, st.model), state.toLowerCase(),
-    (!st.downloaded && !pulling ? `<button class="small quiet" id="normdl">${st.from_ollama ? 'Use it from Ollama' : 'Download'}</button>` : '') + (st.downloaded ? `<label class="opt" style="margin:0"><input type="checkbox" id="normon" ${st.on ? 'checked' : ''}><span>On</span></label>` : ''),
-    `Before what you write goes to the model, a small model corrects its spelling, grammar and punctuation, and nothing else. Code, JSON, XML, links, email addresses, IBANs, numbers and amounts are never touched; if the correction changes more than a correction would, your text goes on as you wrote it. ${esc(st.size)}, built into Zetlyn, on this computer${st.from_ollama && !st.downloaded ? ' (Ollama’s copy can be used: nothing is downloaded)' : ''}.`
-    + (pulling ? `<div class="bar" style="margin-top:8px"><i style="width:${pct}%"></i></div>` : '')
-    + (st.downloaded ? `<div style="margin-top:8px"><textarea id="normtry" placeholder="Try it: write something with typos, a link or an amount"></textarea><p class="acts"><button class="small quiet" id="normgo">Correct</button><span class="k" id="normmsg"></span></p><div id="normout"></div></div>` : ''));
-  if ($('normdl')) $('normdl').onclick = async () => { $('normdl').disabled = true; try { await post('/api/model/pull', {model: st.model}); } catch (e) { say(e.message); } normCard(); };
-  if ($('normon')) $('normon').onchange = async () => { try { await post('/api/normalize', {on: $('normon').checked}); say($('normon').checked ? 'Text correction is on.' : 'Text correction is off.'); } catch (e) { say(e.message); } normCard(); };
+/// Settings → Models (2026-12-22, founder: "improve this area too"): the language model large, then
+/// the three abilities as in the setup, each with its example, its state and what you can do.
+let modelsPoll = null;
+async function modelsPage() {
+  clearTimeout(modelsPoll);
+  if ($('settings').hidden || !$('modelspage')) return;
+  let d, st, no;
+  try { [d, st, no] = await Promise.all([get('/api/model'), abilityStates(), get('/api/normalize')]); } catch (e) { $('modelspage').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  cloudNow(d);
+  const sp = d.space, s = d.status;
+  const cloud = sp && CLOUD[sp.provider];
+  const ready = sp ? modelReady(d) : {ok: false, why: 'No language model yet.'};
+  const mname = sp ? ((s.builtin?.models || []).find(x => x.id === sp.model)?.name || sp.model.replace(/^[a-z]+\//, '')) : 'None yet';
+  $('modelssub').innerHTML = cloud ? `<b class="ab-warn">Your language model is in the cloud, at ${esc(cloud)}: what Zetlyn reads goes there.</b> The abilities run on this computer.` : 'All run on this computer; nothing you hand over leaves it.';
+  const state = (x, size) => x.here ? '<span class="fr-ok">here ✓</span>' : x.failed ? `<span class="err">stopped: ${esc(x.failed)}</span>` : x.busy ? `<span class="k">downloading${x.pct ? ` · ${x.pct}%` : '…'}</span>` : `<span class="k">not here · ${esc(size)}</span>`;
+  const act = {
+    search: st.search.here || st.search.busy ? '' : `<button class="small" type="button" data-mget="search">${st.search.failed ? 'Try again' : 'Get it'}</button>`,
+    ocr: st.ocr.here || st.ocr.busy ? '' : '<button class="small" type="button" data-mget="ocr">Get it</button>',
+    spell: !no.downloaded ? (st.spell.busy ? '' : `<button class="small" type="button" data-mget="spell">${no.from_ollama ? 'Use Ollama’s copy' : 'Get it'}</button>`) : `<button class="small ${no.on ? 'quiet' : ''}" type="button" id="mspell">${no.on ? 'Switch off' : 'Switch on'}</button>`,
+  };
+  const spellState = no.downloaded ? (no.on ? '<span class="fr-ok">on ✓</span>' : '<span class="k">off</span>') : state(st.spell, 'about 640 MB');
+  $('modelspage').innerHTML = `
+    <section class="ab-card mm-main">
+      <div class="mm-top"><div><h3>Language model</h3><b class="mm-name">${esc(mname)}</b>
+        <span class="k">${sp ? (cloud ? `<em class="ab-warn">in the cloud, ${esc(cloud)}</em>` : sp.provider === 'builtin' ? 'built into Zetlyn' : 'through Ollama') : ''}</span></div>
+        <div class="mm-acts"><button class="small quiet" type="button" id="mretest" ${sp ? '' : 'disabled'}>Test again</button><button class="small" type="button" data-go="/settings/model">Change</button></div></div>
+      <div class="ab-figs mm-figs">
+        <div><b class="${ready.ok ? 'fr-ok' : 'err'}">${ready.ok ? '✓ Works' : 'Does not work'}</b><span>${ready.ok ? (sp ? 'tested ' + esc(day(sp.tested_at)) : '') : esc(ready.why || '')}</span></div>
+        ${sp && !cloud ? `<div><b>${esc(String(sp.tokens_per_second))}</b><span>tokens per second</span></div>` : ''}
+      </div>
+      <p class="k" id="mretestmsg" style="margin:6px 0 0">Reads, sorts, answers and drafts for every mandate.</p>
+    </section>
+    <h3 class="mm-h">Abilities</h3>
+    ${ABILITIES.map(([k, name, size, ex, why]) => `<section class="ab-card mm-ab"><div class="fr-ahead"><b>${esc(name)}</b><span class="mm-state">${k === 'spell' ? spellState : state(st[k], size)}${act[k]}</span></div>
+      <div class="fr-ex">${ex}</div><p class="fr-why">${esc(why)}</p>
+      ${k === 'spell' && no.downloaded ? `<details class="mm-try"><summary>Try it with your own words</summary><textarea id="normtry" placeholder="Write something with typos, a link or an amount"></textarea><p class="acts"><button class="small quiet" type="button" id="normgo">Correct it</button><span class="k" id="normmsg"></span></p><div id="normout"></div></details>` : ''}</section>`).join('')}
+    <p class="k" style="margin-top:18px"><button class="small quiet" type="button" data-go="/setup">Run the setup again</button></p>`;
+  const box = $('modelspage');
+  $('mretest').onclick = async () => {
+    $('mretest').disabled = true; $('mretestmsg').textContent = 'Reading the sample bill…';
+    let t;
+    try { t = await post('/api/model/use', {model: sp.model, consent: !!cloud}); } catch (e) { t = {ok: false, error: e.message}; }
+    const msg = t.ok ? `It read the sample bill right in ${t.seconds.toFixed(1)} s.` : `The test did not pass: ${t.error}`;
+    say(msg); modelsPage().then(() => { if ($('mretestmsg')) $('mretestmsg').textContent = msg; });
+  };
+  box.querySelectorAll('[data-mget]').forEach(x => x.onclick = async () => {
+    x.disabled = true;
+    try { if (x.dataset.mget === 'search') await post('/api/search/model/download'); else if (x.dataset.mget === 'ocr') await post('/api/ocr/download'); else await frPull(no.model); } catch (e) { say(e.message); }
+    modelsPage();
+  });
+  if ($('mspell')) $('mspell').onclick = async () => { try { await post('/api/normalize', {on: !no.on}); say(no.on ? 'The spelling helper is off.' : 'The spelling helper is on.'); } catch (e) { say(e.message); } modelsPage(); };
   if ($('normgo')) $('normgo').onclick = async () => {
     $('normgo').disabled = true; $('normmsg').textContent = 'Correcting…';
     try { const n = await post('/api/normalize/try', {text: $('normtry').value}); $('normmsg').textContent = ''; $('normout').innerHTML = normView(n); }
     catch (e) { $('normmsg').textContent = e.message; }
     $('normgo').disabled = false;
   };
-  if (pulling) normPoll = setTimeout(normCard, 1500);
+  if (st.search.busy || st.ocr.busy || st.spell.busy) modelsPoll = setTimeout(modelsPage, 1500);
 }
-const NORM_OUTCOME = {corrected: 'Corrected', unchanged: 'Nothing to correct', original: 'Kept as written', skipped: 'Nothing to correct', off: 'Off'};
+
 function normView(n) {
   return `<div style="margin-top:8px"><div class="k">${esc(NORM_OUTCOME[n.outcome] || n.outcome)}${n.note ? ': ' + esc(n.note) : ''} · ${n.ms} ms${n.tokens_in || n.tokens_out ? ` · ${(n.tokens_in || 0) + (n.tokens_out || 0)} tokens` : ''}${(n.protected || []).length ? ` · protected: ${esc([...new Set(n.protected)].join(', '))}` : ''}</div>
     ${n.outcome === 'corrected' ? `<pre style="white-space:pre-wrap">${esc(n.text)}</pre>${(n.changes || []).length ? `<div class="k">${n.changes.map(([a, b]) => `<s>${esc(a)}</s> → ${esc(b)}`).join(' · ')}</div>` : ''}` : ''}</div>`;
@@ -3902,25 +3907,9 @@ async function settings(sec) {
   if (sec === 'agent') return myAgent();
   if (sec === 'portraits') return portraitsPage(location.pathname.split('/')[3]);
   if (sec === 'tools') { loadPrograms(); loadMcpForm(); loadBlocks(); return toolsCard(); }
-  if (sec === 'models') { modelCard(); searchCard(); ocrCard(); normCard(); return; }
+  if (sec === 'models') return modelsPage();
   if (sec === 'about') return aboutCard();
   if (sec === 'notifications') return notifCard();
-}
-function modelCard() {
-  get('/api/model').then(m => {
-    const sp = m.space;
-    if (!sp) { $('modelcard').innerHTML = '<div class="problem">No model yet. <button class="small" data-go="/setup">Set it up</button></div>'; return; }
-    const ready = modelReady(m), ok = ready.ok;
-    $('modelcard').innerHTML = modelRow(ok ? 'ok' : 'you', 'Main model', modelName(m, sp.model), (ok ? 'works' : ready.why) + (CLOUD[sp.provider] ? '' : ` · ${sp.tokens_per_second} tokens/s`),
-      `<button class="small quiet" id="retest">Test again</button><button class="small quiet" data-go="/settings/model">Change</button>`,
-      `Reads, sorts, answers and drafts. ${CLOUD[sp.provider] ? `<b style="color:var(--signal)">In the cloud, ${esc(CLOUD[sp.provider])}: what Zetlyn reads leaves this computer</b>` : sp.provider === 'builtin' ? 'Built into Zetlyn, runs on this computer' : 'Runs in Ollama on this computer'}; tested ${esc(day(sp.tested_at))}. <span id="retestmsg"></span>`);
-    $('retest').onclick = async () => {
-      $('retest').disabled = true; $('retestmsg').textContent = 'Testing…';
-      try { const t = await post('/api/model/use', {model: sp.model}); { const msg = t.ok ? `Works: ${t.tokens_per_second} tokens per second.` : t.error; $('retestmsg').textContent = msg; say(msg); } }
-      catch (e) { $('retestmsg').textContent = e.message; }
-      $('retest').disabled = false;
-    };
-  }).catch(e => { $('modelcard').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
 }
 /// Daily: the morning briefing's time and notification.
 /// Settings → Notifications (2026-12-22): one switch for what cannot wait. The morning briefing is

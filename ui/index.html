@@ -95,6 +95,7 @@ button:disabled,button:disabled:hover{opacity:.4;cursor:default;background:var(-
 button.quiet:disabled,button.quiet:disabled:hover{background:transparent}
 .icon{background:transparent;border:1px solid var(--line-2);color:var(--ink);width:38px;min-height:38px;padding:0;font-size:17px}
 .icon:hover{background:var(--hover);border-color:var(--ink)}
+.icon.on,.icon.on:hover{background:var(--ink);border-color:var(--ink);color:var(--paper,#fff)}
 .tabs{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:18px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .tabs button{all:unset;cursor:pointer;font:12.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:4px 0}
 .tabs button:hover{color:var(--ink)}
@@ -638,7 +639,7 @@ header{transition:opacity .5s}
 </style>
 </head>
 <body>
-<header><a class="brand" href="/" data-go="/"><img src="/mark.png" alt="">Zetlyn</a><nav class="mainnav" aria-label="Main"><a href="/" data-go="/" data-nav="today">Today</a><a href="/mandates" data-go="/mandates" data-nav="mandates">Mandates</a><a href="/world" data-go="/world" data-nav="world">Your world</a><a href="/activity" data-go="/activity" data-nav="activity">Activity</a></nav><span class="sp"></span><button class="small quiet pausehd" id="pausehd" data-pauseall="1" title="One switch takes every access away and stops every mandate" hidden>Pause everything</button><button class="icon" data-go="/how" title="How Zetlyn works" aria-label="How Zetlyn works">?</button><button class="icon" id="gear" title="Settings" aria-label="Settings">⚙</button></header>
+<header><a class="brand" href="/" data-go="/"><img src="/mark.png" alt="">Zetlyn</a><nav class="mainnav" aria-label="Main"><a href="/" data-go="/" data-nav="today">Today</a><a href="/mandates" data-go="/mandates" data-nav="mandates">Mandates</a><a href="/world" data-go="/world" data-nav="world">Your world</a><a href="/activity" data-go="/activity" data-nav="activity">Activity</a></nav><span class="sp"></span><button class="small quiet pausehd" id="pausehd" data-pauseall="1" title="One switch takes every access away and stops every mandate" hidden>Pause everything</button><button class="icon" id="helpbtn" data-go="/how" title="How Zetlyn works" aria-label="How Zetlyn works">?</button><button class="icon" id="gear" title="Settings" aria-label="Settings">⚙</button></header>
 <main>
 <nav class="crumbs pagecrumbs" id="pagecrumbs" aria-label="Where you are" hidden></nav>
 
@@ -1057,6 +1058,9 @@ function show(view) {
   const nav = {home: 'today', problems: 'today', attention: 'today', open: 'today', start: 'today', calm: 'today', mandates: 'mandates', mandate: 'mandates', you: 'world'}[view];
   document.querySelectorAll('.mainnav a').forEach(a => a.classList.toggle('on', a.dataset.nav === nav));
   document.querySelector('.mainnav').hidden = view === 'setup';
+  // The ? and the gear show where you are, like the main links (founder, 2026-12-22).
+  $('helpbtn').classList.toggle('on', view === 'how'); $('gear').classList.toggle('on', view === 'settings');
+  $('helpbtn').toggleAttribute('aria-current', view === 'how'); $('gear').toggleAttribute('aria-current', view === 'settings');
   if (current.view !== view) clearTimeout(timer);
   current.view = view;
   if (view !== 'setup') document.body.classList.remove('fr-arriving', 'fr-setup');

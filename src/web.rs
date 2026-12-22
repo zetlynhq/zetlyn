@@ -85,7 +85,8 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/exchanges/{id}/seen", post(exchange_seen))
         .route("/api/attention", get(attention_page).post(attention_look))
         .route("/api/attention/{id}/reason", post(attention_reason))
-        .route("/api/briefing", get(briefing_get).post(briefing_settings))
+        .route("/api/briefing", get(briefing_get))
+        .route("/api/notifications", get(notifications_get).post(notifications_set))
         .route("/api/calendars", get(calendars_get))
         .route("/api/areas", post(area_create))
         .route("/api/areas/{id}", post(area_change))
@@ -458,12 +459,20 @@ async fn briefing_get(State(z): State<Zetlyn>, axum::extract::Query(q): axum::ex
     let b = crate::briefing::get(&z, &area, q.get("refresh").is_some_and(|r| r == "1")).await.map_err(fail)?;
     let o = domain::overview(&z).await.map_err(fail)?;
     let mut v = serde_json::to_value(b).map_err(fail)?;
-    v["settings"] = serde_json::to_value(crate::briefing::settings_from(&o)).map_err(fail)?;
+    v["mandate_time"] = json!(crate::briefing::mandate_time(&o));
     Ok(Json(v))
 }
 
-async fn briefing_settings(State(z): State<Zetlyn>, Json(s): Json<crate::briefing::Settings>) -> ApiResult {
-    match z.submit(kernable::Submit::new(domain::WORLD, "space", domain::PERSONAL, "SetBriefing").data(&s)).await.map_err(fail)? {
+/// Settings → Notifications: a notification when something cannot wait (the briefing's own
+/// notification is a setting of the briefing mandate).
+async fn notifications_get(State(z): State<Zetlyn>) -> ApiResult {
+    let o = domain::overview(&z).await.map_err(fail)?;
+    Ok(Json(json!({ "urgent": crate::briefing::urgent_notify(&o), "briefing_time": crate::briefing::mandate_time(&o) })))
+}
+
+async fn notifications_set(State(z): State<Zetlyn>, Json(b): Json<Value>) -> ApiResult {
+    let on = b["urgent"].as_bool().ok_or((StatusCode::BAD_REQUEST, "urgent: true or false".to_string()))?;
+    match z.submit(kernable::Submit::new(domain::WORLD, "space", domain::PERSONAL, "SetBriefing").data(json!({ "time": "", "notify": on }))).await.map_err(fail)? {
         kernable::Outcome::Committed(_) => Ok(Json(json!({ "ok": true }))),
         kernable::Outcome::Rejected(r) => Err((StatusCode::BAD_REQUEST, r.message)),
     }
@@ -1425,6 +1434,9 @@ async fn mandate_open(State(z): State<Zetlyn>, Json(n): Json<NewMandate>) -> Api
     }
     if n.template.as_deref() == Some("inbox") {
         domain::set_flow(&z, &id, flows::inbox_flow()).await.map_err(fail)?;
+    }
+    if n.template.as_deref() == Some("briefing") {
+        domain::set_flow(&z, &id, flows::briefing_flow()).await.map_err(fail)?;
     }
     if n.template.as_deref() == Some("tenders") {
         domain::set_flow(&z, &id, flows::tender_flow(&format!("Does this tender fit: {}", m.goal))).await.map_err(fail)?;

@@ -854,9 +854,9 @@ header{transition:opacity .5s}
 <div id="modelcard"></div>
 <div id="searchcard"></div><div id="ocrcard"></div>
 <div id="normcard"></div></div>
-<div data-sec="daily"><h2>Daily</h2>
-<div class="k">What Zetlyn does for you each day on its own.</div>
-<div id="dailycard"></div></div>
+<div data-sec="notifications"><h2>Notifications</h2>
+<div class="k">When Zetlyn may tell you something on this computer, outside Zetlyn.</div>
+<div id="notifcard"></div></div>
 <div data-sec="about"><h2>About</h2>
 <div id="aboutcard"></div></div>
 </div></div>
@@ -1638,7 +1638,7 @@ async function modelSettings() {
 
 /* ---------- dashboard ---------- */
 const EXAMPLES = [
-  {job:'Brief me', name:'Morning briefing', kind:'ongoing', needs:[], goal:'Every morning a short briefing: what came in, what is due, what needs me today.',
+  {job:'Brief me', name:'Morning briefing', kind:'ongoing', needs:[], template:'briefing', goal:'Every morning a short briefing: what came in, what is due, what needs me today.',
    first_steps:['Agree on the sources and the time', 'Write the first briefing for me to check', 'Keep the same form every day'], questions:['Which sources, and by what time?'], line:'Tell me every morning what matters today.'},
   {job:'Watch for me', name:'Tender watch', kind:'ongoing', needs:[], template:'tenders', goal:'New public tenders for software development in Germany are found; I only hear about the ones that fit my work.',
    first_steps:['Every 6 hours, read the new tenders on service.bund.de (with the bundled tender block, after you approve it)', 'Let the model judge each new tender against what I do', 'Keep the ones that fit'], questions:[], line:'Watch tenders or offers and only tell me about good matches.'},
@@ -3881,7 +3881,7 @@ $('areas').addEventListener('click', async e => {
   }
 });
 $('areas').addEventListener('change', e => { if (e.target.id === 'ak') { $('agoal').hidden = e.target.value !== 'goal'; $('afam').hidden = e.target.value !== 'family'; } });
-const SETTINGS = [['connections', 'Connections'], ['agent', 'Your agent'], ['portraits', 'Public agent'], ['tools', 'Tools'], ['areas', 'Areas'], ['models', 'Models'], ['daily', 'Daily'], ['about', 'About']];
+const SETTINGS = [['connections', 'Connections'], ['agent', 'Your agent'], ['portraits', 'Public agent'], ['tools', 'Tools'], ['areas', 'Areas'], ['models', 'Models'], ['notifications', 'Notifications'], ['about', 'About']];
 /// Old addresses still lead somewhere (2026-12-18: Access → Connections and Tools, Advanced → Models and About).
 const SETTINGS_ALIAS = {access: 'connections', blocks: 'tools', advanced: 'models'};
 /// Settings: one section at a time, each with its own address (/settings/<section>).
@@ -3904,7 +3904,7 @@ async function settings(sec) {
   if (sec === 'tools') { loadPrograms(); loadMcpForm(); loadBlocks(); return toolsCard(); }
   if (sec === 'models') { modelCard(); searchCard(); ocrCard(); normCard(); return; }
   if (sec === 'about') return aboutCard();
-  if (sec === 'daily') return dailyCard();
+  if (sec === 'notifications') return notifCard();
 }
 function modelCard() {
   get('/api/model').then(m => {
@@ -3923,15 +3923,17 @@ function modelCard() {
   }).catch(e => { $('modelcard').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
 }
 /// Daily: the morning briefing's time and notification.
-async function dailyCard() {
-  let b;
-  try { b = await get('/api/briefing'); } catch (e) { $('dailycard').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const st = b.settings || {time: '07:30', notify: false};
-  $('dailycard').innerHTML = `<div class="setrow"><div style="flex:1"><b>Morning briefing</b><div class="k">Each day on its own: today's appointments and reminders, what waits for you, your goals, in two or three sentences on top of the home page.</div>
-    <p class="acts" style="margin:8px 0 0"><label class="k" for="btime">At</label><input class="field" type="time" id="btime" value="${esc(st.time)}" style="max-width:120px"><label class="opt" style="margin:0"><input type="checkbox" id="bnotify" ${st.notify ? 'checked' : ''}><span>Notify me (macOS notification): the briefing, and what cannot wait</span></label><button class="small quiet" id="bsave">Save</button><span class="k" id="bmsg"></span></p></div></div>`;
-  $('bsave').onclick = async () => {
-    try { await post('/api/briefing', {time: $('btime').value, notify: $('bnotify').checked}); $('bmsg').textContent = 'Saved.'; } catch (e) { $('bmsg').textContent = e.message; }
-  };
+/// Settings → Notifications (2026-12-22): one switch for what cannot wait. The morning briefing is
+/// a mandate; its notification is a setting of its step.
+async function notifCard() {
+  let n;
+  try { n = await get('/api/notifications'); } catch (e) { $('notifcard').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  const brief = EXAMPLES.findIndex(x => x.template === 'briefing');
+  $('notifcard').innerHTML = `<div class="setrow"><div style="flex:1"><b>When something cannot wait</b><div class="k">A notification on this computer, once, when something reaches “interrupt now”: a deadline today, an answer someone waits for. Never for the rest.</div></div>
+      <button class="small ${n.urgent ? 'quiet' : ''}" type="button" id="nurgent">${n.urgent ? 'Switch off' : 'Switch on'}</button></div>
+    <div class="setrow"><div style="flex:1"><b>Morning briefing</b><div class="k">${n.briefing_time ? `A mandate you handed over: every morning at ${esc(n.briefing_time)}. Its time and notification are on its page.` : 'Not handed over: no briefing is made on its own. Hand it over as a mandate, and it comes each morning with a notification.'}</div></div>
+      ${n.briefing_time ? '<button class="small quiet" type="button" data-go="/mandates">Open Mandates</button>' : `<button class="small quiet" type="button" data-briefdraft="${brief}">See the draft</button>`}</div>`;
+  $('nurgent').onclick = async () => { try { await post('/api/notifications', {urgent: !n.urgent}); say(n.urgent ? 'No more notifications.' : 'Zetlyn tells you when something cannot wait.'); } catch (e) { say(e.message); } notifCard(); };
 }
 /// About Zetlyn: where its things are, its version.
 /// Settings → About (2026-12-22, founder: "terribly ugly, other information missing"): Zetlyn at a
@@ -4714,7 +4716,8 @@ const STARTSTEP = {
       try { b = await get('/api/briefing?refresh=1'); } catch {}
       after = `<div class="box" style="border-color:var(--ink);box-shadow:6px 6px 0 var(--shadow);max-width:760px"><div class="overline">Your first briefing · today</div>
         <p style="margin:6px 0 0">${b ? esc(b.summary || `${b.today.length} appointment(s) and ${b.reminders.length} reminder(s) today.`) : 'It comes every morning.'}</p>
-        <p class="k" style="margin:10px 0 0">From now on every morning; change the time in <a href="/settings/daily" data-go="/settings/daily">Settings → Daily</a>. Take calendar access away any time in <a href="/settings/tools/calendar" data-go="/settings/tools/calendar">Settings → Connections</a>.</p></div>`;
+        <p class="acts" style="margin:12px 0 0">${b && b.mandate_time ? `<span class="k">Your briefing comes every morning at ${esc(b.mandate_time)}: a mandate.</span>` : `<button class="small" type="button" data-briefdraft="${EXAMPLES.findIndex(x => x.template === 'briefing')}">Brief me every morning</button><span class="k">A mandate: you see a draft first.</span>`}</p>
+        <p class="k" style="margin:10px 0 0"> Take calendar access away any time in <a href="/settings/tools/calendar" data-go="/settings/tools/calendar">Settings → Connections</a>.</p></div>`;
     } else {
       after = `<p class="acts"><button data-calallow="1">Allow reading the calendar</button><button class="quiet" data-startskip="1">Not now</button></p>`;
     }
@@ -4767,7 +4770,7 @@ const STARTSTEP = {
     return stepHead('From what Zetlyn may see', 'Shall Zetlyn take these on?', 'Counted from the envelopes and your calendar, not guessed. Nothing starts until you hand it over, and you see a draft first.') +
       `<div class="grid">${card('Remember for me', 'Incoming invoices', p.mail_connected ? `${p.invoices_30} mail(s) in the last 30 days look like invoices. Zetlyn collects them, checks them and tells you what is due. It never pays.` : 'Zetlyn collects the invoices that arrive by mail, checks them and tells you what is due. It never pays.', p.mail_connected ? '<button class="small" data-propose="4">Hand it over</button>' : needMail)}
         ${card('Prepare for me', 'Replies to people', p.mail_connected ? `${p.people_14} mail(s) from people in the last 14 days. Zetlyn drafts replies you check and copy. It never sends.` : 'Zetlyn drafts replies to mail from people, for you to check and copy. It never sends.', p.mail_connected ? '<button class="small" data-propose="3">Hand it over</button>' : needMail)}
-        ${card('Brief me', 'Morning briefing', `Your appointments, what waits for you and what is due${p.briefing_time ? ', every morning at ' + esc(p.briefing_time) : ''}.${p.calendar_linked ? '' : ' Without the calendar it has only what waits for you.'}`, p.briefing_time ? '<span class="k">On. <a href="/settings/daily" data-go="/settings/daily">Change the time</a></span>' : '<button class="small" data-briefon="1">Turn it on</button>')}</div>`;
+        ${card('Brief me', 'Morning briefing', `Your appointments, what waits for you and what is due${p.briefing_time ? ', every morning at ' + esc(p.briefing_time) : ''}.${p.calendar_linked ? '' : ' Without the calendar it has only what waits for you.'}`, p.briefing_time ? '<span class="k">Handed over: every morning. <a href="/mandates" data-go="/mandates">See it in Mandates</a></span>' : `<button class="small" data-propose="${EXAMPLES.findIndex(x => x.template === 'briefing')}">See the draft</button>`)}</div>`;
   },
   async pause() {
     return stepHead('Always in reach', 'Pause everything.', 'One switch takes every access away and stops every mandate; one switch brings it back. Nothing is lost. It is at the top of every page.') + pauseBox(ONB.paused, false);
@@ -4797,7 +4800,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'onbmonths') startMail.months = +e.target.value;
 });
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-startnext],[data-startskip],[data-calallow],[data-mailallow],[data-never],#neveradd,[data-mailkind],[data-kindnone],[data-propose],[data-briefon],[data-pauseall],#startbody [data-pane]');
+  const b = e.target.closest('[data-startnext],[data-startskip],[data-calallow],[data-mailallow],[data-never],#neveradd,[data-mailkind],[data-kindnone],[data-propose],[data-briefdraft],[data-pauseall],#startbody [data-pane]');
   if (!b) return;
   const i = START.indexOf(startStep);
   try {
@@ -4826,7 +4829,12 @@ document.addEventListener('click', async e => {
       if (b.dataset.mailkind) { if (b.dataset.on === '1') cur.add(b.dataset.mailkind); else cur.delete(b.dataset.mailkind); }
       await post('/api/onboarding/mail/kinds', {kinds: [...cur]});
     }
-    if (b.dataset.briefon) await post('/api/briefing', {time: '07:30', notify: false});
+    if (b.dataset.briefdraft) {
+      history.pushState({}, '', '/mandates');
+      await mandatesPage();
+      showDraft(EXAMPLES[+b.dataset.briefdraft]);
+      return;
+    }
     if (b.dataset.propose) {
       await post('/api/onboarding/step', {step: 'mandates', outcome: 'done'});
       history.pushState({}, '', '/mandates');

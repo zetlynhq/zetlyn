@@ -2,8 +2,9 @@
 //!
 //! Code gathers the facts (today's appointments from the calendars linked to each area, what waits
 //! for you, problems, new results, goals and their days left); the model writes two or three
-//! sentences on what matters today, in your language. Made each morning at the time you set (and
-//! whenever you ask), optionally with a macOS notification. Kept in memory only: it is made again
+//! sentences on what matters today, in your language. Made when you look at Today and, each morning,
+//! by the briefing mandate if you handed one over (2026-12-22: a mandate like any other), which can
+//! tell you with a notification. Kept in memory only: it is made again
 //! from what is stored, so nothing of your calendar goes into the log.
 
 use std::{
@@ -49,11 +50,6 @@ fn cache() -> &'static Mutex<HashMap<String, Briefing>> {
     C.get_or_init(Default::default)
 }
 
-/// When today's briefing for all areas was made, if it was.
-pub fn made_today() -> Option<i64> {
-    let (_, day) = today();
-    cache().lock().unwrap().get(&format!("{day}|")).map(|b| b.made_at)
-}
 
 /// This computer's offset from UTC in seconds, now.
 pub fn utc_offset() -> i64 {
@@ -231,16 +227,21 @@ pub async fn upcoming_for_context(z: &Zetlyn, area: &str, days: i64) -> String {
 }
 
 /// When the briefing is made each morning, and whether a notification tells you.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Settings {
-    /// `HH:MM`, local; empty: off.
-    pub time: String,
-    pub notify: bool,
+
+/// Whether a notification tells you when something cannot wait (Settings → Notifications; kept in
+/// the space's briefing settings, whose time is no longer used since the briefing is a mandate).
+pub fn urgent_notify(o: &Value) -> bool {
+    o["spaces"]["default"]["briefing"]["notify"].as_bool().unwrap_or(false)
 }
 
-pub fn settings_from(o: &Value) -> Settings {
-    let b = &o["spaces"]["default"]["briefing"];
-    Settings { time: b["time"].as_str().unwrap_or("07:30").to_string(), notify: b["notify"].as_bool().unwrap_or(false) }
+/// The time of the briefing you handed over ("07:30"), if there is one that runs: a mandate whose
+/// flow starts daily with the briefing step. Without one, no briefing is made on its own.
+pub fn mandate_time(o: &Value) -> Option<String> {
+    o["mandates"].as_object()?.values().filter(|m| m["paused"] != json!(true)).find_map(|m| {
+        let seg = m["flow"]["segments"].as_array()?.first()?;
+        let has = seg["blocks"].as_array()?.iter().any(|b| b["type"] == "briefing");
+        has.then(|| seg["at"].as_str().unwrap_or("").to_string())
+    })
 }
 
 /// A macOS notification (Notification Center), via osascript.
@@ -251,37 +252,6 @@ pub async fn notify(title: &str, text: &str) {
 }
 
 /// Each minute: once the set time has come today, makes the briefing (and notifies, if wished).
-pub fn start(z: Zetlyn) {
-    tokio::spawn(async move {
-        let mut done: Option<String> = None;
-        loop {
-            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-            let Ok(o) = domain::overview(&z).await else { continue };
-            let s = settings_from(&o);
-            let (start, day) = today();
-            if s.time.is_empty() || done.as_deref() == Some(day.as_str()) || crate::access::paused() {
-                continue;
-            }
-            let (h, m) = s.time.split_once(':').map(|(h, m)| (h.parse::<i64>().unwrap_or(7), m.parse::<i64>().unwrap_or(30))).unwrap_or((7, 30));
-            if calendar::unix_now() < start + h * 3600 + m * 60 {
-                continue;
-            }
-            match get(&z, "", true).await {
-                Ok(b) => {
-                    done = Some(day);
-                    if s.notify {
-                        let waiting: usize = b.needs.values().sum();
-                        let line = if b.summary.is_empty() { format!("{} appointment(s) and {} reminder(s) today, {waiting} thing(s) wait for you.", b.today.len(), b.reminders.len()) } else { b.summary.clone() };
-                        notify("Zetlyn · your day", &line).await;
-                        crate::attention::record(&z, "notification", "morning briefing", "", "", "mac").await;
-                    }
-                }
-                Err(e) => eprintln!("briefing: {e}"),
-            }
-        }
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,5 +261,19 @@ mod tests {
         assert_eq!(days_until("2027-03-31", "2026-12-16"), Some(105));
         assert_eq!(days_until("2026-12-16", "2026-12-16"), Some(0));
         assert_eq!(days_until("", "2026-12-16"), None);
+    }
+}
+
+#[cfg(test)]
+mod mandate_tests {
+    use serde_json::json;
+
+    #[test]
+    fn the_briefing_runs_only_as_a_mandate_you_handed_over() {
+        let flow = |at: &str| json!({ "segments": [{ "id": "morning", "input": "tick", "blocks": [{ "id": "brief", "type": "briefing", "settings": {} }], "at": at }] });
+        assert_eq!(super::mandate_time(&json!({ "mandates": {} })), None, "nothing handed over: no briefing");
+        assert_eq!(super::mandate_time(&json!({ "mandates": { "m": { "flow": flow("07:30"), "paused": false } } })).as_deref(), Some("07:30"));
+        assert_eq!(super::mandate_time(&json!({ "mandates": { "m": { "flow": flow("07:30"), "paused": true } } })), None, "a paused one does not run");
+        assert_eq!(super::mandate_time(&json!({ "mandates": { "m": { "flow": { "segments": [{ "id": "x", "input": "mail", "blocks": [{ "id": "k", "type": "keep" }] }] } } } })), None);
     }
 }

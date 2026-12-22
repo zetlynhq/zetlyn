@@ -267,6 +267,7 @@ pub fn built_ins() -> Vec<BlockType> {
             ),
             "Rules",
         ),
+        group(bt("briefing", "Morning briefing", "Writes your briefing for the day from the calendars, what waits for you and your goals, shows it on Today and, if set, tells you with a notification on this computer; nothing of it is kept", "tick", "-", false, "10m", json!({ "notify": true })), "You"),
         group(bt("ask_you", "Ask you", "Waits for your answer: take it or not; for mail, your answer can become a rule per sender", "any", "same", true, "10m", json!({ "question": "Take this?", "remember": "sender" })), "You"),
         group(
             bt(
@@ -468,6 +469,22 @@ named after 'Rechnung an', 'Rechnungsempfänger', 'Kunde', 'Bill to' or 'Billed 
 total to pay, gross. currency: ISO code, e.g. EUR. date: issue date. due: due date; null if only a term like '14 days' is \
 given. iban: the issuer's account to pay to by transfer; null if it is paid by direct debit (Lastschrift, SEPA mandate, \
 wird eingezogen). direct_debit: true if it is collected by direct debit or card. what: a few words, what it is for.";
+
+/// "Brief me" (2026-12-22, founder: the briefing is a mandate like any other, nothing runs unless
+/// handed over): every morning at 07:30, the briefing, with a notification.
+pub fn briefing_flow() -> Flow {
+    Flow {
+        segments: vec![Segment { folder: None, existing: false, connections: vec![], since: None,
+            id: "morning".into(),
+            input: "tick".into(),
+            blocks: vec![BlockSpec { id: "brief".into(), kind: "briefing".into(), settings: json!({ "notify": true }) }],
+            every_minutes: None,
+            all_mail: false,
+            at: Some("07:30".into()),
+            weekdays_only: false,
+        }],
+    }
+}
 
 /// "Watch for me": public tenders from service.bund.de's feed, judged against the goal.
 pub fn tender_flow(question: &str) -> Flow {
@@ -1510,6 +1527,7 @@ pub fn description(f: &Flow, titles: &std::collections::HashMap<String, (String,
             let only = s(v, "only_labels").map(|l| format!(" (only for: {l})")).unwrap_or_default();
             let text = match b.kind.as_str() {
                 "attachments" => "Takes the mail's PDFs.".to_string(),
+                "briefing" => format!("Writes your morning briefing{}.", if v["notify"].as_bool().unwrap_or(true) { " and tells you with a notification" } else { "; it waits on Today" }),
                 "ask_you" => format!("Asks you: \"{}\"", s(v, "question").unwrap_or_else(|| "Take it?".into())),
                 "fetch_feed" => format!(
                     "Reads {}{}.",

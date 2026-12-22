@@ -142,7 +142,6 @@ async fn serve() -> Result<(), kernable::BoxError> {
     search::start(zetlyn.clone());
     flows::start_clean_up(zetlyn.clone());
     problems::start(zetlyn.clone());
-    briefing::start(zetlyn.clone());
     situation::start(zetlyn.clone());
     a2a::start(domain::card("a2a"));
     portrait::start(domain::card("portrait"));

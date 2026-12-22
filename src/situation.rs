@@ -755,7 +755,7 @@ pub async fn situation(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
 /* ---------- interrupt now ---------- */
 
 /// Every five minutes: what reached "interrupt now" and was not told yet becomes a macOS
-/// notification, once, if you turned notifications on (Settings → Daily). Presence never holds
+/// notification, once, if you turned notifications on (Settings → Notifications). Presence never holds
 /// it back; the pause of everything does.
 pub fn start(z: Zetlyn) {
     tokio::spawn(async move {
@@ -766,7 +766,7 @@ pub fn start(z: Zetlyn) {
                 continue;
             }
             let Ok(o) = domain::overview(&z).await else { continue };
-            if !crate::briefing::settings_from(&o).notify {
+            if !crate::briefing::urgent_notify(&o) {
                 continue;
             }
             let Ok(all) = routed(&z).await else { continue };

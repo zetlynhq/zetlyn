@@ -302,6 +302,7 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
             match b.kind.as_str() {
                 "model_sort" | "model_read" | "model_write" if first.input == "mail" => tools.push(MAIL.into()),
                 "fetch_feed" => tools.push(WEB.into()),
+                "briefing" => tools.push(CALENDAR.into()),
                 "run_program" => tools.push(program(b.settings["program"].as_str().unwrap_or(""))),
                 "mcp_tool" => tools.push(mcp(b.settings["server"].as_str().unwrap_or(""))),
                 k if !crate::blocks::BUILT_IN.contains(&k) => tools.push(format!("app:{k}")),
@@ -362,22 +363,16 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
         vec![],
     );
     let by_area = crate::calendar::by_area(z).await;
-    let briefing = crate::briefing::settings_from(&o);
-    let mut cal_uses: Vec<Use> = by_area
+    let cal_uses: Vec<Use> = by_area
         .keys()
         .map(|a| Use { mandate: String::new(), name: "Answers in this area".into(), area: names.get(a).cloned().unwrap_or(a.clone()), when: "before each answer".into(), next: None, paused: false })
         .collect();
-    if !by_area.is_empty() && !briefing.time.is_empty() {
-        let seg = crate::flows::Segment { folder: None, existing: false, connections: vec![], since: None, id: "b".into(), input: "tick".into(), blocks: vec![], every_minutes: None, all_mail: false, at: Some(briefing.time.clone()), weekdays_only: false };
-        let made = crate::briefing::made_today();
-        cal_uses.insert(0, Use { mandate: String::new(), name: "Morning briefing".into(), area: "all areas".into(), when: format!("every day at {}", briefing.time), next: Some(crate::blocks::next_run(&seg, made)), paused: false });
-    }
     push(
         CALENDAR.into(),
         "Calendar app on this Mac".into(),
         "mac",
         format!("Reads appointments and scheduled reminders of the calendars linked to an area, from the Calendar app's own data. Writes nothing. {} calendar(s) linked.", by_area.values().map(Vec::len).sum::<usize>()),
-        "for the morning briefing, before answering in an area with calendars, and when Settings lists the calendars".into(),
+        "for a morning briefing you handed over, before answering in an area with calendars, and when Settings lists the calendars".into(),
         !by_area.is_empty(),
         true,
         None,

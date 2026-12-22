@@ -339,9 +339,8 @@ pub async fn set_kinds(z: &Zetlyn, kinds: Vec<String>) -> Result<(), kernable::B
 /// invoices in the last 30 days, mail from people in the last 14, whether the calendar is read.
 pub async fn proposals(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
     let o = domain::overview(z).await?;
-    let b = briefing::settings_from(&o);
     let calendar_linked = calendar::linked(z).await;
-    let mut out = json!({ "briefing_time": b.time, "calendar_linked": calendar_linked, "mail_connected": false, "invoices_30": 0, "people_14": 0 });
+    let mut out = json!({ "briefing_time": briefing::mandate_time(&o), "calendar_linked": calendar_linked, "mail_connected": false, "invoices_30": 0, "people_14": 0 });
     let conns: Vec<_> = intake::of_kind(z, "mail").await?.into_iter().filter(|c| c.set.on).collect();
     let mut accounts: Vec<String> = conns.iter().flat_map(|c| c.set.accounts.iter().map(|a| a.id.clone())).collect();
     accounts.sort();

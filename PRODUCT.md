@@ -633,6 +633,16 @@ exist); it is now sorted out. Checked: 94 unit tests (a fake IMAP server records
 and `tests/connections-e2e.py`, 15 checks against a fake server and link with made-up mail.
 Not checked: a real Gmail or iCloud account (needs the founder's app password).
 
+**The morning briefing is a mandate** (2026-12-22, founder: "why is there this setting at all? It
+assumes I want it"). It ran for everyone, at 07:30 by default, without being handed over, and it
+existed twice (that built-in plus the example "Brief me"). Now it is a mandate like any other: the
+template `briefing` (every day at 07:30, the step `briefing`, which makes it, shows it on Today and,
+if set, tells you with a notification; the step records only that it was made, nothing of the
+calendar). It comes from the example "Brief me", "My day" in Getting started, or your own words.
+Without one, no briefing is made on its own; Today's view of the day is still made when you look.
+Settings → Daily is gone; Settings → Notifications keeps the one switch it also held: a
+notification when something cannot wait.
+
 **Three abilities, not optional** (2026-12-22, founder): search by meaning, text recognition and the
 spelling helper belong to Zetlyn. The setup's step downloads all three as it opens (the spelling
 helper waits while another model downloads) and shows, for each, a small example of what it does

@@ -24,7 +24,7 @@ const MAX_FILE_BYTES: usize = 16 << 20;
 
 /// The built-in block types Zetlyn runs itself (the sources `mail_source` and `schedule` are not
 /// blocks in a flow's parts).
-pub const BUILT_IN: [&str; 12] = [
+pub const BUILT_IN: [&str; 13] = [
     "fetch_feed",
     "attachments",
     "run_program",
@@ -36,6 +36,7 @@ pub const BUILT_IN: [&str; 12] = [
     "filter",
     "ask_you",
     "keep",
+    "briefing",
     // A setting of the schedule ("for each person: …"), run as the start's only step.
     "for_each",
 ];
@@ -140,9 +141,26 @@ async fn run(z: &Zetlyn, kind: &str, item: &str, r: &BlockRequested) -> Result<B
         "model_write" => model_write(z, r).await?,
         "filter" => filter(z, item, r).await?,
         "keep" => keep(z, item, r).await?,
+        "briefing" => briefing(z, r).await?,
         "mcp_tool" => crate::mcp::run_tool(z, r).await.map_err(Retry)?,
         other => done(b, outcome::FAILED, json!({}), format!("Zetlyn does not run the block type {other}")),
     })
+}
+
+/// The morning briefing (a mandate's step, 2026-12-22): made again from what is stored and kept in
+/// memory only, so nothing of the calendar goes into the log; the step records only that it was made.
+async fn briefing(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Retry> {
+    let b = r.block.as_str();
+    let made = crate::briefing::get(z, "", true).await.map_err(|e| Retry(e.to_string()))?;
+    let notify = r.settings["notify"].as_bool().unwrap_or(true);
+    if notify {
+        let waiting: usize = made.needs.values().sum();
+        let line = if made.summary.is_empty() { format!("{} appointment(s) and {} reminder(s) today, {waiting} thing(s) wait for you.", made.today.len(), made.reminders.len()) } else { made.summary.clone() };
+        crate::briefing::notify("Zetlyn · your day", &line).await;
+        crate::attention::record(z, "notification", "morning briefing", &r.mandate, "", "mac").await;
+    }
+    let note = format!("Briefing for {} made{}", made.day, if notify { "; you were told" } else { "" });
+    Ok(done(b, outcome::NEXT, json!({ "day": made.day, "appointments": made.today.len() }), note))
 }
 
 /// The mail's PDFs into the data store; each goes on as a `file` item into the next segment.

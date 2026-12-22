@@ -46,6 +46,7 @@ pub fn built_in(kind: &str) -> Option<&'static [&'static str]> {
     Some(match kind {
         "fetch_feed" | "check_recent" | "attachments" => &["reads"],
         "keep" => &["keeps"],
+        "briefing" => &["reads"],
         // A model step reads the item's text the first time a step needs it.
         "model_sort" | "model_read" | "model_write" => &["reads"],
         "for_each" | "filter" | "ask_you" => &[],

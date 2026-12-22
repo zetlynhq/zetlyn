@@ -48,6 +48,9 @@ pub struct AccountCheck {
 }
 
 fn started_by() -> String {
+    if crate::install::agent().is_some() {
+        return "Zetlyn".into();
+    }
     match std::env::var("TERM_PROGRAM").unwrap_or_default().as_str() {
         "Apple_Terminal" => "Terminal".into(),
         "iTerm.app" => "iTerm".into(),

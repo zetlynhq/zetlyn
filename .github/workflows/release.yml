@@ -1,0 +1,74 @@
+# Builds Zetlyn for Macs with Apple Silicon and publishes it as a GitHub release, which install.sh
+# downloads. Runs when a version tag (v0.0.1, …) is pushed: pushing the tag is the decision to
+# release. Started by hand (Actions → release → Run workflow), it builds and tests the package and
+# keeps it as a workflow artifact, without releasing anything.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos-arm64:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag matches Cargo.toml
+        if: github.event_name == 'push'
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but Cargo.toml says $v"; exit 1; }
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: kernable next to Zetlyn
+        run: ./get-kernable.sh
+
+      - name: Unit tests
+        run: cargo test --release --locked
+
+      - name: Pack
+        run: sh scripts/package.sh
+
+      - name: The package installs and starts
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          mkdir -p "$RUNNER_TEMP/rel/v$v" && cp dist/*.tar.gz dist/SHA256SUMS "$RUNNER_TEMP/rel/v$v/"
+          (cd "$RUNNER_TEMP/rel" && python3 -m http.server 7259 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 1
+          ZETLYN_VERSION=$v ZETLYN_DOWNLOAD=http://127.0.0.1:7259 ZETLYN_APP="$RUNNER_TEMP/Applications/Zetlyn.app" \
+            ZETLYN_FOLDER="$RUNNER_TEMP/Zetlyn" ZETLYN_OPEN=0 sh install.sh
+          curl -fs -H "X-Zetlyn: 1" http://127.0.0.1:7240/api/about
+          ZETLYN_APP="$RUNNER_TEMP/Applications/Zetlyn.app" ZETLYN_FOLDER="$RUNNER_TEMP/Zetlyn" sh install.sh uninstall
+
+      - name: Keep the package (run by hand)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: zetlyn-package
+          path: dist/
+
+      - name: Release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS dist/install.sh \
+            --title "Zetlyn $GITHUB_REF_NAME (pre-alpha)" --latest \
+            --notes "Pre-alpha: it runs and is tested, but formats still change without migration. For Macs with Apple Silicon. Install: curl -fsSL https://zetlyn.com/install.sh | sh"

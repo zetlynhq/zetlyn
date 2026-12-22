@@ -35,6 +35,8 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/", get(page))
         .route("/api/build", get(|| async { Json(json!({ "build": build() })) }))
         .route("/api/about", get(about))
+        .route("/api/autostart", get(autostart_get).post(autostart_set))
+        .route("/api/restart", post(restart))
         .route("/mark.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], MARK) }))
         .route("/favicon.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], FAVICON) }))
         // Every view of the app has its own path (/settings, /mandates/<id>/documents, …); the
@@ -1626,7 +1628,25 @@ async fn about() -> ApiResult {
         "folder": folder,
         "instance_key": format!("{folder}/.keys/instance.key"),
         "kernel_ui": KERNEL_UI.get().cloned().unwrap_or_default(),
+        "installed": crate::install::agent().is_some(),
+        "autostart": crate::install::autostart()["on"],
     })))
+}
+
+/// Start at login (Zetlyn as installed by install.sh): off unless switched on here.
+async fn autostart_get() -> ApiResult {
+    Ok(Json(crate::install::autostart()))
+}
+
+async fn autostart_set(Json(b): Json<Value>) -> ApiResult {
+    let on = b["on"].as_bool().ok_or((StatusCode::BAD_REQUEST, "on: true or false".to_string()))?;
+    Ok(Json(crate::install::set_autostart(on).map_err(conflict)?))
+}
+
+/// macOS ends Zetlyn and starts it again (as installed by install.sh), e.g. after Full Disk Access.
+async fn restart() -> ApiResult {
+    crate::install::restart().map_err(conflict)?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 fn build() -> &'static str {

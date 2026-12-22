@@ -821,8 +821,10 @@ function modelName(m, id) {
   return x ? x.name + ' (built in)' : id;
 }
 function stepper(n) {
-  const names = setupState.ollama ? ['Welcome', 'Ollama', 'Start', 'Model', 'Test', 'Search'] : ['Welcome', 'Built in', 'This Mac', 'Model', 'Test', 'Search'];
-  return `<div class="steps">${names.map((s, i) => `<span class="${i + 1 === n ? 'on' : i + 1 < n ? 'done' : ''}">${i + 1 < n ? '✓' : i + 1 + '.'} ${s}</span>`).join('')}</div>`;
+  // The built-in path has no Ollama steps (2 and 3): it goes Welcome, Model, Test, Search.
+  const names = setupState.ollama ? ['Welcome', 'Ollama', 'Start', 'Model', 'Test', 'Search'] : ['Welcome', null, null, 'Model', 'Test', 'Search'];
+  let k = 0;
+  return `<div class="steps">${names.map((s, i) => s === null ? '' : (k++, `<span class="${i + 1 === n ? 'on' : i + 1 < n ? 'done' : ''}">${i + 1 < n ? '✓' : k + '.'} ${s}</span>`)).join('')}</div>`;
 }
 async function setupStep(inSettings) {
   const b = $('setup-body');
@@ -1028,6 +1030,7 @@ async function home() {
   else { $('briefing').innerHTML = ''; hint('What should I take care of?'); }
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-handover]')) handOver(); });
+document.addEventListener('click', e => { if (e.target.closest('[data-restartz]')) restartZetlyn(); });
 /// What is open, by who has the ball: with you, with others, with Zetlyn (the mandates working).
 async function openPage() {
   show('open');
@@ -3295,8 +3298,25 @@ async function aboutCard() {
   let a = {};
   try { a = await get('/api/about'); } catch {}
   $('aboutcard').innerHTML = `<div class="setrow line" style="cursor:default"><b>Zetlyn ${esc(a.version || '')}</b><span class="k fact">build ${esc(a.build || '')}</span>${a.kernel_ui ? `<a class="btn small quiet" href="${esc(a.kernel_ui)}" target="_blank" rel="noopener" title="kernable's own view of the log, processes and data (read-only, this Mac only)">Kernel dashboard</a>` : ''}</div>
-    <div class="setrow line" style="cursor:default"><b>Working folder</b><span class="k fact"><code>${esc(a.folder || '')}</code></span></div>
+    <div class="setrow line" style="cursor:default"><b>Working folder</b><span class="k fact"><code>${esc(a.folder || '')}</code></span></div>${a.installed ? `
+    <div class="setrow line" style="cursor:default"><b>Start at login</b><span class="k fact" id="autofact">${a.autostart ? 'On: Zetlyn starts when you log in to this Mac.' : 'Off: Zetlyn starts when you open the Zetlyn app.'}</span><button class="small quiet" id="autosw">${a.autostart ? 'Switch off' : 'Switch on'}</button></div>
+    <div class="setrow line" style="cursor:default"><b>Restart Zetlyn</b><span class="k fact">For example after you gave it Full Disk Access. This page comes back by itself.</span><button class="small quiet" id="restartz">Restart</button></div>` : ''}
     <details class="setmore" style="margin-top:10px"><summary class="k">What is in it, and what to back up</summary><div class="k" style="max-width:720px;margin-top:4px">data/ (events, vault, documents, search), blocks/, models/, .keys/. <b>Back up</b> <code>${esc(a.instance_key || '')}</code> together with data/: every other key comes from it. Never replace it.</div></details>`;
+  if ($('autosw')) $('autosw').onclick = async () => {
+    try { await post('/api/autostart', {on: !a.autostart}); } catch (e) { say(e.message); }
+    aboutCard();
+  };
+  if ($('restartz')) $('restartz').onclick = () => restartZetlyn();
+}
+/// Zetlyn as installed: macOS ends it and starts it again; the page waits and reloads.
+async function restartZetlyn() {
+  try { await post('/api/restart'); } catch (e) { say(e.message); return; }
+  say('Zetlyn restarts…');
+  await new Promise(r => setTimeout(r, 2500));
+  for (let i = 0; i < 120; i++) {
+    try { await get('/api/overview'); location.reload(); return; } catch { await new Promise(r => setTimeout(r, 500)); }
+  }
+  say('Zetlyn did not come back within a minute. Open the Zetlyn app.');
 }
 
 /* ---------- connections: any number of Mail and Calendar connections (2026-12-18) ---------- */
@@ -3931,9 +3951,11 @@ async function wizard(n) {
 }
 function problem(p, startedBy) {
   if (p.code === 'no-full-disk-access') return `<div class="problem"><b>Zetlyn may not read Mail's files yet.</b>
-    <div style="margin:4px 0 8px">Mail keeps its mail on this Mac. To read it (read-only), <b>${esc(startedBy)}</b> needs Full Disk Access, because it started Zetlyn.
-    In System Settings → Privacy &amp; Security → Full Disk Access, switch on ${esc(startedBy)}. If it still says no afterwards, quit ${esc(startedBy)}, open it again and start Zetlyn again.</div>
-    <button class="small" data-pane="full-disk-access">Open System Settings</button><div class="k" style="margin-top:6px">${esc(p.message)}</div></div>`;
+    <div style="margin:4px 0 8px">Mail keeps its mail on this Mac. To read it (read-only), <b>${esc(startedBy)}</b> needs Full Disk Access${startedBy === 'Zetlyn' ? '' : ', because it started Zetlyn'}.
+    ${startedBy === 'Zetlyn'
+      ? 'In System Settings → Privacy &amp; Security → Full Disk Access, switch on Zetlyn (if it is not in the list, add it with + from Applications), then restart Zetlyn.'
+      : `In System Settings → Privacy &amp; Security → Full Disk Access, switch on ${esc(startedBy)}. If it still says no afterwards, quit ${esc(startedBy)}, open it again and start Zetlyn again.`}</div>
+    <button class="small" data-pane="full-disk-access">Open System Settings</button>${startedBy === 'Zetlyn' ? ' <button class="small quiet" data-restartz="1">Restart Zetlyn</button>' : ''}<div class="k" style="margin-top:6px">${esc(p.message)}</div></div>`;
   if (p.code === 'no-automation') return `<div class="problem"><b>Zetlyn may not ask Mail for its accounts.</b>
     <div style="margin:4px 0 8px">Zetlyn asks Mail only for account names and addresses. Allow it in System Settings → Privacy &amp; Security → Automation (${esc(startedBy)} → Mail). Mail must be set up on this Mac.</div>
     <button class="small" data-pane="automation">Open System Settings</button><div class="k" style="margin-top:6px">${esc(p.message)}</div></div>`;

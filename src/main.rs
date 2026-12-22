@@ -18,6 +18,7 @@ mod folders;
 mod ical;
 mod llm;
 mod imap;
+mod install;
 mod intake;
 mod kernel;
 mod keys;
@@ -66,6 +67,10 @@ fn main() -> ExitCode {
 
 async fn run() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Opened as the app (Zetlyn.app, from install.sh): start Zetlyn's login item, open the browser.
+    if install::opened_as_app(&args) {
+        return if install::open_app().is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
     let result = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         [] | ["serve"] => serve().await,
         ["mail", "accounts"] => mail::print_accounts().await,
@@ -91,7 +96,8 @@ async fn run() -> ExitCode {
 }
 
 const USAGE: &str = "usage:
-  zetlyn                 start in the current folder (the working folder) and open the app
+  zetlyn                 start in the current folder (the working folder); the app is then at
+                         http://127.0.0.1:7240
   zetlyn mail accounts   list the accounts and mailboxes of the Mail app (read-only)
   zetlyn pdf-text FILE   print the text Zetlyn reads from a PDF
   zetlyn relay [PORT] [FOLDER]
@@ -165,7 +171,7 @@ async fn start_screen(ws: &workspace::Workspace, kernel: &kernel::Kernel, z: &do
         .map(|out| String::from_utf8_lossy(&out.stdout).split_whitespace().take(2).collect::<Vec<_>>().join(" "))
         .unwrap_or_default();
     let mut lines = vec![
-        Line::Title("Zetlyn".into(), format!("{} · A world that works itself out", env!("CARGO_PKG_VERSION"))),
+        Line::Title("Zetlyn".into(), format!("{} · Your life, less work.", env!("CARGO_PKG_VERSION"))),
         Line::Blank,
         Line::Field("open", format!("http://{addr}")),
         Line::Field("folder", ws.root.display().to_string()),

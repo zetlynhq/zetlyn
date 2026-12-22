@@ -3,8 +3,8 @@
 **Your life, less work.** The open-source personal agent that manages your tasks, automates your
 routines and represents you — on your behalf, under your control.
 
-> **Pre-alpha.** It runs and is tested, but it is not ready for everyday use: there is no
-> installer, formats still change without migration, and it is built and run on macOS first.
+> **Pre-alpha.** It runs and is tested, but it is not ready for everyday use: formats still
+> change without migration, and it runs on Macs with Apple Silicon first.
 > MIT licensed. Website: [zetlyn.com](https://zetlyn.com) · How it fits together:
 > [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -15,7 +15,33 @@ and talks to other people's agents over **A2A**, with your consent first. See [P
 
 Zetlyn runs on [kernable](https://kernable.com) and uses it unchanged.
 
-## Requirements
+## Install
+
+On a Mac with Apple Silicon (M1 or later) and macOS 13 or later, open Terminal and paste:
+
+```sh
+curl -fsSL https://zetlyn.com/install.sh | sh
+```
+
+It downloads Zetlyn and the kernable it runs on (one archive of about 40 MB from this
+repository's releases, checked against its checksum) and puts them into `/Applications/Zetlyn.app`
+(or `~/Applications` without write access there; no administrator password). It makes the working
+folder `~/Zetlyn`, registers Zetlyn with macOS as a login item, starts it and opens it in your
+browser, where the setup gets the model (about 5 GB, once) and guides you through the first steps.
+After that you need no terminal:
+
+- **Open Zetlyn** like any app (Spotlight: Zetlyn); it starts and opens in the browser.
+- **Start at login** is off; switch it on in Settings → About.
+- **Mail**: give Zetlyn (not Terminal) Full Disk Access in System Settings → Privacy & Security,
+  then restart it in Settings → About.
+- **Update**: run the same command again; your data stays.
+- **Remove**: `curl -fsSL https://zetlyn.com/install.sh | sh -s uninstall` removes the app and the
+  login item; your data stays in `~/Zetlyn`, the log in `~/Library/Logs/Zetlyn`.
+
+Releases are built by `.github/workflows/release.yml` when a version tag is pushed
+(`scripts/package.sh` packs them; `install.sh` is in this repository).
+
+## Build it yourself: requirements
 
 - **kernable**, next to Zetlyn: `./get-kernable.sh` puts the kernable release Zetlyn is built for
   (0.6.0, checked against its checksum) into `target/release/`, beside `zetlyn`. No installation
@@ -64,16 +90,17 @@ Zetlyn works in the folder it is started in:
 Zetlyn starts only in an empty folder or in an existing working folder (it has
 `.keys/instance.key`); anywhere else it refuses, so it never spreads files into a folder.
 
-## Run
+## Run what you built
 
 ```sh
+git clone https://github.com/zetlynhq/zetlyn && cd zetlyn
 cargo build --release
 ./get-kernable.sh          # once: kernable next to zetlyn
 cd /path/to/your/working/folder
 /path/to/target/release/zetlyn
 ```
 
-The app opens at http://127.0.0.1:7240 (`ZETLYN_PORT` to change it); kernable's own read-only
+Then open http://127.0.0.1:7240 in your browser (`ZETLYN_PORT` to change it); kernable's own read-only
 dashboard at http://127.0.0.1:7241 (`ZETLYN_KERNEL_UI`). Stop with Ctrl+C: running work finishes
 and the kernel stops with it.
 

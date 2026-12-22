@@ -633,6 +633,29 @@ exist); it is now sorted out. Checked: 94 unit tests (a fake IMAP server records
 and `tests/connections-e2e.py`, 15 checks against a fake server and link with made-up mail.
 Not checked: a real Gmail or iCloud account (needs the founder's app password).
 
+**Install in one line** (2026-12-22, founder: "so einfach wie möglich, auch für Nicht-Techniker";
+like kernable's install script, which also installs kernable). Decided: releases are GitHub
+Releases built by CI (`.github/workflows/release.yml`, on a version tag the founder pushes);
+Apple Silicon only; start at login **off** by default, switched on in Settings → About.
+- `curl -fsSL https://zetlyn.com/install.sh | sh` (zetlyn.com redirects to the latest release's
+  script): checks the Mac (Apple Silicon, macOS 13+, memory, 8 GB free), downloads one archive
+  (Zetlyn and kernable, 38 MB) and checks it, makes `Zetlyn.app` (in /Applications, else
+  ~/Applications; signed ad hoc on the Mac, no Apple account), the working folder `~/Zetlyn` and
+  a login item (LaunchAgent, `RunAtLoad` off), starts Zetlyn and opens the setup in the browser.
+  The same line updates (running work finishes first; data, key and the start-at-login choice
+  stay); `sh -s uninstall` removes app and login item, never data.
+- Zetlyn always runs under macOS, never under a terminal: opening the app starts the login item
+  and opens the browser, so **Full Disk Access goes to Zetlyn itself**, and Settings → About can
+  restart it after that. Downloaded with curl, nothing is quarantined: no Gatekeeper warning
+  without a Developer ID (as with kernable).
+- Tested on this Mac against a local copy of a release: install 2.5 s, macOS starts Zetlyn,
+  switch and restart (1 s), opening the app with Zetlyn stopped (under 1 s), update, uninstall;
+  refused: a forged checksum (nothing changed), a folder with other files, a port in use.
+  Not yet: the workflow on GitHub, a Mac without developer tools, Full Disk Access given to the
+  app (an update changes the ad-hoc signature, so macOS may ask again).
+- With it: the setup's step bar shows only the steps of the path taken; the terminal says
+  "Your life, less work."; the README starts with the install line.
+
 **Hours on my own, the second** (2026-12-21 evening, founder: "alles machen": A–D), each tested,
 made-up data only:
 - **A. Every page in the browser** (46 pages, desktop and phone, a test world with mandates,

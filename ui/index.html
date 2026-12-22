@@ -458,6 +458,14 @@ header{transition:opacity .5s}
 .cn-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
 .cn-foot .tl-state{margin:0}
 .cn-card.off{background:transparent}.cn-card.off .ar-name{color:var(--ink-2)}
+/* Mandates, nothing handed over yet */
+.mn-empty{margin-top:14px;padding:22px 24px}
+.mn-ehead{display:grid;grid-template-columns:54px minmax(0,1fr);gap:18px;align-items:start}
+.mn-ehead svg{width:54px;height:54px}
+.mn-ehead h2{margin:0 0 6px;font-size:clamp(24px,3vw,30px);letter-spacing:-.03em}
+.mn-ehead p{margin:0;color:var(--ink-2);max-width:68ch}
+.mn-empty .fr-chat{margin-top:18px}
+.mn-down{margin:14px 0 0;font-size:14px;color:var(--ink-2)}
 .mm-main{margin:14px 0 0}
 .mm-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .mm-top h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -1794,7 +1802,20 @@ async function mandatesPage() {
       <div class="k"><span class="dot ${x.waiting ? 'you' : ''}"></span>${x.paused ? '<b>Paused</b> · ' : ''}${jobOf(id) ? esc(jobOf(id)) + ' · ' : ''}${x.kind === 'ongoing' ? 'keeps going' : 'once, until done'}${Object.keys(AREAS).length > 1 ? ` · <span class="arealabel">${esc(areaName(x.space || 'default'))}</span>` : ''}</div>
       <b>${esc(x.name)}</b><div style="color:var(--ink2);font-size:14px">${esc(x.goal)}</div>
       <div class="k">${[x.waiting ? `<span class="you">${x.waiting} waiting for you</span>` : '', x.new_results ? `<b>${x.new_results} new</b>` : '', x.documents ? x.documents + ' document(s)' : ''].filter(Boolean).join(' · ')}</div></div>`;
-  $('mlist').innerHTML = (all.length ? `<div class="acts viewchips">${viewChips(worldView)}</div>` : '') + (ms.length ? `<div class="grid" style="margin-top:14px">${ms.map(card).join('')}</div>` : all.length ? `<div class="box" style="max-width:none;margin-top:14px"><b>No mandate in “${esc(worldView)}” yet.</b> <span class="k">${all.length} in all. A mandate shows here once you add “${esc(worldView)}” under “What it is for” on its page.</span><p class="acts" style="margin:10px 0 0"><button class="small" data-go="/mandates">Show all</button><button class="small quiet" data-handover="1">Hand something over</button></p></div>` : '');
+  $('mlist').innerHTML = (all.length ? `<div class="acts viewchips">${viewChips(worldView)}</div>` : '') + (ms.length ? `<div class="grid" style="margin-top:14px">${ms.map(card).join('')}</div>` : all.length ? `<div class="box" style="max-width:none;margin-top:14px"><b>No mandate in “${esc(worldView)}” yet.</b> <span class="k">${all.length} in all. A mandate shows here once you add “${esc(worldView)}” under “What it is for” on its page.</span><p class="acts" style="margin:10px 0 0"><button class="small" data-go="/mandates">Show all</button><button class="small quiet" data-handover="1">Hand something over</button></p></div>` : `<section class="ab-card mn-empty"><div class="mn-ehead"><svg viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg><div><h2>Nothing handed over yet</h2>
+      <p>A mandate is something you hand over: your mail, your bills, a morning briefing, a report you make every week. You see a draft first; nothing runs until you hand it over.</p></div></div>
+      <form class="fr-chat" id="mnchat"><label for="mnchatin" class="fr-chatlbl">Tell me what to take care of, in your own words</label>
+      <div class="fr-chatbar"><input class="field" id="mnchatin" autocomplete="off" placeholder="“Sort my bills every Monday and tell me what is due”"><button type="submit">Tell</button></div></form>
+      <p class="mn-down">Or start from one of the examples below ↓</p></section>`);
+  // Nothing handed over: the same chat bar as on Today; what you write goes straight to Zetlyn.
+  if ($('mnchat')) $('mnchat').onsubmit = e => {
+    e.preventDefault();
+    const t = $('mnchatin').value.trim();
+    if (!t) { $('mnchatin').focus(); return; }
+    $('mnchatin').value = '';
+    openDock();
+    $('tell').value = t; growTell(); $('f').requestSubmit();
+  };
   // The examples: right away while nothing is handed over; later one click away, so they are
   // never taken for mandates (decided 2026-12-18).
   $('examplesbox').hidden = all.length > 0 && !showExamples;

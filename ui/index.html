@@ -388,6 +388,21 @@ header{transition:opacity .5s}
 .ab-card button{white-space:nowrap}
 .ab-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:6px 0 0}
 .ab-leaves{margin-top:12px;text-align:left}
+/* Settings → Areas, in cards */
+.ar-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px}
+@media(max-width:900px){.ar-grid{grid-template-columns:minmax(0,1fr)}}
+.ar-head{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center}
+.ar-head svg{width:30px;height:30px;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ar-name{display:block;font-size:20px;letter-spacing:-.02em;line-height:1.15}
+.ar-goal{margin:10px 0 0;font-size:15px}
+.ar-figs{grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0 4px}
+.ar-conns{display:grid;gap:4px;margin-top:10px;font-size:14px}.ar-conns a{text-decoration:none}.ar-conns a:hover{text-decoration:underline}
+.ar-none{margin:10px 0 0}
+.ar-note{margin:10px 0 0;font-size:13.5px;color:var(--ink-2);border-top:1px solid var(--line);padding-top:8px}
+.ar-form{margin-top:12px}.ar-form .field,.ar-form select{width:100%}
+.ar-add{display:flex;flex-direction:column;gap:6px;text-align:left;border:1px dashed var(--ink-2);background:transparent;color:var(--ink);padding:18px;min-height:150px;justify-content:center;cursor:pointer;font:inherit}
+.ar-add:hover,.ar-add:focus-visible{background:var(--card);border-color:var(--ink);color:var(--ink);box-shadow:6px 6px 0 var(--signal)}
+.ar-add b{font-size:17px}.ar-add span{font-size:14px;color:var(--ink-2)}
 .mm-main{margin:14px 0 0}
 .mm-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .mm-top h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -3847,34 +3862,49 @@ function normView(n) {
 }
 /// Areas of life in Settings: each with its kind (and for a goal what and by when), and the mail
 /// accounts and calendars that belong to it, assigned right here.
-let areaEdit = null, areaConn = null, areaOpen = null;
+let areaEdit = null, areaConn = null;
+/// Settings → Areas (2026-12-22, founder: improve it, as Models): one card per area with its kind,
+/// what is in it (mandates, mail, calendars) and its connections; adding one is the last card.
+const AREA_ICON = {
+  personal: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/>',
+  family: '<circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.5"/><path d="M2.5 20c0-3.6 2.4-6 5.5-6s5.5 2.4 5.5 6M13 20c.3-3 1.6-5 3.5-5s3.5 2 3.5 5"/>',
+  company: '<rect x="4" y="4" width="10" height="16"/><path d="M14 9h6v11h-6M7 8h4M7 12h4M7 16h4"/>',
+  goal: '<path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/>',
+  other: '<circle cx="12" cy="12" r="7.5"/><path d="M8.5 12h7"/>',
+};
 async function areasCard() {
-  try { areaConn = await get('/api/connections'); } catch { areaConn = areaConn || {connections: []}; }
-  const form = (id, a) => `<div class="box" style="max-width:640px;margin-top:8px">
-      <p><label class="k">Name</label><input class="field" id="an" value="${esc(a.name || '')}" placeholder="e.g. Family, Company A, Move to Munich"></p>
-      <p><label class="k">Kind</label><select id="ak">${Object.entries(AREA_KIND).map(([k, l]) => `<option value="${k}" ${k === (a.kind || 'other') ? 'selected' : ''}>${l}</option>`).join('')}</select></p>
-      <div id="agoal" ${(a.kind || 'other') === 'goal' ? '' : 'hidden'}><p><label class="k">The goal</label><input class="field" id="ag" value="${esc(a.goal || '')}" placeholder="e.g. Moved to Munich, with a flat and the kids in school"></p>
-      <p><label class="k">By when</label><input class="field" type="date" id="au" value="${esc(a.until || '')}" style="max-width:200px"></p></div>
-      <p class="k" id="afam" ${(a.kind || 'other') === 'family' ? '' : 'hidden'}>Sharing with your family comes later: by invitation link, each signing in with a passkey (kernable kit).</p>
+  let o = {mandates: {}};
+  try { [areaConn, o] = await Promise.all([get('/api/connections'), get('/api/overview')]); } catch { areaConn = areaConn || {connections: []}; }
+  const form = (id, a) => `<div class="ar-form">
+      <p><label class="k" for="an">Name</label><input class="field" id="an" value="${esc(a.name || '')}" placeholder="e.g. Family, Company A, Move to Munich"></p>
+      <p><label class="k" for="ak">Kind</label><select id="ak">${Object.entries(AREA_KIND).map(([k, l]) => `<option value="${k}" ${k === (a.kind || 'other') ? 'selected' : ''}>${l}</option>`).join('')}</select></p>
+      <div id="agoal" ${(a.kind || 'other') === 'goal' ? '' : 'hidden'}><p><label class="k" for="ag">The goal</label><input class="field" id="ag" value="${esc(a.goal || '')}" placeholder="e.g. Moved to Munich, with a flat and the kids in school"></p>
+      <p><label class="k" for="au">By when</label><input class="field" type="date" id="au" value="${esc(a.until || '')}" style="max-width:200px"></p></div>
+      <p class="k" id="afam" ${(a.kind || 'other') === 'family' ? '' : 'hidden'}>Sharing with your family comes later: by invitation link, each signing in with a passkey.</p>
       <p class="acts"><button class="small" id="asave" data-area="${esc(id || '')}">${id ? 'Save' : 'Add area'}</button><button class="small quiet" id="acancel">Cancel</button><span class="err" id="amsg"></span></p></div>`;
   const conns = areaConn.connections || [];
-  const n = (k, one, many) => k === 0 ? 'no ' + one : k === 1 ? '1 ' + one : k + ' ' + many;
-  const row = (id, a) => {
+  const mandates = Object.values(o.mandates || {});
+  const card = (id, a) => {
     const mine = conns.filter(c => c.area === id);
-    const kind = AREA_KIND[a.kind] || a.kind;
-    const extra = [kind !== a.name ? kind : '', a.goal, a.until ? untilText(a) : ''].filter(Boolean).map(esc).join(' · ');
-    const open = areaOpen === id;
-    return `<div class="setrow line" data-areaopen="${esc(id)}"><b>${esc(a.name)}</b><span class="k fact">${extra ? extra + ' · ' : ''}${n(mine.filter(c => c.kind === 'mail').length, 'mail connection', 'mail connections')} · ${n(mine.filter(c => c.kind === 'calendar').length, 'calendar connection', 'calendar connections')}</span><span class="chev" aria-hidden="true">${open ? '⌄' : '›'}</span></div>${open ? detail(id, mine) : ''}`;
+    const k = a.kind || 'other', kind = AREA_KIND[k] || k;
+    const fig = (n, label) => `<div><b>${n}</b><span>${label}</span></div>`;
+    const nm = mandates.filter(m => m.space === id).length, mail = mine.filter(c => c.kind === 'mail').length, cal = mine.filter(c => c.kind !== 'mail').length;
+    if (areaEdit === id) return `<section class="ab-card ar-card"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${AREA_ICON[k] || AREA_ICON.other}</svg><div><b class="ar-name">${esc(a.name)}</b><span class="k">${esc(kind)}</span></div></div>${form(id, a)}</section>`;
+    return `<section class="ab-card ar-card ar-k-${k}">
+      <div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${AREA_ICON[k] || AREA_ICON.other}</svg><div><b class="ar-name">${esc(a.name)}</b><span class="k">${[kind.toLowerCase() === String(a.name).toLowerCase() ? '' : kind, a.until ? untilText(a) : ''].filter(Boolean).map(esc).join(' · ')}</span></div>
+        <button class="small quiet" type="button" data-areaedit="${esc(id)}">Change</button></div>
+      ${a.goal ? `<p class="ar-goal">${esc(a.goal)}</p>` : ''}
+      <div class="ab-figs ar-figs">${fig(nm, nm === 1 ? 'mandate' : 'mandates')}${fig(mail, 'mail')}${fig(cal, cal === 1 ? 'calendar' : 'calendars')}</div>
+      ${mine.length ? `<div class="ar-conns">${mine.map(c => `<a href="/settings/connections/${esc(c.id)}" data-go="/settings/connections/${esc(c.id)}"><span class="k">${c.kind === 'mail' ? 'Mail' : 'Calendar'}</span> ${esc(c.name)}${c.on ? '' : ' <span class="k">(off)</span>'}</a>`).join('')}</div>`
+        : `<p class="k ar-none">No connection yet. <a href="/settings/connections" data-go="/settings/connections">Add mail or a calendar</a></p>`}
+      ${k === 'personal' ? '<p class="ar-note">Health and feelings always stay here, whatever area a mandate belongs to.</p>' : ''}
+    </section>`;
   };
-  const detail = (id, mine) => `<div class="areacard" style="margin-top:-1px">
-      ${mine.map(c => `<div class="arow"><span class="k">${c.kind === 'mail' ? 'Mail' : 'Calendar'}</span><div><a href="/settings/connections/${esc(c.id)}" data-go="/settings/connections/${esc(c.id)}">${esc(c.name)}</a> <span class="k">· ${esc(connFact(c))}</span></div></div>`).join('') || '<p class="k" style="margin:0">No connection reads for this area yet.</p>'}
-      <p class="acts" style="margin:8px 0 0"><button class="small quiet" data-go="/settings/connections">Connections</button><button class="small quiet" data-areaedit="${esc(id)}">Rename or change its kind</button></p></div>`;
-  $('areas').innerHTML = '<div style="margin-top:10px">' + Object.entries(AREAS).map(([id, a]) => areaEdit === id ? form(id, a) : row(id, a)).join('') + '</div>'
-    + (areaEdit === '' ? form('', {kind: 'other'}) : '<p class="acts" style="margin-top:10px"><button class="small quiet" data-areaedit="">+ Add an area</button></p>');
+  const add = areaEdit === '' ? `<section class="ab-card ar-card"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${AREA_ICON.other}</svg><div><b class="ar-name">A new area</b><span class="k">who may see what</span></div></div>${form('', {kind: 'other'})}</section>`
+    : `<button class="ar-add" type="button" data-areaedit=""><b>+ Add an area</b><span>Family, a company, a goal like “Move to Munich”: each keeps its mandates, mail, calendars and what Zetlyn knows apart.</span></button>`;
+  $('areas').innerHTML = `<div class="ar-grid">${Object.entries(AREAS).map(([id, a]) => card(id, a)).join('')}${add}</div>`;
 }
 $('areas').addEventListener('click', async e => {
-  const ao2 = e.target.closest('[data-areaopen]');
-  if (ao2) { areaOpen = areaOpen === ao2.dataset.areaopen ? null : ao2.dataset.areaopen; areasCard(); return; }
   const ed = e.target.closest('[data-areaedit]');
   if (ed) { areaEdit = ed.dataset.areaedit; areasCard(); return; }
   if (e.target.id === 'acancel') { areaEdit = null; areasCard(); return; }

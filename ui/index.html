@@ -466,6 +466,7 @@ header{transition:opacity .5s}
 .mn-ehead p{margin:0;color:var(--ink-2);max-width:68ch}
 .mn-empty .fr-chat{margin-top:18px}
 .mn-down{margin:14px 0 0;font-size:14px;color:var(--ink-2)}
+#youbox.mn-empty{max-width:none}.wd-ehead{margin-bottom:18px}
 .mm-main{margin:14px 0 0}
 .mm-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .mm-top h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -903,7 +904,8 @@ header{transition:opacity .5s}
 <div id="worldhead"><h1>Your world</h1>
 <p class="lead" style="margin-top:0">What Zetlyn knows about you and your life, so it can take work off you. It learns from what you say and tells you each time. Knowing something never means acting on it: Zetlyn only acts for what you hand over. Everything stays on this computer, sealed; what you forget is erased for good.</p></div>
 <div id="worldtop">
-<div class="box" style="max-width:none"><label class="k" for="youtell">Tell Zetlyn something about you or your life</label><textarea id="youtell" placeholder="e.g. I'm on holiday from 22 Dec to 6 Jan. My tax advisor is Ms. Weber. I promised Mia to send her the report by Friday."></textarea><p class="acts"><button class="small" id="yougo">Tell</button><span class="k" id="youmsg"></span></p></div>
+<div class="box" style="max-width:none" id="youbox"><div class="mn-ehead wd-ehead" id="wdehead" hidden><svg viewBox="0 0 512 512" aria-hidden="true" id="wdlogo"></svg><div><h2>Zetlyn knows nothing about you yet</h2>
+<p>Tell it about the people, projects and promises in your life, or just talk to it. It notes what it learns and tells you each time; knowing something never means acting on it.</p></div></div><label class="k" for="youtell">Tell Zetlyn something about you or your life</label><textarea id="youtell" placeholder="e.g. I'm on holiday from 22 Dec to 6 Jan. My tax advisor is Ms. Weber. I promised Mia to send her the report by Friday."></textarea><p class="acts"><button class="small" id="yougo">Tell</button><span class="k" id="youmsg"></span></p></div>
 <div class="acts viewchips" id="worldviews"></div>
 </div>
 <div id="worldbody"></div>
@@ -1896,7 +1898,15 @@ async function youPage(thingId) {
     const open = g.filter(t => !FINISHED.includes(t.state)), done = g.filter(t => FINISHED.includes(t.state));
     return g.length ? `<div class="overline" style="margin:22px 0 4px">${esc(label)} · ${open.length}</div>${open.map(thingRow).join('')}${done.length ? `<details><summary class="k">${done.length} finished</summary>${done.map(thingRow).join('')}</details>` : ''}` : '';
   }).join('') || `<p class="k" style="margin-top:18px">${worldView ? `Nothing in “${esc(worldView)}” yet. <a href="/world" data-go="/world">Show all</a>` : 'Nothing yet. Tell Zetlyn above about the people, projects and promises in your life, or just talk to it: it notes them and tells you.'}</p>`;
-  await aboutYou();
+  const known = await aboutYou();
+  // Nothing known yet (2026-12-22, founder: an empty page must say so clearly, as Mandates does):
+  // the tell box becomes a card with a heading, the empty lists step aside.
+  const empty = !worldView && !WORLD.things.length && known === 0;
+  $('wdehead').hidden = !empty;
+  if (empty && !$('wdlogo').innerHTML) $('wdlogo').innerHTML = frMark();
+  $('youbox').classList.toggle('ab-card', empty); $('youbox').classList.toggle('mn-empty', empty);
+  $('worldviews').hidden = empty; $('aboutyou').hidden = empty;
+  if (empty) $('worldbody').innerHTML = '';
 }
 /// One thing on its own page: what it is, its state, views, area, links and the mandates for it.
 /// A thing as a matter (PRODUCT.md §7.1): the same six questions for anything, the attention
@@ -1997,7 +2007,7 @@ async function aboutYou() {
   try { list = await get('/api/you'); } catch (e) { $('youlist').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const aOf = st => (st.area === 'personal' || !st.area) ? 'default' : st.area;
   list = list.filter(st => inArea(aOf(st)));
-  if (!list.length) { $('youlist').innerHTML = '<p class="k" style="margin-top:8px">Nothing yet.</p>'; return; }
+  if (!list.length) { $('youlist').innerHTML = '<p class="k" style="margin-top:8px">Nothing yet.</p>'; return 0; }
   const row = st => youEdit === st.id
     ? `<div class="stmt"><textarea id="stmtfix">${esc(st.text)}</textarea><div class="acts" style="margin-top:6px"><button class="small" data-stmtsave="${esc(st.id)}">Save</button><button class="small quiet" data-stmtcancel="1">Cancel</button></div></div>`
     : `<div class="stmt"><div style="flex:1;min-width:0">${st.sensitive ? '<span title="Sensitive: stays in your personal area">🔒 </span>' : ''}${esc(st.text)}${st.state === 'new' ? ' <span class="state you">new</span>' : ''}

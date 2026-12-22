@@ -330,6 +330,10 @@ details.dbg>summary{font:11.5px var(--mono);color:var(--ink-2)}
 :root{--mark:#000}
 @media (prefers-color-scheme:dark){:root{--mark:#fff}}
 body.fr-arriving header{opacity:0}
+/* during the setup no bar at the top: only the logo (founder, 2026-12-22) */
+body.fr-setup header{background:transparent;border-bottom-color:transparent;position:static}
+body.fr-setup header>:not(.brand){display:none!important}
+body.fr-setup header .brand{pointer-events:none}
 header{transition:opacity .5s}
 .fr{text-align:center;display:flex;flex-direction:column;align-items:center;padding:12px 0 30px}
 .fr h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;letter-spacing:-.04em;margin:0 0 10px}
@@ -391,8 +395,14 @@ header{transition:opacity .5s}
 .fr-line{font-size:clamp(26px,3.6vw,40px);line-height:1.1;letter-spacing:-.035em;font-weight:750;margin:18px 0 4px}
 .fr-line2{font-size:17px;color:var(--ink-2);margin:0;min-height:1.5em}
 .fr-fade{animation:frin .5s both}
+.fr-out{opacity:0;transition:opacity .26s ease-in}
+#frscene,#frline,#frline2,#frmore{transition:opacity .26s ease-in}
 .fr-nav{display:flex;align-items:center;gap:14px;margin-top:18px}
 .fr-nav .a{width:44px;height:44px;padding:0;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:18px}
+/* "click me": the way on lights up a few times, then stays marked */
+.fr-hint{border-color:var(--signal)!important;animation:frhint 1.6s ease-in-out 4}
+.fr-nav .a.fr-hint{color:var(--signal)}
+@keyframes frhint{0%{box-shadow:0 0 0 0 var(--signal)}70%{box-shadow:0 0 0 10px transparent}100%{box-shadow:0 0 0 0 transparent}}
 .fr-dots{display:flex;gap:8px}
 .fr-dots button{width:12px;height:12px;border-radius:50%;border:0;padding:0;background:var(--line);min-height:0}
 .fr-dots button.on{background:var(--ink)}
@@ -900,7 +910,7 @@ function show(view) {
   document.querySelector('.mainnav').hidden = view === 'setup';
   if (current.view !== view) clearTimeout(timer);
   current.view = view;
-  if (view !== 'setup') document.body.classList.remove('fr-arriving');
+  if (view !== 'setup') document.body.classList.remove('fr-arriving', 'fr-setup');
   const blocked = view === 'setup';
   if (blocked) $('pagecrumbs').hidden = true;
   $('tell').disabled = blocked; $('tellbtn').disabled = blocked;
@@ -1051,9 +1061,20 @@ const FR_SCENES = [
   }},
 ];
 const FR_ROAD = 'M10 30 C120 6 180 54 290 30 S470 6 580 30 S760 54 850 30';
+/// A new picture: the old one and its sentence fade out, then the new ones fade in.
+let frSwap = 0;
 function frPick(i) {
   if (!$('frscene')) return;
-  frScene = (i + FR_SCENES.length) % FR_SCENES.length;
+  const next = (i + FR_SCENES.length) % FR_SCENES.length;
+  const parts = ['frscene', 'frline', 'frline2', 'frmore'].map(id => $(id)).filter(Boolean);
+  clearTimeout(frSwap);
+  if (!$('frscene').firstElementChild || frStill()) return frShow(next);
+  parts.forEach(e => e.classList.add('fr-out'));
+  frSwap = setTimeout(() => { frShow(next); parts.forEach(e => e.classList.remove('fr-out')); }, 260);
+}
+function frShow(i) {
+  if (!$('frscene')) return;
+  frScene = i;
   const s = FR_SCENES[frScene];
   $('frscene').innerHTML = `<svg class="fr-svg fr-fade" viewBox="0 0 800 420" role="img" aria-label="${esc(s.line + ' ' + s.line2)}">${s.svg()}</svg>`;
   $('frline').textContent = s.line; $('frline2').textContent = s.line2;
@@ -1061,10 +1082,10 @@ function frPick(i) {
   $('frleavesbox').innerHTML = '';
   $('frmore').innerHTML = s.leaves ? '<button class="fr-linkish" id="frleavesbtn" type="button">What exactly leaves?</button>' : '';
   if ($('frleavesbtn')) $('frleavesbtn').onclick = () => { clearTimeout(frAuto); $('frmore').innerHTML = ''; $('frleavesbox').innerHTML = leavesBox(); };
-  $('frline').classList.remove('fr-fade'); void $('frline').offsetWidth; $('frline').classList.add('fr-fade');
   [...$('frdots').children].forEach((x, k) => x.classList.toggle('on', k === frScene));
-  clearTimeout(frAuto);
-  if (!frStill()) frAuto = setTimeout(() => { if (current.view === 'setup') frPick(frScene + 1); }, 7500);
+  // The pictures turn only when you click (founder, 2026-12-22); on the last one, the way on lights up.
+  const last = frScene === FR_SCENES.length - 1, on = document.querySelector('#frstory .acts [data-go="/setup/model"]');
+  if (on) on.classList.toggle('fr-hint', last);
 }
 
 /// The first read, in the check: the model reads the sample bill (model::TEST_BILL), the fields
@@ -1180,6 +1201,7 @@ function frChosen(d) {
 
 async function setupFlow(step) {
   show('setup'); frClear(); frBare(true);
+  document.body.classList.add('fr-setup');
   const i = SETUP_STEPS.findIndex(s => s[0] === step);
   if (i < 0) return go('/setup', true);
   let d;
@@ -1209,10 +1231,12 @@ function frHow(d, m, bar) {
     <div class="fr-nav"><button class="a" id="frprev" type="button" aria-label="Previous picture">‹</button><div class="fr-dots" id="frdots">${FR_SCENES.map((_, i) => `<button type="button" data-frs="${i}" aria-label="Picture ${i + 1}"></button>`).join('')}</div><button class="a" id="frnext" type="button" aria-label="Next picture">›</button></div></div>
     <p class="fr-mini" id="frmini"></p>
     <p class="acts" style="justify-content:center;margin-top:14px">${frBack()}<button class="big" type="button" data-go="/setup/model">Next: your language model</button></p></div>`;
-  $('frprev').onclick = () => frPick(frScene - 1);
-  $('frnext').onclick = () => frPick(frScene + 1);
-  $('frdots').onclick = e => { const x = e.target.closest('[data-frs]'); if (x) frPick(+x.dataset.frs); };
+  const used = () => $('frnext').classList.remove('fr-hint');
+  $('frprev').onclick = () => { used(); frPick(frScene - 1); };
+  $('frnext').onclick = () => { used(); frPick(frScene + 1); };
+  $('frdots').onclick = e => { const x = e.target.closest('[data-frs]'); if (x) { used(); frPick(+x.dataset.frs); } };
   frPick(frScene);
+  if (frScene < FR_SCENES.length - 1) frLater(() => $('frnext')?.classList.add('fr-hint'), 1800);
   const tick = async () => {
     if (!$('frmini')) return;
     let d2; try { d2 = await get('/api/model'); } catch { return; }
@@ -1412,6 +1436,7 @@ async function frDone(d, m, bar) {
 /// Settings → Model: the same model list; a new model is tested before Zetlyn uses it.
 async function modelSettings() {
   show('setup'); frClear();
+  document.body.classList.remove('fr-setup');
   $('setup-title').hidden = false; $('setup-lead').hidden = false; $('setuplegal').hidden = true;
   $('setup-title').textContent = 'Change the model';
   $('setup-lead').textContent = 'Choose another language model. Zetlyn tests it on the sample bill before it uses it.';

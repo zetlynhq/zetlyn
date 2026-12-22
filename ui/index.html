@@ -28,6 +28,8 @@
 }}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+/* The scrollbar's room is always kept: a long page and a short one stay exactly as wide (founder, 2026-12-22). */
+html{scrollbar-gutter:stable}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
 /* Long paths and addresses wrap instead of widening the page; on a phone a wide table scrolls
    within itself (found by the smoke test, 2026-12-21). */
@@ -922,8 +924,8 @@ function crumbs(parts, to) {
   const n = parts.length;
   // Also on the page itself: the dock is closed most of the time.
   const pc = $('pagecrumbs');
-  // Every page shows where you are, Today alone excepted (it is the start).
-  pc.hidden = n === 0 || (n === 1 && parts[0].go === '/');
+  // Every page shows where you are, Today too (founder, 2026-12-22).
+  pc.hidden = n === 0;
   pc.innerHTML = parts.map((p, i) => i === n - 1 || !p.go
       ? `<span class="here" aria-current="page">${esc(p.label)}</span>`
       : `<a href="${esc(p.go)}" data-go="${esc(p.go)}">${esc(p.label)}</a><span aria-hidden="true">›</span>`).join('');

@@ -633,6 +633,25 @@ exist); it is now sorted out. Checked: 94 unit tests (a fake IMAP server records
 and `tests/connections-e2e.py`, 15 checks against a fake server and link with made-up mail.
 Not checked: a real Gmail or iCloud account (needs the founder's app password).
 
+**The model step: only a model that works, also in the cloud** (2026-12-22, founder: "Next only
+with a valid, working model"; a simple invisible technical test there, the bill later in the check;
+cloud models in the setup, with a warning).
+- Technical test (`model::ping`, `POST /api/model/ping`): one tiny request with nothing of the
+  person in it; the card says "Checking that it works…", then "✓ Works", and only then Next.
+- Cloud models (`cloud.rs`): OpenAI, Anthropic, Mistral with the person's API key. The key is
+  checked with the provider (it lists the account's models), then kept sealed in
+  `data/secrets.sealed` (`cloud:<provider>`), never shown again, sent only to that provider; a fast
+  model is suggested. "Use this model" needs a ticked consent: what Zetlyn reads (mails,
+  documents, calendar) is sent to the provider, and "everything stays on this computer" no longer
+  holds. The server refuses a cloud model without it; the model is recorded with the data rule
+  `leaves-this-computer`. Requests keep Ollama's shape inside Zetlyn and are translated (JSON mode,
+  the schema in the instructions). The heading, Done, Settings → Models, the agent overview and
+  "What leaves this computer" name the provider. No OAuth: the providers offer none for other apps
+  to use a subscription. Claude Code as a model waits until Anthropic's terms are checked.
+- Tested against a stand-in for the three providers (`ZETLYN_CLOUD_BASE`, tests only): keys,
+  model lists, technical tests, the consent rule, the formats; a made-up key at the real OpenAI is
+  refused with a clear message. Not yet with a real key and real model.
+
 **The setup, one step after the other** (2026-12-22, founder: "a clearly defined linear flow";
 decided: the model starts downloading at Hello, the optional models on one page, one visible test
 per model, a slim step bar). Each step has its own address; reload, back and forward work, and a

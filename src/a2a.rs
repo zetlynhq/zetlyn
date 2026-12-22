@@ -582,7 +582,11 @@ pub async fn overview(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
     let o = crate::domain::overview(z).await.unwrap_or(Value::Null);
     let model = o["spaces"]["default"]["model"]["model"].as_str().unwrap_or("").to_string();
     // A built-in model by its name, not its id.
-    let model = crate::llm::choice(&model).map(|c| format!("{} (built in)", c.name)).unwrap_or(model);
+    let model = match (crate::llm::choice(&model), crate::cloud::split(&model)) {
+        (Some(c), _) => format!("{} (built in)", c.name),
+        (None, Some((p, id))) => format!("{id} (in the cloud, {})", crate::cloud::name(p)),
+        _ => model,
+    };
     let public = crate::portrait::view(z).await.ok().map(|p| p.portraits.values().filter(|x| x.published.is_some()).map(|x| format!("{}/p/{}", x.set.server.trim_end_matches('/'), x.set.handle)).collect::<Vec<_>>()).unwrap_or_default();
     let reach = if public.is_empty() {
         "this computer only (loopback); everyone else through your public agent, once you publish a profile (Settings → Public agent)".to_string()

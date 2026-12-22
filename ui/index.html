@@ -374,6 +374,11 @@ header{transition:opacity .5s}
 .fr-mlist{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 .fr-mrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .fr-mrow:last-child{border-bottom:0}.fr-mrow.on b{color:var(--signal)}
+.fr-cloudhead{margin:16px 0 2px;padding-top:10px;border-top:2px solid var(--signal);font-size:14px;color:var(--signal)}.fr-cloudhead b{color:var(--signal)}
+.fr-crow2{align-items:flex-start}
+.fr-cform select,.fr-cform input{width:min(420px,100%)}
+.fr-consent{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start;padding:10px 12px;border:1px solid var(--signal);background:var(--wash);font-size:14px;cursor:pointer}
+.fr-consent input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--signal)}
 .fr-abil{width:min(720px,100%);margin:22px auto 0;display:grid;gap:10px;text-align:left}
 .fr-arow{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:start;border:1px solid var(--line);background:var(--card);padding:14px 16px;cursor:pointer}
 .fr-arow:has(input:checked){border-color:var(--ink)}
@@ -485,6 +490,7 @@ header{transition:opacity .5s}
 .lv .when{margin-left:8px;font-size:12px;padding:1px 7px;border:1px solid var(--line);color:var(--ink-2);white-space:nowrap}
 .lv p{margin:3px 0 0;font-size:13.5px;line-height:1.45;color:var(--ink-2)}
 .lv.no svg{stroke:var(--good)}.lv.no .when{border-color:var(--good);color:var(--good)}
+.lv.warn svg{stroke:var(--signal)}.lv.warn .when{border-color:var(--signal);color:var(--signal)}.lv.warn b{color:var(--signal)}
 @media (prefers-reduced-motion:reduce){.fr *,.fr *::before,.fr *::after,#frlogo,header{animation-duration:.001s!important;animation-iteration-count:1!important;animation-delay:0s!important;transition:none!important}}
 </style>
 </head>
@@ -958,9 +964,21 @@ const LEAVE_ICON = {
   relay: '<circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><rect x="9" y="8" width="6" height="8" rx="1"/><path d="M7.5 12H9m6 0h1.5"/>',
   agents: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-3 2-5 5-5s5 2 5 5m-2-5c1-.6 2-1 3-1 3 0 5 2 5 5"/>',
   none: '<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.6 1.5A3.3 3.3 0 0 0 7 18z"/>',
 };
-function leavesBox() {
-  const leaves = LEAVES.map(([ic, t, d, when, cls]) => `<div class="lv${cls ? ' ' + cls : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${LEAVE_ICON[ic]}</svg><div><b>${esc(t)}</b><span class="when">${esc(when)}</span><p>${esc(d)}</p></div></div>`).join('');
+/// Cloud models (2026-12-22): provider ids and names; a model `<provider>/<id>` runs there.
+const CLOUD = {openai: 'OpenAI', anthropic: 'Anthropic', mistral: 'Mistral'};
+const cloudOf = id => { const p = String(id || '').split('/')[0]; return CLOUD[p] && String(id).includes('/') ? p : ''; };
+/// The provider name of the cloud model in use (or chosen in the setup), '' if the model is local.
+let CLOUD_NOW = '';
+function cloudNow(d) {
+  const sp = d && d.space, p = sp && sp.data_rule === 'leaves-this-computer' ? sp.provider : cloudOf(setupState.chosen);
+  CLOUD_NOW = CLOUD[p] || '';
+  return CLOUD_NOW;
+}
+function leavesBox(cloud = CLOUD_NOW) {
+  const list = cloud ? [['cloud', 'Everything Zetlyn reads', `Goes to ${cloud} to be read: your language model is in the cloud. Choose a model on this computer in Settings → Model to stop it.`, 'while it is in use', 'warn'], ...LEAVES] : LEAVES;
+  const leaves = list.map(([ic, t, d, when, cls]) => `<div class="lv${cls ? ' ' + cls : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${LEAVE_ICON[ic]}</svg><div><b>${esc(t)}</b><span class="when">${esc(when)}</span><p>${esc(d)}</p></div></div>`).join('');
   return `<div class="lvbox"><div class="lvhead"><b>Everything stays on this computer, except:</b><span>Checked against Zetlyn’s code. Nothing else goes out.</span></div><div class="lvgrid">${leaves}</div></div>`;
 }
 function legalLine() {
@@ -1079,7 +1097,8 @@ function frShow(i) {
   frScene = i;
   const s = FR_SCENES[frScene];
   $('frscene').innerHTML = `<svg class="fr-svg fr-fade" viewBox="0 0 800 420" role="img" aria-label="${esc(s.line + ' ' + s.line2)}">${s.svg()}</svg>`;
-  $('frline').textContent = s.line; $('frline2').textContent = s.line2;
+  $('frline').textContent = s.line;
+  $('frline2').textContent = s.leaves && CLOUD_NOW ? `Your data stays here. Only what your cloud model reads goes to ${CLOUD_NOW}.` : s.line2;
   // "Everything stays on this computer": what exactly leaves, right where the question comes up.
   $('frleavesbox').innerHTML = '';
   $('frmore').innerHTML = s.leaves ? '<button class="fr-linkish" id="frleavesbtn" type="button">What exactly leaves?</button>' : '';
@@ -1161,6 +1180,7 @@ frTiles();
 function modelReady(m) {
   const sp = m.space;
   if (!sp) return {ok:false, why:'no model yet'};
+  if (CLOUD[sp.provider]) return (m.cloud || []).some(c => c.id === sp.provider && c.has_key) ? {ok:true} : {ok:false, why:`Its API key for ${CLOUD[sp.provider]} is gone.`};
   if (sp.provider === 'builtin') {
     const x = (m.status.builtin?.models || []).find(b => b.id === sp.model);
     return x?.present ? {ok:true} : {ok:false, why:'Its model file is no longer on this computer.'};
@@ -1195,10 +1215,16 @@ function frChosen(d) {
   const id = setupState.chosen || (pull.running && pull.model) || d.space?.model || bi.recommended;
   const pulling = !!pull.running && pull.model === id;
   const failed = !pull.running && pull.model === id && pull.error && pull.error !== 'stopped' ? pull.error : '';
+  const works = (setupState.works || {})[id] || null;
+  const cp = cloudOf(id);
+  if (cp) {
+    const has = (d.cloud || []).some(c => c.id === cp && c.has_key);
+    return {id, builtin: false, cloud: cp, provider: CLOUD[cp], name: id.slice(cp.length + 1), ready: has, pulling: false, failed: '', pull, works};
+  }
   const b = bi.models.find(x => x.id === id);
-  if (b) return {id, builtin: true, name: b.name, size: b.size, license: b.license, present: b.present, from_ollama: b.from_ollama, recommended: id === bi.recommended, ready: b.present && !pulling, pulling, failed, pull};
+  if (b) return {works, id, builtin: true, name: b.name, size: b.size, license: b.license, present: b.present, from_ollama: b.from_ollama, recommended: id === bi.recommended, ready: b.present && !pulling, pulling, failed, pull};
   const inOllama = s.running && s.models.some(x => x.name === id);
-  return {id, builtin: false, name: id, ready: inOllama && !pulling, pulling, failed, pull, inOllama};
+  return {id, builtin: false, name: id, ready: inOllama && !pulling, pulling, failed, pull, inOllama, works};
 }
 
 async function setupFlow(step) {
@@ -1210,7 +1236,8 @@ async function setupFlow(step) {
   try { d = await get('/api/model'); } catch (e) { $('setup-body').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const m = frChosen(d);
   // A step needs what came before it.
-  if (step === 'check' && !m.ready) return go('/setup/model', true);
+  if (step === 'check' && !(m.ready && m.works?.ok)) return go('/setup/model', true);
+  cloudNow(d);
   if (step === 'done' && !d.space) return go('/setup/check', true);
   if (location.pathname !== setupPath(step)) return;
   ({'': frArrival, 'how-it-works': frHow, model: frModel, abilities: frAbilities, check: frCheck, done: frDone})[step](d, m, i ? stepBar(i) : '');
@@ -1255,7 +1282,7 @@ function frHow(d, m, bar) {
 /// 3. The language model: what it is, how far it is, and the choice.
 function frModel(d, m, bar) {
   $('setup-body').innerHTML = `<div class="fr" id="frmodel">${bar}<h1>Your language model</h1>
-    <p class="sub">It reads, sorts and writes for you, here on this computer.</p>
+    <p class="sub" id="frmsub">${m.cloud ? `It reads, sorts and writes for you, <b style="color:var(--signal)">in the cloud, at ${esc(m.provider)}</b>.` : 'It reads, sorts and writes for you, here on this computer.'}</p>
     <div class="fr-mcard" id="frmcard"></div>
     <p class="acts" style="justify-content:center;margin-top:22px">${frBack()}<button class="big" type="button" id="frmnext">Next: more abilities</button></p></div>`;
   $('frmnext').onclick = () => go('/setup/abilities');
@@ -1266,13 +1293,17 @@ function frModelPanel(box, d, m, again) {
   const s = d.status, bi = s.builtin;
   const p = m.pull || {}, pct = p.total ? Math.min(100, Math.round(p.completed / p.total * 100)) : 0;
   const checking = (p.status || '').startsWith('checking');
-  const kind = m.builtin ? 'built into Zetlyn' : 'through Ollama';
-  const state = m.ready ? `<span class="fr-ok">✓ Ready, on this computer</span>`
+  const kind = m.cloud ? `in the cloud, ${m.provider}` : m.builtin ? 'built into Zetlyn' : 'through Ollama';
+  // The technical test: once the model is here, one tiny request; Next waits for "Works".
+  const w = m.works;
+  const state = m.ready && w?.ok ? `<span class="fr-ok">✓ Works${m.cloud ? ` · what Zetlyn reads goes to ${esc(m.provider)}` : ', on this computer'}</span>`
+    : m.ready && w && !w.ok ? `<span class="err">It does not answer as it should: ${esc(w.error || '')}</span>`
+    : m.ready ? `<span>Checking that it works…</span>`
     : m.pulling ? `<span>${checking ? 'Checking Ollama’s copy: nothing is downloaded' : `Downloading · ${gb(p.completed)} of ${gb(p.total)}`} · ${pct}%</span>`
     : m.failed ? `<span class="err">It stopped: ${esc(m.failed)}</span>`
     : m.builtin ? `<span>${m.from_ollama ? 'In Ollama: nothing to download' : `Not here yet · ${(m.size / 1e9).toFixed(1)} GB to download, once`}</span>`
     : `<span>${s.running ? 'Not in Ollama yet: Ollama downloads it' : 'Ollama is not running'}</span>`;
-  const act = m.ready || m.pulling ? '' : `<button class="small" type="button" id="frmget">${m.failed ? 'Try again' : m.builtin && m.from_ollama ? 'Use Ollama’s copy' : 'Get it'}</button>`;
+  const act = m.ready && w && !w.ok ? `<span><button class="small" type="button" id="frmping">Try again</button></span>` : m.ready || m.pulling ? '' : `<button class="small" type="button" id="frmget">${m.failed ? 'Try again' : m.builtin && m.from_ollama ? 'Use Ollama’s copy' : 'Get it'}</button>`;
   const rows = bi.models.map(x => {
     const on = x.id === m.id;
     const what = x.present ? 'here' : x.from_ollama ? 'in Ollama: nothing to download' : `${(x.size / 1e9).toFixed(1)} GB`;
@@ -1283,14 +1314,62 @@ function frModelPanel(box, d, m, again) {
     : !s.running ? `<div class="fr-mrow"><div><b>Through Ollama</b><div class="k">Ollama is installed but not running.</div></div><button class="small quiet" type="button" id="frostart">Start Ollama</button></div>`
     : s.models.length ? '<div class="k" style="margin:14px 0 2px;font-weight:600">Through Ollama</div>' + s.models.map(x => { const on = x.name === m.id; return `<div class="fr-mrow${on ? ' on' : ''}"><div><b>${esc(x.name)}</b><div class="k">${gb(x.size)} · in Ollama</div></div>${on ? '<span class="k">chosen</span>' : `<button class="small quiet" type="button" data-frpick="${esc(x.name)}">Use this</button>`}</div>`; }).join('')
     : `<div class="fr-mrow"><div><b>Through Ollama</b><div class="k">Ollama is running, with no models yet.</div></div></div>`;
+  const cloudRows = Object.entries(CLOUD).map(([p, n]) => {
+    const has = (d.cloud || []).some(c => c.id === p && c.has_key);
+    return `<div class="fr-mrow fr-crow2" data-cloud="${p}"><div style="flex:1"><b>${esc(n)}</b> <span class="k">· with your API key${has ? ' · key kept, sealed' : ''}</span><div class="fr-cform" id="frcf-${p}" hidden></div></div>
+      <span>${has ? `<button class="small quiet" type="button" data-cforget="${p}">Forget key</button> ` : ''}<button class="small quiet" type="button" data-copen="${p}">${has ? 'Choose a model' : 'Add a key'}</button></span></div>`;
+  }).join('');
   box.innerHTML = `<div class="fr-mhead"><div><b>${esc(m.name)}</b> <span class="k">· ${kind}${m.recommended ? ' · recommended for this computer' : ''}</span>
       ${m.builtin ? `<div class="k">${licenseLink(m.license)}</div>` : ''}</div><button class="small quiet" type="button" id="frmchange" aria-expanded="false">Change</button></div>
     <svg class="fr-road" viewBox="0 0 860 60" preserveAspectRatio="none" aria-hidden="true"><path d="${FR_ROAD}" style="fill:none;stroke:var(--line);stroke-width:10;stroke-linecap:round"/><path id="frmroad" d="${FR_ROAD}" style="fill:none;stroke:var(--signal);stroke-width:10;stroke-linecap:round"/></svg>
     <div class="fr-mstate">${state}${act}</div>
-    <div class="fr-mlist" id="frmlist" hidden><div class="k" style="margin-bottom:6px">Zetlyn is tested with Qwen3; other models may read less reliably.</div>${rows}${ollama}</div>`;
+    <div class="fr-mlist" id="frmlist" hidden><div class="k" style="margin-bottom:6px">Zetlyn is tested with Qwen3; other models may read less reliably.</div>${rows}${ollama}
+      <div class="fr-cloudhead"><b>In the cloud</b> · what Zetlyn reads leaves this computer</div>${cloudRows}</div>`;
   const road = $('frmroad'), len = road.getTotalLength();
   road.style.strokeDasharray = len; road.style.strokeDashoffset = len * (1 - (m.ready ? 1 : m.pulling ? pct / 100 : 0));
-  if ($('frmnext')) { $('frmnext').disabled = !m.ready; $('frmnext').title = m.ready ? '' : 'When the model is here'; }
+  if (m.cloud) box.querySelector('.fr-road').style.display = 'none';
+  if ($('frmnext')) { $('frmnext').disabled = !(m.ready && w?.ok); $('frmnext').title = m.ready && w?.ok ? '' : 'When the model works'; }
+  const ping = async () => {
+    setupState.pinging = m.id;
+    let t;
+    try { t = await post('/api/model/ping', {model: m.id}); } catch (e) { t = {ok: false, error: e.message}; }
+    setupState.works = {...(setupState.works || {}), [m.id]: t};
+    setupState.pinging = null;
+    if (box.isConnected) again();
+  };
+  if (m.ready && !w && setupState.pinging !== m.id) ping();
+  if ($('frmping')) $('frmping').onclick = () => { delete (setupState.works || {})[m.id]; again(); };
+  // In the cloud: a key (checked by the provider, then kept sealed), a model, the consent.
+  box.querySelectorAll('[data-cforget]').forEach(x => x.onclick = async () => { try { await post('/api/model/cloud/forget', {provider: x.dataset.cforget}); } catch (e) { say(e.message); } again(); });
+  box.querySelectorAll('[data-copen]').forEach(x => x.onclick = async () => {
+    const p = x.dataset.copen, f = $('frcf-' + p);
+    f.hidden = !f.hidden; if (f.hidden) return;
+    const has = (d.cloud || []).some(c => c.id === p && c.has_key);
+    const pick = r => {
+      f.innerHTML = `<p style="margin:10px 0 6px"><label class="k" for="frcm-${p}">Model</label><br><select id="frcm-${p}" class="field">${r.models.map(o => `<option value="${esc(o.id)}" ${o.id === r.suggest ? 'selected' : ''}>${esc(o.name)}${o.id === r.suggest ? ' (fast, suggested)' : ''}</option>`).join('')}</select></p>
+        <label class="fr-consent"><input type="checkbox" id="frcc-${p}"> <span>I understand: what Zetlyn reads (mails, documents, calendar) is sent to ${esc(CLOUD[p])} to be read, and is subject to ${esc(CLOUD[p])}’s terms there. “Everything stays on this computer” no longer holds while this model is in use.</span></label>
+        <p class="acts" style="margin:10px 0 0"><button class="small" type="button" id="frcu-${p}" disabled>Use this model</button></p>`;
+      $('frcc-' + p).onchange = () => { $('frcu-' + p).disabled = !$('frcc-' + p).checked; };
+      $('frcu-' + p).onclick = async () => {
+        const id = `${p}/${$('frcm-' + p).value}`;
+        setupState.chosen = id; setupState.consent = {...(setupState.consent || {}), [p]: true};
+        await frStopOther(id);
+        again();
+      };
+    };
+    if (has) {
+      f.innerHTML = '<p class="k">Asking ' + esc(CLOUD[p]) + ' for your models…</p>';
+      try { pick(await post('/api/model/cloud/models', {provider: p})); } catch (e) { f.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
+      return;
+    }
+    f.innerHTML = `<p style="margin:10px 0 6px"><label class="k" for="frck-${p}">Your ${esc(CLOUD[p])} API key</label><br><input class="field" type="password" id="frck-${p}" autocomplete="off" spellcheck="false" placeholder="paste it here"></p>
+      <p class="acts" style="margin:0"><button class="small" type="button" id="frcs-${p}">Check the key</button><span class="k">It is kept sealed on this computer, never shown again, and sent only to ${esc(CLOUD[p])}.</span></p><div id="frce-${p}"></div>`;
+    $('frcs-' + p).onclick = async () => {
+      $('frcs-' + p).disabled = true; $('frce-' + p).innerHTML = '<p class="k">Checking with ' + esc(CLOUD[p]) + '…</p>';
+      try { const r = await post('/api/model/cloud/key', {provider: p, key: $('frck-' + p).value}); pick(r); }
+      catch (e) { $('frce-' + p).innerHTML = '<p class="err">' + esc(e.message) + '</p>'; $('frcs-' + p).disabled = false; }
+    };
+  });
   $('frmchange').onclick = () => { const l = $('frmlist'); l.hidden = !l.hidden; $('frmchange').setAttribute('aria-expanded', String(!l.hidden)); };
   if ($('frmget')) $('frmget').onclick = async () => { $('frmget').disabled = true; await frPull(m.id); again(); };
   if ($('frostart')) $('frostart').onclick = async () => { $('frostart').disabled = true; try { await post('/api/model/start'); } catch (e) { say(e.message); } setTimeout(again, 2000); };
@@ -1358,7 +1437,7 @@ async function frCheck(d, m, bar) {
   frRead(m, null, $('frbill'));
   // The language model's test (it also makes it the model Zetlyn uses).
   if (!setupState.check.main || setupState.check.main.model !== m.id || !setupState.check.main.ok) {
-    try { setupState.check.main = await post('/api/model/use', {model: m.id}); }
+    try { setupState.check.main = await post('/api/model/use', {model: m.id, consent: !!(m.cloud && (setupState.consent || {})[m.cloud])}); }
     catch (e) { setupState.check.main = {ok: false, model: m.id, error: e.message}; }
     if (setupState.check.main.ok) modelSet = true;
   }
@@ -1417,12 +1496,12 @@ async function frCheck(d, m, bar) {
 
 /// 6. Done: what is ready, where to change it, and Today.
 async function frDone(d, m, bar) {
-  $('setuplegal').hidden = false;
+  $('setuplegal').innerHTML = legalLine(cloudNow(d)); $('setuplegal').hidden = false;
   let st = {};
   try { st = await abilityStates(); } catch {}
   const sp = d.space || {};
   const items = [
-    ['Language model', `${esc((d.status.builtin.models.find(x => x.id === sp.model) || {name: sp.model}).name)}, ${sp.provider === 'builtin' ? 'built in' : 'through Ollama'} · ${esc(String(sp.tokens_per_second || ''))} tokens per second`, true],
+    ['Language model', `${esc((d.status.builtin.models.find(x => x.id === sp.model) || {name: sp.model.replace(/^[a-z]+\//, '')}).name)}, ${CLOUD[sp.provider] ? `in the cloud, ${esc(CLOUD[sp.provider])}: what Zetlyn reads goes there` : sp.provider === 'builtin' ? 'built in' : 'through Ollama'}${CLOUD[sp.provider] ? '' : ` · ${esc(String(sp.tokens_per_second || ''))} tokens per second`}`, true],
     ['Search by meaning', st.search?.here ? 'on' : 'off: searches by words', !!st.search?.here],
     ['Text recognition', st.ocr?.here ? 'on: reads scans and photos' : 'off: scans are not read', !!st.ocr?.here],
     ['Spelling helper', st.spell?.here ? 'on' : 'off', !!st.spell?.here],
@@ -1455,7 +1534,7 @@ async function modelSettings() {
   if ($('frmuse')) $('frmuse').onclick = async () => {
     $('frmuse').disabled = true; $('frmusemsg').textContent = 'Reading the sample bill…';
     let t;
-    try { t = await post('/api/model/use', {model: m.id}); } catch (e) { t = {ok: false, error: e.message}; }
+    try { t = await post('/api/model/use', {model: m.id, consent: !!(m.cloud && (setupState.consent || {})[m.cloud])}); } catch (e) { t = {ok: false, error: e.message}; }
     $('frmusemsg').textContent = t.ok ? `It read the bill right in ${t.seconds.toFixed(1)} s. Zetlyn uses ${m.name} from now on.` : `The test did not pass: ${t.error}`;
     if (t.ok) { setupState.chosen = null; say(`Zetlyn uses ${m.name} from now on.`); } else $('frmuse').disabled = false;
   };
@@ -3736,9 +3815,9 @@ function modelCard() {
     const sp = m.space;
     if (!sp) { $('modelcard').innerHTML = '<div class="problem">No model yet. <button class="small" data-go="/setup">Set it up</button></div>'; return; }
     const ready = modelReady(m), ok = ready.ok;
-    $('modelcard').innerHTML = modelRow(ok ? 'ok' : 'you', 'Main model', modelName(m, sp.model), (ok ? 'works' : ready.why) + ` · ${sp.tokens_per_second} tokens/s`,
+    $('modelcard').innerHTML = modelRow(ok ? 'ok' : 'you', 'Main model', modelName(m, sp.model), (ok ? 'works' : ready.why) + (CLOUD[sp.provider] ? '' : ` · ${sp.tokens_per_second} tokens/s`),
       `<button class="small quiet" id="retest">Test again</button><button class="small quiet" data-go="/settings/model">Change</button>`,
-      `Reads, sorts, answers and drafts. ${sp.provider === 'builtin' ? 'Built into Zetlyn, runs on this computer' : 'Runs in Ollama on this computer'}; tested ${esc(day(sp.tested_at))}. <span id="retestmsg"></span>`);
+      `Reads, sorts, answers and drafts. ${CLOUD[sp.provider] ? `<b style="color:var(--signal)">In the cloud, ${esc(CLOUD[sp.provider])}: what Zetlyn reads leaves this computer</b>` : sp.provider === 'builtin' ? 'Built into Zetlyn, runs on this computer' : 'Runs in Ollama on this computer'}; tested ${esc(day(sp.tested_at))}. <span id="retestmsg"></span>`);
     $('retest').onclick = async () => {
       $('retest').disabled = true; $('retestmsg').textContent = 'Testing…';
       try { const t = await post('/api/model/use', {model: sp.model}); { const msg = t.ok ? `Works: ${t.tokens_per_second} tokens per second.` : t.error; $('retestmsg').textContent = msg; say(msg); } }
@@ -3762,6 +3841,7 @@ async function dailyCard() {
 async function aboutCard() {
   let a = {};
   try { a = await get('/api/about'); } catch {}
+  try { cloudNow(await get('/api/model')); } catch {}
   $('aboutcard').innerHTML = `<div class="setrow line" style="cursor:default"><b>Zetlyn ${esc(a.version || '')}</b><span class="k fact">build ${esc(a.build || '')}</span>${a.kernel_ui ? `<a class="btn small quiet" href="${esc(a.kernel_ui)}" target="_blank" rel="noopener" title="kernable's own view of the log, processes and data (read-only, this computer only)">Kernel dashboard</a>` : ''}</div>
     <div class="setrow line" style="cursor:default"><b>Working folder</b><span class="k fact"><code>${esc(a.folder || '')}</code></span></div>${a.installed ? `
     <div class="setrow line" style="cursor:default"><b>Start at login</b><span class="k fact" id="autofact">${a.autostart ? 'On: Zetlyn starts when you log in to this computer.' : 'Off: Zetlyn starts when you open the Zetlyn app.'}</span><button class="small quiet" id="autosw">${a.autostart ? 'Switch off' : 'Switch on'}</button></div>

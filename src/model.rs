@@ -268,6 +268,34 @@ fn read_right(a: &Value) -> bool {
         && a["iban"].as_str().is_some_and(|i| compact(i) == "IE29AIBK93115212345678")
 }
 
+/// The setup's technical test (2026-12-22): does the model load and answer at all, with JSON? One
+/// tiny request with nothing of the person in it; the sample bill comes later, in the check.
+pub async fn ping(model: &str) -> Test {
+    let started = Instant::now();
+    let mut t = Test { ok: false, model: model.into(), answer: String::new(), tokens_per_second: 0.0, seconds: 0.0, error: None };
+    let body = json!({
+        "model": model,
+        "stream": false,
+        "think": false,
+        "options": { "temperature": 0, "num_ctx": 1024, "num_predict": 30 },
+        "format": { "type": "object", "properties": { "ok": { "type": "boolean" } }, "required": ["ok"] },
+        "messages": [{ "role": "user", "content": "Answer with this JSON and nothing else: {\"ok\": true}" }]
+    });
+    let r = send(body, 180).await;
+    t.seconds = started.elapsed().as_secs_f64();
+    match r {
+        Err(e) => t.error = Some(e),
+        Ok(v) => {
+            t.answer = v["message"]["content"].as_str().unwrap_or("").to_string();
+            match serde_json::from_str::<Value>(t.answer.trim()) {
+                Ok(a) if a["ok"] == json!(true) => t.ok = true,
+                _ => t.error = Some("the model answered, but not as asked".into()),
+            }
+        }
+    }
+    t
+}
+
 /// One real request in fast mode with a JSON answer: the way Zetlyn will use the model.
 pub async fn test(model: &str) -> Test {
     let started = Instant::now();
@@ -322,6 +350,9 @@ pub struct Call {
 
 /// Sends an Ollama-shaped chat request to the model its name names: built in, or Ollama.
 async fn send(body: Value, timeout: u64) -> Result<Value, String> {
+    if body["model"].as_str().is_some_and(crate::cloud::is_cloud) {
+        return crate::cloud::chat(body, timeout).await;
+    }
     if body["model"].as_str().is_some_and(|m| m.starts_with(crate::llm::PREFIX)) {
         return match tokio::time::timeout(Duration::from_secs(timeout), crate::llm::chat(body)).await {
             Ok(r) => r,

@@ -153,7 +153,8 @@ pub struct ModelSet {
     pub provider: String,
     pub host: String,
     pub model: String,
-    /// Where the space's data may go: `local-only` for now.
+    /// Where the space's data may go: `local-only` (built in, Ollama) or `leaves-this-computer` (a cloud
+    /// model, set only with consent).
     pub data_rule: String,
     pub tokens_per_second: f64,
     /// Unix seconds.
@@ -269,8 +270,12 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
         if !s.created {
             return Err(Rejected::new("no such space"));
         }
-        if !matches!(data.provider.as_str(), "builtin" | "ollama") || data.data_rule != "local-only" {
-            return Err(Rejected::new("only a local model for now: built in, or through Ollama"));
+        // Local models keep everything here; a cloud model is set only with the person's consent,
+        // recorded as its data rule (2026-12-22).
+        let local = matches!(data.provider.as_str(), "builtin" | "ollama") && data.data_rule == "local-only";
+        let cloud = matches!(data.provider.as_str(), "openai" | "anthropic" | "mistral") && data.data_rule == "leaves-this-computer";
+        if !local && !cloud {
+            return Err(Rejected::new("a model is built in, through Ollama, or in the cloud with consent"));
         }
         if data.model.trim().is_empty() {
             return Err(Rejected::new("which model?"));

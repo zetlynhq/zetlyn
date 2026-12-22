@@ -19,6 +19,7 @@ mod ical;
 mod llm;
 mod imap;
 mod install;
+mod cloud;
 mod intake;
 mod kernel;
 mod keys;

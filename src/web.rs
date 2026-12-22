@@ -160,6 +160,10 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/model/start", post(model_start))
         .route("/api/model/pull", post(model_pull))
         .route("/api/model/pull/stop", post(model_pull_stop))
+        .route("/api/model/ping", post(model_ping))
+        .route("/api/model/cloud/key", post(cloud_key))
+        .route("/api/model/cloud/models", post(cloud_models))
+        .route("/api/model/cloud/forget", post(cloud_forget))
         .route("/api/setup/check/search", post(check_search))
         .route("/api/setup/check/ocr", post(check_ocr))
         .route("/api/model/use", post(model_use))
@@ -1156,7 +1160,7 @@ async fn model_status(State(z): State<Zetlyn>, Extension(pulls): Extension<model
     let status = model::status().await;
     let pull = pulls.lock().unwrap().clone();
     let used = space_model(&z).await?;
-    Ok(Json(json!({ "status": status, "pull": pull, "space": used })))
+    Ok(Json(json!({ "status": status, "pull": pull, "space": used, "cloud": crate::cloud::providers() })))
 }
 
 async fn model_start() -> ApiResult {
@@ -1167,6 +1171,16 @@ async fn model_start() -> ApiResult {
 #[derive(Deserialize)]
 struct ModelName {
     model: String,
+    /// For a cloud model: the person agreed that what Zetlyn reads leaves this computer.
+    #[serde(default)]
+    consent: bool,
+}
+
+#[derive(Deserialize)]
+struct CloudKey {
+    provider: String,
+    #[serde(default)]
+    key: String,
 }
 
 fn valid_model(name: &str) -> Result<(), (StatusCode, String)> {
@@ -1258,6 +1272,28 @@ async fn search_model_download(State(z): State<Zetlyn>) -> ApiResult {
 }
 
 /// Tests the model with one real request; if it works, the space uses it from now on.
+/// The setup's technical test: the model loads and answers (sets nothing).
+async fn model_ping(Json(m): Json<ModelName>) -> ApiResult {
+    valid_model(&m.model)?;
+    Ok(Json(serde_json::to_value(model::ping(&m.model).await).map_err(fail)?))
+}
+
+/// A cloud provider's API key: checked with the provider, then kept sealed. Answers its models.
+async fn cloud_key(Json(k): Json<CloudKey>) -> ApiResult {
+    let list = crate::cloud::save_key(&k.provider, &k.key).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true, "models": list, "suggest": crate::cloud::suggest(&k.provider, &list) })))
+}
+
+async fn cloud_models(Json(k): Json<CloudKey>) -> ApiResult {
+    let list = crate::cloud::kept_models(&k.provider).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true, "models": list, "suggest": crate::cloud::suggest(&k.provider, &list) })))
+}
+
+async fn cloud_forget(Json(k): Json<CloudKey>) -> ApiResult {
+    crate::cloud::forget(&k.provider).map_err(conflict)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
 async fn model_pull_stop(Extension(pulls): Extension<model::Pulls>) -> ApiResult {
     model::stop(&pulls);
     Ok(Json(json!({ "ok": true })))
@@ -1292,13 +1328,17 @@ async fn check_ocr() -> ApiResult {
 
 async fn model_use(State(z): State<Zetlyn>, Json(m): Json<ModelName>) -> ApiResult {
     valid_model(&m.model)?;
+    let cloud = crate::cloud::split(&m.model).map(|(p, _)| p);
+    if cloud.is_some() && !m.consent {
+        return Err((StatusCode::BAD_REQUEST, "a cloud model needs your consent first: what Zetlyn reads leaves this computer".into()));
+    }
     let t = model::test(&m.model).await;
     if t.ok {
         let set = ModelSet {
-            provider: if m.model.starts_with(crate::llm::PREFIX) { "builtin".into() } else { "ollama".into() },
-            host: if m.model.starts_with(crate::llm::PREFIX) { String::new() } else { model::host() },
+            provider: match cloud { Some(p) => p.into(), None if m.model.starts_with(crate::llm::PREFIX) => "builtin".into(), None => "ollama".into() },
+            host: match cloud { Some(p) => crate::cloud::base(p), None if m.model.starts_with(crate::llm::PREFIX) => String::new(), None => model::host() },
             model: m.model.clone(),
-            data_rule: "local-only".into(),
+            data_rule: if cloud.is_some() { "leaves-this-computer".into() } else { "local-only".into() },
             tokens_per_second: t.tokens_per_second,
             tested_at: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

@@ -325,6 +325,107 @@ details.dbg>summary{font:11.5px var(--mono);color:var(--ink-2)}
 .prow{padding:9px 0;border-top:1px solid var(--line);font-size:14.5px}.prow:first-of-type{border-top:0}
 .limits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.limits div{border:1px solid var(--line);padding:8px 10px;font-size:13.5px}.limits b{display:block;font:10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
 .heat{display:flex;gap:6px;margin:6px 0}.heat i{width:18px;height:18px;border:1px solid var(--ink)}.heat i.s{background:var(--ink)}.heat i.l{background:var(--signal);border-color:var(--signal)}
+/* ---------- first run (2026-12-22): the logo checks this Mac, the story while the model arrives,
+   the first read, one first question. Prototype: artifact "Zetlyn first-run prototype". ---------- */
+:root{--mark:#000}
+@media (prefers-color-scheme:dark){:root{--mark:#fff}}
+body.fr-arriving header{opacity:0}
+header{transition:opacity .5s}
+.fr{text-align:center;display:flex;flex-direction:column;align-items:center;padding:12px 0 30px}
+.fr h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;letter-spacing:-.04em;margin:0 0 10px}
+.fr .sub{font-size:18px;color:var(--ink-2);max-width:46ch;margin:0 auto}
+.fr .small{font-size:14px;color:var(--ink-2);margin-top:10px}
+.fr .big{min-height:48px;padding:12px 22px;font-size:16px}
+#frlogo{width:min(200px,44vw);height:auto;display:block;margin-top:24px;transition:transform .9s cubic-bezier(.6,0,.2,1)}
+.fr-ring{fill:none;stroke:var(--mark);stroke-width:6;stroke-dasharray:1600;stroke-dashoffset:1600;animation:frdraw 1.3s .2s cubic-bezier(.6,0,.3,1) forwards,frout .4s 1.5s forwards}
+.fr-fill{opacity:0;animation:frin .5s 1.3s forwards}
+.fr-rev{fill:none;stroke:#000;stroke-width:170;stroke-linecap:round;stroke-dasharray:900;stroke-dashoffset:900;animation:frdraw 1.3s 1.6s cubic-bezier(.5,0,.3,1) forwards}
+.fr-plug{animation:frout .5s 2.4s forwards}
+.fr-pulse{transform-origin:256px 256px;animation:frbreathe 2.4s 3s ease-in-out infinite}
+@keyframes frdraw{to{stroke-dashoffset:0}}
+@keyframes frin{to{opacity:1}}
+@keyframes frout{to{opacity:0}}
+@keyframes frbreathe{50%{transform:scale(1.03)}}
+.fr-checks{list-style:none;padding:0;margin:30px auto 0;display:grid;gap:10px;width:min(420px,100%);text-align:left}
+.fr-checks li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;align-items:center;opacity:0;transform:translateY(6px);transition:opacity .35s,transform .35s;font-size:16px}
+.fr-checks li.on{opacity:1;transform:none}
+.fr-checks i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;color:#fff}
+.fr-checks li.ok i{background:var(--good)}.fr-checks li.todo i{background:var(--signal)}.fr-checks li.bad i{background:var(--bad)}
+.fr-checks em{font-style:normal;font-size:14px;color:var(--ink-2);text-align:right}
+.fr-hello{opacity:0;transform:translateY(8px);transition:opacity .5s,transform .5s;margin-top:30px}
+.fr-hello.on{opacity:1;transform:none}
+.fr-hello .acts{justify-content:center;margin-top:22px}
+/* the story */
+.fr-stage{width:min(860px,100%);display:flex;flex-direction:column;align-items:center}
+.fr-scene{width:100%;aspect-ratio:16/8.4}
+.fr-scene svg{width:100%;height:100%;display:block}
+.fr-line{font-size:clamp(26px,3.6vw,40px);line-height:1.1;letter-spacing:-.035em;font-weight:750;margin:18px 0 4px}
+.fr-line2{font-size:17px;color:var(--ink-2);margin:0;min-height:1.5em}
+.fr-fade{animation:frin .5s both}
+.fr-nav{display:flex;align-items:center;gap:14px;margin-top:18px}
+.fr-nav .a{width:44px;height:44px;padding:0;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:18px}
+.fr-dots{display:flex;gap:8px}
+.fr-dots button{width:12px;height:12px;border-radius:50%;border:0;padding:0;background:var(--line);min-height:0}
+.fr-dots button.on{background:var(--ink)}
+.fr-dl{width:min(860px,100%);margin-top:26px;text-align:left}
+.fr-dl svg{width:100%;height:46px;display:block}
+.fr-dl .t{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px;color:var(--ink-2);margin-top:4px}
+.fr-dl .t b{color:var(--ink);font-weight:600}
+.fr-svg .ink{fill:var(--ink)}.fr-svg .card{fill:var(--card);stroke:var(--ink);stroke-width:2}.fr-svg .sig{fill:var(--signal)}.fr-svg .good{fill:var(--good)}.fr-svg .lin{fill:none;stroke:var(--line);stroke-width:3}
+.fr-svg .st-ink{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.fr-svg .lbl{font:600 15px var(--sans);fill:var(--ink)}.fr-svg .lbl2{font:14px var(--sans);fill:var(--ink-2)}
+.fr-fall,.fr-sway,.fr-climb,.fr-offer,.fr-bounce,.fr-shield,.fr-lock,.fr-lock2,.fr-lock3,.fr-allow,.fr-fly,.fr-unlock{transform-box:fill-box}
+.fr-fall{animation:frfall 3.6s cubic-bezier(.5,0,.8,.6) infinite}
+@keyframes frfall{0%{transform:translateY(-140px) rotate(-8deg);opacity:0}12%{opacity:1}70%{transform:translateY(0) rotate(4deg);opacity:1}100%{transform:translateY(0) rotate(4deg);opacity:0}}
+.fr-sway{animation:frsway 1.8s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes frsway{50%{transform:rotate(-3deg)}}
+.fr-climb{animation:frclimb 7s cubic-bezier(.6,0,.3,1) infinite}
+@keyframes frclimb{0%,62%{transform:translate(0,0)}74%,100%{transform:translate(310px,-110px)}}
+.fr-tk{opacity:.18}
+.fr-tk1{animation:frtick 7s infinite}.fr-tk2{animation:frtick 7s .6s infinite}.fr-tk3{animation:frtick 7s 1.2s infinite}.fr-tk4{animation:frtick 7s 1.8s infinite}.fr-tk5{animation:frtick 7s 2.4s infinite}
+@keyframes frtick{0%,8%{opacity:.18}12%,88%{opacity:1}96%,100%{opacity:.18}}
+.fr-offer{opacity:0;animation:froffer 7s infinite}
+@keyframes froffer{0%,50%{opacity:0;transform:translateY(8px)}55%,70%{opacity:1;transform:none}76%,100%{opacity:0}}
+.fr-bounce{animation:frbounce 3.2s ease-in-out infinite}
+@keyframes frbounce{0%{transform:translateX(0);opacity:0}10%{opacity:1}45%{transform:translateX(205px)}55%{transform:translateX(185px)}90%{transform:translateX(30px);opacity:1}100%{transform:translateX(0);opacity:0}}
+.fr-shield{animation:frshield 3.2s ease-in-out infinite;transform-origin:50% 50%}
+@keyframes frshield{0%,40%{transform:scale(1)}47%{transform:scale(1.18)}56%,100%{transform:scale(1)}}
+.fr-lock{animation:frlock 6s infinite}.fr-lock2{animation:frlock 6s .4s infinite}.fr-lock3{animation:frlock 6s .8s infinite}
+@keyframes frlock{0%,15%{transform:translateY(-10px)}22%,100%{transform:translateY(0)}}
+.fr-allow{opacity:0;animation:frallow 6s infinite}
+@keyframes frallow{0%,48%{opacity:0}55%,90%{opacity:1}100%{opacity:0}}
+.fr-fly{animation:frfly 6s infinite}
+@keyframes frfly{0%,58%{transform:translate(0,0);opacity:1}80%{transform:translate(120px,-70px);opacity:0}100%{transform:translate(0,0);opacity:0}}
+.fr-unlock{animation:frunlock 6s infinite}
+@keyframes frunlock{0%,52%{transform:translateY(0)}58%,90%{transform:translateY(-12px)}100%{transform:translateY(0)}}
+/* the first read */
+.fr-test{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;width:min(920px,100%);align-items:center;text-align:left;margin-top:22px}
+@media(max-width:720px){.fr-test{grid-template-columns:minmax(0,1fr)}}
+.fr-inv{position:relative;background:#fffdf8;color:#1b2228;border:1px solid var(--ink);padding:22px 22px 26px;box-shadow:8px 8px 0 var(--line);font-size:14px;line-height:1.45;overflow:hidden}
+.fr-inv h3{margin:0 0 2px;font-size:18px}
+.fr-inv .r{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #ddd;padding:5px 0}
+.fr-inv .m{color:#59626a}
+.fr-hit{position:relative;padding:0 3px;margin:0 -3px}
+.fr-hit::after{content:"";position:absolute;inset:-2px -1px;border:2px solid var(--signal);opacity:0;transform:scale(1.15);transition:opacity .3s,transform .3s}
+.fr-hit.on::after{opacity:1;transform:none}
+.fr-scan{position:absolute;left:0;right:0;height:46px;top:-50px;background:linear-gradient(to bottom,transparent,rgba(220,74,32,.16),transparent);pointer-events:none;animation:frscan 2.6s linear infinite}
+.fr-scan.done{display:none}
+@keyframes frscan{to{top:100%}}
+.fr-fld{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line);font-size:16px}
+.fr-fld span{color:var(--ink-2);font-size:14px}
+.fr-fld b{font-weight:650;opacity:0;transition:opacity .4s}
+.fr-fld.on b{opacity:1}
+.fr-verdict{margin-top:18px;font-size:clamp(20px,2.4vw,26px);line-height:1.2;letter-spacing:-.025em;font-weight:700}
+.fr-verdict small{display:block;font-size:15px;font-weight:400;color:var(--ink-2);letter-spacing:0;margin-top:6px}
+/* the first question (Today with nothing handed over) */
+.fr-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:24px}
+@media(max-width:820px){.fr-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fr-tile{align-items:flex-start;justify-content:flex-start;background:var(--card);border:1px solid var(--ink);padding:18px 16px 16px;text-align:left;color:var(--ink);transition:transform .2s,box-shadow .2s;display:flex;flex-direction:column;gap:6px;min-height:220px;font:inherit;cursor:pointer}
+.fr-tile:hover,.fr-tile:focus-visible{transform:translate(-3px,-3px);box-shadow:6px 6px 0 var(--signal)}
+.fr-tile svg{width:100%;height:110px}
+.fr-tile b{font-size:19px;letter-spacing:-.02em}
+.fr-tile span{font-size:14px;color:var(--ink-2)}
+@media (prefers-reduced-motion:reduce){.fr *,.fr *::before,.fr *::after,#frlogo,header{animation-duration:.001s!important;animation-iteration-count:1!important;animation-delay:0s!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -349,9 +450,10 @@ details.dbg>summary{font:11.5px var(--mono);color:var(--ink-2)}
 <div id="onbline"></div>
 <form class="askbox" id="askform"><label for="askin" style="position:absolute;width:1px;height:1px;overflow:hidden">Tell Zetlyn something</label><input class="field" id="askin" placeholder="What would you like to hand over or tell Zetlyn?" autocomplete="off"><button>Tell</button></form>
 <div id="empty" hidden>
-<h1>Nothing handed over yet</h1>
-<p class="lead">Tell Zetlyn what to take care of: your mail, the morning briefing, invoices, a report you make every day. You see a draft first; nothing starts until you hand it over.</p>
-<p class="acts"><button class="handover" data-go="/demo">See it at work (2 minutes)</button><button class="handover quiet" data-go="/start">Get started, step by step</button><button class="handover quiet" data-handover="1">Hand something over</button></p>
+<h1>What should I take off your hands first?</h1>
+<p class="lead">Pick one. You can add more any time.</p>
+<div class="fr-tiles" id="frtiles"></div>
+<p class="k" style="margin-top:16px"><a href="/demo" data-go="/demo">First see Zetlyn at work (2 minutes, nothing to set up)</a> · <a href="/start" data-go="/start">Getting started, step by step</a></p>
 </div>
 </section>
 
@@ -748,6 +850,7 @@ function show(view) {
   document.querySelector('.mainnav').hidden = view === 'setup';
   if (current.view !== view) clearTimeout(timer);
   current.view = view;
+  if (view !== 'setup') document.body.classList.remove('fr-arriving');
   const blocked = view === 'setup';
   if (blocked) $('pagecrumbs').hidden = true;
   $('tell').disabled = blocked; $('tellbtn').disabled = blocked;
@@ -758,16 +861,6 @@ function show(view) {
 /* ---------- setup: the model ---------- */
 let setupState = {chosen:null, testing:false, test:null};
 /// The first step of the first setup: what Zetlyn is, and why its model runs on this Mac.
-function welcome() {
-  return `<p style="margin:22px 0 0;font-size:24px;line-height:1.25;letter-spacing:-.03em;font-weight:650;max-width:760px">Zetlyn understands your world, takes responsibility for the work you hand over, and <span style="color:var(--signal)">earns the freedom to do more while asking less.</span></p>
-    <div class="ladder3" style="margin-top:22px">
-      <div><div class="overline" style="color:var(--bad)">It never</div><p style="margin:6px 0 0">Sends a mail. Changes, moves or deletes anything in Mail, your calendar or your folders. Pays, signs or deletes on its own.</p></div>
-      <div><div class="overline" style="color:var(--good)">Your data stays</div><p style="margin:6px 0 0">On this Mac. The model runs here too. What you forget is erased for good.</p></div>
-      <div><div class="overline" style="color:var(--ink)">You take it back</div><p style="margin:6px 0 0">Take any access away at once. See everything it read. One switch pauses everything.</p></div></div>
-    <div class="box" style="max-width:780px"><b>First: the model that thinks for Zetlyn, on this Mac.</b>
-      <p>Zetlyn reads, sorts and writes with a language model that runs here, built into Zetlyn. That is why nothing you hand over leaves this Mac. Setting it up takes a few minutes and one download of about 5 GB; while it downloads, you see how Zetlyn works.</p>
-      <p class="acts"><button id="welcomego">Set up the model</button><button class="quiet" data-go="/demo">First see it at work (2 minutes, nothing to set up)</button><a href="/how" target="_blank" rel="noopener" class="k">How Zetlyn works ↗</a></p></div>`;
-}
 /// The concept in short cards, shown while a model downloads (the same words as /how).
 const CONCEPT = [
   ['The idea', 'It earns more room by asking less', 'Zetlyn understands your world, takes responsibility for the work you hand over, and earns the freedom to do more while asking less.'],
@@ -793,7 +886,237 @@ document.addEventListener('click', e => {
   setupState.card = (now + Number(c.dataset.card) + CONCEPT.length) % CONCEPT.length;
   $('ccard').outerHTML = conceptCard();
 });
+/* ---------- first run (2026-12-22, founder: a logo animation while Zetlyn checks this Mac, then
+   little text and many pictures, for people who are not technical). Four moments on the built-in
+   path: the arrival, the story while the model arrives, the first read, the first question (on
+   Today). Prototype: the artifact "Zetlyn first-run prototype". ---------- */
+// The logo, traced from mark.png: FR_DARK is the mark; FR_PLUG covers its path while it flows in.
+const FR_DARK = 'M2405 5074 c-164 -16 -245 -27 -347 -46 -65 -12 -118 -24 -118 -28 0 -3 33 -14 73 -24 112 -29 311 -102 432 -161 230 -111 412 -260 476 -391 31 -62 34 -77 34 -154 0 -69 -4 -94 -23 -132 -35 -70 -103 -141 -196 -202 -45 -30 -196 -111 -336 -179 -140 -69 -282 -143 -315 -164 -196 -129 -236 -263 -119 -402 15 -18 52 -49 83 -70 136 -93 317 -165 772 -310 542 -172 791 -263 1024 -376 486 -235 774 -516 865 -845 25 -93 35 -224 22 -310 -5 -36 -8 -66 -7 -68 6 -7 105 179 154 289 97 220 164 459 197 709 22 165 22 462 0 638 -70 577 -343 1120 -764 1524 -223 213 -474 381 -742 496 -219 94 -444 156 -675 187 -117 16 -410 27 -490 19z M1395 4797 c-509 -265 -909 -687 -1146 -1207 -71 -155 -117 -288 -157 -450 -56 -226 -67 -328 -66 -615 0 -223 3 -279 22 -390 68 -396 198 -724 413 -1040 104 -152 191 -259 313 -380 231 -229 464 -389 761 -520 124 -54 327 -124 427 -145 49 -11 65 -11 120 5 97 27 272 97 387 154 216 109 400 239 532 378 121 127 195 248 240 393 19 60 24 98 24 190 0 92 -5 130 -24 190 -53 171 -155 325 -319 481 -116 110 -258 217 -415 312 -61 38 -283 153 -492 256 -416 206 -568 298 -691 419 -38 38 -87 95 -109 127 -56 85 -88 184 -87 275 0 89 25 162 83 249 118 176 359 321 877 525 133 53 278 114 322 136 44 22 98 58 120 80 74 74 64 149 -34 245 -34 33 -97 80 -139 104 -107 61 -271 132 -412 180 -144 48 -374 111 -406 111 -13 0 -78 -29 -144 -63z';
+const FR_PLUG = 'M1830 4976 c-58 -17 -149 -49 -203 -70 l-98 -39 133 -34 c383 -99 702 -240 834 -368 98 -96 108 -171 34 -245 -53 -53 -153 -102 -442 -216 -297 -117 -554 -241 -672 -325 -345 -247 -383 -560 -102 -841 137 -137 251 -207 711 -434 203 -100 421 -213 482 -251 322 -195 564 -427 673 -642 65 -130 85 -209 85 -341 0 -128 -20 -212 -77 -325 -146 -288 -480 -551 -923 -726 -134 -53 -134 -52 20 -69 116 -13 434 -13 550 0 569 63 1104 321 1509 726 124 124 209 227 314 383 l77 113 0 117 c-1 89 -6 135 -24 196 -94 336 -377 613 -866 850 -233 113 -489 207 -1035 380 -445 141 -625 214 -761 306 -170 115 -196 264 -67 390 68 67 146 112 418 246 279 136 395 207 463 283 72 80 92 130 92 230 0 77 -3 92 -34 154 -64 131 -246 280 -476 391 -118 57 -316 131 -430 161 -38 10 -72 21 -75 25 -3 4 -52 -7 -110 -25z';
+const FR_SPINE = 'M205 -10 C300 60 280 120 200 160 C110 200 90 250 170 290 C260 330 380 350 520 450';
+const frMark = () => `<path style="fill:var(--mark)" transform="translate(0,512) scale(0.1,-0.1)" d="${FR_DARK}"/>`;
+const frStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let frTimers = [], frAuto = 0, frScene = 0, frRate = null;
+function frClear() { frTimers.forEach(clearTimeout); frTimers = []; clearTimeout(frAuto); }
+const frLater = (f, ms) => frTimers.push(setTimeout(() => { if (current.view === 'setup') f(); }, ms));
+function frBare(on) { $('setup-title').hidden = on; $('setup-lead').hidden = on; if (on) $('pagecrumbs').hidden = true; }
+
+/// 1. Arrival: the logo draws itself while Zetlyn checks this Mac, then says hello.
+async function frArrival() {
+  frClear(); frBare(true);
+  const b = $('setup-body');
+  let d;
+  try { d = await get('/api/model'); } catch (e) { b.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  const s = d.status, bi = s.builtin, m = bi.models.find(x => x.id === bi.recommended) || bi.models[0];
+  const gbNeed = m.size / 1e9, roomy = m.present || m.from_ollama || s.free_disk_gb >= gbNeed + 2;
+  const checks = [
+    ['This Mac', s.chip || 'a Mac', 'ok'],
+    ['Memory', `${s.memory_gb} GB, enough for ${m.name}`, 'ok'],
+    ['Space', roomy ? `${s.free_disk_gb} GB free` : `${s.free_disk_gb} GB free: tight for ${gbNeed.toFixed(1)} GB`, roomy ? 'ok' : 'bad'],
+    ['Language model', m.present ? `${m.name} is here` : m.from_ollama ? 'in Ollama: I use that copy' : 'not here yet, I fetch it next', m.present ? 'ok' : 'todo'],
+  ];
+  const label = m.present ? 'Continue' : m.from_ollama ? 'Use it and show me how it works' : 'Get my language model and show me how it works';
+  const small = m.present ? '' : m.from_ollama ? 'Nothing to download: I check Ollama’s copy, Ollama stays as it is.' : `About ${gbNeed.toFixed(1)} GB, once. It runs here, on this Mac. License: ${esc(m.license)}.`;
+  document.body.classList.add('fr-arriving');
+  b.innerHTML = `<div class="fr">
+    <svg id="frlogo" viewBox="-8 -8 528 528" role="img" aria-label="The Zetlyn logo">
+      <defs><mask id="frmask" maskUnits="userSpaceOnUse" x="-8" y="-8" width="528" height="528"><rect x="-8" y="-8" width="528" height="528" fill="#fff"/><path class="fr-rev" d="${FR_SPINE}"/></mask></defs>
+      <g class="fr-pulse"><circle class="fr-ring" cx="255.5" cy="255.5" r="253.5"/>
+      <g class="fr-fill">${frMark()}<g mask="url(#frmask)" class="fr-plug"><path transform="translate(0,512) scale(0.1,-0.1)" d="${FR_PLUG}" style="fill:var(--mark)"/></g></g></g>
+    </svg>
+    <ul class="fr-checks">${checks.map(c => `<li class="${c[2]}"><i>${c[2] === 'ok' ? '✓' : c[2] === 'bad' ? '!' : '↓'}</i><b>${esc(c[0])}</b><em>${esc(c[1])}</em></li>`).join('')}</ul>
+    <div class="fr-hello" id="frhello"><h1>Hello, I’m Zetlyn.</h1><p class="sub">I take work off your hands. Everything stays on this Mac.</p>
+      <p class="acts"><button class="big" id="frgo" type="button">${label}</button></p>
+      ${small ? `<p class="small">${small}</p>` : ''}
+      <p class="small"><a href="/demo" data-go="/demo">First see it at work (2 minutes, nothing to set up)</a> · <a href="#" id="frollama">Use a model through Ollama instead</a></p></div></div>`;
+  const lis = [...b.querySelectorAll('.fr-checks li')];
+  lis.forEach((li, i) => frLater(() => li.classList.add('on'), frStill() ? 0 : 3000 + i * 650));
+  frLater(() => $('frhello').classList.add('on'), frStill() ? 0 : 3000 + lis.length * 650 + 500);
+  $('frgo').onclick = () => {
+    setupState.welcomed = true; setupState.chosen = m.id;
+    frGlide(() => m.present ? setupStep(false) : startPull(m.id, false));
+  };
+  $('frollama').onclick = e => {
+    e.preventDefault(); frClear(); frBare(false); document.body.classList.remove('fr-arriving');
+    setupState = {ollama:true, welcomed:true, chosen:null, testing:false, test:null}; setupStep(false);
+  };
+}
+/// The big logo flies to the header's, then the next moment opens.
+function frGlide(next) {
+  const big = $('frlogo'), slot = document.querySelector('header .brand img');
+  document.body.classList.remove('fr-arriving');
+  if (!big || !slot || frStill()) { next(); return; }
+  const a = big.getBoundingClientRect(), t = slot.getBoundingClientRect();
+  big.style.transform = `translate(${t.left - a.left - (a.width - t.width) / 2}px, ${t.top - a.top - (a.height - t.height) / 2}px) scale(${t.width / a.width})`;
+  document.querySelectorAll('.fr-checks,.fr-hello').forEach(e => { e.style.transition = 'opacity .4s'; e.style.opacity = 0; });
+  frLater(next, 900);
+}
+
+/// 2. The story, while the model arrives: five pictures, one sentence each; the download fills a
+/// winding road under them.
+const FR_ICON = {
+  mail: `<g><rect class="card" x="-26" y="-18" width="52" height="36"/><path class="st-ink" d="M-26 -18 L0 4 L26 -18"/></g>`,
+  bill: `<g><rect class="card" x="-20" y="-26" width="40" height="52"/><path class="st-ink" d="M-12 -14h24M-12 -6h16M-12 2h20"/><text x="0" y="20" text-anchor="middle" style="font:700 13px var(--sans);fill:var(--signal)">€</text></g>`,
+  cal: `<g><rect class="card" x="-22" y="-22" width="44" height="44"/><rect class="ink" x="-22" y="-22" width="44" height="12"/><text x="0" y="16" text-anchor="middle" style="font:700 18px var(--sans);fill:var(--ink)">14</text></g>`,
+  chat: `<g><path class="card" d="M-24 -16h48v28h-30l-10 10v-10h-8z"/><path class="st-ink" d="M-14 -4h28M-14 4h18"/></g>`,
+  pkg: `<g><rect class="card" x="-22" y="-18" width="44" height="36"/><path class="st-ink" d="M-22 -6h44M0 -18v12"/></g>`,
+};
+const FR_KINDS = Object.keys(FR_ICON);
+const frPerson = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><circle class="ink" cx="0" cy="-58" r="16"/><path class="ink" d="M-26 0 C-26 -30 -16 -38 0 -38 C16 -38 26 -30 26 0 Z"/></g>`;
+const FR_SCENES = [
+  { line: 'A lot lands on you.', line2: 'Mails, bills, dates, letters, every day.', svg: () =>
+    `<path class="lin" d="M60 372H740"/>${Array.from({ length: 11 }, (_, i) => `<g transform="translate(${120 + (i * 61) % 560} ${250 + (i * 37) % 70})"><g class="fr-fall" style="animation-delay:${(i * 0.33).toFixed(2)}s">${FR_ICON[FR_KINDS[i % FR_KINDS.length]]}</g></g>`).join('')}<g class="fr-sway">${frPerson(400, 372, 1.25)}</g>` },
+  { line: 'Zetlyn takes it off your hands.', line2: 'Most of it is done. Only two questions come to you.', svg: () => {
+    const inPath = 'M-20 90 C120 60 160 180 260 170 C320 165 330 205 400 210', done = 'M400 210 C470 200 520 120 640 80', ask = 'M400 210 C470 230 540 300 650 300';
+    const flow = (path, what, n, dur, d0) => Array.from({ length: n }, (_, i) => { const at = (d0 + i * dur / n).toFixed(2); return `<g opacity="0">${what(i)}<animateMotion dur="${dur}s" begin="${at}s" repeatCount="indefinite" path="${path}"/><animate attributeName="opacity" dur="${dur}s" begin="${at}s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;.1;.85;1"/></g>`; }).join('');
+    return `<path d="${inPath}" style="fill:none;stroke:var(--line);stroke-width:34;stroke-linecap:round"/>
+      <path d="${done}" style="fill:none;stroke:var(--line);stroke-width:4;stroke-dasharray:2 10;stroke-linecap:round"/>
+      <path d="${ask}" style="fill:none;stroke:var(--signal);stroke-width:4;stroke-dasharray:2 10;stroke-linecap:round;opacity:.6"/>
+      ${flow(inPath, i => `<g transform="scale(.7)">${FR_ICON[FR_KINDS[i % FR_KINDS.length]]}</g>`, 7, 4.2, 0)}
+      ${flow(done, () => `<circle class="good" r="13"/><path d="M-6 0l4 4 8-8" style="fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round"/>`, 5, 3, 1.2)}
+      ${flow(ask, () => `<circle class="sig" r="15"/><text y="6" text-anchor="middle" style="font:800 17px var(--sans);fill:#fff">?</text>`, 2, 4.2, 2)}
+      <svg x="322" y="132" width="156" height="156" viewBox="0 0 512 512">${frMark()}</svg>
+      <g transform="translate(660 64)"><rect class="card" x="-46" y="-30" width="92" height="60"/><text class="lbl" x="0" y="-4" text-anchor="middle">Done</text><text class="lbl2" x="0" y="16" text-anchor="middle">recorded</text></g>
+      ${frPerson(700, 360, 1)}`;
+  }},
+  { line: 'You decide how much.', line2: 'Five times the same answer, then it offers to do it alone. You say yes or no.', svg: () =>
+    `<g transform="translate(0 -45)"><rect x="70" y="300" width="300" height="20" class="ink"/><rect x="380" y="190" width="330" height="20" class="ink"/>
+      <text class="lbl" x="220" y="345" text-anchor="middle">Asks you first</text><text class="lbl" x="545" y="235" text-anchor="middle">Does it, then tells you</text>
+      <g class="fr-climb"><g transform="translate(220 250)"><rect class="card" x="-92" y="-34" width="184" height="68"/><text class="lbl" x="0" y="-4" text-anchor="middle">File my invoices</text><text class="lbl2" x="0" y="17" text-anchor="middle">into the right folder</text></g></g>
+      ${[0, 1, 2, 3, 4].map(i => `<g class="fr-tk fr-tk${i + 1}" transform="translate(${130 + i * 34} 392)"><circle class="good" r="12"/><path d="M-5 0l3 4 7-7" style="fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round"/></g>`).join('')}<text class="lbl2" x="300" y="397">you said yes</text>
+      <g transform="translate(440 300)"><g class="fr-offer"><rect x="0" y="-30" width="290" height="58" style="fill:var(--wash);stroke:var(--signal);stroke-width:2"/><text class="lbl" x="145" y="-6" text-anchor="middle">“Do this alone from now on,</text><text class="lbl" x="145" y="15" text-anchor="middle">then tell you?”</text></g></g></g>` },
+  { line: 'Everything stays on this Mac.', line2: 'Your data and the language model live here. Nothing goes to a cloud.', svg: () =>
+    `<rect x="130" y="70" width="330" height="240" rx="10" style="fill:var(--card);stroke:var(--ink);stroke-width:4"/><path d="M90 320h410l-22 26H112z" class="ink"/>
+      ${[['mail', 200, 150], ['cal', 290, 150], ['bill', 380, 150], ['chat', 245, 235], ['pkg', 335, 235]].map(([k, x, y]) => `<g transform="translate(${x} ${y}) scale(.9)">${FR_ICON[k]}</g>`).join('')}
+      <svg x="393" y="248" width="44" height="44" viewBox="0 0 512 512">${frMark()}</svg><text class="lbl2" x="295" y="296" text-anchor="middle">your language model, here</text>
+      <g class="fr-bounce"><circle class="sig" cx="250" cy="190" r="9"/></g>
+      <g transform="translate(476 190)"><g class="fr-shield"><path d="M0 -34 L28 -22 V2 C28 20 14 32 0 38 C-14 32 -28 20 -28 2 V-22 Z" class="good"/><path d="M-9 2l6 6 12-12" style="fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round"/></g></g>
+      <g transform="translate(650 160)" opacity=".55"><path d="M-70 30 C-100 30 -100 -10 -70 -10 C-66 -44 -14 -50 0 -24 C14 -46 60 -36 56 -4 C86 -4 86 30 56 30 Z" style="fill:none;stroke:var(--ink-2);stroke-width:3"/><text class="lbl2" x="-8" y="62" text-anchor="middle">a cloud</text></g>
+      <path d="M590 110 L710 210 M710 110 L590 210" style="stroke:var(--signal);stroke-width:7;stroke-linecap:round"/>` },
+  { line: 'Never alone: send, pay, delete.', line2: 'Zetlyn prepares. Only you let it go.', svg: () => {
+    const plane = `<path class="ink" d="M-30 6 L30 -22 L10 26 L0 10 Z"/><path d="M0 10 L30 -22" style="stroke:var(--card);stroke-width:3"/>`;
+    const coin = `<circle class="ink" r="28"/><text y="10" text-anchor="middle" style="font:800 28px var(--sans);fill:var(--card)">€</text>`;
+    const bin = `<path class="ink" d="M-22 -18h44l-5 48h-34z"/><rect class="ink" x="-28" y="-28" width="56" height="7"/><path d="M-8 -8v28M8 -8v28" style="stroke:var(--card);stroke-width:3"/>`;
+    const lock = cls => `<g class="${cls}"><path d="M-10 -6 v-8 a10 10 0 0 1 20 0 v8" style="fill:none;stroke:var(--signal);stroke-width:4"/></g><rect class="sig" x="-15" y="-6" width="30" height="24" rx="3"/>`;
+    const spot = (x, what, label, lk) => `<g transform="translate(${x} 170)"><circle r="64" style="fill:var(--card);stroke:var(--ink);stroke-width:2.5"/>${what}<g transform="translate(44 44)">${lock(lk)}</g></g><text class="lbl" x="${x}" y="270" text-anchor="middle">${label}</text>`;
+    return `${spot(190, `<g class="fr-fly">${plane}</g>`, 'Send', 'fr-unlock')}${spot(400, coin, 'Pay', 'fr-lock2')}${spot(610, bin, 'Delete', 'fr-lock3')}
+      <g transform="translate(190 330)"><g class="fr-allow"><rect x="-70" y="-22" width="140" height="44" class="ink"/><text x="0" y="6" text-anchor="middle" style="font:700 16px var(--sans);fill:var(--paper)">You: “Send it”</text></g></g>`;
+  }},
+];
+const FR_ROAD = 'M10 30 C120 6 180 54 290 30 S470 6 580 30 S760 54 850 30';
+function frStory(d, m) {
+  frBare(true);
+  const b = $('setup-body'), pull = d.pull;
+  if (!$('frstory')) {
+    frClear(); frRate = null;
+    b.innerHTML = `<div class="fr" id="frstory"><div class="fr-stage"><div class="fr-scene" id="frscene"></div>
+      <p class="fr-line" id="frline"></p><p class="fr-line2" id="frline2"></p>
+      <div class="fr-nav"><button class="a" id="frprev" type="button" aria-label="Previous picture">‹</button><div class="fr-dots" id="frdots">${FR_SCENES.map((_, i) => `<button type="button" data-frs="${i}" aria-label="Picture ${i + 1}"></button>`).join('')}</div><button class="a" id="frnext" type="button" aria-label="Next picture">›</button></div></div>
+      <div class="fr-dl"><svg viewBox="0 0 860 60" preserveAspectRatio="none" aria-hidden="true"><path d="${FR_ROAD}" style="fill:none;stroke:var(--line);stroke-width:10;stroke-linecap:round"/><path id="frroad" d="${FR_ROAD}" style="fill:none;stroke:var(--signal);stroke-width:10;stroke-linecap:round"/></svg>
+      <div class="t"><span id="frgb"></span><span id="frleft"></span></div><div id="frerr"></div></div></div>`;
+    $('frprev').onclick = () => frPick(frScene - 1);
+    $('frnext').onclick = () => frPick(frScene + 1);
+    $('frdots').onclick = e => { const x = e.target.closest('[data-frs]'); if (x) frPick(+x.dataset.frs); };
+    frPick(frScene);
+  }
+  const road = $('frroad'), len = road.getTotalLength(), p = pull.total ? pull.completed / pull.total : 0;
+  road.style.strokeDasharray = len; road.style.strokeDashoffset = len * (1 - p);
+  const checking = (pull.status || '').startsWith('checking');
+  $('frgb').innerHTML = `<b>${gb(pull.completed)} of ${gb(pull.total)}</b> · ${esc(m.name)}, your language model`;
+  const now = Date.now();
+  if (frRate && pull.completed > frRate.b) frRate.speed = 0.7 * (frRate.speed || 0) + 0.3 * (pull.completed - frRate.b) / ((now - frRate.t) / 1000);
+  frRate = {t: now, b: pull.completed, speed: frRate?.speed};
+  const mins = frRate.speed ? Math.ceil((pull.total - pull.completed) / frRate.speed / 60) : 0;
+  $('frleft').textContent = checking ? 'checking Ollama’s copy: nothing is downloaded' : `${mins ? `about ${mins} minute${mins === 1 ? '' : 's'} left · ` : ''}checked when it arrives · stays on this Mac`;
+  $('frerr').innerHTML = pull.error ? `<p class="err">It stopped: ${esc(pull.error)}</p><button id="frretry" type="button">Try again</button>` : '';
+  if ($('frretry')) $('frretry').onclick = () => startPull(m.id, false);
+}
+function frPick(i) {
+  if (!$('frscene')) return;
+  frScene = (i + FR_SCENES.length) % FR_SCENES.length;
+  const s = FR_SCENES[frScene];
+  $('frscene').innerHTML = `<svg class="fr-svg fr-fade" viewBox="0 0 800 420" role="img" aria-label="${esc(s.line + ' ' + s.line2)}">${s.svg()}</svg>`;
+  $('frline').textContent = s.line; $('frline2').textContent = s.line2;
+  $('frline').classList.remove('fr-fade'); void $('frline').offsetWidth; $('frline').classList.add('fr-fade');
+  [...$('frdots').children].forEach((x, k) => x.classList.toggle('on', k === frScene));
+  clearTimeout(frAuto);
+  if (!frStill()) frAuto = setTimeout(() => { if (current.view === 'setup') frPick(frScene + 1); }, 7500);
+}
+
+/// 3. The first read: the model reads the sample bill (model::TEST_BILL), the fields light up.
+const FR_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function frRead(m, t) {
+  frBare(true);
+  const b = $('setup-body');
+  if (!$('frread')) {
+    frClear();
+    b.innerHTML = `<div class="fr" id="frread"><h1>Let’s see it work.</h1><p class="sub">Here is a bill. Watch Zetlyn read it, on this Mac.</p>
+      <div class="fr-test"><div><div class="fr-inv"><div class="fr-scan" id="frscan"></div>
+        <h3><span class="fr-hit" id="frh-sender">Example Energy Ltd</span></h3><div class="m">1 Main Street, Exampletown</div>
+        <p style="margin:14px 0 8px"><b>Invoice 2026-1187</b>, electricity, December</p>
+        <div class="r"><span>Consumption 212 kWh</span><span>€71.06</span></div><div class="r"><span>VAT</span><span>€13.14</span></div>
+        <div class="r"><b>Total</b><b><span class="fr-hit" id="frh-amount">€84.20</span></b></div>
+        <p style="margin:12px 0 0">Please pay by <span class="fr-hit" id="frh-due">15 January 2027</span> to</p>
+        <p style="margin:2px 0 0" class="m">IBAN <span class="fr-hit" id="frh-iban">IE29 AIBK 9311 5212 3456 78</span></p></div>
+        <p class="k" style="margin-top:8px">A made-up bill for this test.</p></div>
+      <div>${[['sender', 'Sender'], ['amount', 'Amount'], ['due', 'Due'], ['iban', 'IBAN']].map(([k, l]) => `<div class="fr-fld" id="frf-${k}"><span>${l}</span><b>…</b></div>`).join('')}
+        <div class="fr-verdict" id="frverdict"><small>${esc(m.name)} is reading it. The first time takes a few seconds longer while the model loads.</small></div></div></div></div>`;
+  }
+  if (!t || setupState.readShown === t) return;
+  setupState.readShown = t;
+  $('frscan').classList.add('done');
+  if (!t.ok) {
+    $('frverdict').innerHTML = `<div class="problem" style="font-size:16px;font-weight:400;letter-spacing:0"><b>The test did not pass.</b><div>${esc(t.error || '')}</div></div>
+      <p class="acts"><button id="fragain" type="button">Test again</button><a href="#" id="frollama2" class="k">Use a model through Ollama instead</a></p>`;
+    $('fragain').onclick = () => { setupState.test = null; setupState.readShown = null; $('frverdict').innerHTML = '<small>Reading it again…</small>'; $('frscan').classList.remove('done'); runTest(m.id, false); };
+    $('frollama2').onclick = e => { e.preventDefault(); frClear(); frBare(false); setupState = {ollama:true, welcomed:true, chosen:null, testing:false, test:null}; setupStep(false); };
+    return;
+  }
+  let a = {};
+  try { a = JSON.parse(t.answer); } catch {}
+  const due = /^(\d{4})-(\d{2})-(\d{2})$/.exec(a.due || '');
+  const shown = {
+    sender: a.sender || '',
+    amount: typeof a.amount === 'number' ? (/^(EUR|€)$/i.test(a.currency || '') ? '€' + a.amount.toFixed(2) : a.amount.toFixed(2) + ' ' + (a.currency || '')) : '',
+    due: due ? `${+due[3]} ${FR_MONTHS[+due[2] - 1]} ${due[1]}` : (a.due || ''),
+    iban: a.iban || '',
+  };
+  const keys = ['sender', 'amount', 'due', 'iban'];
+  keys.forEach((k, i) => frLater(() => { $('frf-' + k).querySelector('b').textContent = shown[k]; $('frf-' + k).classList.add('on'); $('frh-' + k).classList.add('on'); }, frStill() ? 0 : 300 + i * 700));
+  frLater(() => {
+    $('frverdict').innerHTML = `Read in ${t.seconds.toFixed(1)} seconds. On your Mac, without the internet.<small>That is how Zetlyn reads your mail and documents, every time.${t.seconds > 5 ? ' The first time includes loading the model; after that it is faster.' : ''}</small>
+      <p class="acts" style="margin-top:16px"><button class="big" id="frnext3" type="button">Next</button></p>`;
+    $('frnext3').onclick = () => { setupState.readDone = true; frBare(false); searchStep({...t, name: m.name}); };
+  }, frStill() ? 0 : 300 + keys.length * 700 + 300);
+}
+
+/// 4. The first question, on Today while nothing is handed over: four ways in, as pictures.
+const FR_TILES = [
+  ['mail', 'My mail', 'It sorts your mail and drafts answers; you only see what needs you.',
+   `<g transform="translate(110 58)"><g transform="translate(-22 10) rotate(-8)">${FR_ICON.mail}</g><g transform="translate(18 -4) rotate(6) scale(1.2)">${FR_ICON.mail}</g><circle class="sig" cx="48" cy="-30" r="13"/><text x="48" y="-25" text-anchor="middle" style="font:800 14px var(--sans);fill:#fff">2</text></g>`],
+  ['day', 'My day', 'Every morning: what is coming and what needs you today.',
+   `<g transform="translate(110 58)"><circle cx="-30" cy="-12" r="22" style="fill:var(--signal)"/><g transform="translate(20 6) scale(1.2)">${FR_ICON.cal}</g></g>`],
+  ['bills', 'My bills', 'It finds them, checks them and reminds you before they are due.',
+   `<g transform="translate(110 58)"><g transform="translate(-24 4) rotate(-6)">${FR_ICON.bill}</g><g transform="translate(16 -2) rotate(5) scale(1.15)">${FR_ICON.bill}</g></g>`],
+  ['else', 'Something else', 'Tell it in your own words what to take care of.',
+   `<g transform="translate(110 58)"><g transform="scale(1.4)">${FR_ICON.chat}</g></g>`],
+];
+function frTiles() {
+  const box = $('frtiles'); if (!box || box.childElementCount) return;
+  box.innerHTML = FR_TILES.map(t => `<button class="fr-tile" type="button" data-frtile="${t[0]}"><svg class="fr-svg" viewBox="0 0 220 116" aria-hidden="true">${t[3]}</svg><b>${esc(t[1])}</b><span>${esc(t[2])}</span></button>`).join('');
+  box.onclick = e => {
+    const t = e.target.closest('[data-frtile]'); if (!t) return;
+    const k = t.dataset.frtile;
+    if (k === 'mail') go('/start/envelopes');
+    else if (k === 'day') go('/start/calendar');
+    else if (k === 'bills') { go('/mandates'); setTimeout(() => showDraft(EXAMPLES.find(x => x.name === 'Incoming invoices') || EXAMPLES[0]), 300); }
+    else handOver();
+  };
+}
+frTiles();
+
 async function setup(inSettings) {
+  frClear(); frBare(false); document.body.classList.remove('fr-arriving');
   show('setup');
   $('setup-title').textContent = inSettings ? 'Change the model' : 'Welcome to Zetlyn';
   $('setup-lead').textContent = inSettings
@@ -828,11 +1151,8 @@ function stepper(n) {
 }
 async function setupStep(inSettings) {
   const b = $('setup-body');
-  if (!inSettings && !setupState.welcomed) {
-    b.innerHTML = stepper(1) + welcome();
-    $('welcomego').onclick = () => { setupState.welcomed = true; setupStep(false); };
-    return;
-  }
+  // The first setup on the built-in path starts with the arrival (first run, 2026-12-22).
+  if (!inSettings && !setupState.welcomed) return frArrival();
   let d;
   try { d = await get('/api/model'); } catch (e) { b.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const s = d.status, pull = d.pull;
@@ -918,6 +1238,19 @@ function builtinStep(d, inSettings) {
   }
   const chosen = setupState.chosen && byId(setupState.chosen) ? setupState.chosen : bi.recommended;
   const m = byId(chosen);
+  if (!inSettings) {
+    // First run: the story while the model arrives, then the first read (2026-12-22).
+    const pulling = (pull.running || (pull.model && !pull.done && pull.error)) && pull.model === chosen;
+    if (pulling) { frStory(d, m); return later(() => setupStep(false), 1000); }
+    if (m.present) {
+      const t = setupState.test && setupState.test.model === chosen ? setupState.test : null;
+      if (t && t.ok && setupState.readDone) return searchStep({...t, name: m.name});
+      frRead(m, t);
+      if (!t) runTest(chosen, false);
+      return;
+    }
+    if (!setupState.chosen) { setupState.welcomed = false; return frArrival(); }
+  }
   if ((pull.running || (pull.model && !pull.done && pull.error)) && pull.model === chosen) {
     const pct = pull.total ? Math.round(pull.completed / pull.total * 100) : 0;
     const checking = (pull.status || '').startsWith('checking');
@@ -953,33 +1286,28 @@ function builtinStep(d, inSettings) {
   b.innerHTML = stepper(5) + `<div class="box"><b>${esc(m.name)} is on this Mac.</b><p>Zetlyn now tests it with one short request: reading a small invoice. The first request takes a few seconds longer while the model loads.</p><p class="k" id="testing">Testing…</p></div>`;
   runTest(chosen, inSettings);
 }
-/// Step 5 of the first setup: the model for search by meaning (multilingual-e5-small), into models/.
+/// The last step of the first setup: the model for search by meaning (multilingual-e5-small), into
+/// models/; optional. Then Today, where the first question waits.
 async function searchStep(t) {
   const b = $('setup-body');
   if ($('setup').hidden) return;
+  frClear(); frBare(true);
   let st;
-  try { st = await get('/api/search/model'); } catch (e) { b.innerHTML = stepper(6) + '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const worked = `<div class="good"><b>${esc(t.name || t.model)} works.</b> It read a test invoice correctly in ${t.seconds.toFixed(1)} s (${t.tokens_per_second} tokens per second).</div>`;
+  try { st = await get('/api/search/model'); } catch (e) { b.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const state = st.state || 'missing';
   if (state === 'ready' || state === 'downloaded' || setupState.skipSearch) {
-    b.innerHTML = stepper(7) + worked + (setupState.skipSearch && state !== 'ready' && state !== 'downloaded'
-      ? `<div class="box"><b>Search by words only for now.</b><p class="k">You can download ${esc(st.model)} any time in Settings → Model.</p></div>`
-      : `<div class="good"><b>Search by meaning works.</b> ${esc(st.model)} is in <code>${esc(st.folder)}</code>.</div>`) +
-      `<p><button data-go="/">Go to the dashboard</button></p>`;
-    say('Everything is set up. Next: what should I take care of?');
-    return;
+    say(state === 'ready' || state === 'downloaded' ? 'Everything is set up, search by meaning too.' : 'Everything is set up. Search works by words; add search by meaning any time in Settings → Models.');
+    return go('/');
   }
+  const head = `<h1>One more, if you like: search by meaning.</h1><p class="sub">Then Zetlyn also finds things by what they mean, not only by their words: “remote maintenance” finds the tool by its name. ${esc(st.size.charAt(0).toUpperCase() + st.size.slice(1))}, once; it runs here too.</p>`;
   if (state === 'downloading' || state === 'loading') {
     const pct = Math.min(99, Math.round((st.bytes || 0) / (st.bytes_total || 1) * 100));
-    b.innerHTML = stepper(6) + worked + `<div class="box"><b>${state === 'loading' ? 'Loading' : 'Downloading'} ${esc(st.model)}…</b>
-      <div class="bar"><i style="width:${pct}%"></i></div><div class="k">${Math.round((st.bytes || 0) / 1e6)} of about ${Math.round((st.bytes_total || 0) / 1e6)} MB · ${pct}%. Into <code>${esc(st.folder)}</code>.</div></div>` + conceptCard();
+    b.innerHTML = `<div class="fr">${head}<div class="fr-dl" style="width:min(560px,100%)"><div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="t"><span><b>${Math.round((st.bytes || 0) / 1e6)} of about ${Math.round((st.bytes_total || 0) / 1e6)} MB</b></span><span>${state === 'loading' ? 'loading' : 'downloading'} · stays on this Mac</span></div></div></div>`;
     return later(() => searchStep(t), 1000);
   }
-  b.innerHTML = stepper(6) + worked + `<div class="box"><b>One more model: search by meaning.</b>
-    <p>Before answering, Zetlyn searches a mandate's runs, documents and knowledge. By words it always works; with ${esc(st.model)} it also finds by meaning, in German and English: "remote maintenance" finds a tool by its name. It runs on this Mac too.</p>
-    <p class="k">The download is ${esc(st.size)}, once, into <code>${esc(st.folder)}</code> (kept when Zetlyn is reset).</p>
-    ${state.startsWith('failed') ? `<p class="err">${esc(state)}</p>` : ''}
-    <p class="acts"><button id="embdl">${state.startsWith('failed') ? 'Try again' : 'Download ' + esc(st.model)}</button><button class="quiet" id="embskip">Skip: search by words only</button></p></div>`;
+  b.innerHTML = `<div class="fr">${head}${state.startsWith('failed') ? `<p class="err">${esc(state)}</p>` : ''}
+    <p class="acts" style="justify-content:center;margin-top:22px"><button class="big" id="embdl" type="button">${state.startsWith('failed') ? 'Try again' : 'Get it'}</button><button class="big quiet" id="embskip" type="button">Skip: search by words only</button></p></div>`;
   $('embdl').onclick = async () => { $('embdl').disabled = true; try { await post('/api/search/model/download'); } catch (e) { say(e.message); } searchStep(t); };
   $('embskip').onclick = () => { setupState.skipSearch = true; searchStep(t); };
 }
@@ -1051,8 +1379,9 @@ async function openPage() {
   void th;
 }
 /// "Hand something over": the drawer opens; what you say becomes a draft on Mandates.
-function handOver() {
-  if (current.view !== 'mandates') go('/mandates');
+async function handOver() {
+  // Open the dock once Mandates is shown: switching views closes a dock opened before.
+  if (current.view !== 'mandates') await go('/mandates');
   openDock();
   say('What should I take care of? Say it in your own words.');
 }
@@ -4180,7 +4509,7 @@ async function startCards() {
 /* ---------- paths: every view has its own URL ---------- */
 function go(path, replace) {
   if (path !== location.pathname + location.search) history[replace ? 'replaceState' : 'pushState']({}, '', path);
-  route();
+  return route();
 }
 let modelSet = false;
 /// First-time tips: where you first meet a concept, one short explanation with "Got it" and a link

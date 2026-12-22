@@ -633,6 +633,25 @@ exist); it is now sorted out. Checked: 94 unit tests (a fake IMAP server records
 and `tests/connections-e2e.py`, 15 checks against a fake server and link with made-up mail.
 Not checked: a real Gmail or iCloud account (needs the founder's app password).
 
+**The first run, in pictures** (2026-12-22, founder: a logo animation while Zetlyn checks the Mac,
+then little text and many pictures, for people who are not technical; style "illustrated scenes"
+chosen from a prototype; the sample bill in English with a made-up company). On the built-in path
+the first setup is four moments:
+1. **Arrival**: the logo draws itself (traced from `mark.png`), then the real checks appear one by
+   one (chip, memory, space, the model: here, in Ollama, or to fetch) and "Hello, I'm Zetlyn." One
+   button starts the download (or the check of Ollama's copy).
+2. **The story while the model arrives**: five animated scenes, one sentence each (a lot lands on
+   you; Zetlyn takes it off your hands; you decide how much; everything stays on this Mac; never
+   alone: send, pay, delete), every 7 s or by hand; the download fills a winding road under them.
+3. **The first read**: the model test now reads a whole sample bill (`model::TEST_BILL`, "Example
+   Energy Ltd") and must get sender, amount, currency, due date and IBAN right; the page shows
+   the bill and lights up what the model found (Qwen3 8B: all five, 3.0 s, 40 tokens/s).
+4. **The first question** on Today while nothing is handed over: four picture tiles (My mail →
+   Getting started "envelopes", My day → "calendar", My bills → the invoices draft, Something
+   else → hand over in your own words).
+Search by meaning stays an optional last step, then Today. Settings → Model keeps its form. Also
+fixed: "Hand something over" from Today opened Mandates but closed its own dock again.
+
 **Install in one line** (2026-12-22, founder: "so einfach wie möglich, auch für Nicht-Techniker";
 like kernable's install script, which also installs kernable). Decided: releases are GitHub
 Releases built by CI (`.github/workflows/release.yml`, on a version tag the founder pushes);

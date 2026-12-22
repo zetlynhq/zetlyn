@@ -35,6 +35,8 @@ pub struct Status {
     pub models: Vec<Installed>,
     pub memory_gb: u64,
     pub free_disk_gb: u64,
+    /// The chip, as the first setup names it: "Apple M2".
+    pub chip: String,
     /// The model Zetlyn recommends for this Mac (through Ollama).
     pub recommended: Recommended,
     /// The built-in models (`crate::llm::status`): the default.
@@ -69,6 +71,7 @@ pub async fn status() -> Status {
         models: vec![],
         memory_gb,
         free_disk_gb: free_disk_gb(),
+        chip: chip(),
         recommended: Recommended { name: name.into(), download_gb, why },
         builtin: crate::llm::status(memory_gb),
     };
@@ -106,6 +109,18 @@ fn memory_gb() -> u64 {
     // SAFETY: sysctlbyname writes at most `len` bytes into `size`.
     let rc = unsafe { libc::sysctlbyname(name.as_ptr(), (&mut size as *mut u64).cast(), &mut len, std::ptr::null_mut(), 0) };
     if rc == 0 { size >> 30 } else { 0 }
+}
+
+fn chip() -> String {
+    let mut buf = [0u8; 128];
+    let mut len = buf.len();
+    let name = c"machdep.cpu.brand_string";
+    // SAFETY: sysctlbyname writes at most `len` bytes into `buf`.
+    let rc = unsafe { libc::sysctlbyname(name.as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) };
+    if rc != 0 {
+        return String::new();
+    }
+    String::from_utf8_lossy(&buf[..len]).trim_end_matches('\0').trim().to_string()
 }
 
 fn free_disk_gb() -> u64 {
@@ -222,6 +237,20 @@ pub struct Test {
     pub error: Option<String>,
 }
 
+/// The bill the model test reads, the same the first setup shows (2026-12-22, founder: English,
+/// a made-up company; the IBAN is Ireland's standard example).
+pub const TEST_BILL: &str = "Example Energy Ltd\n1 Main Street, Exampletown\n\nInvoice 2026-1187, electricity, December\nConsumption 212 kWh: €71.06\nVAT: €13.14\nTotal: €84.20\n\nPlease pay by 15 January 2027 to IBAN IE29 AIBK 9311 5212 3456 78.";
+
+/// Whether an answer read the test bill right: sender, amount, currency, due date and IBAN.
+fn read_right(a: &Value) -> bool {
+    let compact = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_uppercase();
+    a["sender"].as_str().is_some_and(|s| s.contains("Example Energy"))
+        && (a["amount"].as_f64().unwrap_or(0.0) - 84.2).abs() < 0.01
+        && a["currency"].as_str().is_some_and(|c| c.eq_ignore_ascii_case("EUR") || c == "€")
+        && a["due"].as_str() == Some("2027-01-15")
+        && a["iban"].as_str().is_some_and(|i| compact(i) == "IE29AIBK93115212345678")
+}
+
 /// One real request in fast mode with a JSON answer: the way Zetlyn will use the model.
 pub async fn test(model: &str) -> Test {
     let started = Instant::now();
@@ -231,10 +260,10 @@ pub async fn test(model: &str) -> Test {
         "stream": false,
         "think": false,
         "options": { "temperature": 0, "num_ctx": 4096, "num_predict": 200 },
-        "format": { "type": "object", "properties": { "amount": { "type": "number" }, "currency": { "type": "string" }, "due": { "type": "string" } }, "required": ["amount", "currency", "due"] },
+        "format": { "type": "object", "properties": { "sender": { "type": "string" }, "amount": { "type": "number" }, "currency": { "type": "string" }, "due": { "type": "string" }, "iban": { "type": "string" } }, "required": ["sender", "amount", "currency", "due", "iban"] },
         "messages": [
-            { "role": "system", "content": "Read the text. Answer only with JSON." },
-            { "role": "user", "content": "Invoice 2026-118 from Hetzner Online GmbH: total 47.60 EUR, due 2027-01-05." }
+            { "role": "system", "content": "Read the bill. Answer only with JSON: sender (the company), amount (the total, a number), currency (ISO code), due (YYYY-MM-DD), iban." },
+            { "role": "user", "content": TEST_BILL }
         ]
     });
     let r = send(body, 180).await;
@@ -253,7 +282,7 @@ pub async fn test(model: &str) -> Test {
         t.tokens_per_second = (eval / dur * 10.0).round() / 10.0;
     }
     match serde_json::from_str::<Value>(&t.answer) {
-        Ok(a) if (a["amount"].as_f64().unwrap_or(0.0) - 47.6).abs() < 0.01 && a["currency"].as_str() == Some("EUR") => t.ok = true,
+        Ok(a) if read_right(&a) => t.ok = true,
         Ok(_) => t.error = Some("the model answered, but read the test invoice wrong".into()),
         Err(_) => t.error = Some("the model did not answer with JSON".into()),
     }
@@ -439,5 +468,17 @@ mod tests {
     fn a_short_sentence_gets_no_wrong_language() {
         assert_ne!(super::draft_language("Remind me before my contracts run out."), "French");
         assert_eq!(super::draft_language("Bitte sammle jeden Monat meine Rechnungen aus dem Postfach und sag mir, was fällig ist."), "German");
+    }
+
+    #[test]
+    fn the_test_bill_is_read_right_only_when_every_field_is() {
+        let good = serde_json::json!({ "sender": "Example Energy Ltd", "amount": 84.2, "currency": "EUR", "due": "2027-01-15", "iban": "IE29 AIBK 9311 5212 3456 78" });
+        assert!(super::read_right(&good));
+        assert!(super::read_right(&serde_json::json!({ "sender": "Example Energy Ltd", "amount": 84.20, "currency": "€", "due": "2027-01-15", "iban": "ie29aibk93115212345678" })));
+        for (k, v) in [("amount", serde_json::json!(71.06)), ("due", serde_json::json!("2027-15-01")), ("iban", serde_json::json!("IE29 AIBK 9311 5212 3456 79")), ("sender", serde_json::json!("Exampletown"))] {
+            let mut bad = good.clone();
+            bad[k] = v;
+            assert!(!super::read_right(&bad), "{k} wrong must fail");
+        }
     }
 }

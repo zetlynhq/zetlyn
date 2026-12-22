@@ -1029,10 +1029,11 @@ const FR_SCENES = [
     return `<path d="${inPath}" style="fill:none;stroke:var(--line);stroke-width:34;stroke-linecap:round"/>
       <path d="${done}" style="fill:none;stroke:var(--line);stroke-width:4;stroke-dasharray:2 10;stroke-linecap:round"/>
       <path d="${ask}" style="fill:none;stroke:var(--signal);stroke-width:4;stroke-dasharray:2 10;stroke-linecap:round;opacity:.6"/>
+      <!-- the logo behind: what flows in floats over it -->
+      <svg x="322" y="132" width="156" height="156" viewBox="0 0 512 512">${frMark()}</svg>
       ${flow(inPath, i => `<g transform="scale(.7)">${FR_ICON[FR_KINDS[i % FR_KINDS.length]]}</g>`, 7, 4.2, 0)}
       ${flow(done, () => `<circle class="good" r="13"/><path d="M-6 0l4 4 8-8" style="fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round"/>`, 5, 3, 1.2)}
       ${flow(ask, () => `<circle class="sig" r="15"/><text y="6" text-anchor="middle" style="font:800 17px var(--sans);fill:#fff">?</text>`, 2, 4.2, 2)}
-      <svg x="322" y="132" width="156" height="156" viewBox="0 0 512 512">${frMark()}</svg>
       <g transform="translate(660 64)"><rect class="card" x="-46" y="-30" width="92" height="60"/><text class="lbl" x="0" y="-4" text-anchor="middle">Done</text><text class="lbl2" x="0" y="16" text-anchor="middle">recorded</text></g>
       ${frPerson(700, 360, 1)}`;
   }},
@@ -1231,12 +1232,13 @@ function frHow(d, m, bar) {
     <div class="fr-nav"><button class="a" id="frprev" type="button" aria-label="Previous picture">‹</button><div class="fr-dots" id="frdots">${FR_SCENES.map((_, i) => `<button type="button" data-frs="${i}" aria-label="Picture ${i + 1}"></button>`).join('')}</div><button class="a" id="frnext" type="button" aria-label="Next picture">›</button></div></div>
     <p class="fr-mini" id="frmini"></p>
     <p class="acts" style="justify-content:center;margin-top:14px">${frBack()}<button class="big" type="button" data-go="/setup/model">Next: your language model</button></p></div>`;
-  const used = () => $('frnext').classList.remove('fr-hint');
+  // Once you have turned a picture, the arrow no longer asks for it.
+  const used = () => { setupState.turned = true; $('frnext').classList.remove('fr-hint'); };
   $('frprev').onclick = () => { used(); frPick(frScene - 1); };
   $('frnext').onclick = () => { used(); frPick(frScene + 1); };
   $('frdots').onclick = e => { const x = e.target.closest('[data-frs]'); if (x) { used(); frPick(+x.dataset.frs); } };
   frPick(frScene);
-  if (frScene < FR_SCENES.length - 1) frLater(() => $('frnext')?.classList.add('fr-hint'), 1800);
+  if (frScene < FR_SCENES.length - 1) frLater(() => { if (!setupState.turned) $('frnext')?.classList.add('fr-hint'); }, 1800);
   const tick = async () => {
     if (!$('frmini')) return;
     let d2; try { d2 = await get('/api/model'); } catch { return; }

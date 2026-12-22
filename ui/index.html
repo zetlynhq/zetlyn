@@ -339,8 +339,8 @@ header{transition:opacity .5s}
 #frlogo{width:min(200px,44vw);height:auto;display:block;margin-top:24px;transition:transform .9s cubic-bezier(.6,0,.2,1)}
 .fr-ring{fill:none;stroke:var(--mark);stroke-width:6;stroke-dasharray:1600;stroke-dashoffset:1600;animation:frdraw 1.3s .2s cubic-bezier(.6,0,.3,1) forwards,frout .4s 1.5s forwards}
 .fr-fill{opacity:0;animation:frin .5s 1.3s forwards}
-.fr-rev{fill:none;stroke:#000;stroke-width:170;stroke-linecap:round;stroke-dasharray:900;stroke-dashoffset:900;animation:frdraw 1.3s 1.6s cubic-bezier(.5,0,.3,1) forwards}
-.fr-plug{animation:frout .5s 2.4s forwards}
+.fr-rev{fill:none;stroke:#000;stroke-width:260;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;animation:frdraw 1.3s 1.6s cubic-bezier(.5,0,.3,1) forwards}
+.fr-rev2{fill:none;stroke:#000;stroke-width:160;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;animation:frdraw .6s 2.3s cubic-bezier(.4,0,.3,1) forwards}
 .fr-pulse{transform-origin:256px 256px;animation:frbreathe 2.4s 3s ease-in-out infinite}
 @keyframes frdraw{to{stroke-dashoffset:0}}
 @keyframes frin{to{opacity:1}}
@@ -914,10 +914,12 @@ document.addEventListener('click', e => {
    little text and many pictures, for people who are not technical). Four moments on the built-in
    path: the arrival, the story while the model arrives, the first read, the first question (on
    Today). Prototype: the artifact "Zetlyn first-run prototype". ---------- */
-// The logo, traced from mark.png: FR_DARK is the mark; FR_PLUG covers its path while it flows in.
+// The logo, traced from mark.png. While it draws itself, a plain disc under it covers the path and
+// is wiped away along it: the path's edges are always the logo's own (2026-12-22).
 const FR_DARK = 'M2405 5074 c-164 -16 -245 -27 -347 -46 -65 -12 -118 -24 -118 -28 0 -3 33 -14 73 -24 112 -29 311 -102 432 -161 230 -111 412 -260 476 -391 31 -62 34 -77 34 -154 0 -69 -4 -94 -23 -132 -35 -70 -103 -141 -196 -202 -45 -30 -196 -111 -336 -179 -140 -69 -282 -143 -315 -164 -196 -129 -236 -263 -119 -402 15 -18 52 -49 83 -70 136 -93 317 -165 772 -310 542 -172 791 -263 1024 -376 486 -235 774 -516 865 -845 25 -93 35 -224 22 -310 -5 -36 -8 -66 -7 -68 6 -7 105 179 154 289 97 220 164 459 197 709 22 165 22 462 0 638 -70 577 -343 1120 -764 1524 -223 213 -474 381 -742 496 -219 94 -444 156 -675 187 -117 16 -410 27 -490 19z M1395 4797 c-509 -265 -909 -687 -1146 -1207 -71 -155 -117 -288 -157 -450 -56 -226 -67 -328 -66 -615 0 -223 3 -279 22 -390 68 -396 198 -724 413 -1040 104 -152 191 -259 313 -380 231 -229 464 -389 761 -520 124 -54 327 -124 427 -145 49 -11 65 -11 120 5 97 27 272 97 387 154 216 109 400 239 532 378 121 127 195 248 240 393 19 60 24 98 24 190 0 92 -5 130 -24 190 -53 171 -155 325 -319 481 -116 110 -258 217 -415 312 -61 38 -283 153 -492 256 -416 206 -568 298 -691 419 -38 38 -87 95 -109 127 -56 85 -88 184 -87 275 0 89 25 162 83 249 118 176 359 321 877 525 133 53 278 114 322 136 44 22 98 58 120 80 74 74 64 149 -34 245 -34 33 -97 80 -139 104 -107 61 -271 132 -412 180 -144 48 -374 111 -406 111 -13 0 -78 -29 -144 -63z';
-const FR_PLUG = 'M1830 4976 c-58 -17 -149 -49 -203 -70 l-98 -39 133 -34 c383 -99 702 -240 834 -368 98 -96 108 -171 34 -245 -53 -53 -153 -102 -442 -216 -297 -117 -554 -241 -672 -325 -345 -247 -383 -560 -102 -841 137 -137 251 -207 711 -434 203 -100 421 -213 482 -251 322 -195 564 -427 673 -642 65 -130 85 -209 85 -341 0 -128 -20 -212 -77 -325 -146 -288 -480 -551 -923 -726 -134 -53 -134 -52 20 -69 116 -13 434 -13 550 0 569 63 1104 321 1509 726 124 124 209 227 314 383 l77 113 0 117 c-1 89 -6 135 -24 196 -94 336 -377 613 -866 850 -233 113 -489 207 -1035 380 -445 141 -625 214 -761 306 -170 115 -196 264 -67 390 68 67 146 112 418 246 279 136 395 207 463 283 72 80 92 130 92 230 0 77 -3 92 -34 154 -64 131 -246 280 -476 391 -118 57 -316 131 -430 161 -38 10 -72 21 -75 25 -3 4 -52 -7 -110 -25z';
 const FR_SPINE = 'M205 -10 C300 60 280 120 200 160 C110 200 90 250 170 290 C260 330 380 350 520 450';
+// The wide opening at the bottom, wiped last. Measured: with both, nothing of the disc is left.
+const FR_SWEEP = 'M480 400 C420 470 330 520 200 520';
 const frMark = () => `<path style="fill:var(--mark)" transform="translate(0,512) scale(0.1,-0.1)" d="${FR_DARK}"/>`;
 const frStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let frTimers = [], frAuto = 0, frScene = 0, frRate = null;
@@ -972,9 +974,9 @@ async function frArrival() {
   document.body.classList.add('fr-arriving');
   b.innerHTML = `<div class="fr">
     <svg id="frlogo" viewBox="-8 -8 528 528" role="img" aria-label="The Zetlyn logo">
-      <defs><mask id="frmask" maskUnits="userSpaceOnUse" x="-8" y="-8" width="528" height="528"><rect x="-8" y="-8" width="528" height="528" fill="#fff"/><path class="fr-rev" d="${FR_SPINE}"/></mask></defs>
+      <defs><mask id="frmask" maskUnits="userSpaceOnUse" x="-8" y="-8" width="528" height="528"><rect x="-8" y="-8" width="528" height="528" fill="#fff"/><path class="fr-rev" pathLength="100" d="${FR_SPINE}"/><path class="fr-rev2" pathLength="100" d="${FR_SWEEP}"/></mask></defs>
       <g class="fr-pulse"><circle class="fr-ring" cx="255.5" cy="255.5" r="253.5"/>
-      <g class="fr-fill">${frMark()}<g mask="url(#frmask)" class="fr-plug"><path transform="translate(0,512) scale(0.1,-0.1)" d="${FR_PLUG}" style="fill:var(--mark)"/></g></g></g>
+      <g class="fr-fill"><circle cx="255.5" cy="255.5" r="252" style="fill:var(--mark)" mask="url(#frmask)"/>${frMark()}</g></g>
     </svg>
     <ul class="fr-checks">${checks.map(c => `<li class="${c[2]}"><i>${c[2] === 'ok' ? '✓' : c[2] === 'bad' ? '!' : '↓'}</i><b>${esc(c[0])}</b><em>${esc(c[1])}</em></li>`).join('')}</ul>
     <div class="fr-hello" id="frhello"><h1>Hello, I’m Zetlyn.</h1><p class="sub">I take work off your hands. Everything stays on this computer.</p>

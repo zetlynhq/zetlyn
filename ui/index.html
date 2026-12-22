@@ -453,6 +453,11 @@ header{transition:opacity .5s}
 .ag-p.ag-alone{border-color:var(--good);color:var(--good)}.ag-p.ag-ask{border-color:var(--ink);color:var(--ink)}
 .ag-act{font-size:13px;font-weight:400;margin-left:8px}
 .ag-hist .setrow{border-left:0;border-right:0;margin:0}
+/* Settings → Connections */
+.cn-fact{margin:10px 0 0;font-size:14px;color:var(--ink-2)}
+.cn-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
+.cn-foot .tl-state{margin:0}
+.cn-card.off{background:transparent}.cn-card.off .ar-name{color:var(--ink-2)}
 .mm-main{margin:14px 0 0}
 .mm-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .mm-top h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -4087,34 +4092,53 @@ function connFact(c) {
   if (c.ok === false && c.problems && c.problems[0]) return /Full Disk Access|full-disk/i.test(c.problems[0].code + c.problems[0].message) ? 'cannot read: Full Disk Access is missing' : firstSentence(c.problems[0].message);
   const area = areaName(c.area);
   if (c.type === 'imap') return `${c.server ? c.server.user : 'mail account'} · ${area} · ${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'inbox only' : 'all mailboxes'}`;
-  if (c.type === 'ics') return `${c.link ? `“${c.link.title || 'calendar'}”, ${c.link.events} events` : 'calendar link'} · ${area} · read every 15 minutes`;
+  if (c.type === 'ics') return `${c.link ? `“${c.link.title || 'calendar'}”, ${c.link.events} event${c.link.events === 1 ? '' : 's'}` : 'calendar link'} · ${area} · read every 15 minutes`;
   if (c.kind === 'mail') {
     const acc = c.accounts.map(a => a.name);
     return `${acc.length ? acc.slice(0, 3).join(', ') + (acc.length > 3 ? ` +${acc.length - 3}` : '') : 'no account'} · ${area} · ${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'inbox only' : 'all mailboxes'}`;
   }
   return `${c.calendars.length} calendar${c.calendars.length === 1 ? '' : 's'} · ${area} · when needed`;
 }
+/// Settings → Connections (2026-12-22, founder: improve it as the others): each connection a card,
+/// adding one the last card of its group; what else Zetlyn reads; other people's agents in short.
+const CONN_ICON = {
+  mail: '<rect x="3" y="5.5" width="18" height="13" rx="1"/><path d="M3.5 6.5l8.5 7 8.5-7"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="1"/><path d="M4 9.5h16M8.5 3v4M15.5 3v4"/>',
+  files: '<path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4.5l2 2H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/>',
+  web: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5M12 3.5c-2.5 2.5-3.5 5.5-3.5 8.5s1 6 3.5 8.5"/>',
+  agents: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-3 2-5 5-5s5 2 5 5m-2-5c1-.6 2-1 3-1 3 0 5 2 5 5"/>',
+};
 async function connList() {
   let d, tools = [];
   try { [d, tools] = await Promise.all([get('/api/connections'), get('/api/tools').catch(() => [])]); } catch (e) { $('connlist').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const row = c => `<div class="setrow line" data-conn="${esc(c.id)}"><span class="dot ${!c.on ? '' : c.ok === false ? 'you' : 'ok'}"></span><b>${esc(c.name)}</b><span class="k fact">${esc(connFact(c))}</span><button class="small quiet" data-connon="${esc(c.id)}" data-on="${c.on ? '0' : '1'}">${c.on ? 'Turn off' : 'Turn on'}</button><span class="chev" aria-hidden="true">›</span></div>`;
-  const group = (kind, title, empty) => {
+  const kindName = c => c.type === 'imap' ? 'Mail account (IMAP)' : c.type === 'ics' ? 'Calendar link' : c.kind === 'mail' ? 'Mail app on this Mac' : 'Calendar app on this Mac';
+  const card = c => {
+    const bad = c.on && c.ok === false;
+    return `<section class="ab-card tl-card cn-card${c.on ? '' : ' off'}" data-conn="${esc(c.id)}" tabindex="0" role="button">
+      <div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${CONN_ICON[c.kind] || CONN_ICON.mail}</svg><div><b class="ar-name">${esc(c.name)}</b><span class="k">${esc(kindName(c))}</span></div><span class="chev" aria-hidden="true">›</span></div>
+      <p class="cn-fact">${esc(connFact(c))}</p>
+      <div class="cn-foot"><span class="tl-state"><span class="dot ${!c.on ? '' : bad ? 'you' : 'ok'}"></span>${!c.on ? 'off: reads nothing' : bad ? 'cannot read: open it' : 'on: reads'}</span>
+        <button class="small quiet" type="button" data-connon="${esc(c.id)}" data-on="${c.on ? '0' : '1'}">${c.on ? 'Switch off' : 'Switch on'}</button></div></section>`;
+  };
+  const group = (kind, title, add, what) => {
     const cs = d.connections.filter(c => c.kind === kind);
-    return `<h3 class="seth">${esc(title)}</h3>${cs.map(row).join('') || `<p class="k">${empty}</p>`}<p class="acts" style="margin:8px 0 0"><button class="small quiet" data-go="/settings/connections/new/${kind}">+ Add a ${kind} connection</button></p>`;
+    return `<h3 class="tl-h">${esc(title)} <span class="k" style="font-weight:400">· ${cs.length}</span></h3><div class="ar-grid">${cs.map(card).join('')}
+      <button class="ar-add" type="button" data-go="/settings/connections/new/${kind}"><b>+ ${esc(add)}</b><span>${esc(what)}</span></button></div>`;
   };
   const tool = id => tools.find(t => t.id === id);
   const other = ['files', 'web'].map(tool).filter(Boolean).map(t => { const [dot] = toolState(t);
-    return `<div class="setrow line toolrow" data-tool="${esc(t.id)}"><span class="dot ${dot}"></span><b>${esc(t.name)}</b><span class="k fact">${t.uses.length ? `used by ${t.uses.length} mandate${t.uses.length > 1 ? 's' : ''}` : 'not used yet'}${t.last ? ' · last ' + esc(at(t.last.at)) : ''} · set in each mandate</span><span class="chev" aria-hidden="true">›</span></div>`; }).join('');
+    return `<section class="ab-card tl-card" data-tool="${esc(t.id)}" tabindex="0" role="button"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${CONN_ICON[t.id]}</svg><div><b class="ar-name">${esc(t.name)}</b><span class="k">set per mandate</span></div><span class="chev" aria-hidden="true">›</span></div>
+      <p class="tl-state"><span class="dot ${dot}"></span>${t.uses.length ? `used by ${t.uses.length} mandate${t.uses.length > 1 ? 's' : ''}` : 'not used yet'}${t.last ? ' · last ' + esc(at(t.last.at)) : ''}</p></section>`; }).join('');
   let ag = null;
   try { ag = await get('/api/agents'); } catch {}
-  const LV = {no: 'not shared', ask: 'asks you', alone: 'answers alone'};
-  const agents = ag ? `<h3 class="seth">Other people's agents <span class="k" style="font-weight:400">· A2A</span></h3>
-    <div class="setrow line" data-go="/settings/agent"><span class="dot ok"></span><b>Your agent: ${esc(ag.me.name)}</b><span class="k fact">key ${esc(ag.me.fingerprint)} · its rules, history</span><span class="chev" aria-hidden="true">›</span></div>
-    ${ag.contacts.filter(c => !(c.revoked && / \(demo\)$/.test(c.name))).map(c => `<div class="setrow line" data-go="/settings/agents/${esc(c.id)}"><span class="dot ${c.revoked ? '' : 'ok'}"></span><b>${esc(c.name)}</b><span class="k fact">${c.revoked ? 'disconnected' : esc(c.relationship) + ' · ' + ag.purposes.map(p => `${p.label[0].toLowerCase() + p.label.slice(1)}: ${LV[c.rules[p.id]] || 'not shared'}`).join(' · ')}</span><span class="chev" aria-hidden="true">›</span></div>`).join('') || '<p class="k">No agent connected yet. Nothing reaches yours unless you connect it.</p>'}
-    <p class="acts" style="margin:8px 0 0"><button class="small quiet" data-go="/settings/agents/new">+ Connect an agent</button></p>` : '';
-  $('connlist').innerHTML = group('mail', 'Mail', 'No mail connection yet.') + group('calendar', 'Calendar', 'No calendar connection yet.')
-    + (other ? `<h3 class="seth">Also reads</h3>${other}` : '') + agents;
-
+  const live = ag ? ag.contacts.filter(c => !c.revoked).length : 0;
+  const agents = ag ? `<h3 class="tl-h">Other people’s agents</h3><div class="ar-grid">
+      <a class="ab-card pt-card" href="/settings/agent" data-go="/settings/agent"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${CONN_ICON.agents}</svg><div><b class="ar-name">${live} connected</b><span class="k">your agent: ${esc(ag.me.name)}</span></div><span class="chev" aria-hidden="true">›</span></div>
+        <p class="cn-fact">Who may ask your agent what, its rules and its history are under Your agent.</p></a>
+      <button class="ar-add" type="button" data-go="/settings/agents/new"><b>+ Connect an agent</b><span>A friend’s or a company’s agent: you check its key, then decide per purpose what it may ask.</span></button></div>` : '';
+  $('connlist').innerHTML = group('mail', 'Mail', 'Add a mail connection', 'The Mail app on this Mac, or an account through IMAP with an app password. Read only.')
+    + group('calendar', 'Calendar', 'Add a calendar', 'The Calendar app on this Mac, or a calendar’s secret link. Read only.')
+    + (other ? `<h3 class="tl-h">Also reads</h3><div class="ar-grid">${other}</div>` : '') + agents;
 }
 document.addEventListener('click', async e => {
   const on = e.target.closest('[data-connon]');

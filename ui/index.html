@@ -4705,7 +4705,7 @@ document.addEventListener('click', async e => {
     if (b.dataset.pane) { await post('/api/connections/macos-mail/open-settings', {pane: b.dataset.pane}); return; }
     if (b.dataset.pauseall) {
       const paused = b.dataset.pauseall === '1';
-      if (paused && !confirm('Pause everything? Every access goes off and no mandate runs until you resume.')) return;
+      if (paused && !confirm(b.id === 'pausehd' && b.title ? `Pause everything? ${b.title.replace(/^Stops/, 'This stops')}, until you resume.` : 'Pause everything? Every access goes off and no mandate runs until you resume.')) return;
       b.disabled = true;
       await post('/api/pause', {paused});
       if (current.view === 'start') await post('/api/onboarding/step', {step: 'pause', outcome: 'done'});
@@ -4811,7 +4811,19 @@ document.addEventListener('click', e => {
 /// The pause switch in the header, on every page.
 async function headPause() {
   const b = $('pausehd');
-  try { const o = await get('/api/onboarding'); b.hidden = false; b.dataset.pauseall = o.paused ? '0' : '1'; b.textContent = o.paused ? 'Paused · resume' : 'Pause everything'; b.classList.toggle('on', !!o.paused); b.disabled = false; }
+  try {
+    const o = await get('/api/onboarding');
+    // Only when there is something to stop, with how much (founder, 2026-12-22); while paused,
+    // always, so it can be resumed.
+    const r = o.running || {}, n = (r.mandates || 0) + (r.connections || 0);
+    const what = [r.mandates ? `${r.mandates} mandate${r.mandates === 1 ? '' : 's'}` : '', r.connections ? `${r.connections} connection${r.connections === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
+    b.hidden = !o.paused && n === 0;
+    b.dataset.pauseall = o.paused ? '0' : '1';
+    b.textContent = o.paused ? 'Paused · resume' : `Pause everything · ${n}`;
+    b.title = o.paused ? 'Everything is paused: no access, no mandate runs. Resume turns it back on.' : `Stops ${what}: every access off, no mandate runs`;
+    b.classList.toggle('on', !!o.paused);
+    b.disabled = false;
+  }
   catch { b.hidden = true; }
 }
 async function route() {

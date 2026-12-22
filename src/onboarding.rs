@@ -118,6 +118,10 @@ pub async fn state(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
     let t = now();
     let o = domain::overview(z).await?;
     let mandates = o["mandates"].as_object().map_or(0, |m| m.len());
+    // What "Pause everything" would stop (founder, 2026-12-22: the switch shows only then, with the
+    // count): mandates with steps that are not paused, and connections that are on.
+    let running_mandates = o["mandates"].as_object().map_or(0, |m| m.values().filter(|x| !x["flow"].is_null() && x["paused"] != json!(true)).count());
+    let running_connections = intake::connections(z).await.map(|l| serde_json::to_value(l).unwrap_or_default()).ok().and_then(|v| v.as_array().map(|a| a.iter().filter(|c| c["on"] == json!(true)).count())).unwrap_or(0);
     let steps: Vec<Value> = STEPS.iter().map(|(id, name)| json!({ "id": id, "name": name, "outcome": v["steps"][id] })).collect();
     Ok(json!({
         "steps": steps,
@@ -125,6 +129,7 @@ pub async fn state(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
         "week_one": started.is_some_and(|s| t < s + WEEK),
         "look_back_due": started.is_some_and(|s| t >= s + WEEK) && v["dismissed"].as_bool() != Some(true),
         "paused": access::paused(),
+        "running": { "mandates": running_mandates, "connections": running_connections },
         "mandates": mandates,
         "calendar_linked": calendar::linked(z).await,
         "mail_connected": intake::mail_on(z).await,

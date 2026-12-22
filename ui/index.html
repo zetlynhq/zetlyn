@@ -427,10 +427,24 @@ header{transition:opacity .5s}
 .fr-tile span{font-size:14px;color:var(--ink-2)}
 /* who makes it, licences, and what leaves this computer (setup footer, Settings → About) */
 .legal{margin:48px auto 8px;text-align:center;font-size:13px;color:var(--ink-2);max-width:760px}
-.legal a{color:inherit}
-.legal details{margin-top:8px}.legal summary{cursor:pointer;display:inline}
-.legal ul{text-align:left;margin:10px auto 0;padding-left:18px;max-width:640px;font-size:14px}
-.legal li{margin:4px 0}
+.legal a{color:inherit;white-space:nowrap}
+.legal details.leaves{margin-top:10px}
+.legal details.leaves>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px}
+.legal details.leaves>summary::-webkit-details-marker{display:none}
+.legal details.leaves>summary::after{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+.legal details.leaves[open]>summary::after{transform:rotate(225deg) translateY(-2px)}
+.lvbox{margin:14px auto 0;text-align:left;border:1px solid var(--ink);background:var(--card);padding:18px 18px 8px;box-shadow:6px 6px 0 var(--line);animation:frin .3s both}
+.lvhead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:baseline;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.lvhead b{font-size:16px;color:var(--ink);letter-spacing:-.01em}.lvhead span{font-size:13px}
+.lvgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}
+@media(max-width:640px){.lvgrid{grid-template-columns:minmax(0,1fr)}}
+.lv{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.lv:last-child{border-bottom:0}
+.lv svg{width:28px;height:28px;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;margin-top:2px}
+.lv b{font-size:15px;color:var(--ink)}
+.lv .when{margin-left:8px;font-size:12px;padding:1px 7px;border:1px solid var(--line);color:var(--ink-2);white-space:nowrap}
+.lv p{margin:3px 0 0;font-size:13.5px;line-height:1.45;color:var(--ink-2)}
+.lv.no svg{stroke:var(--good)}.lv.no .when{border-color:var(--good);color:var(--good)}
 @media (prefers-reduced-motion:reduce){.fr *,.fr *::before,.fr *::after,#frlogo,header{animation-duration:.001s!important;animation-iteration-count:1!important;animation-delay:0s!important;transition:none!important}}
 </style>
 </head>
@@ -913,16 +927,26 @@ const LICENSE_URL = {'Apache 2.0': 'https://www.apache.org/licenses/LICENSE-2.0'
 const licenseLink = l => LICENSE_URL[l] ? `<a href="${LICENSE_URL[l]}" target="_blank" rel="noopener">${esc(l)} licence</a>` : esc(l || '');
 /// What leaves this computer, all of it (2026-12-22; checked against the code: Hugging Face for
 /// models, what you connect, the relay only for a public agent; no telemetry, no update check).
+/// Each way out: an icon, what goes, and when.
 const LEAVES = [
-  ['Language models, once', 'downloaded from Hugging Face (or taken from Ollama on this computer) and checked; later ones only when you ask for them.'],
-  ['What you connect', 'mail accounts, calendar links, and pages or feeds a mandate of yours reads. Zetlyn reads them; it sends nothing without your consent.'],
-  ['Your public agent', 'only if you publish one: questions reach it through the relay on zetlyn.com, sealed to this computer.'],
-  ['Agents you connect', 'only what you approve goes to them.'],
-  ['Nothing else', 'no telemetry, no update check. Updates come only when you run the install command again.'],
+  ['down', 'Language models', 'From Hugging Face, checked when they arrive. Or Ollama’s copy, if it has one.', 'once', ''],
+  ['plug', 'What you connect', 'Mail accounts, calendar links, pages a mandate reads. Zetlyn reads; it sends nothing on its own.', 'you choose', ''],
+  ['relay', 'Your public agent', 'Questions reach it through the relay on zetlyn.com, sealed to this computer.', 'only if you publish', ''],
+  ['agents', 'Agents you connect', 'They get only what you approve, each time or by your rule.', 'with your OK', ''],
+  ['none', 'Telemetry, update checks', 'None. Updates come only when you run the install command again.', 'never', 'no'],
 ];
+const LEAVE_ICON = {
+  down: '<path d="M12 3v12m-5-5 5 5 5-5M4 19h16"/>',
+  plug: '<path d="M9 3v5m6-5v5M7 8h10v3a5 5 0 0 1-10 0zm5 8v5"/>',
+  relay: '<circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><rect x="9" y="8" width="6" height="8" rx="1"/><path d="M7.5 12H9m6 0h1.5"/>',
+  agents: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-3 2-5 5-5s5 2 5 5m-2-5c1-.6 2-1 3-1 3 0 5 2 5 5"/>',
+  none: '<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>',
+};
 function legalLine() {
+  const leaves = LEAVES.map(([ic, t, d, when, cls]) => `<div class="lv${cls ? ' ' + cls : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${LEAVE_ICON[ic]}</svg><div><b>${esc(t)}</b><span class="when">${esc(when)}</span><p>${esc(d)}</p></div></div>`).join('');
   return `Zetlyn is open source: MIT licence, no warranty · <a href="/licenses" target="_blank" rel="noopener">Open-source licences</a> · <a href="https://zetlyn.com/legal" target="_blank" rel="noopener">Legal notice</a> · <a href="https://zetlyn.com/privacy" target="_blank" rel="noopener">Privacy</a>
-    <details><summary>What leaves this computer</summary><ul>${LEAVES.map(([t, d]) => `<li><b>${esc(t)}</b>: ${esc(d)}</li>`).join('')}</ul></details>`;
+    <details class="leaves"><summary>What leaves this computer</summary>
+      <div class="lvbox"><div class="lvhead"><b>Everything stays on this computer, except:</b><span>Checked against Zetlyn’s code. Nothing else goes out.</span></div><div class="lvgrid">${leaves}</div></div></details>`;
 }
 
 /// 1. Arrival: the logo draws itself while Zetlyn checks this computer, then says hello.

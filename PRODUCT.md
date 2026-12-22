@@ -633,6 +633,23 @@ exist); it is now sorted out. Checked: 94 unit tests (a fake IMAP server records
 and `tests/connections-e2e.py`, 15 checks against a fake server and link with made-up mail.
 Not checked: a real Gmail or iCloud account (needs the founder's app password).
 
+**The setup, one step after the other** (2026-12-22, founder: "a clearly defined linear flow";
+decided: the model starts downloading at Hello, the optional models on one page, one visible test
+per model, a slim step bar). Each step has its own address; reload, back and forward work, and a
+step that needs an earlier one leads there:
+`/setup` Hello (checks; "Show me how it works" starts the recommended model in the background) →
+`/setup/how-it-works` (the five scenes, the download underneath) → `/setup/model` (the model, its
+state, "Change": built-in Qwen3 8B or Gemma 3 4B, or Ollama's models, Start Ollama, or where to get
+it; a change stops a running download, `POST /api/model/pull/stop`) → `/setup/abilities` (search by
+meaning and text recognition recommended, the spelling helper optional) → `/setup/check` (the sample
+bill, then: "remote maintenance" finds the made-up FarHand note by meaning, a made-up scan is read,
+"Plese call me back tomorow morning." is corrected; `POST /api/setup/check/search`, `…/ocr`) →
+`/setup/done` (what is ready, Go to Today). Settings → Model uses the same model list and tests a
+new model before it is used; the old setup view (step bar, Ollama wizard, concept cards) is gone.
+Found on the way: Ollama keeps gemma3 with its image model in one file, which llama.cpp cannot
+load; such a copy no longer counts as the built-in model (Zetlyn downloads the official file). The
+model test asks for the currency as "ISO 4217, such as EUR": Gemma 3 4B had answered "IE".
+
 **Legal and licences** (2026-12-22, founder: "fehlt da nicht noch Impressum, Legal?"). The app needs
 no legal notice or privacy policy of its own (it runs on the user's computer; we receive nothing),
 but it links to zetlyn.com's. Done:

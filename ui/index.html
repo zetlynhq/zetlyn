@@ -355,7 +355,33 @@ header{transition:opacity .5s}
 .fr-hello{opacity:0;transform:translateY(8px);transition:opacity .5s,transform .5s;margin-top:30px}
 .fr-hello.on{opacity:1;transform:none}
 .fr-hello .acts{justify-content:center;margin-top:22px}
-.fr-quiet{margin-top:44px;font-size:12.5px;opacity:.7}.fr-quiet a{color:var(--ink-2)}
+/* the setup's steps */
+.fr-steps{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 8px;font-size:13px;color:var(--ink-2);margin:0 0 26px}
+.fr-steps a{color:var(--good);text-decoration:none}.fr-steps a:hover{text-decoration:underline}
+.fr-steps span.on{color:var(--ink);font-weight:650;border-bottom:2px solid var(--signal)}
+.fr-steps i{font-style:normal;color:var(--line-2)}
+.fr-mini{font-size:14px;color:var(--ink-2);margin:20px 0 0;min-height:1.4em}
+.fr-thin{display:inline-block;width:120px;height:4px;background:var(--line);margin-left:10px;vertical-align:middle}.fr-thin i{display:block;height:100%;background:var(--signal)}
+.fr-mcard{width:min(720px,100%);margin:22px auto 0;text-align:left;border:1px solid var(--ink);background:var(--card);padding:18px 20px;box-shadow:6px 6px 0 var(--line)}
+.fr-mhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.fr-mhead b{font-size:19px;letter-spacing:-.02em}
+.fr-road{width:100%;height:40px;display:block;margin:12px 0 4px}
+.fr-mstate{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px;color:var(--ink-2)}
+.fr-ok{color:var(--good);font-weight:600}
+.fr-mlist{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.fr-mrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.fr-mrow:last-child{border-bottom:0}.fr-mrow.on b{color:var(--signal)}
+.fr-abil{width:min(720px,100%);margin:22px auto 0;display:grid;gap:10px;text-align:left}
+.fr-arow{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:start;border:1px solid var(--line);background:var(--card);padding:14px 16px;cursor:pointer}
+.fr-arow:has(input:checked){border-color:var(--ink)}
+.fr-arow input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--signal)}
+.fr-arow b{font-size:16px}.fr-arow .d{display:block;font-size:14px;color:var(--ink-2);margin-top:4px}
+.fr-arow .when{margin-left:6px;font-size:12px;padding:1px 7px;border:1px solid var(--good);color:var(--good)}
+.fr-checklist{width:min(720px,100%);margin:22px auto 0;display:grid;gap:8px;text-align:left}
+.fr-crow{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;align-items:start;border:1px solid var(--line);background:var(--card);padding:12px 14px}
+.fr-crow i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;color:#fff;background:var(--line-2)}
+.fr-crow.ok i{background:var(--good)}.fr-crow.bad i{background:var(--bad)}.fr-crow.wait i{background:var(--signal)}
+.fr-crow .k{margin-top:2px}
+.fr-donemark{width:84px;height:84px;margin:6px 0 16px}
 .fr-linkish{background:none;border:0;padding:0;min-height:0;margin-top:10px;color:var(--ink-2);font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 #frleavesbox .lvbox{max-width:760px;margin:16px auto 0}
 /* the story */
@@ -883,33 +909,8 @@ function show(view) {
 }
 
 /* ---------- setup: the model ---------- */
-let setupState = {chosen:null, testing:false, test:null};
-/// The first step of the first setup: what Zetlyn is, and why its model runs on this computer.
-/// The concept in short cards, shown while a model downloads (the same words as /how).
-const CONCEPT = [
-  ['The idea', 'It earns more room by asking less', 'Zetlyn understands your world, takes responsibility for the work you hand over, and earns the freedom to do more while asking less.'],
-  ['Three layers', 'Knowing is not permission', 'Your world is what Zetlyn understands. Mandates are what you hand over. Flows are how it does them, step by step and recorded. What it knows about you never becomes an action unless you hand it over.'],
-  ['Your attention', 'The scarce resource', 'Every question costs you something. Zetlyn asks only what only you can answer, and counts interruptions, decisions and reading apart. Today shows what it cost you this week.'],
-  ['The trust loop', 'Five times the same, then it offers', 'Zetlyn proposes, you decide, it is recorded. Answered as suggested 5 times in a row, it asks: “Do this alone from now on, then inform me?” A different answer, or a changed flow, model or program, starts the count again.'],
-  ['Limits', 'Some things never', 'Reading and keeping it does alone; writing on this computer or running a program, then it tells you. Paying, signing and deleting at most after asking you. Sending: never.'],
-  ['How it learns', 'Always told to you', 'From what you say, what you let it read, and how you decide. Each thing it learns is shown to you: Right, Correct, Forget. Forget erases for good.'],
-];
-function conceptCard() {
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const i = setupState.card ?? (still ? 0 : Math.floor(Date.now() / 9000) % CONCEPT.length);
-  const [over, title, text] = CONCEPT[i];
-  return `<div class="box" id="ccard" style="max-width:780px;border-color:var(--ink)">
-    <div class="overline">While it downloads · ${i + 1} of ${CONCEPT.length} · ${esc(over)}</div>
-    <h2 style="margin:4px 0 8px">${esc(title)}</h2><p style="margin:0">${esc(text)}</p>
-    <p class="acts" style="margin-top:14px"><button class="small quiet" data-card="-1" aria-label="Previous">‹</button><button class="small quiet" data-card="1" aria-label="Next">›</button><a href="/how" target="_blank" rel="noopener" class="k">All of it: How Zetlyn works ↗</a></p></div>`;
-}
-document.addEventListener('click', e => {
-  const c = e.target.closest('[data-card]');
-  if (!c || !$('ccard')) return;
-  const now = setupState.card ?? Math.floor(Date.now() / 9000) % CONCEPT.length;
-  setupState.card = (now + Number(c.dataset.card) + CONCEPT.length) % CONCEPT.length;
-  $('ccard').outerHTML = conceptCard();
-});
+let setupState = {};
+
 /* ---------- first run (2026-12-22, founder: a logo animation while Zetlyn checks this computer, then
    little text and many pictures, for people who are not technical). Four moments on the built-in
    path: the arrival, the story while the model arrives, the first read, the first question (on
@@ -957,20 +958,16 @@ function legalLine() {
 }
 
 /// 1. Arrival: the logo draws itself while Zetlyn checks this computer, then says hello.
-async function frArrival() {
-  frClear(); frBare(true);
-  const b = $('setup-body');
-  let d;
-  try { d = await get('/api/model'); } catch (e) { b.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const s = d.status, bi = s.builtin, m = bi.models.find(x => x.id === bi.recommended) || bi.models[0];
-  const gbNeed = m.size / 1e9, roomy = m.present || m.from_ollama || s.free_disk_gb >= gbNeed + 2;
+function frArrival(d, m) {
+  const b = $('setup-body'), s = d.status;
+  const gbNeed = (m.size || 0) / 1e9, roomy = m.ready || m.from_ollama || !m.builtin || s.free_disk_gb >= gbNeed + 2;
   const checks = [
     ['This computer', s.chip || 'a computer', 'ok'],
     ['Memory', `${s.memory_gb} GB, enough for ${m.name}`, 'ok'],
     ['Space', roomy ? `${s.free_disk_gb} GB free` : `${s.free_disk_gb} GB free: tight for ${gbNeed.toFixed(1)} GB`, roomy ? 'ok' : 'bad'],
-    ['Language model', m.present ? `${m.name} is here` : m.from_ollama ? 'in Ollama: I use that copy' : 'not here yet, I fetch it next', m.present ? 'ok' : 'todo'],
+    ['Language model', m.ready ? `${m.name} is here` : m.pulling ? `${m.name} is on its way` : m.from_ollama ? 'in Ollama: I use that copy' : 'not here yet, I fetch it next', m.ready ? 'ok' : 'todo'],
   ];
-  const small = m.present ? '' : m.from_ollama ? 'Uses Ollama’s copy: nothing to download.' : `About ${gbNeed.toFixed(1)} GB to download, once.`;
+  const small = m.ready || m.pulling || !m.builtin ? '' : m.from_ollama ? 'Uses Ollama’s copy: nothing to download.' : `About ${gbNeed.toFixed(1)} GB to download, once. It starts now and runs while you look around.`;
   document.body.classList.add('fr-arriving');
   b.innerHTML = `<div class="fr">
     <svg id="frlogo" viewBox="-8 -8 528 528" role="img" aria-label="The Zetlyn logo">
@@ -981,18 +978,14 @@ async function frArrival() {
     <ul class="fr-checks">${checks.map(c => `<li class="${c[2]}"><i>${c[2] === 'ok' ? '✓' : c[2] === 'bad' ? '!' : '↓'}</i><b>${esc(c[0])}</b><em>${esc(c[1])}</em></li>`).join('')}</ul>
     <div class="fr-hello" id="frhello"><h1>Hello, I’m Zetlyn.</h1><p class="sub">I take work off your hands. Everything stays on this computer.</p>
       <p class="acts"><button class="big" id="frgo" type="button">Show me how it works</button></p>
-      ${small ? `<p class="small">${small}</p>` : ''}
-      <p class="fr-quiet"><a href="#" id="frollama">Use a model through Ollama instead</a></p></div></div>`;
+      ${small ? `<p class="small">${small}</p>` : ''}</div></div>`;
   const lis = [...b.querySelectorAll('.fr-checks li')];
   lis.forEach((li, i) => frLater(() => li.classList.add('on'), frStill() ? 0 : 3000 + i * 650));
   frLater(() => $('frhello').classList.add('on'), frStill() ? 0 : 3000 + lis.length * 650 + 500);
   $('frgo').onclick = () => {
-    setupState.welcomed = true; setupState.chosen = m.id;
-    frGlide(() => m.present ? setupStep(false) : startPull(m.id, false));
-  };
-  $('frollama').onclick = e => {
-    e.preventDefault(); frClear(); frBare(false); document.body.classList.remove('fr-arriving');
-    setupState = {ollama:true, welcomed:true, chosen:null, testing:false, test:null}; setupStep(false);
+    setupState.chosen = m.id;
+    if (!m.ready && !m.pulling) frPull(m.id);
+    frGlide(() => go('/setup/how-it-works'));
   };
 }
 /// The big logo flies to the header's, then the next moment opens.
@@ -1058,44 +1051,6 @@ const FR_SCENES = [
   }},
 ];
 const FR_ROAD = 'M10 30 C120 6 180 54 290 30 S470 6 580 30 S760 54 850 30';
-function frStory(d, m) {
-  frBare(true);
-  const b = $('setup-body'), pull = d.pull;
-  if (!$('frstory')) {
-    frClear(); frRate = null;
-    b.innerHTML = `<div class="fr" id="frstory"><div class="fr-stage"><div class="fr-scene" id="frscene"></div>
-      <p class="fr-line" id="frline"></p><p class="fr-line2" id="frline2"></p><div id="frmore"></div><div id="frleavesbox"></div>
-      <div class="fr-nav"><button class="a" id="frprev" type="button" aria-label="Previous picture">‹</button><div class="fr-dots" id="frdots">${FR_SCENES.map((_, i) => `<button type="button" data-frs="${i}" aria-label="Picture ${i + 1}"></button>`).join('')}</div><button class="a" id="frnext" type="button" aria-label="Next picture">›</button></div></div>
-      <div class="fr-dl"><svg viewBox="0 0 860 60" preserveAspectRatio="none" aria-hidden="true"><path d="${FR_ROAD}" style="fill:none;stroke:var(--line);stroke-width:10;stroke-linecap:round"/><path id="frroad" d="${FR_ROAD}" style="fill:none;stroke:var(--signal);stroke-width:10;stroke-linecap:round"/></svg>
-      <div class="t"><span id="frgb"></span><span id="frleft"></span></div><div id="frerr"></div></div></div>`;
-    $('frprev').onclick = () => frPick(frScene - 1);
-    $('frnext').onclick = () => frPick(frScene + 1);
-    $('frdots').onclick = e => { const x = e.target.closest('[data-frs]'); if (x) frPick(+x.dataset.frs); };
-    frPick(frScene);
-  }
-  const road = $('frroad'), len = road.getTotalLength(), p = pull.total ? pull.completed / pull.total : 0;
-  // The model is here (it was, or it just arrived): the pictures go on, and so may you.
-  if (m.present && !(pull.running && pull.model === m.id)) {
-    road.style.strokeDasharray = len; road.style.strokeDashoffset = 0;
-    $('frgb').innerHTML = `<b>${esc(m.name)}</b> is ready, on this computer`;
-    $('frleft').textContent = 'Watch the pictures, or go on when you like';
-    if (!$('frtoread')) {
-      $('frerr').innerHTML = `<p class="acts" style="justify-content:center;margin-top:18px"><button class="big" id="frtoread" type="button">Let it read something</button></p>`;
-      $('frtoread').onclick = () => { setupState.readStarted = true; frClear(); setupStep(false); };
-    }
-    return;
-  }
-  road.style.strokeDasharray = len; road.style.strokeDashoffset = len * (1 - p);
-  const checking = (pull.status || '').startsWith('checking');
-  $('frgb').innerHTML = `<b>${gb(pull.completed)} of ${gb(pull.total)}</b> · ${esc(m.name)}, your language model`;
-  const now = Date.now();
-  if (frRate && pull.completed > frRate.b) frRate.speed = 0.7 * (frRate.speed || 0) + 0.3 * (pull.completed - frRate.b) / ((now - frRate.t) / 1000);
-  frRate = {t: now, b: pull.completed, speed: frRate?.speed};
-  const mins = frRate.speed ? Math.ceil((pull.total - pull.completed) / frRate.speed / 60) : 0;
-  $('frleft').textContent = checking ? 'checking Ollama’s copy: nothing is downloaded' : `${mins ? `about ${mins} minute${mins === 1 ? '' : 's'} left · ` : ''}checked when it arrives · stays on this computer`;
-  $('frerr').innerHTML = pull.error ? `<p class="err">It stopped: ${esc(pull.error)}</p><button id="frretry" type="button">Try again</button>` : '';
-  if ($('frretry')) $('frretry').onclick = () => startPull(m.id, false);
-}
 function frPick(i) {
   if (!$('frscene')) return;
   frScene = (i + FR_SCENES.length) % FR_SCENES.length;
@@ -1112,33 +1067,31 @@ function frPick(i) {
   if (!frStill()) frAuto = setTimeout(() => { if (current.view === 'setup') frPick(frScene + 1); }, 7500);
 }
 
-/// 3. The first read: the model reads the sample bill (model::TEST_BILL), the fields light up.
+/// The first read, in the check: the model reads the sample bill (model::TEST_BILL), the fields
+/// light up. `t` is the test's result, or null while it runs.
 const FR_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-function frRead(m, t) {
-  frBare(true);
-  const b = $('setup-body');
-  if (!$('frread')) {
-    frClear();
-    b.innerHTML = `<div class="fr" id="frread"><h1>Let’s see it work.</h1><p class="sub">Here is a bill. Watch Zetlyn read it, on this computer.</p>
-      <div class="fr-test"><div><div class="fr-inv"><div class="fr-scan" id="frscan"></div>
-        <h3><span class="fr-hit" id="frh-sender">Example Energy Ltd</span></h3><div class="m">1 Main Street, Exampletown</div>
+function frRead(m, t, box) {
+  if (!box) return;
+  if (!box.querySelector('.fr-test')) {
+    box.innerHTML = `<div class="fr-test"><div><div class="fr-inv"><div class="fr-scan"></div>
+        <h3><span class="fr-hit" data-h="sender">Example Energy Ltd</span></h3><div class="m">1 Main Street, Exampletown</div>
         <p style="margin:14px 0 8px"><b>Invoice 2026-1187</b>, electricity, December</p>
         <div class="r"><span>Consumption 212 kWh</span><span>€71.06</span></div><div class="r"><span>VAT</span><span>€13.14</span></div>
-        <div class="r"><b>Total</b><b><span class="fr-hit" id="frh-amount">€84.20</span></b></div>
-        <p style="margin:12px 0 0">Please pay by <span class="fr-hit" id="frh-due">15 January 2027</span> to</p>
-        <p style="margin:2px 0 0" class="m">IBAN <span class="fr-hit" id="frh-iban">IE29 AIBK 9311 5212 3456 78</span></p></div>
-        <p class="k" style="margin-top:8px">A made-up bill for this test. Read by ${esc(m.name)} (${licenseLink(m.license)}).</p></div>
-      <div>${[['sender', 'Sender'], ['amount', 'Amount'], ['due', 'Due'], ['iban', 'IBAN']].map(([k, l]) => `<div class="fr-fld" id="frf-${k}"><span>${l}</span><b>…</b></div>`).join('')}
-        <div class="fr-verdict" id="frverdict"><small>${esc(m.name)} is reading it. The first time takes a few seconds longer while the model loads.</small></div></div></div></div>`;
+        <div class="r"><b>Total</b><b><span class="fr-hit" data-h="amount">€84.20</span></b></div>
+        <p style="margin:12px 0 0">Please pay by <span class="fr-hit" data-h="due">15 January 2027</span> to</p>
+        <p style="margin:2px 0 0" class="m">IBAN <span class="fr-hit" data-h="iban">IE29 AIBK 9311 5212 3456 78</span></p></div>
+        <p class="k" style="margin-top:8px">A made-up bill for this test. Read by ${esc(m.name)}${m.license ? ` (${licenseLink(m.license)})` : ''}.</p></div>
+      <div>${[['sender', 'Sender'], ['amount', 'Amount'], ['due', 'Due'], ['iban', 'IBAN']].map(([k, l]) => `<div class="fr-fld" data-f="${k}"><span>${l}</span><b>…</b></div>`).join('')}
+        <div class="fr-verdict"><small>${esc(m.name)} is reading it. The first time takes a few seconds longer while the model loads.</small></div></div></div>`;
   }
-  if (!t || setupState.readShown === t) return;
-  setupState.readShown = t;
-  $('frscan').classList.add('done');
+  if (!t || box.dataset.shown) return;
+  box.dataset.shown = '1';
+  box.querySelector('.fr-scan').classList.add('done');
+  const verdict = box.querySelector('.fr-verdict');
   if (!t.ok) {
-    $('frverdict').innerHTML = `<div class="problem" style="font-size:16px;font-weight:400;letter-spacing:0"><b>The test did not pass.</b><div>${esc(t.error || '')}</div></div>
-      <p class="acts"><button id="fragain" type="button">Test again</button><a href="#" id="frollama2" class="k">Use a model through Ollama instead</a></p>`;
-    $('fragain').onclick = () => { setupState.test = null; setupState.readShown = null; $('frverdict').innerHTML = '<small>Reading it again…</small>'; $('frscan').classList.remove('done'); runTest(m.id, false); };
-    $('frollama2').onclick = e => { e.preventDefault(); frClear(); frBare(false); setupState = {ollama:true, welcomed:true, chosen:null, testing:false, test:null}; setupStep(false); };
+    verdict.innerHTML = `<div class="problem" style="font-size:16px;font-weight:400;letter-spacing:0"><b>The test did not pass.</b><div>${esc(t.error || '')}</div></div>
+      <p class="acts"><button type="button" id="fragain">Test again</button><button class="quiet" type="button" data-go="/setup/model">Choose another model</button></p>`;
+    $('fragain').onclick = () => { setupState.check = {}; setupFlow('check'); };
     return;
   }
   let a = {};
@@ -1151,12 +1104,8 @@ function frRead(m, t) {
     iban: a.iban || '',
   };
   const keys = ['sender', 'amount', 'due', 'iban'];
-  keys.forEach((k, i) => frLater(() => { $('frf-' + k).querySelector('b').textContent = shown[k]; $('frf-' + k).classList.add('on'); $('frh-' + k).classList.add('on'); }, frStill() ? 0 : 300 + i * 700));
-  frLater(() => {
-    $('frverdict').innerHTML = `Read in ${t.seconds.toFixed(1)} seconds. On your computer, without the internet.<small>That is how Zetlyn reads your mail and documents, every time.${t.seconds > 5 ? ' The first time includes loading the model; after that it is faster.' : ''}</small>
-      <p class="acts" style="margin-top:16px"><button class="big" id="frnext3" type="button">Next</button></p>`;
-    $('frnext3').onclick = () => { setupState.readDone = true; frBare(false); searchStep({...t, name: m.name}); };
-  }, frStill() ? 0 : 300 + keys.length * 700 + 300);
+  keys.forEach((k, i) => frLater(() => { const f = box.querySelector(`[data-f="${k}"]`); f.querySelector('b').textContent = shown[k]; f.classList.add('on'); box.querySelector(`[data-h="${k}"]`).classList.add('on'); }, frStill() ? 0 : 300 + i * 600));
+  frLater(() => { verdict.innerHTML = `Read in ${t.seconds.toFixed(1)} seconds. On your computer, without the internet.<small>That is how Zetlyn reads your mail and documents, every time.${t.seconds > 5 ? ' The first time includes loading the model; after that it is faster.' : ''}</small>`; }, frStill() ? 0 : 300 + keys.length * 600 + 200);
 }
 
 /// 4. The first question, on Today while nothing is handed over: four ways in, as pictures.
@@ -1184,18 +1133,6 @@ function frTiles() {
 }
 frTiles();
 
-async function setup(inSettings) {
-  frClear(); frBare(false); document.body.classList.remove('fr-arriving');
-  $('setuplegal').innerHTML = legalLine();
-  show('setup');
-  $('setup-title').textContent = inSettings ? 'Change the model' : 'Welcome to Zetlyn';
-  $('setup-lead').textContent = inSettings
-    ? 'Choose another model for this space. Zetlyn tests it before the space uses it.'
-    : "Let's set Zetlyn up together. It takes a few minutes.";
-  hint(inSettings ? 'The current model stays until the new one passed the test.' : 'First the model. I guide you step by step.');
-  crumbs(inSettings ? [{label:'Settings', go:'/settings'}, {label:'Model', go:'/settings/model'}] : [{label:'Setup', go:'/setup'}, {label:'Model', go:'/setup'}], inSettings ? 'a new mandate' : null);
-  await setupStep(inSettings);
-}
 /// Whether the space's model can answer: a built-in model whose file is here, or Ollama running
 /// with the model. With why not, in words.
 function modelReady(m) {
@@ -1213,187 +1150,287 @@ function modelName(m, id) {
   const x = [...(m.status.builtin?.models || []), ...(m.status.builtin?.helpers || [])].find(b => b.id === id);
   return x ? x.name + ' (built in)' : id;
 }
-function stepper(n) {
-  // The built-in path has no Ollama steps (2 and 3): it goes Welcome, Model, Test, Search.
-  const names = setupState.ollama ? ['Welcome', 'Ollama', 'Start', 'Model', 'Test', 'Search'] : ['Welcome', null, null, 'Model', 'Test', 'Search'];
-  let k = 0;
-  return `<div class="steps">${names.map((s, i) => s === null ? '' : (k++, `<span class="${i + 1 === n ? 'on' : i + 1 < n ? 'done' : ''}">${i + 1 < n ? '✓' : k + '.'} ${s}</span>`)).join('')}</div>`;
+
+/* ---------- the setup, one step after the other (2026-12-22, founder: "a clearly defined linear
+   flow"): Hello, How it works, Model, Abilities, Check, Done, each at its own address. The page
+   decides from what Zetlyn knows (is the model here, is it tested), so reload, back and forward work.
+   Settings → Model uses the same model list. ---------- */
+const SETUP_STEPS = [['', 'Hello'], ['how-it-works', 'How it works'], ['model', 'Model'], ['abilities', 'Abilities'], ['check', 'Check'], ['done', 'Done']];
+const setupPath = id => '/setup' + (id ? '/' + id : '');
+/// "Back" to the step before the current one (none on Hello).
+function frBack() {
+  const i = SETUP_STEPS.findIndex(x => setupPath(x[0]) === location.pathname);
+  return i > 0 ? `<button class="big quiet" type="button" data-go="${setupPath(SETUP_STEPS[i - 1][0])}">Back</button>` : '';
 }
-async function setupStep(inSettings) {
+function stepBar(i) {
+  return `<nav class="fr-steps" aria-label="Setup steps">${SETUP_STEPS.map(([id, name], k) =>
+    k < i ? `<a href="${setupPath(id)}" data-go="${setupPath(id)}">✓ ${esc(name)}</a>` : `<span class="${k === i ? 'on' : ''}"${k === i ? ' aria-current="step"' : ''}>${esc(name)}</span>`).join('<i aria-hidden="true">·</i>')}</nav>`;
+}
+/// The main model the setup is about: chosen here, being downloaded, in use, or recommended.
+function frChosen(d) {
+  const s = d.status, bi = s.builtin, pull = d.pull || {};
+  const id = setupState.chosen || (pull.running && pull.model) || d.space?.model || bi.recommended;
+  const pulling = !!pull.running && pull.model === id;
+  const failed = !pull.running && pull.model === id && pull.error && pull.error !== 'stopped' ? pull.error : '';
+  const b = bi.models.find(x => x.id === id);
+  if (b) return {id, builtin: true, name: b.name, size: b.size, license: b.license, present: b.present, from_ollama: b.from_ollama, recommended: id === bi.recommended, ready: b.present && !pulling, pulling, failed, pull};
+  const inOllama = s.running && s.models.some(x => x.name === id);
+  return {id, builtin: false, name: id, ready: inOllama && !pulling, pulling, failed, pull, inOllama};
+}
+
+async function setupFlow(step) {
+  show('setup'); frClear(); frBare(true);
+  const i = SETUP_STEPS.findIndex(s => s[0] === step);
+  if (i < 0) return go('/setup', true);
+  let d;
+  try { d = await get('/api/model'); } catch (e) { $('setup-body').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  const m = frChosen(d);
+  // A step needs what came before it.
+  if (step === 'check' && !m.ready) return go('/setup/model', true);
+  if (step === 'done' && !d.space) return go('/setup/check', true);
+  if (location.pathname !== setupPath(step)) return;
+  ({'': frArrival, 'how-it-works': frHow, model: frModel, abilities: frAbilities, check: frCheck, done: frDone})[step](d, m, i ? stepBar(i) : '');
+}
+async function frPull(id) {
+  try { await post('/api/model/pull', {model: id}); } catch (e) { say(e.message); }
+}
+/// Stops a running download of another model and waits until it has stopped.
+async function frStopOther(id) {
+  let d = await get('/api/model');
+  if (!d.pull.running || d.pull.model === id) return;
+  await post('/api/model/pull/stop');
+  for (let k = 0; k < 40 && d.pull.running; k++) { await new Promise(r => setTimeout(r, 250)); d = await get('/api/model'); }
+}
+
+/// 2. How it works: the five pictures; the language model arrives underneath.
+function frHow(d, m, bar) {
+  $('setup-body').innerHTML = `<div class="fr" id="frstory">${bar}<div class="fr-stage"><div class="fr-scene" id="frscene"></div>
+    <p class="fr-line" id="frline"></p><p class="fr-line2" id="frline2"></p><div id="frmore"></div><div id="frleavesbox"></div>
+    <div class="fr-nav"><button class="a" id="frprev" type="button" aria-label="Previous picture">‹</button><div class="fr-dots" id="frdots">${FR_SCENES.map((_, i) => `<button type="button" data-frs="${i}" aria-label="Picture ${i + 1}"></button>`).join('')}</div><button class="a" id="frnext" type="button" aria-label="Next picture">›</button></div></div>
+    <p class="fr-mini" id="frmini"></p>
+    <p class="acts" style="justify-content:center;margin-top:14px">${frBack()}<button class="big" type="button" data-go="/setup/model">Next: your language model</button></p></div>`;
+  $('frprev').onclick = () => frPick(frScene - 1);
+  $('frnext').onclick = () => frPick(frScene + 1);
+  $('frdots').onclick = e => { const x = e.target.closest('[data-frs]'); if (x) frPick(+x.dataset.frs); };
+  frPick(frScene);
+  const tick = async () => {
+    if (!$('frmini')) return;
+    let d2; try { d2 = await get('/api/model'); } catch { return; }
+    const c = frChosen(d2), p = c.pull, pct = p.total ? Math.round(p.completed / p.total * 100) : 0;
+    $('frmini').innerHTML = c.ready ? `<b>${esc(c.name)}</b> is ready, on this computer.`
+      : c.pulling ? `${(p.status || '').startsWith('checking') ? 'Checking Ollama’s copy of' : 'Getting'} <b>${esc(c.name)}</b> in the background · ${pct}%<span class="fr-thin"><i style="width:${pct}%"></i></span>`
+      : c.failed ? `The download of ${esc(c.name)} stopped. You can try again in the next step.` : '';
+    if (c.pulling) frLater(tick, 1500);
+  };
+  tick();
+}
+
+/// 3. The language model: what it is, how far it is, and the choice.
+function frModel(d, m, bar) {
+  $('setup-body').innerHTML = `<div class="fr" id="frmodel">${bar}<h1>Your language model</h1>
+    <p class="sub">It reads, sorts and writes for you, here on this computer.</p>
+    <div class="fr-mcard" id="frmcard"></div>
+    <p class="acts" style="justify-content:center;margin-top:22px">${frBack()}<button class="big" type="button" id="frmnext">Next: more abilities</button></p></div>`;
+  $('frmnext').onclick = () => go('/setup/abilities');
+  frModelPanel($('frmcard'), d, m, () => setupFlow('model'));
+}
+/// The model list, shared with Settings → Model: the chosen model with its state, and "Change".
+function frModelPanel(box, d, m, again) {
+  const s = d.status, bi = s.builtin;
+  const p = m.pull || {}, pct = p.total ? Math.min(100, Math.round(p.completed / p.total * 100)) : 0;
+  const checking = (p.status || '').startsWith('checking');
+  const kind = m.builtin ? 'built into Zetlyn' : 'through Ollama';
+  const state = m.ready ? `<span class="fr-ok">✓ Ready, on this computer</span>`
+    : m.pulling ? `<span>${checking ? 'Checking Ollama’s copy: nothing is downloaded' : `Downloading · ${gb(p.completed)} of ${gb(p.total)}`} · ${pct}%</span>`
+    : m.failed ? `<span class="err">It stopped: ${esc(m.failed)}</span>`
+    : m.builtin ? `<span>${m.from_ollama ? 'In Ollama: nothing to download' : `Not here yet · ${(m.size / 1e9).toFixed(1)} GB to download, once`}</span>`
+    : `<span>${s.running ? 'Not in Ollama yet: Ollama downloads it' : 'Ollama is not running'}</span>`;
+  const act = m.ready || m.pulling ? '' : `<button class="small" type="button" id="frmget">${m.failed ? 'Try again' : m.builtin && m.from_ollama ? 'Use Ollama’s copy' : 'Get it'}</button>`;
+  const rows = bi.models.map(x => {
+    const on = x.id === m.id;
+    const what = x.present ? 'here' : x.from_ollama ? 'in Ollama: nothing to download' : `${(x.size / 1e9).toFixed(1)} GB`;
+    const why = x.id === bi.recommended ? `recommended: this computer has ${s.memory_gb} GB` : x.min_memory_gb && s.memory_gb < x.min_memory_gb ? 'needs more memory' : 'for computers with less memory';
+    return `<div class="fr-mrow${on ? ' on' : ''}"><div><b>${esc(x.name)}</b> <span class="k">· built in · ${esc(why)}</span><div class="k">${esc(what)} · ${licenseLink(x.license)}</div></div>${on ? '<span class="k">chosen</span>' : `<button class="small quiet" type="button" data-frpick="${esc(x.id)}">Use this</button>`}</div>`;
+  }).join('');
+  const ollama = !s.installed ? `<div class="fr-mrow"><div><b>Through Ollama</b><div class="k">Ollama is not on this computer. <a href="https://ollama.com/download" target="_blank" rel="noopener">Get Ollama</a>, then come back here.</div></div></div>`
+    : !s.running ? `<div class="fr-mrow"><div><b>Through Ollama</b><div class="k">Ollama is installed but not running.</div></div><button class="small quiet" type="button" id="frostart">Start Ollama</button></div>`
+    : s.models.length ? '<div class="k" style="margin:14px 0 2px;font-weight:600">Through Ollama</div>' + s.models.map(x => { const on = x.name === m.id; return `<div class="fr-mrow${on ? ' on' : ''}"><div><b>${esc(x.name)}</b><div class="k">${gb(x.size)} · in Ollama</div></div>${on ? '<span class="k">chosen</span>' : `<button class="small quiet" type="button" data-frpick="${esc(x.name)}">Use this</button>`}</div>`; }).join('')
+    : `<div class="fr-mrow"><div><b>Through Ollama</b><div class="k">Ollama is running, with no models yet.</div></div></div>`;
+  box.innerHTML = `<div class="fr-mhead"><div><b>${esc(m.name)}</b> <span class="k">· ${kind}${m.recommended ? ' · recommended for this computer' : ''}</span>
+      ${m.builtin ? `<div class="k">${licenseLink(m.license)}</div>` : ''}</div><button class="small quiet" type="button" id="frmchange" aria-expanded="false">Change</button></div>
+    <svg class="fr-road" viewBox="0 0 860 60" preserveAspectRatio="none" aria-hidden="true"><path d="${FR_ROAD}" style="fill:none;stroke:var(--line);stroke-width:10;stroke-linecap:round"/><path id="frmroad" d="${FR_ROAD}" style="fill:none;stroke:var(--signal);stroke-width:10;stroke-linecap:round"/></svg>
+    <div class="fr-mstate">${state}${act}</div>
+    <div class="fr-mlist" id="frmlist" hidden><div class="k" style="margin-bottom:6px">Zetlyn is tested with Qwen3; other models may read less reliably.</div>${rows}${ollama}</div>`;
+  const road = $('frmroad'), len = road.getTotalLength();
+  road.style.strokeDasharray = len; road.style.strokeDashoffset = len * (1 - (m.ready ? 1 : m.pulling ? pct / 100 : 0));
+  if ($('frmnext')) { $('frmnext').disabled = !m.ready; $('frmnext').title = m.ready ? '' : 'When the model is here'; }
+  $('frmchange').onclick = () => { const l = $('frmlist'); l.hidden = !l.hidden; $('frmchange').setAttribute('aria-expanded', String(!l.hidden)); };
+  if ($('frmget')) $('frmget').onclick = async () => { $('frmget').disabled = true; await frPull(m.id); again(); };
+  if ($('frostart')) $('frostart').onclick = async () => { $('frostart').disabled = true; try { await post('/api/model/start'); } catch (e) { say(e.message); } setTimeout(again, 2000); };
+  box.querySelectorAll('[data-frpick]').forEach(x => x.onclick = async () => {
+    x.disabled = true;
+    const id = x.dataset.frpick;
+    setupState.chosen = id;
+    await frStopOther(id);
+    const d2 = await get('/api/model'), c = frChosen(d2);
+    if (!c.ready && !c.pulling && !(c.builtin === false && c.inOllama)) await frPull(id);
+    again();
+  });
+  if (m.pulling) frLater(async () => { let d2; try { d2 = await get('/api/model'); } catch { return; } if (box.isConnected) frModelPanel(box, d2, frChosen(d2), again); }, 1000);
+}
+
+/// 4. More abilities: three optional models, each with a switch; downloads run in the background.
+const ABILITIES = [
+  ['search', 'Search by meaning', 'Finds things by what they mean, not only by their words: “remote maintenance” finds the tool you fix Mum’s laptop with.', 'about 490 MB', true],
+  ['ocr', 'Text recognition', 'Reads scans and photos of letters and bills, in German and 31 other Latin-script languages.', '13 MB', true],
+  ['spell', 'Spelling helper', 'A small model that corrects typos before Zetlyn reads what you wrote. Only spelling, grammar and punctuation.', 'about 640 MB', false],
+];
+async function abilityStates() {
+  const [se, oc, no] = await Promise.all([get('/api/search/model'), get('/api/ocr'), get('/api/normalize')]);
+  return {
+    search: {here: ['ready', 'downloaded'].includes(se.state), busy: ['downloading', 'loading'].includes(se.state), failed: (se.state || '').startsWith('failed') ? se.state : ''},
+    ocr: {here: oc.state === 'downloaded', busy: oc.state === 'downloading', failed: ''},
+    spell: {here: no.downloaded && no.on, downloaded: no.downloaded, on: no.on, busy: false, failed: '', model: no.model},
+  };
+}
+async function frAbilities(d, m, bar) {
   const b = $('setup-body');
-  // The first setup on the built-in path starts with the arrival (first run, 2026-12-22).
-  if (!inSettings && !setupState.welcomed) return frArrival();
+  let st;
+  try { st = await abilityStates(); } catch (e) { b.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  setupState.abil = setupState.abil || Object.fromEntries(ABILITIES.map(a => [a[0], st[a[0]].here || a[4]]));
+  b.innerHTML = `<div class="fr" id="frabil">${bar}<h1>More abilities</h1><p class="sub">Optional. Each runs on this computer too, and downloads while you go on.</p>
+    <div class="fr-abil">${ABILITIES.map(([k, name, what, size, rec]) => `<label class="fr-arow"><input type="checkbox" data-ab="${k}" ${setupState.abil[k] ? 'checked' : ''} ${st[k].here ? 'disabled' : ''}>
+      <span><b>${esc(name)}</b>${rec ? ' <span class="when">recommended</span>' : ''}<span class="k"> · ${st[k].here ? 'here ✓' : esc(size)}</span><span class="d">${esc(what)}</span></span></label>`).join('')}</div>
+    <p class="acts" style="justify-content:center;margin-top:22px">${frBack()}<button class="big" type="button" id="frabnext">Next: check everything</button></p>
+    <p class="small">You can change these any time in Settings → Models.</p></div>`;
+  b.querySelectorAll('[data-ab]').forEach(x => x.onchange = () => { setupState.abil[x.dataset.ab] = x.checked; });
+  $('frabnext').onclick = async () => {
+    $('frabnext').disabled = true;
+    const a = setupState.abil;
+    try {
+      if (a.search && !st.search.here && !st.search.busy) await post('/api/search/model/download');
+      if (a.ocr && !st.ocr.here && !st.ocr.busy) await post('/api/ocr/download');
+      // The spelling helper uses the same download as the language model: it starts in the check
+      // once the language model is here.
+    } catch (e) { say(e.message); }
+    go('/setup/check');
+  };
+}
+
+/// 5. Check: the language model reads the sample bill, then each ability shows it works.
+const SPELL_TEST = ['Plese call me back tomorow morning.', 'Please call me back tomorrow morning.'];
+async function frCheck(d, m, bar) {
+  const a = setupState.abil || {search: true, ocr: true, spell: false};
+  setupState.check = setupState.check || {};
+  const rows = [['search', 'Search by meaning'], ['ocr', 'Text recognition'], ['spell', 'Spelling helper']].filter(([k]) => a[k]);
+  $('setup-body').innerHTML = `<div class="fr" id="frcheck">${bar}<h1>Let’s check everything.</h1><p class="sub">Here is a bill. Watch ${esc(m.name)} read it, on this computer.</p>
+    <div id="frbill"></div>
+    ${rows.length ? `<div class="fr-checklist">${rows.map(([k, n]) => `<div class="fr-crow" id="frc-${k}"><i>…</i><div><b>${esc(n)}</b><div class="k" id="frcd-${k}">waiting</div></div></div>`).join('')}</div>` : ''}
+    <p class="acts" style="justify-content:center;margin-top:22px">${frBack()}<button class="big" type="button" id="frcnext" disabled>Next</button></p>
+    <p class="small" id="frcnote"></p></div>`;
+  frRead(m, null, $('frbill'));
+  // The language model's test (it also makes it the model Zetlyn uses).
+  if (!setupState.check.main || setupState.check.main.model !== m.id || !setupState.check.main.ok) {
+    try { setupState.check.main = await post('/api/model/use', {model: m.id}); }
+    catch (e) { setupState.check.main = {ok: false, model: m.id, error: e.message}; }
+    if (setupState.check.main.ok) modelSet = true;
+  }
+  if (!$('frcheck')) return;
+  frRead(m, setupState.check.main, $('frbill'));
+  const mark = (k, state, text) => {
+    const r = $('frc-' + k); if (!r) return;
+    r.className = 'fr-crow ' + state;
+    r.querySelector('i').textContent = state === 'ok' ? '✓' : state === 'bad' ? '!' : '…';
+    $('frcd-' + k).innerHTML = text;
+  };
+  const done = {};
+  const step = async () => {
+    if (!$('frcheck')) return;
+    let st, dm;
+    try { [st, dm] = await Promise.all([abilityStates(), get('/api/model')]); } catch { return frLater(step, 2000); }
+    for (const [k] of rows) {
+      if (done[k]) continue;
+      const s = st[k];
+      if (k === 'spell') {
+        const p = dm.pull || {};
+        if (!s.downloaded) {
+          const mine = p.model === s.model;
+          if (mine && p.running) { mark(k, 'wait', `downloading · ${p.total ? Math.round(p.completed / p.total * 100) : 0}%`); continue; }
+          if (mine && p.error && p.error !== 'stopped') { mark(k, 'bad', `the download stopped: ${esc(p.error)}`); done[k] = 'bad'; continue; }
+          if (p.running) { mark(k, 'wait', 'waits until the language model is here'); continue; }
+          await frPull(s.model); mark(k, 'wait', 'downloading'); continue;
+        }
+        if (!s.on) { try { await post('/api/normalize', {on: true}); } catch {} }
+        try {
+          const n = await post('/api/normalize/try', {text: SPELL_TEST[0]});
+          const ok = n.text === SPELL_TEST[1];
+          mark(k, ok ? 'ok' : 'bad', `“${esc(SPELL_TEST[0])}” → “${esc(n.text)}”`); done[k] = ok ? 'ok' : 'bad';
+        } catch (e) { mark(k, 'bad', esc(e.message)); done[k] = 'bad'; }
+        continue;
+      }
+      if (s.failed) { mark(k, 'bad', esc(s.failed)); done[k] = 'bad'; continue; }
+      if (!s.here) { mark(k, 'wait', s.busy ? 'downloading' : 'not downloaded'); if (!s.busy) { try { await post(k === 'search' ? '/api/search/model/download' : '/api/ocr/download'); } catch {} } continue; }
+      try {
+        const r = await post(`/api/setup/check/${k}`);
+        mark(k, r.ok ? 'ok' : 'bad', k === 'search' ? `“${esc(r.query)}” found: “${esc(r.found)}”` : `Read from a made-up scan: “${esc((r.text.split('\n').find(l => /total/i.test(l)) || r.text.split('\n')[0] || '').trim())}”`);
+        done[k] = r.ok ? 'ok' : 'bad';
+      } catch (e) { mark(k, 'bad', esc(e.message)); done[k] = 'bad'; }
+    }
+    const main = setupState.check.main;
+    const all = rows.every(([k]) => done[k]);
+    const bad = rows.filter(([k]) => done[k] === 'bad').length;
+    $('frcnext').disabled = !main.ok || !all;
+    $('frcnext').textContent = bad ? 'Go on without what failed' : 'Next';
+    $('frcnote').textContent = !main.ok ? '' : !all ? 'The rest finishes by itself; you can wait here.' : bad ? 'You can try again any time in Settings → Models.' : '';
+    if (!all) frLater(step, 1500);
+  };
+  $('frcnext').onclick = () => { setupState.check.rows = done; go('/setup/done'); };
+  if (setupState.check.main.ok) step();
+}
+
+/// 6. Done: what is ready, where to change it, and Today.
+async function frDone(d, m, bar) {
+  $('setuplegal').hidden = false;
+  let st = {};
+  try { st = await abilityStates(); } catch {}
+  const sp = d.space || {};
+  const items = [
+    ['Language model', `${esc((d.status.builtin.models.find(x => x.id === sp.model) || {name: sp.model}).name)}, ${sp.provider === 'builtin' ? 'built in' : 'through Ollama'} · ${esc(String(sp.tokens_per_second || ''))} tokens per second`, true],
+    ['Search by meaning', st.search?.here ? 'on' : 'off: searches by words', !!st.search?.here],
+    ['Text recognition', st.ocr?.here ? 'on: reads scans and photos' : 'off: scans are not read', !!st.ocr?.here],
+    ['Spelling helper', st.spell?.here ? 'on' : 'off', !!st.spell?.here],
+  ];
+  $('setup-body').innerHTML = `<div class="fr" id="frdone">${bar}
+    <svg class="fr-donemark" viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg>
+    <h1>All set.</h1><p class="sub">Zetlyn is ready, here on this computer.</p>
+    <div class="fr-checklist">${items.map(([n, t, ok]) => `<div class="fr-crow ${ok ? 'ok' : 'off'}"><i>${ok ? '✓' : '–'}</i><div><b>${esc(n)}</b><div class="k">${t}</div></div></div>`).join('')}</div>
+    <p class="small">Change any of it in Settings → Model and Settings → Models.</p>
+    <p class="acts" style="justify-content:center;margin-top:22px">${frBack()}<button class="big" type="button" data-go="/">Go to Today</button></p></div>`;
+  say('Everything is set up. Next: what should I take care of?');
+}
+
+/// Settings → Model: the same model list; a new model is tested before Zetlyn uses it.
+async function modelSettings() {
+  show('setup'); frClear();
+  $('setup-title').hidden = false; $('setup-lead').hidden = false; $('setuplegal').hidden = true;
+  $('setup-title').textContent = 'Change the model';
+  $('setup-lead').textContent = 'Choose another language model. Zetlyn tests it on the sample bill before it uses it.';
+  crumbs([{label:'Settings', go:'/settings'}, {label:'Model', go:'/settings/model'}], null);
+  const b = $('setup-body');
   let d;
   try { d = await get('/api/model'); } catch (e) { b.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const s = d.status, pull = d.pull;
-  if (!setupState.ollama) return builtinStep(d, inSettings);
-  if (!s.installed) {
-    b.innerHTML = stepper(2) + `<div class="box"><b>Ollama is not on this computer yet.</b>
-      <p>Ollama runs models on your computer. Zetlyn uses it and needs no account and no internet once the model is downloaded.</p>
-      <ol><li>Download Ollama for macOS and open the downloaded file.</li><li>Move Ollama to Applications and open it once.</li></ol>
-      <p class="acts"><a class="btn" href="https://ollama.com/download/mac" target="_blank" rel="noopener">Download Ollama</a><span class="k">Zetlyn notices by itself when Ollama is there.</span></p>
-      <p class="k"><a href="#" id="usebuiltin">Use the model built into Zetlyn instead</a> (no other program needed).</p></div>`;
-    $('usebuiltin').onclick = e => { e.preventDefault(); setupState = {welcomed:true, chosen:null, testing:false, test:null}; setupStep(inSettings); };
-    return later(() => setupStep(inSettings), 3000);
-  }
-  if (!s.running) {
-    b.innerHTML = stepper(3) + `<div class="box"><b>Ollama is installed, but not running.</b>
-      <p>Zetlyn can start it for you. It keeps running in the background, also after Zetlyn stops.</p>
-      <p class="acts"><button id="startollama">Start Ollama</button><span class="k" id="startmsg"></span></p></div>`;
-    $('startollama').onclick = async () => {
-      $('startollama').disabled = true; $('startmsg').textContent = 'Starting…';
-      try { await post('/api/model/start'); } catch (e) { $('startmsg').textContent = e.message; $('startollama').disabled = false; }
-    };
-    return later(() => setupStep(inSettings), 2000);
-  }
-  const have = s.models.map(m => m.name);
-  const rec = s.recommended;
-  if (inSettings && !setupState.chosen) {
-    const opts = [...new Set([rec.name, ...have])];
-    b.innerHTML = stepper(4) + `<div class="box"><b>Which model should this space use?</b><p class="k">Now: ${esc(d.space?.model || 'none')}. ${esc(rec.why)}</p>
-      ${opts.map(n => `<p class="acts"><button class="small ${n === rec.name ? '' : 'quiet'}" data-use="${esc(n)}">${have.includes(n) ? 'Use' : 'Download and use'} ${esc(n)}</button>${n === rec.name ? '<span class="k">recommended</span>' : ''}${n === d.space?.model ? '<span class="k">in use</span>' : ''}</p>`).join('')}
-      <p class="k">Zetlyn is tested with qwen3; other models may read less reliably.</p></div>`;
-    b.querySelectorAll('[data-use]').forEach(x => x.onclick = () => { setupState.chosen = x.dataset.use; setupStep(inSettings); });
-    return;
-  }
-  const chosen = setupState.chosen || rec.name;
-  if (pull.running || (pull.model && !pull.done && pull.error)) {
-    const pct = pull.total ? Math.round(pull.completed / pull.total * 100) : 0;
-    b.innerHTML = stepper(4) + `<div class="box"><b>Downloading ${esc(pull.model)}…</b>
-      ${pull.error ? `<p class="err">The download stopped: ${esc(pull.error)}</p><button id="retry">Try again</button>` :
-      `<div class="bar"><i style="width:${pct}%"></i></div><div class="k">${pull.total ? gb(pull.completed) + ' of ' + gb(pull.total) + ' · ' + pct + '%' : esc(pull.status)}. You can leave this page open; Ollama keeps downloading.</div>`}</div>` + (pull.error ? '' : conceptCard());
-    if ($('retry')) $('retry').onclick = () => startPull(pull.model, inSettings);
-    return later(() => setupStep(inSettings), 1000);
-  }
-  if (!have.includes(chosen)) {
-    const enough = s.free_disk_gb >= rec.download_gb + 2;
-    const others = have.length ? `<details style="margin-top:10px"><summary class="k">Or use a model already on this computer</summary>${have.map(n => `<p><button class="small quiet" data-use="${esc(n)}">Use ${esc(n)}</button></p>`).join('')}<p class="k">Zetlyn is tested with qwen3; other models may read less reliably.</p></details>` : '';
-    b.innerHTML = stepper(4) + `<div class="box"><b>Zetlyn recommends ${esc(chosen)}.</b>
-      <p>${esc(chosen === rec.name ? rec.why : '')} The download is about ${rec.download_gb} GB, once. ${s.free_disk_gb} GB are free on this computer.</p>
-      ${enough ? '' : `<p class="err">That is tight: free some disk space first, or the download may fail.</p>`}
-      <p><button id="pull">Download ${esc(chosen)}</button></p>${others}</div>`;
-    $('pull').onclick = () => startPull(chosen, inSettings);
-    b.querySelectorAll('[data-use]').forEach(x => x.onclick = () => { setupState.chosen = x.dataset.use; setupStep(inSettings); });
-    return;
-  }
-  // The model is there: test it.
-  if (setupState.test && setupState.test.model === chosen) {
-    const t = setupState.test;
-    if (t.ok && !inSettings) return searchStep(t);
-    b.innerHTML = stepper(5) + (t.ok
-      ? `<div class="good"><b>${esc(t.model)} works.</b> It read a test invoice correctly in ${t.seconds.toFixed(1)} s (${t.tokens_per_second} tokens per second).</div>
-         <p><button data-go="/">${inSettings ? 'Back' : 'Go to the dashboard'}</button></p>`
-      : `<div class="problem"><b>The test did not pass.</b><div>${esc(t.error)}</div></div><p class="acts"><button id="again">Test again</button>${have.length > 1 ? '<button class="quiet" id="other">Choose another model</button>' : ''}</p>`);
-    if ($('again')) $('again').onclick = () => runTest(chosen, inSettings);
-    if ($('other')) $('other').onclick = () => { setupState = {ollama:true, welcomed:true, chosen:null, testing:false, test:null}; setupStep(inSettings); };
-    if (t.ok) say(inSettings ? 'The space uses ' + t.model + ' from now on.' : 'The model is ready. Next: what should I take care of?');
-    return;
-  }
-  b.innerHTML = stepper(5) + `<div class="box"><b>${esc(chosen)} is on this computer.</b><p>Zetlyn now tests it with one short request: reading a small invoice. The first request can take a little longer while the model loads.</p><p class="k" id="testing">Testing…</p></div>`;
-  runTest(chosen, inSettings);
-}
-/// The model built into Zetlyn (the default): Zetlyn runs it itself, no other program needed.
-/// It gets the model's file once (or uses Ollama's, if Ollama has the same model), then tests it.
-function builtinStep(d, inSettings) {
-  const b = $('setup-body'), bi = d.status.builtin, pull = d.pull;
-  const byId = id => bi.models.find(m => m.id === id);
-  const toOllama = `<p class="k" style="margin-top:10px"><a href="#" id="useollama">Use a model through Ollama instead</a></p>`;
-  const wire = () => { if ($('useollama')) $('useollama').onclick = e => { e.preventDefault(); setupState = {ollama:true, welcomed:true, chosen:null, testing:false, test:null}; setupStep(inSettings); }; };
-  if (inSettings && !setupState.chosen) {
-    b.innerHTML = stepper(4) + `<div class="box"><b>Which model should this space use?</b><p class="k">Now: ${esc(d.space?.model || 'none')}. ${esc(bi.why)}</p>
-      ${bi.models.map(m => `<p class="acts"><button class="small ${m.id === bi.recommended ? '' : 'quiet'}" data-use="${esc(m.id)}">${m.present ? 'Use' : m.from_ollama ? 'Use from Ollama' : 'Download and use'} ${esc(m.name)}</button>${m.id === bi.recommended ? '<span class="k">recommended</span>' : ''}${m.id === d.space?.model ? '<span class="k">in use</span>' : ''}</p>`).join('')}
-      <p class="k">Built into Zetlyn: it runs on this computer, inside Zetlyn. Zetlyn is tested with Qwen3; other models may read less reliably.</p>${toOllama}</div>`;
-    b.querySelectorAll('[data-use]').forEach(x => x.onclick = () => { setupState.chosen = x.dataset.use; setupStep(inSettings); });
-    return wire();
-  }
-  const chosen = setupState.chosen && byId(setupState.chosen) ? setupState.chosen : bi.recommended;
-  const m = byId(chosen);
-  if (!inSettings) {
-    // First run: the story while the model arrives, then the first read (2026-12-22).
-    const pulling = (pull.running || (pull.model && !pull.done && pull.error)) && pull.model === chosen;
-    if (pulling) { frStory(d, m); return later(() => setupStep(false), 1000); }
-    if (m.present) {
-      if (!setupState.readStarted) return frStory(d, m);
-      const t = setupState.test && setupState.test.model === chosen ? setupState.test : null;
-      if (t && t.ok && setupState.readDone) return searchStep({...t, name: m.name});
-      frRead(m, t);
-      if (!t) runTest(chosen, false);
-      return;
-    }
-    if (!setupState.chosen) { setupState.welcomed = false; return frArrival(); }
-  }
-  if ((pull.running || (pull.model && !pull.done && pull.error)) && pull.model === chosen) {
-    const pct = pull.total ? Math.round(pull.completed / pull.total * 100) : 0;
-    const checking = (pull.status || '').startsWith('checking');
-    b.innerHTML = stepper(4) + `<div class="box"><b>${checking ? 'Checking Ollama’s copy of' : 'Downloading'} ${esc(m.name)}…</b>
-      ${pull.error ? `<p class="err">It stopped: ${esc(pull.error)}</p><button id="retry">Try again</button>` :
-      `<div class="bar"><i style="width:${pct}%"></i></div><div class="k">${gb(pull.completed)} of ${gb(pull.total)} · ${pct}%. ${checking ? 'Zetlyn checks the file before it uses it; nothing is downloaded.' : 'Into ' + esc(bi.folder) + ', checked against its checksum.'}</div>`}</div>` + (pull.error ? '' : conceptCard());
-    if ($('retry')) $('retry').onclick = () => startPull(chosen, inSettings);
-    return later(() => setupStep(inSettings), 1000);
-  }
-  if (!m.present) {
-    const enough = d.status.free_disk_gb >= m.size / 1e9 + 2;
-    b.innerHTML = stepper(4) + `<div class="box"><b>Zetlyn recommends ${esc(m.name)}, built in.</b>
-      <p>${esc(chosen === bi.recommended ? bi.why : '')} It runs inside Zetlyn, on this computer: no other program, no account, no internet once it is here. ${licenseLink(m.license)}.</p>
-      ${m.from_ollama
-        ? `<p>Ollama already has this model on this computer. Zetlyn can use that file: nothing is downloaded, Ollama stays as it is.</p><p><button id="pull">Use the model from Ollama</button></p>`
-        : `<p>The download is about ${(m.size / 1e9).toFixed(1)} GB, once. ${d.status.free_disk_gb} GB are free on this computer.</p>${enough ? '' : `<p class="err">That is tight: free some disk space first, or the download may fail.</p>`}<p><button id="pull">Download ${esc(m.name)}</button></p>`}
-      ${toOllama}</div>`;
-    $('pull').onclick = () => startPull(chosen, inSettings);
-    return wire();
-  }
-  // The model is there: test it.
-  if (setupState.test && setupState.test.model === chosen) {
-    const t = setupState.test;
-    if (t.ok && !inSettings) return searchStep({...t, name: m.name});
-    b.innerHTML = stepper(5) + (t.ok
-      ? `<div class="good"><b>${esc(m.name)} works.</b> It read a test invoice correctly in ${t.seconds.toFixed(1)} s (${t.tokens_per_second} tokens per second).</div>
-         <p><button data-go="/">${inSettings ? 'Back' : 'Go to the dashboard'}</button></p>`
-      : `<div class="problem"><b>The test did not pass.</b><div>${esc(t.error)}</div></div><p class="acts"><button id="again">Test again</button></p>${toOllama}`);
-    if ($('again')) $('again').onclick = () => runTest(chosen, inSettings);
-    if (t.ok) say(inSettings ? 'The space uses ' + m.name + ' from now on.' : 'The model is ready. Next: what should I take care of?');
-    return wire();
-  }
-  b.innerHTML = stepper(5) + `<div class="box"><b>${esc(m.name)} is on this computer.</b><p>Zetlyn now tests it with one short request: reading a small invoice. The first request takes a few seconds longer while the model loads.</p><p class="k" id="testing">Testing…</p></div>`;
-  runTest(chosen, inSettings);
-}
-/// The last step of the first setup: the model for search by meaning (multilingual-e5-small), into
-/// models/; optional. Then Today, where the first question waits.
-async function searchStep(t) {
-  const b = $('setup-body');
-  if ($('setup').hidden) return;
-  frClear(); frBare(true); $('setuplegal').hidden = false;
-  let st;
-  try { st = await get('/api/search/model'); } catch (e) { b.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const state = st.state || 'missing';
-  if (state === 'ready' || state === 'downloaded' || setupState.skipSearch) {
-    say(state === 'ready' || state === 'downloaded' ? 'Everything is set up, search by meaning too.' : 'Everything is set up. Search works by words; add search by meaning any time in Settings → Models.');
-    return go('/');
-  }
-  const head = `<h1>One more, if you like: search by meaning.</h1><p class="sub">Then Zetlyn also finds things by what they mean, not only by their words: “remote maintenance” finds the tool by its name. ${esc(st.size.charAt(0).toUpperCase() + st.size.slice(1))}, once; it runs here too.</p>`;
-  if (state === 'downloading' || state === 'loading') {
-    const pct = Math.min(99, Math.round((st.bytes || 0) / (st.bytes_total || 1) * 100));
-    b.innerHTML = `<div class="fr">${head}<div class="fr-dl" style="width:min(560px,100%)"><div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="t"><span><b>${Math.round((st.bytes || 0) / 1e6)} of about ${Math.round((st.bytes_total || 0) / 1e6)} MB</b></span><span>${state === 'loading' ? 'loading' : 'downloading'} · stays on this computer</span></div></div></div>`;
-    return later(() => searchStep(t), 1000);
-  }
-  b.innerHTML = `<div class="fr">${head}${state.startsWith('failed') ? `<p class="err">${esc(state)}</p>` : ''}
-    <p class="acts" style="justify-content:center;margin-top:22px"><button class="big" id="embdl" type="button">${state.startsWith('failed') ? 'Try again' : 'Get it'}</button><button class="big quiet" id="embskip" type="button">Skip: search by words only</button></p></div>`;
-  $('embdl').onclick = async () => { $('embdl').disabled = true; try { await post('/api/search/model/download'); } catch (e) { say(e.message); } searchStep(t); };
-  $('embskip').onclick = () => { setupState.skipSearch = true; searchStep(t); };
-}
-async function startPull(model, inSettings) {
-  try { await post('/api/model/pull', {model}); } catch (e) { say(e.message); }
-  setupState.chosen = model;
-  setupStep(inSettings);
-}
-async function runTest(model, inSettings) {
-  if (setupState.testing) return;
-  setupState.testing = true;
-  try { setupState.test = await post('/api/model/use', {model}); }
-  catch (e) { setupState.test = {ok:false, model, error:e.message}; }
-  setupState.testing = false;
-  setupStep(inSettings);
+  const m = frChosen(d);
+  const inUse = d.space && d.space.model === m.id;
+  b.innerHTML = `<div class="fr-mcard" id="frmcard" style="margin:0"></div>
+    <p class="acts" style="margin-top:18px">${inUse ? `<span class="k">${esc(m.name)} is the model in use.</span>` : `<button type="button" id="frmuse" ${m.ready ? '' : 'disabled'}>Test it and use it</button><span class="k" id="frmusemsg"></span>`}<button class="quiet" type="button" data-go="/settings/models">Back</button></p>`;
+  frModelPanel($('frmcard'), d, m, () => modelSettings());
+  if ($('frmuse')) $('frmuse').onclick = async () => {
+    $('frmuse').disabled = true; $('frmusemsg').textContent = 'Reading the sample bill…';
+    let t;
+    try { t = await post('/api/model/use', {model: m.id}); } catch (e) { t = {ok: false, error: e.message}; }
+    $('frmusemsg').textContent = t.ok ? `It read the bill right in ${t.seconds.toFixed(1)} s. Zetlyn uses ${m.name} from now on.` : `The test did not pass: ${t.error}`;
+    if (t.ok) { setupState.chosen = null; say(`Zetlyn uses ${m.name} from now on.`); } else $('frmuse').disabled = false;
+  };
 }
 
 /* ---------- dashboard ---------- */
@@ -4631,11 +4668,11 @@ async function route() {
   if (!modelSet) {
     try { modelSet = !!(await get('/api/model')).space; } catch { modelSet = false; }
   }
-  if (p[0] === 'setup' && p.length === 1) { setupState = {chosen:null, testing:false, test:null}; return setup(false); }
+  if (p[0] === 'setup' && p.length <= 2) return setupFlow(p[1] || '');
   if (p[0] === 'how' && p.length === 1) return howPage();
   // The demo needs no model: it is what you can see before the download.
   if (p[0] === 'demo' && p.length === 1) return demoPage();
-  if (!modelSet) { history.replaceState({}, '', '/setup'); return setup(false); }
+  if (!modelSet) { history.replaceState({}, '', '/setup'); return setupFlow(''); }
   if (p.length === 0) return home();
   const same = current.view === 'mandate' && current.mandate === p[1];
   if (p[0] === 'mandates' && p[1] && p[2] === 'runs' && p.length === 4) {
@@ -4669,7 +4706,7 @@ async function route() {
   if (p[0] === 'settings' && p.length === 1) return settings('connections');
   if (p[0] === 'settings' && p[1] === 'portraits' && p.length === 3) return settings('portraits');
   if (p[0] === 'settings' && p.length === 2 && (SETTINGS.some(([k]) => k === p[1]) || SETTINGS_ALIAS[p[1]])) return settings(p[1]);
-  if (p[0] === 'settings' && p[1] === 'model' && p.length === 2) { setupState = {chosen:null, testing:false, test:null}; return setup(true); }
+  if (p[0] === 'settings' && p[1] === 'model' && p.length === 2) return modelSettings();
   if (p[0] === 'settings' && p[1] === 'connections' && p[2] === 'macos-mail' && p.length === 3) { await settings('connections'); return wizard(1); }
   if (p[0] === 'settings' && p[1] === 'connections' && p[2] === 'new' && p.length === 4) { await settings('conn'); return connPage(null, p[3]); }
   if (p[0] === 'settings' && p[1] === 'connections' && p.length === 3) { await settings('conn'); return connPage(p[2]); }

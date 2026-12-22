@@ -126,7 +126,9 @@ fn dir() -> PathBuf {
 /// The model's file, if it is there (downloaded, or a link to Ollama's that still exists).
 fn path(c: &Choice) -> Option<PathBuf> {
     let p = dir().join(c.file);
-    p.exists().then_some(p)
+    // A link to an Ollama file with an image model in it (linked before 2026-12-22) does not count.
+    let linked_mixed = p.is_symlink() && multimodal(&p);
+    (p.exists() && !linked_mixed).then_some(p)
 }
 
 /// Whether the built-in model `id` can be used: its file is there.
@@ -144,7 +146,55 @@ fn ollama_file(c: &Choice) -> Option<(PathBuf, String)> {
     let digest = m["layers"].as_array()?.iter().find(|l| l["mediaType"].as_str().is_some_and(|t| t.ends_with(".model")))?["digest"].as_str()?.to_string();
     let hex = digest.strip_prefix("sha256:")?.to_string();
     let file = home.join("blobs").join(format!("sha256-{hex}"));
-    file.exists().then_some((file, hex))
+    // Ollama keeps some models with their image part in the same file (gemma3); llama.cpp loads
+    // only the text model's file, so such a copy is not the same model (found 2026-12-22).
+    (file.exists() && !multimodal(&file)).then_some((file, hex))
+}
+
+/// Whether a GGUF file also holds an image model (keys `*.vision.*` or `*.mm.*`): read only its
+/// header's keys, skipping their values.
+fn multimodal(file: &Path) -> bool {
+    // Read once per file: the setup asks every second.
+    static SEEN: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<PathBuf, bool>>> = std::sync::OnceLock::new();
+    let seen = SEEN.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let key = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    if let Some(&v) = seen.lock().unwrap().get(&key) {
+        return v;
+    }
+    let v = multimodal_read(&key);
+    seen.lock().unwrap().insert(key, v);
+    v
+}
+
+fn multimodal_read(file: &Path) -> bool {
+    use std::io::{BufReader, Read};
+    fn u32_(r: &mut impl Read) -> Option<u32> { let mut b = [0u8; 4]; r.read_exact(&mut b).ok()?; Some(u32::from_le_bytes(b)) }
+    fn u64_(r: &mut impl Read) -> Option<u64> { let mut b = [0u8; 8]; r.read_exact(&mut b).ok()?; Some(u64::from_le_bytes(b)) }
+    fn skip(r: &mut impl Read, n: u64) -> Option<()> { std::io::copy(&mut r.take(n), &mut std::io::sink()).ok().filter(|&k| k == n).map(|_| ()) }
+    fn string(r: &mut impl Read) -> Option<String> { let n = u64_(r)?; let mut b = vec![0u8; n.min(1 << 16) as usize]; r.read_exact(&mut b).ok()?; Some(String::from_utf8_lossy(&b).into_owned()) }
+    fn value(r: &mut impl Read, t: u32) -> Option<()> {
+        match t {
+            0 | 1 | 7 => skip(r, 1),
+            2 | 3 => skip(r, 2),
+            4 | 5 | 6 => skip(r, 4),
+            10 | 11 | 12 => skip(r, 8),
+            8 => { let n = u64_(r)?; skip(r, n) }
+            9 => { let at = u32_(r)?; let n = u64_(r)?; (0..n).try_for_each(|_| value(r, at)) }
+            _ => None,
+        }
+    }
+    let Ok(f) = std::fs::File::open(file) else { return false };
+    let mut r = BufReader::new(f);
+    let mut magic = [0u8; 4];
+    if r.read_exact(&mut magic).is_err() || &magic != b"GGUF" { return false; }
+    let (Some(_version), Some(_tensors), Some(keys)) = (u32_(&mut r), u64_(&mut r), u64_(&mut r)) else { return false };
+    for _ in 0..keys {
+        let Some(k) = string(&mut r) else { return false };
+        if k.contains(".vision.") || k.contains(".mm.") { return true; }
+        let Some(t) = u32_(&mut r) else { return false };
+        if value(&mut r, t).is_none() { return false; }
+    }
+    false
 }
 
 #[derive(Clone, Serialize)]
@@ -237,6 +287,9 @@ fn link(state: &Pulls, c: &Choice, file: &Path, hex: &str) -> Result<(), String>
         if n == 0 {
             break;
         }
+        if state.lock().unwrap().stop {
+            return Err(crate::model::STOPPED.into());
+        }
         h.update(&buf[..n]);
         done += n as u64;
         state.lock().unwrap().completed = done;
@@ -264,6 +317,11 @@ async fn download(state: &Pulls, c: &Choice) -> Result<(), String> {
     let mut h = Sha256::new();
     let mut done = 0u64;
     while let Some(chunk) = r.chunk().await.map_err(|e| format!("the download stopped: {e}"))? {
+        if state.lock().unwrap().stop {
+            drop(f);
+            let _ = std::fs::remove_file(&part);
+            return Err(crate::model::STOPPED.into());
+        }
         h.update(&chunk);
         f.write_all(&chunk).map_err(|e| e.to_string())?;
         done += chunk.len() as u64;
@@ -678,5 +736,34 @@ mod tests {
     fn a_compact_grammar_comes_from_a_schema() {
         let g = llama_cpp_2::json_schema_to_grammar(r#"{"type":"object","properties":{"a":{"type":"number"}},"required":["a"]}"#).unwrap();
         assert!(g.lines().any(|l| l.starts_with("space ::=")), "the grammar has its space rule: {g}");
+    }
+}
+
+#[cfg(test)]
+mod multimodal_tests {
+    /// A tiny GGUF header with the given keys (all u32 values).
+    fn gguf(keys: &[&str]) -> std::path::PathBuf {
+        let mut b = b"GGUF".to_vec();
+        b.extend(3u32.to_le_bytes());
+        b.extend(0u64.to_le_bytes());
+        b.extend((keys.len() as u64).to_le_bytes());
+        for k in keys {
+            b.extend((k.len() as u64).to_le_bytes());
+            b.extend(k.as_bytes());
+            b.extend(4u32.to_le_bytes());
+            b.extend(7u32.to_le_bytes());
+        }
+        let p = std::env::temp_dir().join(format!("zetlyn-gguf-{}-{}.gguf", std::process::id(), keys.len()));
+        std::fs::write(&p, b).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_file_with_an_image_model_is_not_the_text_model() {
+        let text = gguf(&["general.architecture", "gemma3.block_count"]);
+        let both = gguf(&["general.architecture", "gemma3.block_count", "gemma3.vision.block_count"]);
+        assert!(!super::multimodal_read(&text));
+        assert!(super::multimodal_read(&both));
+        let _ = (std::fs::remove_file(text), std::fs::remove_file(both));
     }
 }

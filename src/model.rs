@@ -158,6 +158,9 @@ pub async fn start() -> Result<(), String> {
 #[derive(Clone, Default, Serialize)]
 pub struct Pull {
     pub model: String,
+    /// Asked to stop (`POST /api/model/pull/stop`): the download ends with the error STOPPED.
+    #[serde(skip)]
+    pub stop: bool,
     pub running: bool,
     pub status: String,
     pub completed: u64,
@@ -167,6 +170,17 @@ pub struct Pull {
 }
 
 pub type Pulls = Arc<Mutex<Pull>>;
+
+/// The error a download ends with when it was asked to stop.
+pub const STOPPED: &str = "stopped";
+
+/// Asks a running download to stop; it ends within a moment (`running` turns false).
+pub fn stop(state: &Pulls) {
+    let mut p = state.lock().unwrap();
+    if p.running {
+        p.stop = true;
+    }
+}
 
 /// Starts downloading `model` in the background unless a download is running.
 pub fn pull(state: &Pulls, model: &str) -> Result<(), String> {
@@ -207,6 +221,9 @@ async fn run_pull(state: &Pulls, model: &str) -> Result<(), String> {
     }
     let mut buf = Vec::new();
     while let Some(chunk) = r.chunk().await.map_err(|e| format!("the download stopped: {e}"))? {
+        if state.lock().unwrap().stop {
+            return Err(STOPPED.into());
+        }
         buf.extend_from_slice(&chunk);
         while let Some(nl) = buf.iter().position(|&b| b == b'\n') {
             let line: Vec<u8> = buf.drain(..=nl).collect();
@@ -262,7 +279,7 @@ pub async fn test(model: &str) -> Test {
         "options": { "temperature": 0, "num_ctx": 4096, "num_predict": 200 },
         "format": { "type": "object", "properties": { "sender": { "type": "string" }, "amount": { "type": "number" }, "currency": { "type": "string" }, "due": { "type": "string" }, "iban": { "type": "string" } }, "required": ["sender", "amount", "currency", "due", "iban"] },
         "messages": [
-            { "role": "system", "content": "Read the bill. Answer only with JSON: sender (the company), amount (the total, a number), currency (ISO code), due (YYYY-MM-DD), iban." },
+            { "role": "system", "content": "Read the bill. Answer only with JSON: sender (the company), amount (the total, a number), currency (its ISO 4217 code, such as EUR or USD), due (YYYY-MM-DD), iban." },
             { "role": "user", "content": TEST_BILL }
         ]
     });

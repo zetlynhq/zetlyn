@@ -159,6 +159,9 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/model", get(model_status))
         .route("/api/model/start", post(model_start))
         .route("/api/model/pull", post(model_pull))
+        .route("/api/model/pull/stop", post(model_pull_stop))
+        .route("/api/setup/check/search", post(check_search))
+        .route("/api/setup/check/ocr", post(check_ocr))
         .route("/api/model/use", post(model_use))
         .route("/api/search/model", get(search_model))
         .route("/api/normalize", get(normalize_status).post(normalize_set))
@@ -1255,6 +1258,38 @@ async fn search_model_download(State(z): State<Zetlyn>) -> ApiResult {
 }
 
 /// Tests the model with one real request; if it works, the space uses it from now on.
+async fn model_pull_stop(Extension(pulls): Extension<model::Pulls>) -> ApiResult {
+    model::stop(&pulls);
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// The setup's check of search by meaning: four made-up notes, one query that shares no word with
+/// the note it means.
+const CHECK_QUERY: &str = "remote maintenance";
+const CHECK_NOTES: [&str; 4] = [
+    "Dinner with the neighbours on Saturday at seven.",
+    "The tool we use to fix Mum's laptop from afar is called FarHand.",
+    "The car needs new winter tyres before December.",
+    "Electricity bill from Example Energy, due on 15 January.",
+];
+async fn check_search() -> ApiResult {
+    let scores = tokio::task::spawn_blocking(|| crate::search::meaning_check(CHECK_QUERY, &CHECK_NOTES)).await.map_err(fail)?.map_err(fail)?;
+    let Some(scores) = scores else { return Err((StatusCode::CONFLICT, "search by meaning is not here".into())) };
+    let best = scores.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(i, _)| i).unwrap_or(0);
+    Ok(Json(json!({ "ok": best == 1, "query": CHECK_QUERY, "found": CHECK_NOTES[best], "notes": CHECK_NOTES, "scores": scores })))
+}
+
+/// The setup's check of text recognition: a made-up scanned bill (assets/sample-scan.png).
+const SAMPLE_SCAN: &[u8] = include_bytes!("../assets/sample-scan.png");
+async fn check_ocr() -> ApiResult {
+    if !crate::ocr::downloaded() {
+        return Err((StatusCode::CONFLICT, "text recognition is not here".into()));
+    }
+    let text = tokio::task::spawn_blocking(|| crate::ocr::image_text(SAMPLE_SCAN)).await.map_err(fail)?.map_err(fail)?;
+    let flat = text.replace(' ', "");
+    Ok(Json(json!({ "ok": text.contains("Example Energy") && flat.contains("84.20"), "text": text })))
+}
+
 async fn model_use(State(z): State<Zetlyn>, Json(m): Json<ModelName>) -> ApiResult {
     valid_model(&m.model)?;
     let t = model::test(&m.model).await;

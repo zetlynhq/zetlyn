@@ -541,6 +541,17 @@ fn text_search(mandate: &str, terms: &[String], skip: &str, limit: usize) -> Res
     Ok(rows.filter_map(Result::ok).collect())
 }
 
+/// For the setup's check: how close in meaning each note is to the query (cosine), or None when
+/// the model is not here. Blocking.
+pub fn meaning_check(query: &str, notes: &[&str]) -> Result<Option<Vec<f32>>, String> {
+    let mut texts = vec![format!("query: {query}")];
+    texts.extend(notes.iter().map(|n| format!("passage: {n}")));
+    let Some(v) = with_model(|m| m.embed(texts, None).map_err(|e| e.to_string()))? else { return Ok(None) };
+    let norm = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-9);
+    let q = &v[0];
+    Ok(Some(v[1..].iter().map(|n| n.iter().zip(q).map(|(a, b)| a * b).sum::<f32>() / (norm(n) * norm(q))).collect()))
+}
+
 /// The closest in meaning to the question. Blocking.
 fn meaning_search(mandate: &str, question: &str, skip: &str, limit: usize) -> Result<Vec<(String, f32)>, String> {
     let Some(mut q) = with_model(|m| m.embed(vec![format!("query: {question}")], None).map_err(|e| e.to_string()))? else { return Ok(vec![]) };

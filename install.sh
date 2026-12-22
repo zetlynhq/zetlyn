@@ -72,6 +72,8 @@ free_gb=$(df -g "$HOME" | awk 'NR==2 {print $4}')
 say "  This Mac: Apple Silicon, macOS $(sw_vers -productVersion), $mem_gb GB memory, $free_gb GB free"
 [ "$free_gb" -ge 8 ] || fail "Zetlyn and its model need about 8 GB free on this Mac; $free_gb GB are free."
 [ "$mem_gb" -ge "${ZETLYN_MIN_MEMORY_GB:-8}" ] || fail "Zetlyn's model needs at least 8 GB of memory; this Mac has $mem_gb GB."
+# Qwen3 8B, the one built-in model, works best with 16 GB (founder, 2026-12-22: allowed below, with this note).
+[ "$mem_gb" -ge 16 ] || say "  Note: Zetlyn's language model works best with 16 GB of memory; with $mem_gb GB it may be slow."
 
 # The working folder: empty, or one Zetlyn made before.
 if [ -e "$FOLDER" ] && [ ! -f "$FOLDER/.keys/instance.key" ] && [ -n "$(ls -A "$FOLDER" 2>/dev/null)" ]; then

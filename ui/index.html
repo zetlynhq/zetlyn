@@ -2477,7 +2477,12 @@ async function calmPage(which) {
       const row = e => `<${e.go ? `a href="${esc(e.go)}" data-go="${esc(e.go)}"` : 'div'} class="setrow line act"><span class="who ${esc(e.who)}">${WHO[e.who] || ''}</span><b>${esc(e.title)}</b><span class="k fact">${e.surprise ? 'a surprise: its content stays out of the briefing · open to see' : esc(e.detail || '')}</span>${e.at ? `<span class="k">${esc(new Date(e.at * 1000).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit'}))}</span>` : ''}</${e.go ? 'a' : 'div'}>`;
       box.innerHTML = `<h1>Activity</h1><p class="lead" style="margin-top:0">What happened in the last two weeks: what Zetlyn did, what you decided, and what passed between your agent and other people's agents.</p>
         <div class="acts viewchips">${chip('all', 'All')}${chip('zetlyn', 'Zetlyn')}${chip('you', 'You')}${chip('agents', 'Agents')}</div>
-        ${days.map(d => `<h3 class="seth">${esc(new Date(d.day + 'T12:00').toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'}))}</h3>${d.entries.map(row).join('')}`).join('') || `<p class="k" style="margin-top:14px">${who === 'agents' ? 'No agent has asked yet, and you have asked none. Connect one under Settings → Connections.' : 'Nothing yet.'}</p>`}`;
+        ${days.map(d => `<h3 class="tl-h">${esc(new Date(d.day + 'T12:00').toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'}))} <span class="k" style="font-weight:400">· ${d.entries.length}</span></h3><div class="ab-card ag-hist">${d.entries.map(row).join('')}</div>`).join('')
+          // Nothing yet (2026-12-22, founder: empty pages say so clearly): a card with where things start.
+          || (who === 'all' ? `<section class="ab-card mn-empty"><div class="mn-ehead"><svg viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg><div><h2>Nothing has happened yet</h2>
+              <p>Here you will see, day by day, what Zetlyn did for your mandates, what you decided, and what passed between your agent and other people’s agents. It starts once you hand something over.</p></div></div>
+              <p class="acts" style="margin:18px 0 0"><button data-go="/mandates">Hand something over</button><button class="quiet" data-go="/world">Tell Zetlyn about your world</button></p></section>`
+            : `<p class="k" style="margin-top:14px">${who === 'agents' ? 'No agent has asked yet, and you have asked none. Connect one under Settings → Connections.' : who === 'you' ? 'You have decided nothing here yet.' : 'Zetlyn has done nothing yet.'}</p>`)}`;
     }
     if (which === 'did') {
       const days = await get('/api/did?days=14');

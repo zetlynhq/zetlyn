@@ -355,6 +355,9 @@ header{transition:opacity .5s}
 .fr-hello{opacity:0;transform:translateY(8px);transition:opacity .5s,transform .5s;margin-top:30px}
 .fr-hello.on{opacity:1;transform:none}
 .fr-hello .acts{justify-content:center;margin-top:22px}
+.fr-quiet{margin-top:44px;font-size:12.5px;opacity:.7}.fr-quiet a{color:var(--ink-2)}
+.fr-linkish{background:none;border:0;padding:0;min-height:0;margin-top:10px;color:var(--ink-2);font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#frleavesbox .lvbox{max-width:760px;margin:16px auto 0}
 /* the story */
 .fr-stage{width:min(860px,100%);display:flex;flex-direction:column;align-items:center}
 .fr-scene{width:100%;aspect-ratio:16/8.4}
@@ -920,7 +923,7 @@ const frStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let frTimers = [], frAuto = 0, frScene = 0, frRate = null;
 function frClear() { frTimers.forEach(clearTimeout); frTimers = []; clearTimeout(frAuto); }
 const frLater = (f, ms) => frTimers.push(setTimeout(() => { if (current.view === 'setup') f(); }, ms));
-function frBare(on) { $('setup-title').hidden = on; $('setup-lead').hidden = on; if (on) $('pagecrumbs').hidden = true; }
+function frBare(on) { $('setup-title').hidden = on; $('setup-lead').hidden = on; $('setuplegal').hidden = on; if (on) $('pagecrumbs').hidden = true; }
 
 /// A model's licence, linked to its text.
 const LICENSE_URL = {'Apache 2.0': 'https://www.apache.org/licenses/LICENSE-2.0', 'Gemma': 'https://ai.google.dev/gemma/terms'};
@@ -942,11 +945,13 @@ const LEAVE_ICON = {
   agents: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-3 2-5 5-5s5 2 5 5m-2-5c1-.6 2-1 3-1 3 0 5 2 5 5"/>',
   none: '<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>',
 };
-function legalLine() {
+function leavesBox() {
   const leaves = LEAVES.map(([ic, t, d, when, cls]) => `<div class="lv${cls ? ' ' + cls : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${LEAVE_ICON[ic]}</svg><div><b>${esc(t)}</b><span class="when">${esc(when)}</span><p>${esc(d)}</p></div></div>`).join('');
+  return `<div class="lvbox"><div class="lvhead"><b>Everything stays on this computer, except:</b><span>Checked against Zetlyn’s code. Nothing else goes out.</span></div><div class="lvgrid">${leaves}</div></div>`;
+}
+function legalLine() {
   return `Zetlyn is open source: MIT licence, no warranty · <a href="/licenses" target="_blank" rel="noopener">Open-source licences</a> · <a href="https://zetlyn.com/legal" target="_blank" rel="noopener">Legal notice</a> · <a href="https://zetlyn.com/privacy" target="_blank" rel="noopener">Privacy</a>
-    <details class="leaves"><summary>What leaves this computer</summary>
-      <div class="lvbox"><div class="lvhead"><b>Everything stays on this computer, except:</b><span>Checked against Zetlyn’s code. Nothing else goes out.</span></div><div class="lvgrid">${leaves}</div></div></details>`;
+    <details class="leaves"><summary>What leaves this computer</summary>${leavesBox()}</details>`;
 }
 
 /// 1. Arrival: the logo draws itself while Zetlyn checks this computer, then says hello.
@@ -963,8 +968,7 @@ async function frArrival() {
     ['Space', roomy ? `${s.free_disk_gb} GB free` : `${s.free_disk_gb} GB free: tight for ${gbNeed.toFixed(1)} GB`, roomy ? 'ok' : 'bad'],
     ['Language model', m.present ? `${m.name} is here` : m.from_ollama ? 'in Ollama: I use that copy' : 'not here yet, I fetch it next', m.present ? 'ok' : 'todo'],
   ];
-  const label = m.present ? 'Continue' : m.from_ollama ? 'Use it and show me how it works' : 'Get my language model and show me how it works';
-  const small = (m.present ? '' : m.from_ollama ? 'Nothing to download: I check Ollama’s copy, Ollama stays as it is. ' : `About ${gbNeed.toFixed(1)} GB, once. It runs here, on this computer. `) + `${esc(m.name)}: ${licenseLink(m.license)}.`;
+  const small = m.present ? '' : m.from_ollama ? 'Uses Ollama’s copy: nothing to download.' : `About ${gbNeed.toFixed(1)} GB to download, once.`;
   document.body.classList.add('fr-arriving');
   b.innerHTML = `<div class="fr">
     <svg id="frlogo" viewBox="-8 -8 528 528" role="img" aria-label="The Zetlyn logo">
@@ -974,9 +978,9 @@ async function frArrival() {
     </svg>
     <ul class="fr-checks">${checks.map(c => `<li class="${c[2]}"><i>${c[2] === 'ok' ? '✓' : c[2] === 'bad' ? '!' : '↓'}</i><b>${esc(c[0])}</b><em>${esc(c[1])}</em></li>`).join('')}</ul>
     <div class="fr-hello" id="frhello"><h1>Hello, I’m Zetlyn.</h1><p class="sub">I take work off your hands. Everything stays on this computer.</p>
-      <p class="acts"><button class="big" id="frgo" type="button">${label}</button></p>
+      <p class="acts"><button class="big" id="frgo" type="button">Show me how it works</button></p>
       ${small ? `<p class="small">${small}</p>` : ''}
-      <p class="small"><a href="/demo" data-go="/demo">First see it at work (2 minutes, nothing to set up)</a> · <a href="#" id="frollama">Use a model through Ollama instead</a></p></div></div>`;
+      <p class="fr-quiet"><a href="#" id="frollama">Use a model through Ollama instead</a></p></div></div>`;
   const lis = [...b.querySelectorAll('.fr-checks li')];
   lis.forEach((li, i) => frLater(() => li.classList.add('on'), frStill() ? 0 : 3000 + i * 650));
   frLater(() => $('frhello').classList.add('on'), frStill() ? 0 : 3000 + lis.length * 650 + 500);
@@ -1033,7 +1037,7 @@ const FR_SCENES = [
       <g class="fr-climb"><g transform="translate(220 250)"><rect class="card" x="-92" y="-34" width="184" height="68"/><text class="lbl" x="0" y="-4" text-anchor="middle">File my invoices</text><text class="lbl2" x="0" y="17" text-anchor="middle">into the right folder</text></g></g>
       ${[0, 1, 2, 3, 4].map(i => `<g class="fr-tk fr-tk${i + 1}" transform="translate(${130 + i * 34} 392)"><circle class="good" r="12"/><path d="M-5 0l3 4 7-7" style="fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round"/></g>`).join('')}<text class="lbl2" x="300" y="397">you said yes</text>
       <g transform="translate(440 300)"><g class="fr-offer"><rect x="0" y="-30" width="290" height="58" style="fill:var(--wash);stroke:var(--signal);stroke-width:2"/><text class="lbl" x="145" y="-6" text-anchor="middle">“Do this alone from now on,</text><text class="lbl" x="145" y="15" text-anchor="middle">then tell you?”</text></g></g></g>` },
-  { line: 'Everything stays on this computer.', line2: 'Your data and the language model live here. Nothing goes to a cloud.', svg: () =>
+  { leaves: true, line: 'Everything stays on this computer.', line2: 'Your data and the language model live here. Nothing goes to a cloud.', svg: () =>
     `<rect x="130" y="70" width="330" height="240" rx="10" style="fill:var(--card);stroke:var(--ink);stroke-width:4"/><path d="M90 320h410l-22 26H112z" class="ink"/>
       ${[['mail', 200, 150], ['cal', 290, 150], ['bill', 380, 150], ['chat', 245, 235], ['pkg', 335, 235]].map(([k, x, y]) => `<g transform="translate(${x} ${y}) scale(.9)">${FR_ICON[k]}</g>`).join('')}
       <svg x="393" y="248" width="44" height="44" viewBox="0 0 512 512">${frMark()}</svg><text class="lbl2" x="295" y="296" text-anchor="middle">your language model, here</text>
@@ -1058,7 +1062,7 @@ function frStory(d, m) {
   if (!$('frstory')) {
     frClear(); frRate = null;
     b.innerHTML = `<div class="fr" id="frstory"><div class="fr-stage"><div class="fr-scene" id="frscene"></div>
-      <p class="fr-line" id="frline"></p><p class="fr-line2" id="frline2"></p>
+      <p class="fr-line" id="frline"></p><p class="fr-line2" id="frline2"></p><div id="frmore"></div><div id="frleavesbox"></div>
       <div class="fr-nav"><button class="a" id="frprev" type="button" aria-label="Previous picture">‹</button><div class="fr-dots" id="frdots">${FR_SCENES.map((_, i) => `<button type="button" data-frs="${i}" aria-label="Picture ${i + 1}"></button>`).join('')}</div><button class="a" id="frnext" type="button" aria-label="Next picture">›</button></div></div>
       <div class="fr-dl"><svg viewBox="0 0 860 60" preserveAspectRatio="none" aria-hidden="true"><path d="${FR_ROAD}" style="fill:none;stroke:var(--line);stroke-width:10;stroke-linecap:round"/><path id="frroad" d="${FR_ROAD}" style="fill:none;stroke:var(--signal);stroke-width:10;stroke-linecap:round"/></svg>
       <div class="t"><span id="frgb"></span><span id="frleft"></span></div><div id="frerr"></div></div></div>`;
@@ -1068,6 +1072,17 @@ function frStory(d, m) {
     frPick(frScene);
   }
   const road = $('frroad'), len = road.getTotalLength(), p = pull.total ? pull.completed / pull.total : 0;
+  // The model is here (it was, or it just arrived): the pictures go on, and so may you.
+  if (m.present && !(pull.running && pull.model === m.id)) {
+    road.style.strokeDasharray = len; road.style.strokeDashoffset = 0;
+    $('frgb').innerHTML = `<b>${esc(m.name)}</b> is ready, on this computer`;
+    $('frleft').textContent = 'Watch the pictures, or go on when you like';
+    if (!$('frtoread')) {
+      $('frerr').innerHTML = `<p class="acts" style="justify-content:center;margin-top:18px"><button class="big" id="frtoread" type="button">Let it read something</button></p>`;
+      $('frtoread').onclick = () => { setupState.readStarted = true; frClear(); setupStep(false); };
+    }
+    return;
+  }
   road.style.strokeDasharray = len; road.style.strokeDashoffset = len * (1 - p);
   const checking = (pull.status || '').startsWith('checking');
   $('frgb').innerHTML = `<b>${gb(pull.completed)} of ${gb(pull.total)}</b> · ${esc(m.name)}, your language model`;
@@ -1085,6 +1100,10 @@ function frPick(i) {
   const s = FR_SCENES[frScene];
   $('frscene').innerHTML = `<svg class="fr-svg fr-fade" viewBox="0 0 800 420" role="img" aria-label="${esc(s.line + ' ' + s.line2)}">${s.svg()}</svg>`;
   $('frline').textContent = s.line; $('frline2').textContent = s.line2;
+  // "Everything stays on this computer": what exactly leaves, right where the question comes up.
+  $('frleavesbox').innerHTML = '';
+  $('frmore').innerHTML = s.leaves ? '<button class="fr-linkish" id="frleavesbtn" type="button">What exactly leaves?</button>' : '';
+  if ($('frleavesbtn')) $('frleavesbtn').onclick = () => { clearTimeout(frAuto); $('frmore').innerHTML = ''; $('frleavesbox').innerHTML = leavesBox(); };
   $('frline').classList.remove('fr-fade'); void $('frline').offsetWidth; $('frline').classList.add('fr-fade');
   [...$('frdots').children].forEach((x, k) => x.classList.toggle('on', k === frScene));
   clearTimeout(frAuto);
@@ -1106,7 +1125,7 @@ function frRead(m, t) {
         <div class="r"><b>Total</b><b><span class="fr-hit" id="frh-amount">€84.20</span></b></div>
         <p style="margin:12px 0 0">Please pay by <span class="fr-hit" id="frh-due">15 January 2027</span> to</p>
         <p style="margin:2px 0 0" class="m">IBAN <span class="fr-hit" id="frh-iban">IE29 AIBK 9311 5212 3456 78</span></p></div>
-        <p class="k" style="margin-top:8px">A made-up bill for this test.</p></div>
+        <p class="k" style="margin-top:8px">A made-up bill for this test. Read by ${esc(m.name)} (${licenseLink(m.license)}).</p></div>
       <div>${[['sender', 'Sender'], ['amount', 'Amount'], ['due', 'Due'], ['iban', 'IBAN']].map(([k, l]) => `<div class="fr-fld" id="frf-${k}"><span>${l}</span><b>…</b></div>`).join('')}
         <div class="fr-verdict" id="frverdict"><small>${esc(m.name)} is reading it. The first time takes a few seconds longer while the model loads.</small></div></div></div></div>`;
   }
@@ -1292,6 +1311,7 @@ function builtinStep(d, inSettings) {
     const pulling = (pull.running || (pull.model && !pull.done && pull.error)) && pull.model === chosen;
     if (pulling) { frStory(d, m); return later(() => setupStep(false), 1000); }
     if (m.present) {
+      if (!setupState.readStarted) return frStory(d, m);
       const t = setupState.test && setupState.test.model === chosen ? setupState.test : null;
       if (t && t.ok && setupState.readDone) return searchStep({...t, name: m.name});
       frRead(m, t);
@@ -1340,7 +1360,7 @@ function builtinStep(d, inSettings) {
 async function searchStep(t) {
   const b = $('setup-body');
   if ($('setup').hidden) return;
-  frClear(); frBare(true);
+  frClear(); frBare(true); $('setuplegal').hidden = false;
   let st;
   try { st = await get('/api/search/model'); } catch (e) { b.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const state = st.state || 'missing';

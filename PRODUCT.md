@@ -759,6 +759,20 @@ Apple Silicon only; start at login **off** by default, switched on in Settings �
 - With it: the setup's step bar shows only the steps of the path taken; the terminal says
   "Your life, less work."; the README starts with the install line.
 
+**My day, My mail, My bills: one guided page each** (2026-12-22, founder: the tiles opened the old
+Getting started, used nowhere else; each needs its own setup). `/start/day`, `/start/mail`,
+`/start/bills`, three steps each, ✓ for what is in place, ending with handing the mandate over in the
+area of its connection; a mandate already handed over shows on top, with Open, and stays changeable.
+- My day: the calendar (connected here with the same form as Settings → Connections), today's
+  briefing as a preview, the time and the notification (the briefing mandate's flow).
+- My mail: the mail connection, which kinds of mail it may read in full (and, for the Mail app, the
+  senders it never looks at), then the inbox flow. My bills: by mail (the invoice flow) or a folder
+  (one folder part: sort, read out, keep); "Try it with one bill": a PDF or photo from this
+  computer, read out by `/api/bills/try` like the flow reads it, nothing kept.
+- A kind of mail a mandate needs but not allowed (once you allowed others) is named, with Allow.
+- Getting started (the trust ladder) is gone; its old addresses lead to My day, My mail, Mandates,
+  the demo or Today. Open: the never-look-at list applies to the Mail app only, not to IMAP.
+
 **Hours on my own, the second** (2026-12-21 evening, founder: "alles machen": A–D), each tested,
 made-up data only:
 - **A. Every page in the browser** (46 pages, desktop and phone, a test world with mandates,

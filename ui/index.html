@@ -280,9 +280,6 @@ a.setrow{text-decoration:none}#briefing{margin-top:22px}
 @media (max-width:820px){.bcol{grid-template-columns:1fr}}
 .bev{display:flex;gap:10px;padding:4px 0;border-bottom:1px solid var(--line);font-size:14.5px}.bev>.k{min-width:92px}.bev.past{opacity:.5}
 .setwrap{display:grid;grid-template-columns:210px minmax(0,1fr);gap:32px;margin-top:18px;align-items:start}
-.startwrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:36px;margin-top:6px;align-items:start}
-@media (max-width:760px){.startwrap{grid-template-columns:1fr}}
-#startnav a{display:flex;gap:10px;align-items:center}#startnav a .mk{margin-left:auto;color:var(--good)}
 .startfoot{margin-top:32px;padding-top:18px;border-top:1px solid var(--line)}
 .ladder3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:16px}
 .ladder3>div{background:var(--white);border:1px solid var(--line-2);padding:16px 18px}
@@ -469,6 +466,31 @@ header{transition:opacity .5s}
 .mn-empty .fr-chat{margin-top:18px}
 .mn-down{margin:14px 0 0;font-size:14px;color:var(--ink-2)}
 #youbox.mn-empty{max-width:none}.wd-ehead{margin-bottom:18px}
+/* Start: My day, My mail, My bills */
+.gd{max-width:900px}
+.gd-steps{display:grid;gap:14px;margin-top:22px}
+.gd-step{padding:18px 22px}.gd-step.later{opacity:.55;box-shadow:none}.gd-step.done{box-shadow:none}
+.gd-head{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:14px;align-items:start}
+.gd-head h3{margin:3px 0 2px;font-size:18px}.gd-head p{margin:0;font-size:14px;color:var(--ink-2)}
+.gd-n{width:32px;height:32px;display:grid;place-items:center;border:1.5px solid var(--ink);font-weight:700}
+.gd-step.done .gd-n{background:var(--good);border-color:var(--good);color:#fff}.gd-step.now .gd-n{background:var(--ink);color:var(--paper)}
+.gd-ok{font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--good);margin-top:8px}
+.gd-body{margin:14px 0 0 48px}
+@media(max-width:640px){.gd-body{margin-left:0}}
+.gd-conn{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.gd-conn:first-child{border-top:0}.gd-conn b{display:block}.gd-conn .k{font-size:13px}
+.gd-form .connform h3.seth{font-size:14px;margin-top:14px}
+.gd-made{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:12px;align-items:center;margin-top:16px;padding:14px 18px;border-color:var(--good)}
+.gd-made b{display:block}
+.gd-brief{border-left:3px solid var(--signal);padding:4px 0 4px 14px}.gd-sum{font-size:16px;margin:4px 0 8px}
+.gd-list{margin:0;padding-left:18px}.gd-list li{margin:3px 0}
+.gd-when{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.gd-when input[type=time]{max-width:120px}
+.gd-kind{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.gd-kind b{display:block}.gd-kind .k{font-size:13px}
+.gd-src{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:10px}
+.gd-read{margin-top:14px;border-left:3px solid var(--good);padding:2px 0 2px 14px}
+.gd-read dl{display:grid;grid-template-columns:90px minmax(0,1fr);gap:4px 12px;margin:8px 0}.gd-read dt{color:var(--ink-2)}.gd-read dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.gd-doubt{color:var(--warn)}
 .mm-main{margin:14px 0 0}
 .mm-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .mm-top h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -899,10 +921,7 @@ header{transition:opacity .5s}
 </section>
 
 <section id="start" hidden>
-<div class="startwrap">
-<nav class="setnav" id="startnav" aria-label="Getting started steps"></nav>
-<div id="startbody"></div>
-</div>
+<div id="startbody" class="gd"></div>
 </section>
 
 <section id="you" hidden>
@@ -925,7 +944,7 @@ header{transition:opacity .5s}
 <div class="setbody">
 <div data-sec="connections"><h2>Connections</h2>
 <div class="k">Where Zetlyn reads from. Each connection has its own accounts or calendars, its area, how often it looks and its filters. It only reads: nothing is ever sent, moved or deleted.</div>
-<p class="acts" style="margin:10px 0 0"><button class="small quiet" data-go="/start" title="What Zetlyn may see, one step at a time: calendar, mail envelopes, mail texts, first mandates">Step by step: Getting started</button></p>
+
 <div id="wizard"></div>
 <div id="connlist"></div></div>
 <div data-sec="conn"><div id="conndetail"></div></div>
@@ -1315,9 +1334,7 @@ function frTiles() {
   box.onclick = e => {
     const t = e.target.closest('[data-frtile]'); if (!t) return;
     const k = t.dataset.frtile;
-    if (k === 'mail') go('/start/envelopes');
-    else if (k === 'day') go('/start/calendar');
-    else if (k === 'bills') { go('/mandates'); setTimeout(() => showDraft(EXAMPLES.find(x => x.name === 'Incoming invoices') || EXAMPLES[0]), 300); }
+    go('/start/' + k);
   };
   // The chat bar: what you write goes straight to Zetlyn, which answers with a draft; the grey
   // example changes until you start writing.
@@ -2007,7 +2024,7 @@ document.addEventListener('click', async e => {
     }
     if (ul && detail) await post('/api/world/' + encodeURIComponent(detail) + '/unlink', {to: ul.dataset.wunlink});
   } catch (err) { say(err.message); }
-  if (current.view === 'you') { setTimeout(() => detail ? thingPage(detail) : youPage(), 250); } else if (current.view === 'home') setTimeout(renderNeeds, 250); else if (current.view === 'open') setTimeout(openPage, 250); else if (current.view === 'start') setTimeout(() => startPage(startStep), 250);
+  if (current.view === 'you') { setTimeout(() => detail ? thingPage(detail) : youPage(), 250); } else if (current.view === 'home') setTimeout(renderNeeds, 250); else if (current.view === 'open') setTimeout(openPage, 250); else if (current.view === 'start') setTimeout(() => guidePage($('startbody').dataset.guide), 250);
 });
 /// About you: what Zetlyn learned about you (statements), by kind.
 async function aboutYou() {
@@ -4050,7 +4067,7 @@ async function notifCard() {
   $('notifcard').innerHTML = `<div class="setrow"><div style="flex:1"><b>When something cannot wait</b><div class="k">A notification on this computer, once, when something reaches “interrupt now”: a deadline today, an answer someone waits for. Never for the rest.</div></div>
       <button class="small ${n.urgent ? 'quiet' : ''}" type="button" id="nurgent">${n.urgent ? 'Switch off' : 'Switch on'}</button></div>
     <div class="setrow"><div style="flex:1"><b>Morning briefing</b><div class="k">${n.briefing_time ? `A mandate you handed over: every morning at ${esc(n.briefing_time)}. Its time and notification are on its page.` : 'Not handed over: no briefing is made on its own. Hand it over as a mandate, and it comes each morning with a notification.'}</div></div>
-      ${n.briefing_time ? '<button class="small quiet" type="button" data-go="/mandates">Open Mandates</button>' : `<button class="small quiet" type="button" data-briefdraft="${brief}">See the draft</button>`}</div>`;
+      ${n.briefing_time ? '<button class="small quiet" type="button" data-go="/mandates">Open Mandates</button>' : `<button class="small quiet" type="button" data-go="/start/day">Set it up</button>`}</div>`;
   $('nurgent').onclick = async () => { try { await post('/api/notifications', {urgent: !n.urgent}); say(n.urgent ? 'No more notifications.' : 'Zetlyn tells you when something cannot wait.'); } catch (e) { say(e.message); } notifCard(); };
 }
 /// About Zetlyn: where its things are, its version.
@@ -4205,8 +4222,9 @@ const connBody = c => ({kind: c.kind, type: c.type, name: c.name, area: c.area, 
   accounts: c.kind === 'mail' && c.type !== 'imap' ? c.accounts : [], calendars: c.kind === 'calendar' && c.type !== 'ics' ? c.calendars : [],
   ...(c.type === 'imap' ? {server: c.server} : {}), ...(c.secret ? {secret: c.secret} : {})});
 /// One connection: its type, name, area, on or off, accounts or calendars, how often, filters.
-async function connPage(id, kind) {
-  const box = $('conndetail');
+async function connPage(id, kind, opt = {}) {
+  // opt.box: drawn there (a guide on Start), opt.done: what follows a save.
+  const box = opt.box || $('conndetail');
   box.innerHTML = '<p class="k">Loading…</p>';
   let d;
   try { d = await get('/api/connections'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
@@ -4215,8 +4233,8 @@ async function connPage(id, kind) {
   kind = old ? old.kind : kind === 'calendar' ? 'calendar' : 'mail';
   const types = d.types.filter(t => t.kind === kind);
   const c = old ? clone(old) : {kind, type: (types.find(t => t.available) || types[0]).type, name: kind === 'mail' ? 'Mail' : 'Calendar', area: 'default', on: true, every_minutes: 5, look_back_months: 0, mailboxes: 'all', accounts: [], calendars: []};
-  CONN = {id, c, others: d.connections.filter(x => x.kind === kind && x.id !== id)};
-  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label: old ? old.name : 'New ' + kind + ' connection', go:''}], 'a new mandate');
+  CONN = {id, c, others: d.connections.filter(x => x.kind === kind && x.id !== id), box, done: opt.done};
+  if (!opt.box) crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label: old ? old.name : 'New ' + kind + ' connection', go:''}], 'a new mandate');
   // What can be chosen: Mail's accounts, or the Calendar app's calendars.
   let pick = '', problems = '';
   if (kind === 'mail') {
@@ -4241,8 +4259,8 @@ async function connPage(id, kind) {
   }
   const sel = (id2, opts, val) => `<select id="${id2}" style="width:auto">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   const sect = (t, body) => `<h3 class="seth">${t}</h3>${body}`;
-  box.innerHTML = `<div class="k"><span class="dot ${old ? (!old.on ? '' : old.ok === false ? 'you' : 'ok') : ''}"></span>${old ? esc(connFact(old)) : 'New'}</div>
-    <h2 style="margin:4px 0 12px">${esc(old ? old.name : `New ${kind} connection`)}</h2>
+  box.innerHTML = `<div class="k"${opt.box ? ' hidden' : ''}><span class="dot ${old ? (!old.on ? '' : old.ok === false ? 'you' : 'ok') : ''}"></span>${old ? esc(connFact(old)) : 'New'}</div>
+    ${opt.box ? '' : `<h2 style="margin:4px 0 12px">${esc(old ? old.name : `New ${kind} connection`)}</h2>`}
     <div data-for="app">${problems}</div>
     <div class="connform">
     <p><label class="k" for="cname">Name</label><input class="field" id="cname" value="${esc(c.name)}" style="max-width:360px" placeholder="${kind === 'mail' ? 'e.g. Company mail, Private invoices' : 'e.g. Family calendars'}"></p>
@@ -4262,9 +4280,9 @@ async function connPage(id, kind) {
       : sect('When', '<p class="k" style="margin-top:0" data-for="app">When it is needed: for the morning briefing, and before Zetlyn answers in its area.</p><p class="k" style="margin-top:0" data-for="ics">Read every 15 minutes while Zetlyn runs; the appointments are kept in memory only.</p>')}
     ${kind === 'mail' ? sect('Filters', `<p><label class="k">Mailboxes</label></p><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="inbox" ${c.mailboxes === 'inbox' ? 'checked' : ''}><span>Only the inbox</span></label><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="all" ${c.mailboxes !== 'inbox' ? 'checked' : ''}><span>Every mailbox of incoming mail <span class="k">(never sent, drafts, spam or trash)</span></span></label>
       <p style="margin-top:12px"><label class="k" for="clook">Mail from before ${old ? 'it was set up (' + esc(day(old.connected_at)) + ')' : 'today'}</label></p>${sel('clook', [[0, 'none: only new mail'], [3, 'the last 3 months'], [12, 'the last 12 months']], c.look_back_months)}
-      <p class="k" style="margin-top:12px">For every mail connection: <a href="/start/envelopes" data-go="/start/envelopes">senders Zetlyn never looks at</a> · <a href="/start/texts" data-go="/start/texts">which mail texts it may read</a>.</p>`) : ''}
+      <p class="k" style="margin-top:12px">For every mail connection: <a href="/start/mail" data-go="/start/mail">which mail it may read, and senders it never looks at</a>.</p>`) : ''}
     ${old ? sect('What it read', `<p class="k" style="margin-top:0">Every read is listed, with Forget. <a href="/settings/tools/${kind === 'mail' ? 'mail' : 'calendar'}" data-go="/settings/tools/${kind === 'mail' ? 'mail' : 'calendar'}">What ${kind === 'mail' ? 'Mail' : 'Calendar'} read</a></p>`) : ''}
-    <p class="acts" style="margin-top:18px"><button id="csave">${old ? 'Save' : 'Add connection'}</button><button class="quiet" data-go="/settings/connections">Cancel</button>${old ? '<span style="flex:1"></span><button class="quiet" id="cremove">Remove</button>' : ''}<span class="err" id="cmsg"></span></p>
+    <p class="acts" style="margin-top:18px"><button id="csave">${old ? 'Save' : 'Add connection'}</button>${opt.box ? '' : '<button class="quiet" data-go="/settings/connections">Cancel</button>'}${old ? '<span style="flex:1"></span><button class="quiet" id="cremove">Remove</button>' : ''}<span class="err" id="cmsg"></span></p>
     </div>`;
   $('csave').onclick = connSave;
   const showType = () => {
@@ -4289,7 +4307,7 @@ async function connPage(id, kind) {
   };
 }
 async function connSave() {
-  const {id, c} = CONN, box = $('conndetail');
+  const {id, c, box} = CONN;
   c.name = $('cname').value.trim();
   c.on = $('con').checked;
   c.type = (box.querySelector('[name=ctype]:checked') || {}).value || c.type;
@@ -4310,6 +4328,7 @@ async function connSave() {
     const r = await post(id ? '/api/connections/' + encodeURIComponent(id) : '/api/connections/new', connBody(c));
     c.secret = '';
     say(id ? 'Saved.' : `Added: ${c.name}.`);
+    if (CONN.done) return CONN.done(r);
     go('/settings/connections');
     void r;
   } catch (err) { $('cmsg').textContent = err.message; $('csave').disabled = false; }
@@ -4844,191 +4863,227 @@ $('wizard').addEventListener('click', async e => {
 
 /* ---------- getting started: the trust ladder ---------- */
 const START = ['demo', 'promises', 'week', 'calendar', 'envelopes', 'texts', 'mandates', 'pause'];
-let ONB = null, startStep = 'promises', startTold = 0;
-const startMail = {account: '', days: 3, months: 0};
-/// Getting started: seven rungs, each optional and useful on its own (PRODUCT.md "Onboarding").
-async function startPage(step) {
-  show('start');
-  startStep = START.includes(step) ? step : 'promises';
-  crumbs([{label:'Today', go:'/'}, {label:'Getting started', go:'/start'}], 'a new mandate');
-  hint('Every step is optional. Skip any; come back any time.');
-  try { ONB = await get('/api/onboarding'); } catch (e) { $('startbody').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const i = START.indexOf(startStep), mine = startStep;
-  $('startnav').innerHTML = `<div class="overline" style="padding:0 12px 8px">A trust ladder</div>` + ONB.steps.map((s, n) =>
-    `<a href="/start/${s.id}" data-go="/start/${s.id}" class="${s.id === startStep ? 'on' : ''}"><span class="k" style="width:16px">${n + 1}</span><span>${esc(s.name)}</span><span class="mk">${s.outcome === 'done' ? '✓' : s.outcome === 'skipped' ? '<span class="k">skipped</span>' : ''}</span></a>`).join('') +
-    `<p class="k" style="padding:14px 12px 0;margin:0">Every step is optional and useful on its own. Come back any time from Settings → Connections.</p>`;
-  $('startbody').innerHTML = '<p class="k">Loading…</p>';
-  let body;
-  try { body = await STARTSTEP[startStep](); } catch (e) { body = '<p class="err">' + esc(e.message) + '</p>'; }
-  if (current.view !== 'start' || startStep !== mine) return;
-  const last = i === START.length - 1;
-  $('startbody').innerHTML = body + `<div class="acts startfoot">${i > 0 ? `<button class="quiet" data-go="/start/${START[i - 1]}">Back</button>` : ''}<span style="flex:1"></span>${last ? '' : `<button class="quiet" data-startskip="1">Skip</button>`}<button data-startnext="1">${last ? 'Done' : 'Next'}</button></div>`;
-  const tell = $('weektell');
-  if (tell) tell.onclick = startTell;
+/* ---------- Start: one guided page per tile on Today (founder, 2026-12-22) ---------- */
+/// My day, My mail, My bills: what each needs, set up on its own page in three steps; each ends
+/// with handing the mandate over. They replace the old “Getting started” ladder.
+const GUIDES = {
+  day: {title: 'My day', lead: 'Every morning a short briefing: what is coming, and what needs you today.'},
+  mail: {title: 'My mail', lead: 'Zetlyn sorts your mail, sums each one up, and drafts the replies you check. Nothing is ever sent.'},
+  bills: {title: 'My bills', lead: 'Zetlyn finds your bills, reads them out, checks them against their own text, and keeps each due date in view. It never pays.'},
+};
+/// The old ladder's addresses lead to where their part lives now.
+const GUIDE_OLD = {calendar: '/start/day', envelopes: '/start/mail', texts: '/start/mail', mandates: '/mandates', demo: '/demo', week: '/world'};
+/// Which mandate a guide made, told by its flow (the briefing block; the reply draft; the invoice read).
+function guideMandate(o, k) {
+  const blocks = m => ((m.flow || {}).segments || []).flatMap(s => s.blocks || []);
+  const is = {
+    day: b => b.type === 'briefing',
+    mail: b => b.type === 'model_write' && (b.settings || {}).write === 'reply',
+    bills: b => b.type === 'model_read' && /\bdue:date\b/.test((b.settings || {}).fields || ''),
+  }[k];
+  return Object.entries(o.mandates || {}).find(([, m]) => blocks(m).some(is)) || null;
 }
-const stepHead = (over, title, lead) => `<div class="overline">${over}</div><h1 style="margin:4px 0 8px">${title}</h1>${lead ? `<p class="lead" style="margin-top:0;max-width:700px">${lead}</p>` : ''}`;
-const countBox = (n, label, signal) => `<div${signal ? ' style="border-color:var(--signal)"' : ''}><div class="count"${signal ? ' style="color:var(--signal)"' : ''}>${n}</div><div class="k">${esc(label)}</div></div>`;
-const STARTSTEP = {
-  async demo() {
-    return stepHead('Before you give anything of yourself', 'See Zetlyn at work, in two minutes.', 'Three demo friends (fictional) want to have dinner with you. Your agent agrees a date and a place with their agents: each says only what is needed, and nothing goes out without your OK. You need to share nothing.') +
-      `<p class="acts" style="margin-top:14px"><button data-go="/demo">Start the demo</button><span class="k">Real, signed A2A between agents on this computer; the friends are made up.</span></p>`;
-  },
-  async promises() {
-    return stepHead('Before anything is connected', 'Zetlyn takes work off you. Here is what it promises.', 'Nothing is connected yet. You decide, step by step, what Zetlyn may see, and you can take every step back.') +
-      `<div class="ladder3">
-        <div><div class="overline" style="color:var(--bad)">It never</div><p style="margin:6px 0 0">Sends a mail. Changes, moves or deletes anything in Mail or your calendar. Pays, signs or deletes on its own.</p></div>
-        <div><div class="overline" style="color:var(--good)">Your data stays</div><p style="margin:6px 0 0">On this computer. The model runs here too. What is personal is sealed; what you forget is erased for good.</p></div>
-        <div><div class="overline" style="color:var(--ink)">You take it back</div><p style="margin:6px 0 0">Take any access away at once. See everything it read. One switch pauses everything.</p></div></div>
-      <p class="k" style="margin-top:16px">Knowing something about you never means acting on it: Zetlyn only acts on what you hand over.</p>`;
-  },
-  async week() {
-    await loadWorld();
-    const fresh = WORLD.things.filter(t => t.new);
-    return stepHead('No access needed', 'Tell me about your week.', 'In your own words. Zetlyn notes the people, projects, promises and dates in it and shows you what it understood. Nothing is connected.') +
-      `<label class="k" for="weektext">Your words</label><textarea id="weektext" style="display:block;width:100%;max-width:760px;min-height:110px;margin-top:6px" placeholder="Next week I'm in Berlin. I promised Mr Weber the offer by Friday, and I'm still waiting for the notary's appointment."></textarea>
-      <p class="acts"><button id="weektell">Tell Zetlyn</button><span class="k" id="weekmsg">${startTold ? `Noted ${startTold} thing(s).` : ''}</span></p>
-      ${fresh.length ? `<div class="overline" style="margin-top:18px">What Zetlyn understood · please check</div>` + fresh.map(t =>
-        `<div class="stmt"><span class="k" style="width:130px">${esc(WKIND_ONE[t.kind] || t.kind)}</span><div style="flex:1;min-width:180px"><b>${esc(t.name)}</b>${t.note ? ` <span class="k">${esc(t.note)}</span>` : ''}</div>
-          <div class="acts" style="margin:0;flex-wrap:nowrap"><button class="small" data-wact="confirm" data-wid="${esc(t.id)}">Right</button><button class="small quiet" data-wedit="${esc(t.id)}">Correct</button><button class="small quiet" data-wact="forget" data-wid="${esc(t.id)}">Forget</button></div></div>`).join('') : ''}`;
-  },
-  async calendar() {
-    const c = await get('/api/onboarding/calendar');
-    const head = stepHead('Your calendar · read only', 'First, see what Zetlyn would see.', 'Counted on this computer. Only appointments and their times, the next 14 days. Nothing in your calendar is ever changed.');
-    if (!c.ok) return head + `<div class="problem"><b>Zetlyn cannot read the calendar.</b><div>${esc(c.problem)}</div><div class="k" style="margin-top:6px">The Calendar app keeps its data on this Mac; reading it needs Full Disk Access for the program that started Zetlyn (System Settings → Privacy &amp; Security).</div></div>`;
-    let after = '';
-    if (c.linked) {
+const GUIDE_STATE = {bill: null, billFile: '', source: 'mail'};
+async function guidePage(k) {
+  if (!GUIDES[k]) { const to = GUIDE_OLD[k] || '/'; history.replaceState({}, '', to); return route(); }
+  show('start');
+  crumbs([{label: 'Today', go: '/'}, {label: GUIDES[k].title, go: ''}], null);
+  const box = $('startbody');
+  if (box.dataset.guide !== k) { box.innerHTML = '<p class="k">Loading…</p>'; GUIDE_STATE.bill = null; }
+  box.dataset.guide = k;
+  let o, c;
+  try { [o, c] = await Promise.all([get('/api/overview'), get('/api/connections')]); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  if (current.view !== 'start' || box.dataset.guide !== k) return;
+  AREAS = o.spaces || AREAS;
+  const made = guideMandate(o, k);
+  // Bills handed over from a folder: the page shows that folder, not the mail form.
+  const seg0 = made ? (((made[1].flow || {}).segments || [])[0] || {}) : {};
+  if (k === 'bills' && made && !GUIDE_STATE.picked) { GUIDE_STATE.source = seg0.input === 'folder' ? 'folder' : 'mail'; if (seg0.folder) GUIDE_STATE.folder = seg0.folder; }
+  const need = k === 'day' ? 'calendar' : 'mail';
+  const kinds = k === 'day' ? null : ((await get('/api/onboarding').catch(() => ({}))).text_kinds ?? null);
+  // A kind of mail this mandate needs, while you allowed others but not it.
+  const shut = id => kinds !== null && !kinds.includes(id);
+  const kindNote = (id, what, verb) => `<p class="gd-doubt" style="margin-top:0">${what} ${verb} not allowed to be read in full yet, so this cannot work. <button class="small" type="button" data-gdkind="${id}" data-on="1">Allow ${what.toLowerCase()}</button></p>`;
+  const conns = c.connections.filter(x => x.kind === need);
+  const on = conns.filter(x => x.on);
+  // Bills may come from a folder instead of mail: then no mail connection is needed.
+  const folderWay = k === 'bills' && GUIDE_STATE.source === 'folder';
+  const have = folderWay || on.length > 0;
+  const step = (n, title, sub, state, body) => `<section class="ab-card gd-step ${state}"><div class="gd-head"><span class="gd-n" aria-hidden="true">${state === 'done' ? '✓' : n}</span><div><h3>${title}</h3>${sub ? `<p>${sub}</p>` : ''}</div>${state === 'done' ? '<span class="gd-ok">done</span>' : ''}</div>${state === 'later' ? '' : `<div class="gd-body">${body}</div>`}</section>`;
+  const connRows = list => list.map(x => `<div class="gd-conn"><span class="dot ${!x.on ? '' : x.ok === false ? 'you' : 'ok'}"></span><div><b>${esc(x.name)}</b><span class="k">${esc(connFact(x))}</span></div>${x.on ? `<a class="small" href="/settings/connections/${esc(x.id)}" data-go="/settings/connections/${esc(x.id)}">Settings</a>` : `<button class="small" type="button" data-gdon="${esc(x.id)}">Switch on</button>`}</div>`).join('');
+  const connStep = (title, sub) => step(1, title, sub, have && !folderWay ? 'done' : 'now',
+    (conns.length ? connRows(conns) : '') + (on.length
+      ? `<p class="acts" style="margin:10px 0 0"><button class="small quiet" type="button" data-gdadd="1">+ Add another</button></p><div id="gdform"></div>`
+      : `${conns.length ? '<p class="k" style="margin:12px 0 4px">Or add a new one:</p>' : ''}<div id="gdform" class="gd-form"></div>`));
+  let html = `<p class="overline">Set up · three steps</p><h1 style="margin:4px 0 8px">${esc(GUIDES[k].title)}</h1><p class="lead" style="margin-top:0;max-width:720px">${esc(GUIDES[k].lead)}</p>`;
+  if (made) html += `<div class="ab-card gd-made"><span class="dot ok"></span><div><b>It is handed over: “${esc(made[1].name)}”.</b><span class="k">${made[1].paused ? 'Paused.' : k === 'day' ? `Every day at ${esc(((made[1].flow.segments || [])[0] || {}).at || '07:30')}.` : 'It runs as new mail and files arrive.'} You can still change everything below.</span></div><button class="small" type="button" data-go="/mandates/${esc(made[0])}">Open it</button></div>`;
+  html += '<div class="gd-steps">';
+  if (k === 'day') {
+    html += connStep('Your calendar', 'Read only: the appointments and their times. Nothing in your calendar is ever changed.');
+    let prev = '';
+    if (have) {
       let b = null;
       try { b = await get('/api/briefing?refresh=1'); } catch {}
-      after = `<div class="box" style="border-color:var(--ink);box-shadow:6px 6px 0 var(--shadow);max-width:760px"><div class="overline">Your first briefing · today</div>
-        <p style="margin:6px 0 0">${b ? esc(b.summary || `${b.today.length} appointment(s) and ${b.reminders.length} reminder(s) today.`) : 'It comes every morning.'}</p>
-        <p class="acts" style="margin:12px 0 0">${b && b.mandate_time ? `<span class="k">Your briefing comes every morning at ${esc(b.mandate_time)}: a mandate.</span>` : `<button class="small" type="button" data-briefdraft="${EXAMPLES.findIndex(x => x.template === 'briefing')}">Brief me every morning</button><span class="k">A mandate: you see a draft first.</span>`}</p>
-        <p class="k" style="margin:10px 0 0"> Take calendar access away any time in <a href="/settings/tools/calendar" data-go="/settings/tools/calendar">Settings → Connections</a>.</p></div>`;
-    } else {
-      after = `<p class="acts"><button data-calallow="1">Allow reading the calendar</button><button class="quiet" data-startskip="1">Not now</button></p>`;
+      const t = x => x.all_day ? 'all day' : new Date(x.start * 1000).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit'});
+      prev = b ? `<div class="gd-brief"><p class="overline">Your briefing, as it would look today</p>${b.summary ? `<p class="gd-sum">${esc(b.summary)}</p>` : ''}
+        ${b.today.length ? `<ul class="gd-list">${b.today.map(x => `<li><b>${esc(t(x))}</b> ${esc(x.title)}<span class="k"> · ${esc(x.calendar_title || '')}</span></li>`).join('')}</ul>` : '<p class="k">No appointments today.</p>'}
+        ${b.reminders.length ? `<p class="k">${b.reminders.length} reminder(s) too.</p>` : ''}</div>` : '<p class="k">The preview could not be made just now; the briefing still comes every morning.</p>';
     }
-    return head + `<div class="ladder3">${countBox(c.appointments, 'appointments')}${countBox(c.calendars.length, 'calendar(s) with appointments: ' + c.calendars.join(', '))}${countBox(c.reminders, 'reminders')}</div>
-      ${c.examples.length ? `<div class="overline" style="margin-top:18px;color:var(--muted)">${c.examples.length === 1 ? 'One example' : c.examples.length + ' examples'}</div><div class="exlist">${c.examples.map(x => `<div>${esc(x)}</div>`).join('')}</div>` : ''}
-      <div style="margin-top:18px">${after}</div>`;
-  },
-  async envelopes() {
-    const q = new URLSearchParams({account: startMail.account, days: startMail.days});
-    const m = await get('/api/onboarding/mail?' + q);
-    const head = stepHead('Mail · only the envelopes', 'Sender, subject, date. No mail texts yet.', 'One account at a time. Zetlyn reads no text here and changes nothing in Mail: no sending, no moving, no drafts.');
-    if (!m.ok) return head + (m.problems || []).map(p => problem(p, m.started_by || 'the program that started Zetlyn')).join('');
-    if (!m.account) return head + '<p class="k">Mail has no account on this Mac.</p>';
-    startMail.account = m.account;
-    const never = new Set(m.never);
-    const sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${esc(String(v))}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-    return head + `<div class="acts" style="gap:16px;align-items:flex-end">
-        <label style="display:flex;flex-direction:column;gap:4px"><span class="k">Account</span>${sel('onbacc', m.accounts.map(a => [a.id, a.name + (a.addresses[0] ? ' · ' + a.addresses[0] : '')]), m.account)}</label>
-        <label style="display:flex;flex-direction:column;gap:4px"><span class="k">Count how far back</span>${sel('onbdays', [[3, '3 days'], [14, '2 weeks'], [90, '3 months']], m.days)}</label></div>
-      <div class="ladder3">${countBox(m.mails, `mails, ${m.senders} senders`)}${countBox(m.person, 'from people', true)}${countBox(m.invoice, 'look like invoices')}${countBox(m.automated, 'newsletters and notifications')}</div>
-      <p class="k" style="margin:6px 0 0">Told apart by sender and subject only, so some will be wrong.</p>
-      ${m.examples.length ? `<div class="overline" style="margin-top:18px;color:var(--muted)">Examples</div><div class="exlist">${m.examples.map(x => `<div>${esc(x)}</div>`).join('')}</div>` : ''}
-      <div class="overline" style="margin-top:18px;color:var(--muted)">Never look at these</div>
-      <p class="k" style="margin:0 0 6px">Your bank, your doctor, a person: their mail is left out before anything else sees it, in every account.</p>
-      <div class="acts" style="margin:0">${m.top.map(t => `<button class="chip ${never.has(t.address) ? '' : 'quiet'}" data-never="${esc(t.address)}" data-on="${never.has(t.address) ? '0' : '1'}" title="${esc(t.address)} · ${t.count} mail(s)">${never.has(t.address) ? '✕ ' : '+ '}${esc(t.name || t.address)}</button>`).join('')}
-        ${m.never.filter(a => !m.top.some(t => t.address === a)).map(a => `<button class="chip" data-never="${esc(a)}" data-on="0">✕ ${esc(a)}</button>`).join('')}</div>
-      <p class="acts"><input class="field" id="nevernew" placeholder="an address, or @domain.com" style="max-width:280px"><button class="small quiet" id="neveradd">Never look at it</button></p>
-      <div style="margin-top:14px">${m.connected ? '<div class="good"><b>Zetlyn sees the envelopes of this account.</b> Take it back any time in <a href="/settings/tools/mail" data-go="/settings/tools/mail">Settings → Connections</a>.</div>'
-        : `<p class="acts">${ONB.mail_connected ? '' : `<label class="k">Afterwards, mandates may look back ${sel('onbmonths', [[0, 'only at new mail'], [3, '3 months'], [12, '12 months']], startMail.months)}</label>`}</p>
-           <p class="acts"><button data-mailallow="1">Allow the envelopes of this account</button><button class="quiet" data-startskip="1">Not now</button></p>`}</div>`;
-  },
-  async texts() {
-    const allowed = ONB.text_kinds;
-    const why = {invoice: 'To read amount, due date and IBAN, checked against the PDF.', person: 'To sum them up and draft replies you copy. Zetlyn never sends.', automated: 'Rarely needed. Allow it only if a mandate should read them.'};
-    return stepHead('Mail texts · one kind at a time', 'May Zetlyn read these mails?', 'Only the kinds you allow; every other mail stays an envelope. Every mail it opens is listed under Connections, with Forget next to it.') +
-      (ONB.mail_connected ? '' : '<p class="k">No mail account is allowed yet (step 4). You can decide here already.</p>') +
-      (allowed === null ? '<div class="box" style="margin-top:0"><b>Not decided yet.</b> <span class="k">Until you decide, Zetlyn reads the mail its mandates need. Once you decide, it reads only the kinds you allowed.</span></div>' : '') +
-      ONB.kinds.map(k => {
-        const on = allowed !== null && allowed.includes(k.id);
-        return `<div class="stmt" style="padding:12px 16px"><div style="flex:1;min-width:220px"><b>${esc(k.label)}</b><div class="k">${esc(why[k.id] || '')}</div></div>
-          <span class="state" style="${on ? 'color:var(--good);border-color:var(--good)' : ''}">${allowed === null ? 'not decided' : on ? 'allowed' : 'not allowed'}</span>
-          <button class="small ${on ? 'quiet' : ''}" data-mailkind="${esc(k.id)}" data-on="${on ? '0' : '1'}">${on ? 'Take back' : 'Allow'}</button></div>`;
-      }).join('') + (allowed === null ? '<p class="acts"><button class="quiet small" data-kindnone="1">Allow none for now</button></p>' : '') +
-      '<p class="k" style="margin-top:12px">Which kind a mail is, Zetlyn tells from its sender, subject and attachment names, never from its text. Senders you never want looked at: step 4.</p>';
-  },
-  async mandates() {
-    const p = await get('/api/onboarding/proposals');
-    const card = (job, name, why, btn) => `<div class="card" style="display:flex;flex-direction:column;gap:8px"><div class="overline">${esc(job)}</div><b style="font-size:18px">${esc(name)}</b><div class="k" style="flex:1;font-size:14px">${why}</div>${btn}</div>`;
-    const needMail = '<span class="k">Needs mail envelopes (step 4).</span>';
-    return stepHead('From what Zetlyn may see', 'Shall Zetlyn take these on?', 'Counted from the envelopes and your calendar, not guessed. Nothing starts until you hand it over, and you see a draft first.') +
-      `<div class="grid">${card('Remember for me', 'Incoming invoices', p.mail_connected ? `${p.invoices_30} mail(s) in the last 30 days look like invoices. Zetlyn collects them, checks them and tells you what is due. It never pays.` : 'Zetlyn collects the invoices that arrive by mail, checks them and tells you what is due. It never pays.', p.mail_connected ? '<button class="small" data-propose="4">Hand it over</button>' : needMail)}
-        ${card('Prepare for me', 'Replies to people', p.mail_connected ? `${p.people_14} mail(s) from people in the last 14 days. Zetlyn drafts replies you check and copy. It never sends.` : 'Zetlyn drafts replies to mail from people, for you to check and copy. It never sends.', p.mail_connected ? '<button class="small" data-propose="3">Hand it over</button>' : needMail)}
-        ${card('Brief me', 'Morning briefing', `Your appointments, what waits for you and what is due${p.briefing_time ? ', every morning at ' + esc(p.briefing_time) : ''}.${p.calendar_linked ? '' : ' Without the calendar it has only what waits for you.'}`, p.briefing_time ? '<span class="k">Handed over: every morning. <a href="/mandates" data-go="/mandates">See it in Mandates</a></span>' : `<button class="small" data-propose="${EXAMPLES.findIndex(x => x.template === 'briefing')}">See the draft</button>`)}</div>`;
-  },
-  async pause() {
-    return stepHead('Always in reach', 'Pause everything.', 'One switch takes every access away and stops every mandate; one switch brings it back. Nothing is lost. It is at the top of every page.') + pauseBox(ONB.paused, false);
-  },
-};
+    html += step(2, 'What it would tell you', 'Made on this computer from your calendar and what waits for you.', have ? (made ? 'done' : 'now') : 'later', prev);
+    const seg = made ? ((made[1].flow.segments || [])[0] || {}) : {};
+    const notify = made ? (((seg.blocks || [])[0] || {}).settings || {}).notify !== false : true;
+    html += step(3, 'When', 'The time it comes, and whether it tells you with a notification.', have ? (made ? 'done' : 'now') : 'later',
+      `<div class="gd-when"><label class="k" for="gdtime">Every day at</label><input class="field" type="time" id="gdtime" value="${esc(seg.at || '07:30')}">
+        <label class="opt" style="margin:0"><input type="checkbox" id="gdnotify" ${notify ? 'checked' : ''}><span>Tell me with a notification</span></label></div>
+       <p class="acts" style="margin:14px 0 0"><button type="button" id="gdgo">${made ? 'Save' : 'Hand it over'}</button><span class="k">${made ? '' : 'Nothing runs before you hand it over.'}</span><span class="err" id="gdmsg"></span></p>`);
+  }
+  if (k === 'mail') {
+    html += connStep('Your mail', 'The Mail app on this Mac, or an account through IMAP with an app password. Read only: nothing is sent, moved or deleted.');
+    let what = '';
+    if (have) {
+      const s = await get('/api/onboarding').catch(() => null);
+      const why = {invoice: 'To read amount, due date and IBAN.', person: 'To sum them up and draft replies. Needed for this.', automated: 'Rarely needed.'};
+      const allowed = s ? s.text_kinds : null;
+      what = `<p class="k" style="margin-top:0">Zetlyn tells mail apart by sender, subject and attachment names. Which kinds may it read in full?${allowed === null ? ' Not decided yet: it reads what its mandates need.' : ''}</p>` +
+        (s ? s.kinds.map(x => { const yes = allowed !== null && allowed.includes(x.id);
+          return `<div class="gd-kind"><div><b>${esc(x.label)}</b><span class="k">${esc(why[x.id] || '')}</span></div><span class="state" style="${yes ? 'color:var(--good);border-color:var(--good)' : ''}">${allowed === null ? 'not decided' : yes ? 'allowed' : 'not allowed'}</span><button class="small ${yes ? 'quiet' : ''}" type="button" data-gdkind="${esc(x.id)}" data-on="${yes ? '0' : '1'}">${yes ? 'Take back' : 'Allow'}</button></div>`; }).join('') : '');
+      const app = on.find(x => x.type === 'macos-mail' && (x.accounts || []).length);
+      if (app) {
+        const m = await get('/api/onboarding/mail?' + new URLSearchParams({account: app.accounts[0].id, days: 14})).catch(() => null);
+        if (m && m.ok) {
+          const never = new Set(m.never);
+          what += `<p class="overline" style="margin:18px 0 6px;color:var(--muted)">Never look at these</p><p class="k" style="margin:0 0 6px">Your bank, your doctor, a person: left out before anything else sees it. The most frequent senders of the last two weeks:</p>
+            <div class="acts" style="margin:0">${m.top.map(t => `<button class="chip ${never.has(t.address) ? '' : 'quiet'}" type="button" data-gdnever="${esc(t.address)}" data-on="${never.has(t.address) ? '0' : '1'}" title="${esc(t.address)} · ${t.count} mail(s)">${never.has(t.address) ? '✕ ' : '+ '}${esc(t.name || t.address)}</button>`).join('')}
+            ${m.never.filter(a => !m.top.some(t => t.address === a)).map(a => `<button class="chip" type="button" data-gdnever="${esc(a)}" data-on="0">✕ ${esc(a)}</button>`).join('')}</div>
+            <p class="acts"><input class="field" id="gdnevernew" placeholder="an address, or @domain.com" style="max-width:280px"><button class="small quiet" type="button" id="gdneveradd">Never look at it</button></p>`;
+        }
+      }
+    }
+    html += step(2, 'What it may read', 'You decide by kind; every mail it opens is listed, with Forget.', have ? 'now' : 'later', what);
+    html += step(3, 'Hand it over', 'It sorts each new mail, sums it up in one sentence, and drafts a reply where one is needed.', have ? (made ? 'done' : 'now') : 'later',
+      made ? '<p class="k" style="margin:0">Handed over. Drafts appear on the mandate’s page and under Needs you; you copy what you want to send.</p>'
+        : `${shut('person') ? kindNote('person', 'Mail from people', 'is') : ''}<p class="k" style="margin-top:0">Drafts stay inside Zetlyn: it never sends, and never writes into Mail.</p><p class="acts" style="margin:12px 0 0"><button type="button" id="gdgo">Hand it over</button><span class="err" id="gdmsg"></span></p>`);
+  }
+  if (k === 'bills') {
+    const pick = `<div class="gd-src"><label class="opt"><input type="radio" name="gdsrc" value="mail" ${folderWay ? '' : 'checked'}><span><b>By mail</b><span class="k"> · PDFs attached to your mail</span></span></label>
+      <label class="opt"><input type="radio" name="gdsrc" value="folder" ${folderWay ? 'checked' : ''}><span><b>In a folder</b><span class="k"> · e.g. where your scanner saves</span></span></label></div>`;
+    html += folderWay
+      ? step(1, 'Where your bills arrive', '', made && seg0.input === 'folder' ? 'done' : 'now', pick + `<p><label class="k" for="gdfolder">The folder’s full path</label><input class="field" id="gdfolder" placeholder="/Users/you/Documents/Scans" style="max-width:520px" value="${esc(GUIDE_STATE.folder || '')}"></p><p class="k">Each new file in it is read; Zetlyn never changes or moves it.</p>`)
+      : connStep('Where your bills arrive', 'By mail: the mail connection (the same as for My mail).').replace('<div class="gd-body">', '<div class="gd-body">' + pick);
+    const r = GUIDE_STATE.bill;
+    const F = {sender: 'From', amount: 'Amount', due: 'Due', iban: 'IBAN', number: 'Number', date: 'Date', what: 'For'};
+    const tried = r ? (r.ok ? `<div class="gd-read"><p class="overline">What Zetlyn read from ${esc(GUIDE_STATE.billFile)}${r.scanned ? ' (a scan)' : ''}</p>
+        <dl>${Object.keys(F).filter(f => r.fields[f] != null && r.fields[f] !== '').map(f => `<dt>${F[f]}</dt><dd>${esc(f === 'amount' && typeof r.fields[f] === 'number' ? r.fields[f].toFixed(2) + (r.fields.currency ? ' ' + r.fields.currency : '') : String(r.fields[f]))}</dd>`).join('')}</dl>
+        ${r.doubts.length ? `<p class="gd-doubt"><b>It would ask you:</b> ${r.doubts.map(esc).join(' · ')}</p>` : '<p class="k">Every value checked against the bill’s own text: no doubts.</p>'}
+        <p class="k">Read in ${r.seconds.toFixed(1)} seconds on this computer. Nothing was kept.</p></div>` : `<p class="gd-doubt">${esc(r.note)}</p>`) : '';
+    html += step(2, 'Try it with one bill', 'Choose a bill from this computer, a PDF or a photo. Zetlyn reads it out the way it will read every bill, and keeps nothing.', have ? 'now' : 'later',
+      `<p class="acts" style="margin:0"><label class="btn small" for="gdbill">Choose a bill…</label><input type="file" id="gdbill" accept="application/pdf,image/*" hidden><span class="k" id="gdbillmsg"></span></p>${tried}`);
+    html += step(3, 'Hand it over', 'Each new bill is read, checked and kept with its due date; due dates show in Your world and in your morning briefing.', have ? (made ? 'done' : 'now') : 'later',
+      made ? '<p class="k" style="margin:0">Handed over. When a value is doubtful, it waits for you under Needs you.</p>'
+        : `${!folderWay && shut('invoice') ? kindNote('invoice', 'Invoices', 'are') : ''}<p class="k" style="margin-top:0">${folderWay ? '' : 'The first time a sender sends a PDF, Zetlyn asks you whether to take it. '}It never pays.</p><p class="acts" style="margin:12px 0 0"><button type="button" id="gdgo">Hand it over</button><span class="err" id="gdmsg"></span></p>`);
+  }
+  html += '</div>';
+  box.innerHTML = html;
+  // A missing connection is made right here, with the same form as under Settings → Connections.
+  if ($('gdform') && !on.length && !folderWay) { $('conndetail').innerHTML = ''; connPage(null, need, {box: $('gdform'), done: () => guidePage(k)}); }
+  box.querySelectorAll('[name=gdsrc]').forEach(x => x.onchange = () => { GUIDE_STATE.source = x.value; GUIDE_STATE.picked = true; guidePage(k); });
+  if ($('gdfolder')) $('gdfolder').oninput = () => { GUIDE_STATE.folder = $('gdfolder').value; };
+  if ($('gdbill')) $('gdbill').onchange = async () => {
+    const f = $('gdbill').files[0]; if (!f) return;
+    $('gdbillmsg').textContent = `Reading ${f.name}…`;
+    try {
+      const r = await fetch('/api/bills/try', {method: 'POST', headers: {'Content-Type': f.type || 'application/octet-stream', 'X-Zetlyn': '1'}, body: f});
+      if (!r.ok) throw new Error(await r.text());
+      GUIDE_STATE.bill = await r.json(); GUIDE_STATE.billFile = f.name;
+    } catch (e) { $('gdbillmsg').textContent = e.message; return; }
+    guidePage(k);
+  };
+  if ($('gdgo')) $('gdgo').onclick = () => guideGo(k, made, o, on);
+}
+/// Hands the guide's mandate over (or saves the briefing's time), in the area of its connection.
+async function guideGo(k, made, o, on) {
+  const b = $('gdgo'); b.disabled = true; $('gdmsg').textContent = '';
+  const area = (on[0] || {}).area || 'default';
+  try {
+    let id = made && made[0];
+    if (k === 'day') {
+      const at = $('gdtime').value || '07:30';
+      if (!/^\d\d:\d\d$/.test(at)) throw new Error('Give a time like 07:30.');
+      if (!id) id = (await post('/api/mandates', {name: 'Morning briefing', kind: 'ongoing', goal: EXAMPLES.find(x => x.template === 'briefing').goal, needs: [], template: 'briefing', area})).id;
+      const m = (await get('/api/overview')).mandates[id];
+      const f = m.flow; f.segments[0].at = at; f.segments[0].blocks[0].settings = {...f.segments[0].blocks[0].settings, notify: $('gdnotify').checked};
+      await post(`/api/mandates/${encodeURIComponent(id)}/flow/set`, f);
+      say(made ? `Saved: every day at ${at}.` : `Handed over: your briefing comes every day at ${at}.`);
+    }
+    if (k === 'mail') {
+      id = (await post('/api/mandates', {name: 'My mail', kind: 'ongoing', goal: 'My mail is sorted and each one summed up; replies are drafted for me to check. Nothing is sent.', needs: ['mail'], template: 'inbox', area})).id;
+      say('Handed over: Zetlyn sorts your new mail and drafts replies.');
+    }
+    if (k === 'bills') {
+      const goal = 'Every bill that arrives is found, read, checked against its own text and kept with its due date. Nothing is paid; anything unusual comes to me.';
+      if (GUIDE_STATE.source === 'folder') {
+        const folder = ($('gdfolder').value || '').trim();
+        if (!folder.startsWith('/')) throw new Error('Give the folder’s full path, starting with /.');
+        id = (await post('/api/mandates', {name: 'My bills', kind: 'ongoing', goal, needs: [], area: 'default'})).id;
+        const blk = (bid, type, settings) => ({id: bid, type, settings});
+        try {
+          await post(`/api/mandates/${encodeURIComponent(id)}/flow/set`, {segments: [{id: 'folder', input: 'folder', folder, existing: false, blocks: [
+            blk('sort', 'model_sort', {labels: 'invoice, reminder, receipt, credit-note, other'}),
+            blk('read', 'model_read', {fields: 'sender, number, amount:money, currency, date:date, due:date, iban:iban, direct_debit:yesno, what:note', required: 'amount', only_labels: 'invoice, reminder, receipt, credit-note'}),
+            blk('keep', 'keep', {})]}]});
+        } catch (e) { await post(`/api/mandates/${encodeURIComponent(id)}/delete`, {confirm: 'My bills'}).catch(() => {}); throw e; }
+      } else id = (await post('/api/mandates', {name: 'My bills', kind: 'ongoing', goal, needs: ['mail'], template: 'invoices', area})).id;
+      say('Handed over: Zetlyn reads your new bills.');
+    }
+    return guidePage(k);
+  } catch (e) { $('gdmsg').textContent = e.message; b.disabled = false; }
+}
+document.addEventListener('click', async e => {
+  if (current.view !== 'start') return;
+  const b = e.target.closest('[data-gdon],[data-gdadd],[data-gdkind],[data-gdnever],#gdneveradd');
+  if (!b) return;
+  const k = $('startbody').dataset.guide;
+  try {
+    if (b.dataset.gdadd) { b.hidden = true; $('conndetail').innerHTML = ''; return connPage(null, k === 'day' ? 'calendar' : 'mail', {box: $('gdform'), done: () => guidePage(k)}); }
+    b.disabled = true;
+    if (b.dataset.gdon) {
+      const c = (await get('/api/connections')).connections.find(x => x.id === b.dataset.gdon);
+      await post('/api/connections/' + encodeURIComponent(c.id), connBody({...c, on: true}));
+    }
+    if (b.dataset.gdkind) {
+      const s = await get('/api/onboarding'), cur = new Set(s.text_kinds || []);
+      if (b.dataset.on === '1') cur.add(b.dataset.gdkind); else cur.delete(b.dataset.gdkind);
+      await post('/api/onboarding/mail/kinds', {kinds: [...cur]});
+    }
+    if (b.dataset.gdnever) await post('/api/onboarding/mail/never', {address: b.dataset.gdnever, on: b.dataset.on === '1'});
+    if (b.id === 'gdneveradd') { const a = $('gdnevernew').value.trim(); if (a) await post('/api/onboarding/mail/never', {address: a, on: true}); }
+  } catch (err) { say(err.message); b.disabled = false; return; }
+  guidePage(k);
+});
 /// The one switch: every access off, no mandate runs.
 function pauseBox(paused, compact) {
   return `<div class="box" style="max-width:${compact ? 'none' : '700px'};margin-top:${compact ? '0' : '18px'};${paused ? 'border-color:var(--signal)' : ''};display:flex;gap:16px;align-items:center;flex-wrap:wrap">
     <div style="flex:1;min-width:220px"><b>${paused ? 'Everything is paused' : 'Zetlyn is working'}</b><div class="k">${paused ? 'No access, no mandate runs. Nothing is lost.' : 'One switch takes every access away and stops every mandate.'}</div></div>
-    <button data-pauseall="${paused ? '0' : '1'}">${paused ? 'Resume everything' : 'Pause everything'}</button>${compact ? '<a href="/start" data-go="/start" class="k">Getting started</a>' : ''}</div>`;
+    <button data-pauseall="${paused ? '0' : '1'}">${paused ? 'Resume everything' : 'Pause everything'}</button></div>`;
 }
-async function startTell() {
-  const t = $('weektext').value.trim();
-  if (!t) return;
-  $('weektell').disabled = true; $('weekmsg').textContent = 'Zetlyn is reading it…';
-  try {
-    const r = await post('/api/you', {text: t, area: 'default'});
-    startTold = r.learned;
-    await post('/api/onboarding/step', {step: 'week', outcome: 'done'});
-  } catch (e) { say(e.message); }
-  startPage('week');
-}
-document.addEventListener('change', e => {
-  if (current.view !== 'start') return;
-  if (e.target.id === 'onbacc') { startMail.account = e.target.value; startPage('envelopes'); }
-  if (e.target.id === 'onbdays') { startMail.days = +e.target.value; startPage('envelopes'); }
-  if (e.target.id === 'onbmonths') startMail.months = +e.target.value;
-});
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-startnext],[data-startskip],[data-calallow],[data-mailallow],[data-never],#neveradd,[data-mailkind],[data-kindnone],[data-propose],[data-briefdraft],[data-pauseall],#startbody [data-pane]');
+  const b = e.target.closest('[data-briefdraft],[data-pauseall]');
   if (!b) return;
-  const i = START.indexOf(startStep);
   try {
-    if (b.dataset.pane) { await post('/api/connections/macos-mail/open-settings', {pane: b.dataset.pane}); return; }
     if (b.dataset.pauseall) {
       const paused = b.dataset.pauseall === '1';
       if (paused && !confirm(b.id === 'pausehd' && b.title ? `Pause everything? ${b.title.replace(/^Stops/, 'This stops')}, until you resume.` : 'Pause everything? Every access goes off and no mandate runs until you resume.')) return;
       b.disabled = true;
       await post('/api/pause', {paused});
-      if (current.view === 'start') await post('/api/onboarding/step', {step: 'pause', outcome: 'done'});
       say(paused ? 'Everything is paused.' : 'Everything runs again.');
       return route();
-    }
-    b.disabled = true;
-    if (b.dataset.startnext || b.dataset.startskip) {
-      const outcome = b.dataset.startnext && ['promises', 'pause'].includes(startStep) ? 'done' : 'skipped';
-      await post('/api/onboarding/step', {step: startStep, outcome});
-      return go(i < START.length - 1 ? '/start/' + START[i + 1] : '/');
-    }
-    if (b.dataset.calallow) { await post('/api/onboarding/calendar'); say('Zetlyn reads your calendar now.'); }
-    if (b.dataset.mailallow) { await post('/api/onboarding/mail', {account: startMail.account, look_back_months: startMail.months}); say('Zetlyn sees the envelopes of this account now.'); }
-    if (b.dataset.never) await post('/api/onboarding/mail/never', {address: b.dataset.never, on: b.dataset.on === '1'});
-    if (b.id === 'neveradd') { const a = $('nevernew').value.trim(); if (a) await post('/api/onboarding/mail/never', {address: a, on: true}); }
-    if (b.dataset.mailkind || b.dataset.kindnone) {
-      const cur = new Set(ONB.text_kinds || []);
-      if (b.dataset.mailkind) { if (b.dataset.on === '1') cur.add(b.dataset.mailkind); else cur.delete(b.dataset.mailkind); }
-      await post('/api/onboarding/mail/kinds', {kinds: [...cur]});
     }
     if (b.dataset.briefdraft) {
       history.pushState({}, '', '/mandates');
       await mandatesPage();
       showDraft(EXAMPLES[+b.dataset.briefdraft]);
-      return;
     }
-    if (b.dataset.propose) {
-      await post('/api/onboarding/step', {step: 'mandates', outcome: 'done'});
-      history.pushState({}, '', '/mandates');
-      await mandatesPage();
-      showDraft(EXAMPLES[+b.dataset.propose]);
-      return;
-    }
-  } catch (err) { say(err.message); b.disabled = false; return; }
-  if (current.view === 'start') startPage(startStep); else if (current.view === 'settings') settings(settings.sec);
+  } catch (err) { say(err.message); b.disabled = false; }
 });
 /// On Today: everything paused, the pause switch in week 1, the look back after 7 days (once).
 async function startCards() {
@@ -5052,9 +5107,6 @@ async function startCards() {
     } catch {}
   }
   $('onb').innerHTML = html;
-  // The first week: Getting started stays one quiet line until every step is taken or skipped.
-  const open = (s.steps || []).filter(x => !x.outcome).length, all = (s.steps || []).length;
-  $('onbline').innerHTML = s.week_one && !s.paused && open ? `<a class="covline" href="/start" data-go="/start"><span class="k">Getting started: ${all - open} of ${all} steps taken. Each is optional · Go on ›</span></a>` : '';
   const d = $('lookbackdone');
   if (d) d.onclick = async () => { try { await post('/api/onboarding/lookback/dismiss'); } catch (e) { say(e.message); } startCards(); };
 }
@@ -5166,7 +5218,7 @@ async function route() {
   if (p[0] === 'world' && p.length === 2) return youPage(p[1]);
   if (p[0] === 'attention' && p.length === 1) return attentionPage();
   if (p[0] === 'open' && p.length === 1) return openPage();
-  if (p[0] === 'start' && p.length <= 2) return startPage(p[1]);
+  if (p[0] === 'start' && p.length <= 2) return guidePage(p[1] || '');
   if (['ahead', 'care', 'coverage', 'review', 'did', 'activity'].includes(p[0]) && p.length === 1) return calmPage(p[0]);
   if (p[0] === 'demo' && p.length === 1) return demoPage();
   if (p[0] === 'settings' && p[1] === 'agents' && p[2] === 'new' && p.length === 3) { await settings('conn'); return agentConnect(); }

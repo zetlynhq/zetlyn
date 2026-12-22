@@ -633,6 +633,14 @@ exist); it is now sorted out. Checked: 94 unit tests (a fake IMAP server records
 and `tests/connections-e2e.py`, 15 checks against a fake server and link with made-up mail.
 Not checked: a real Gmail or iCloud account (needs the founder's app password).
 
+**Models: nothing weaker than Qwen3 8B, as tabs** (2026-12-22, founder: "too many models; Qwen3 8B is
+the standard"). The built-in Gemma 3 4B is gone. Ollama's models are offered only when at least as
+strong: Qwen3 from 8B parameters, any other model from 12B (a model named for its effective size,
+"e4b", counts by that; `model::strong`). The model step shows the chosen model with its state and
+technical test, and below it the tabs Built in, Ollama and Cloud instead of one mixed list. With
+less than 16 GB of memory the setup says that Qwen3 8B may be slow there; it no longer suggests a
+smaller model.
+
 **The model step: only a model that works, also in the cloud** (2026-12-22, founder: "Next only
 with a valid, working model"; a simple invisible technical test there, the bill later in the check;
 cloud models in the setup, with a warning).

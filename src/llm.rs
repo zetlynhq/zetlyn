@@ -69,7 +69,7 @@ pub struct Choice {
 
 /// The main models largest first (the first that fits the computer's memory is recommended), then the
 /// helper for text correction.
-pub const CHOICES: [Choice; 3] = [
+pub const CHOICES: [Choice; 2] = [
     Choice {
         id: "builtin/qwen3-8b",
         name: "Qwen3 8B",
@@ -80,18 +80,6 @@ pub const CHOICES: [Choice; 3] = [
         min_memory_gb: 16,
         ollama: "qwen3/8b",
         license: "Apache 2.0",
-        main: true,
-    },
-    Choice {
-        id: "builtin/gemma3-4b",
-        name: "Gemma 3 4B",
-        file: "gemma-3-4b-it-Q4_K_M.gguf",
-        url: "https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf",
-        sha256: "882e8d2db44dc554fb0ea5077cb7e4bc49e7342a1f0da57901c0802ea21a0863",
-        size: 2_489_757_856,
-        min_memory_gb: 8,
-        ollama: "gemma3/4b",
-        license: "Gemma",
         main: true,
     },
     Choice {
@@ -235,7 +223,7 @@ pub fn status(memory_gb: u64) -> Value {
     let why = if rec.id == CHOICES[0].id {
         format!("This computer has {memory_gb} GB of memory: enough for {}, the model Zetlyn is tested with.", rec.name)
     } else {
-        format!("This computer has {memory_gb} GB of memory; {} needs {} GB, so {} fits better.", CHOICES[0].name, CHOICES[0].min_memory_gb, rec.name)
+        format!("This computer has {memory_gb} GB of memory; {} works best with {} GB and may be slow here.", rec.name, rec.min_memory_gb)
     };
     json!({ "models": list, "helpers": helpers, "recommended": rec.id, "why": why, "folder": dir().display().to_string() })
 }

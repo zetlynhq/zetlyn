@@ -47,6 +47,27 @@ pub struct Status {
 pub struct Installed {
     pub name: String,
     pub size: u64,
+    #[serde(default)]
+    pub details: Value,
+    /// At least as strong as Qwen3 8B, so the setup offers it (see `strong`).
+    #[serde(default)]
+    pub strong: bool,
+}
+
+/// Whether an Ollama model is at least as strong as Qwen3 8B, the standard (founder, 2026-12-22:
+/// nothing weaker is offered): Qwen3 from 8B parameters, any other model from 12B. A model named
+/// for its effective size ("e4b") counts by that.
+pub fn strong(name: &str, details: &Value) -> bool {
+    let billions = |s: &str| -> Option<f64> {
+        let s = s.trim().to_ascii_lowercase();
+        if let Some(m) = s.strip_suffix('b') { m.parse().ok() } else if let Some(m) = s.strip_suffix('m') { m.parse::<f64>().ok().map(|x| x / 1000.0) } else { None }
+    };
+    let tag = name.rsplit(':').next().unwrap_or("").to_ascii_lowercase();
+    let effective = tag.strip_prefix('e').and_then(|t| billions(t.split('-').next().unwrap_or("")));
+    let size = effective.or_else(|| details["parameter_size"].as_str().and_then(billions)).unwrap_or(0.0);
+    let family = details["family"].as_str().unwrap_or("");
+    let embedding = details["families"].as_array().is_some_and(|f| f.iter().any(|x| x.as_str().is_some_and(|x| x.contains("bert"))));
+    !embedding && (if family == "qwen3" || name.starts_with("qwen3") { size >= 7.9 } else { size >= 11.9 })
 }
 
 #[derive(Clone, Serialize)]
@@ -87,6 +108,9 @@ pub async fn status() -> Status {
         if let Ok(r) = c.get(format!("{}/api/tags", s.host)).send().await {
             if let Ok(v) = r.json::<Value>().await {
                 s.models = serde_json::from_value(v["models"].clone()).unwrap_or_default();
+                for m in &mut s.models {
+                    m.strong = strong(&m.name, &m.details);
+                }
             }
         }
     }
@@ -528,5 +552,18 @@ mod tests {
             bad[k] = v;
             assert!(!super::read_right(&bad), "{k} wrong must fail");
         }
+    }
+
+    #[test]
+    fn ollama_offers_nothing_weaker_than_qwen3_8b() {
+        let d = |size: &str, family: &str| serde_json::json!({ "parameter_size": size, "family": family, "families": [family] });
+        assert!(super::strong("qwen3:8b", &d("8.2B", "qwen3")));
+        assert!(super::strong("qwen3:14b", &d("14.8B", "qwen3")));
+        assert!(!super::strong("qwen3:0.6b", &d("751.63M", "qwen3")));
+        assert!(!super::strong("gemma3:4b", &d("4.3B", "gemma3")));
+        assert!(!super::strong("gemma4:e4b", &d("8.0B", "gemma4")), "an effective 4B model");
+        assert!(!super::strong("llama3.1:8b", &d("8.0B", "llama")));
+        assert!(super::strong("gemma3:27b", &d("27.4B", "gemma3")));
+        assert!(!super::strong("nomic-embed-text:latest", &serde_json::json!({ "parameter_size": "137M", "family": "nomic-bert", "families": ["nomic-bert"] })));
     }
 }

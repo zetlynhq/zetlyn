@@ -374,7 +374,13 @@ header{transition:opacity .5s}
 .fr-mlist{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 .fr-mrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .fr-mrow:last-child{border-bottom:0}.fr-mrow.on b{color:var(--signal)}
-.fr-cloudhead{margin:16px 0 2px;padding-top:10px;border-top:2px solid var(--signal);font-size:14px;color:var(--signal)}.fr-cloudhead b{color:var(--signal)}
+.fr-cloudhead{color:var(--signal)}.fr-cloudhead b{color:var(--signal)}
+.fr-tabs{display:flex;gap:0;margin:20px 0 0;border-bottom:1px solid var(--ink)}
+.fr-tabs button{min-height:44px;padding:10px 18px;border:1px solid transparent;border-bottom:0;background:transparent;color:var(--ink-2);font-size:15px;margin-bottom:-1px;cursor:pointer}
+.fr-tabs button.on{border-color:var(--ink);background:var(--card);color:var(--ink);font-weight:650}
+.fr-tabs button.cl.on{color:var(--signal)}
+.fr-mstate button:not(.quiet){color:var(--paper)}
+.fr-tabbody{padding-top:6px}.fr-tabintro{margin:10px 0 4px;font-size:14px}
 .fr-crow2{align-items:flex-start}
 .fr-cform select,.fr-cform input{width:min(420px,100%)}
 .fr-consent{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start;padding:10px 12px;border:1px solid var(--signal);background:var(--wash);font-size:14px;cursor:pointer}
@@ -1304,27 +1310,36 @@ function frModelPanel(box, d, m, again) {
     : m.builtin ? `<span>${m.from_ollama ? 'In Ollama: nothing to download' : `Not here yet · ${(m.size / 1e9).toFixed(1)} GB to download, once`}</span>`
     : `<span>${s.running ? 'Not in Ollama yet: Ollama downloads it' : 'Ollama is not running'}</span>`;
   const act = m.ready && w && !w.ok ? `<span><button class="small" type="button" id="frmping">Try again</button></span>` : m.ready || m.pulling ? '' : `<button class="small" type="button" id="frmget">${m.failed ? 'Try again' : m.builtin && m.from_ollama ? 'Use Ollama’s copy' : 'Get it'}</button>`;
-  const rows = bi.models.map(x => {
-    const on = x.id === m.id;
-    const what = x.present ? 'here' : x.from_ollama ? 'in Ollama: nothing to download' : `${(x.size / 1e9).toFixed(1)} GB`;
-    const why = x.id === bi.recommended ? `recommended: this computer has ${s.memory_gb} GB` : x.min_memory_gb && s.memory_gb < x.min_memory_gb ? 'needs more memory' : 'for computers with less memory';
-    return `<div class="fr-mrow${on ? ' on' : ''}"><div><b>${esc(x.name)}</b> <span class="k">· built in · ${esc(why)}</span><div class="k">${esc(what)} · ${licenseLink(x.license)}</div></div>${on ? '<span class="k">chosen</span>' : `<button class="small quiet" type="button" data-frpick="${esc(x.id)}">Use this</button>`}</div>`;
+  // Where models come from, as tabs (founder, 2026-12-22): built in, Ollama, the cloud. Nothing
+  // weaker than Qwen3 8B is offered.
+  const tab = setupState.mtab || (m.cloud ? 'cloud' : m.builtin ? 'builtin' : 'ollama');
+  const use = (id, on) => on ? '<span class="k">chosen</span>' : `<button class="small quiet" type="button" data-frpick="${esc(id)}">Use this</button>`;
+  const built = bi.models.map(x => {
+    const what = x.present ? 'here' : x.from_ollama ? 'in Ollama: nothing to download' : `${(x.size / 1e9).toFixed(1)} GB to download, once`;
+    return `<div class="fr-mrow${x.id === m.id ? ' on' : ''}"><div><b>${esc(x.name)}</b> <span class="k">· the standard, tested with Zetlyn</span><div class="k">${esc(what)} · ${licenseLink(x.license)}</div></div>${use(x.id, x.id === m.id)}</div>`;
   }).join('');
-  const ollama = !s.installed ? `<div class="fr-mrow"><div><b>Through Ollama</b><div class="k">Ollama is not on this computer. <a href="https://ollama.com/download" target="_blank" rel="noopener">Get Ollama</a>, then come back here.</div></div></div>`
-    : !s.running ? `<div class="fr-mrow"><div><b>Through Ollama</b><div class="k">Ollama is installed but not running.</div></div><button class="small quiet" type="button" id="frostart">Start Ollama</button></div>`
-    : s.models.length ? '<div class="k" style="margin:14px 0 2px;font-weight:600">Through Ollama</div>' + s.models.map(x => { const on = x.name === m.id; return `<div class="fr-mrow${on ? ' on' : ''}"><div><b>${esc(x.name)}</b><div class="k">${gb(x.size)} · in Ollama</div></div>${on ? '<span class="k">chosen</span>' : `<button class="small quiet" type="button" data-frpick="${esc(x.name)}">Use this</button>`}</div>`; }).join('')
-    : `<div class="fr-mrow"><div><b>Through Ollama</b><div class="k">Ollama is running, with no models yet.</div></div></div>`;
+  const strong = s.models.filter(x => x.strong);
+  const ollama = !s.installed ? `<div class="fr-mrow"><div><b>Ollama is not on this computer.</b><div class="k">Get it from <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com</a>, then come back here.</div></div></div>`
+    : !s.running ? `<div class="fr-mrow"><div><b>Ollama is installed but not running.</b></div><button class="small quiet" type="button" id="frostart">Start Ollama</button></div>`
+    : strong.length ? strong.map(x => `<div class="fr-mrow${x.name === m.id ? ' on' : ''}"><div><b>${esc(x.name)}</b><div class="k">${gb(x.size)} · ${esc(x.details?.parameter_size || '')} · in Ollama</div></div>${use(x.name, x.name === m.id)}</div>`).join('')
+    : `<div class="fr-mrow"><div><b>Ollama has no model as strong as Qwen3 8B yet.</b><div class="k">Ollama can get it: about 5 GB, once.</div></div>${use('qwen3:8b', false).replace('Use this', 'Get qwen3:8b')}</div>`;
   const cloudRows = Object.entries(CLOUD).map(([p, n]) => {
     const has = (d.cloud || []).some(c => c.id === p && c.has_key);
     return `<div class="fr-mrow fr-crow2" data-cloud="${p}"><div style="flex:1"><b>${esc(n)}</b> <span class="k">· with your API key${has ? ' · key kept, sealed' : ''}</span><div class="fr-cform" id="frcf-${p}" hidden></div></div>
       <span>${has ? `<button class="small quiet" type="button" data-cforget="${p}">Forget key</button> ` : ''}<button class="small quiet" type="button" data-copen="${p}">${has ? 'Choose a model' : 'Add a key'}</button></span></div>`;
   }).join('');
-  box.innerHTML = `<div class="fr-mhead"><div><b>${esc(m.name)}</b> <span class="k">· ${kind}${m.recommended ? ' · recommended for this computer' : ''}</span>
-      ${m.builtin ? `<div class="k">${licenseLink(m.license)}</div>` : ''}</div><button class="small quiet" type="button" id="frmchange" aria-expanded="false">Change</button></div>
+  const bodies = {
+    builtin: `<p class="k fr-tabintro">Runs inside Zetlyn, on this computer. No other program, no account.</p>${built}`,
+    ollama: `<p class="k fr-tabintro">Runs in Ollama, on this computer. Only models at least as strong as Qwen3 8B are offered.</p>${ollama}`,
+    cloud: `<p class="fr-tabintro fr-cloudhead"><b>What Zetlyn reads leaves this computer.</b> It goes to the provider you choose, with your API key and your consent.</p>${cloudRows}`,
+  };
+  box.innerHTML = `<div class="fr-mhead"><div><b>${esc(m.name)}</b> <span class="k">· ${kind}${m.recommended ? ' · the standard' : ''}</span>
+      ${m.builtin ? `<div class="k">${licenseLink(m.license)}</div>` : ''}</div></div>
     <svg class="fr-road" viewBox="0 0 860 60" preserveAspectRatio="none" aria-hidden="true"><path d="${FR_ROAD}" style="fill:none;stroke:var(--line);stroke-width:10;stroke-linecap:round"/><path id="frmroad" d="${FR_ROAD}" style="fill:none;stroke:var(--signal);stroke-width:10;stroke-linecap:round"/></svg>
     <div class="fr-mstate">${state}${act}</div>
-    <div class="fr-mlist" id="frmlist" hidden><div class="k" style="margin-bottom:6px">Zetlyn is tested with Qwen3; other models may read less reliably.</div>${rows}${ollama}
-      <div class="fr-cloudhead"><b>In the cloud</b> · what Zetlyn reads leaves this computer</div>${cloudRows}</div>`;
+    <div class="fr-tabs" role="tablist" aria-label="Where the model comes from">${[['builtin', 'Built in'], ['ollama', 'Ollama'], ['cloud', 'Cloud']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}${k === 'cloud' ? ' cl' : ''}" data-mtab="${k}">${n}</button>`).join('')}</div>
+    <div class="fr-tabbody" role="tabpanel">${bodies[tab]}</div>`;
+  box.querySelectorAll('[data-mtab]').forEach(x => x.onclick = () => { setupState.mtab = x.dataset.mtab; again(); });
   const road = $('frmroad'), len = road.getTotalLength();
   road.style.strokeDasharray = len; road.style.strokeDashoffset = len * (1 - (m.ready ? 1 : m.pulling ? pct / 100 : 0));
   if (m.cloud) box.querySelector('.fr-road').style.display = 'none';
@@ -1370,7 +1385,6 @@ function frModelPanel(box, d, m, again) {
       catch (e) { $('frce-' + p).innerHTML = '<p class="err">' + esc(e.message) + '</p>'; $('frcs-' + p).disabled = false; }
     };
   });
-  $('frmchange').onclick = () => { const l = $('frmlist'); l.hidden = !l.hidden; $('frmchange').setAttribute('aria-expanded', String(!l.hidden)); };
   if ($('frmget')) $('frmget').onclick = async () => { $('frmget').disabled = true; await frPull(m.id); again(); };
   if ($('frostart')) $('frostart').onclick = async () => { $('frostart').disabled = true; try { await post('/api/model/start'); } catch (e) { say(e.message); } setTimeout(again, 2000); };
   box.querySelectorAll('[data-frpick]').forEach(x => x.onclick = async () => {

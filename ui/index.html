@@ -419,6 +419,23 @@ header{transition:opacity .5s}
 .tl-tile svg{width:26px;height:26px;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .tl-tile b{font-size:16px}.tl-tile span{font-size:13.5px;color:var(--ink-2)}
 .tl-forms{margin-top:12px}.tl-form .card{border:0;padding:0;margin:0!important;max-width:none!important;background:transparent}
+/* Settings → Public agent */
+.pt-how{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:stretch;margin:18px 0 6px}
+@media(max-width:800px){.pt-how{grid-template-columns:minmax(0,1fr)}.pt-how>i{display:none}}
+.pt-how>i{align-self:center;font-style:normal;color:var(--ink-2);font-size:20px}
+.pt-step{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);background:var(--card);padding:12px 14px}
+.pt-step svg{width:26px;height:26px;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pt-step b{font-size:15px}.pt-step span{font-size:13.5px;color:var(--ink-2)}
+.pt-card{display:block;text-decoration:none;color:var(--ink);transition:transform .15s,box-shadow .15s}
+.pt-card:hover,.pt-card:focus-visible{transform:translate(-3px,-3px);box-shadow:6px 6px 0 var(--signal);outline:none}
+.pt-card .chev{color:var(--ink-2);font-size:20px}
+.pt-url{margin:10px 0 0;font:13px var(--mono);color:var(--ink-2);overflow-wrap:anywhere}
+.pt-new{font-size:12px;font-weight:600;color:var(--signal);border:1px solid var(--signal);padding:1px 7px;margin-left:6px;vertical-align:middle}
+.pt-msgs{display:grid;gap:10px}
+.pt-msg p{margin:6px 0 8px;font-size:15px}.pt-msg.new{border-color:var(--signal)}
+.pt-mhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.pt-foot{margin-top:22px}
+.pt-sec{margin-top:14px}.pt-sec h3{margin:0 0 10px;font-size:15px}
 .mm-main{margin:14px 0 0}
 .mm-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .mm-top h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -4229,14 +4246,27 @@ async function portraitsPage(id) {
   try { d = await get('/api/portraits'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   if (!id) {
     const state = p => p.published ? `published · ${p.published.entries} piece${p.published.entries === 1 ? '' : 's'} · as of ${esc(day(p.published.at))}` : p.withdrawn_at ? 'withdrawn' : 'not published';
+    // The overview (2026-12-22, founder: improve it as the others): how it works, the profiles as
+    // cards, the messages left on them.
+    const url = p => `${String(p.server || '').replace(/\/$/, '')}/p/${p.handle}`;
+    const unseen = d.messages.filter(m => !m.seen).length;
+    const step = (icon, title, text) => `<div class="pt-step"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><b>${title}</b><span>${text}</span></div>`;
     box.innerHTML = `<h2 style="margin:0 0 6px">Your public agent</h2>
-      <p class="k" style="max-width:720px">A public profile on a relay such as zetlyn.com makes <b>your own agent</b> reachable: people find it in the directory, their agents send it requests. The relay keeps every request <b>sealed to this computer</b>; this computer fetches them itself, and your agent answers by your rules, <b>with your consent</b>, when this computer is on. Someone you have not connected can only ask a question, and it always comes to you. The profile shows what you tick, as text; nothing else leaves this computer. The relay sees who asks whom and when, never what.</p>
-      ${d.portraits.map(p => `<a class="setrow line" href="/settings/portraits/${esc(p.id)}" data-go="/settings/portraits/${esc(p.id)}"><span class="dot ${p.published ? 'ok' : ''}"></span><b>${esc(p.name)}</b><span class="k fact">${esc(p.handle)} · ${p.audience === 'public' ? 'listed' : 'by link only'} · ${state(p)}</span><span class="chev">›</span></a>`).join('') || '<p class="k">No portrait yet.</p>'}
-      <p class="acts" style="margin:8px 0 0"><button class="small quiet" data-go="/settings/portraits/new">+ New public profile</button>${d.portraits.some(p => p.published) ? '<button class="small quiet" id="pfetch">Look at the relay now</button>' : ''}</p>
-      <p class="k">Requests from other agents arrive in Needs you and under Your agent.</p>
-      <h3 class="seth">Messages left on your profile page <span class="k" style="font-weight:400">· fetched by this computer every half minute, sealed on the way</span></h3>
-      ${d.messages.map(m => `<div class="setrow line"><span class="dot ${m.seen ? '' : 'you'}"></span><b>${esc(m.from || 'Someone')}</b><span class="k fact">${esc(m.text)}</span><span class="k">${esc(ago(m.at))}</span>${m.seen ? '' : `<button class="small quiet" data-pmseen="${esc(m.id)}">Got it</button>`}</div>`).join('') || '<p class="k">None yet.</p>'}
-      <p class="k" style="margin-top:10px">Signing key of your profiles: ${esc(d.fingerprint)}.</p>`;
+      <p class="k" style="max-width:760px;margin:0">A profile on a relay such as zetlyn.com makes your own agent reachable for people and their agents. It answers from this computer, never without you.</p>
+      <div class="pt-how">${step('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/>', 'Someone asks', 'on your profile page, or their agent sends a request')}<i aria-hidden="true">→</i>
+        ${step('<rect x="5" y="10" width="14" height="10" rx="1.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>', 'The relay keeps it sealed', 'only this computer can open it; the relay sees who and when, never what')}<i aria-hidden="true">→</i>
+        ${step('<path d="M5 12.5l4 4 10-10"/>', 'You decide', 'your agent drafts the answer; it goes out with your consent')}</div>
+      <h3 class="tl-h">Your profiles</h3>
+      <div class="ar-grid">${d.portraits.map(p => `<a class="ab-card pt-card" href="/settings/portraits/${esc(p.id)}" data-go="/settings/portraits/${esc(p.id)}">
+          <div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/></svg><div><b class="ar-name">${esc(p.name)}</b><span class="k">${p.audience === 'public' ? 'public: listed in the directory' : 'by link only'}</span></div><span class="chev" aria-hidden="true">›</span></div>
+          <p class="pt-url">${esc(url(p).replace(/^https?:\/\//, ''))}</p>
+          <p class="tl-state"><span class="dot ${p.published ? 'ok' : ''}"></span>${p.published ? `published · ${p.published.entries} piece${p.published.entries === 1 ? '' : 's'} · as of ${esc(day(p.published.at))}` : p.withdrawn_at ? 'withdrawn' : 'not published yet'}</p>
+        </a>`).join('')}
+        <button class="ar-add" type="button" data-go="/settings/portraits/new"><b>+ New public profile</b><span>Your name, an address on the relay, a few sentences, and only what you choose to show. Nothing goes out before you publish.</span></button></div>
+      <h3 class="tl-h">Messages left on your profile pages ${unseen ? `<span class="pt-new">${unseen} new</span>` : ''}</h3>
+      ${d.messages.length ? `<div class="pt-msgs">${d.messages.map(m => `<div class="ab-card pt-msg${m.seen ? '' : ' new'}"><div class="pt-mhead"><b>${esc(m.from || 'Someone')}</b><span class="k">${esc(ago(m.at))}</span></div><p>${esc(m.text)}</p>${m.seen ? '' : `<button class="small quiet" data-pmseen="${esc(m.id)}">Got it</button>`}</div>`).join('')}</div>`
+        : '<p class="k">None yet. Requests from other agents arrive in Needs you and under Your agent.</p>'}
+      <p class="k pt-foot">${d.portraits.some(p => p.published) ? '<button class="small quiet" id="pfetch">Look at the relay now</button> ' : ''}Fetched by this computer every half minute, sealed on the way. Signing key of your profiles: <code>${esc(d.fingerprint)}</code></p>`;
     if ($('pfetch')) $('pfetch').onclick = async () => { try { const r = await post('/api/portraits/fetch'); say(r.new ? `${r.new} new message(s) or request(s).` : 'Nothing new.'); } catch (err) { say(err.message); } portraitsPage(); };
     return;
   }
@@ -4257,16 +4287,17 @@ async function portraitsPage(id) {
   const msgs = old ? d.messages.filter(m => m.portrait === old.id) : [];
   box.innerHTML = `<div class="k"><span class="dot ${old && old.published ? 'ok' : ''}"></span>${old ? (old.published ? `Published · as of ${esc(day(old.published.at))} · ${old.published.entries} piece${old.published.entries === 1 ? '' : 's'}` : old.withdrawn_at ? 'Withdrawn' : 'Not published') : 'New'}</div>
     <h2 style="margin:4px 0 12px">${esc(old ? old.name : 'New public profile')}</h2>
-    <div class="connform">
+    <div class="connform pt-edit"><section class="ab-card pt-sec"><h3>The profile</h3>
     <p><label class="k" for="pname">Name, as visitors see it</label><input class="field" id="pname" value="${esc(p.name)}" style="max-width:360px" placeholder="e.g. Alex Morgan"></p>
     <p><label class="k" for="phandle">Its address</label><input class="field" id="phandle" value="${esc(p.handle)}" style="max-width:240px" placeholder="e.g. alex" ${old && old.published ? 'disabled' : ''}> <span class="k">a–z, 0–9 and -; the page is …/p/<i>address</i></span></p>
     <p><label class="k">For whom</label></p><label class="opt" style="margin:2px 0"><input type="radio" name="paud" value="public" ${p.audience === 'public' ? 'checked' : ''}><span>Public: listed in the relay's directory, so people and agents can find you</span></label><label class="opt" style="margin:2px 0"><input type="radio" name="paud" value="link" ${p.audience === 'link' ? 'checked' : ''}><span>By link only: not listed; whoever has the address can still reach your agent</span></label>
     <p style="margin-top:12px"><label class="k" for="pintro">Introduction</label><textarea class="field" id="pintro" rows="3" style="max-width:720px" placeholder="A few sentences in your own words: who you are, what people may ask you about">${esc(p.intro)}</textarea></p>
     <p><label class="k" for="pserver">Relay</label><input class="field" id="pserver" value="${esc(p.server)}" style="max-width:360px" placeholder="https://zetlyn.com"></p>
-    <h3 class="seth">What the profile shows</h3><p class="k" style="margin-top:0">Only what you tick is shown on the profile page, as text; nothing else, ever. It can be nothing. Your agent itself answers from this computer, with your consent. Sensitive things are marked: think twice.</p>
+    </section><section class="ab-card pt-sec"><h3>What the profile shows</h3><p class="k" style="margin-top:0">Only what you tick is shown on the profile page, as text; nothing else, ever. It can be nothing. Your agent itself answers from this computer, with your consent. Sensitive things are marked: think twice.</p>
     ${group('About you', d.releasable.statements, 'Things about you that you confirmed.')}
     ${group('Your world', d.releasable.things, '')}
     ${group('Documents', d.releasable.documents, 'The whole text goes out.')}
+    </section>
     <p class="acts" style="margin-top:18px"><button id="psave">${old ? 'Save' : 'Create'}</button>${old ? '<button class="quiet" id="pcheck">Check what would go out</button>' : ''}${old && old.published ? '<button class="quiet" id="pwithdraw">Withdraw</button>' : ''}<button class="quiet" data-go="/settings/portraits">Back</button><span class="err" id="pmsg"></span></p>
     <div id="pchecked"></div>
     ${old ? `<h3 class="seth">Messages left on this profile page</h3>${msgs.map(m => `<div class="setrow line"><span class="dot ${m.seen ? '' : 'you'}"></span><b>${esc(m.from || 'Someone')}</b><span class="k fact">${esc(m.text)}</span><span class="k">${esc(ago(m.at))}</span></div>`).join('') || '<p class="k">None yet.</p>'}` : ''}

@@ -1,4 +1,4 @@
-//! Text recognition for scans and photos, on this Mac, in Rust only (no system library): PaddleOCR's
+//! Text recognition for scans and photos, on this computer, in Rust only (no system library): PaddleOCR's
 //! PP-OCRv5 models (text lines found by the detection model, read by the Latin recognition model:
 //! German with ä, ö, ü, ß and €, and 31 other Latin-script languages) on the Rust runtime RTen.
 //! The models (about 13 MB) are downloaded only on your request (Settings), checked by their hash.

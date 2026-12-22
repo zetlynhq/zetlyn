@@ -5,7 +5,7 @@
 //!   Which rung you took or skipped is an event (`OnboardingStepDone`); the first one starts
 //!   week 1.
 //! - Before any access is given, Zetlyn shows what it would see: counts and three examples, read
-//!   on this Mac and kept nowhere (the look itself is recorded under Connections, like every read).
+//!   on this computer and kept nowhere (the look itself is recorded under Connections, like every read).
 //! - After 7 days Today shows a look back once (`LookBackDismissed` puts it away). During week 1
 //!   Today keeps "Pause everything" in sight.
 //! - Pause everything is the access switch `everything` (`access::EVERYTHING`): every access is

@@ -49,7 +49,7 @@ Releases are built by `.github/workflows/release.yml` when a version tag is push
   own executable, else the one on the PATH.
 - **Rust** (to build Zetlyn).
 - **The model** runs inside Zetlyn (llama.cpp with Metal, via `llama-cpp-2`): Qwen3 8B, or Gemma 3
-  4B on Macs with less memory. The first setup gets its file once, about 5 GB from Hugging Face,
+  4B on computers with less memory. The first setup gets its file once, about 5 GB from Hugging Face,
   checked by its SHA-256; if Ollama already has the same model, Zetlyn uses Ollama's file instead
   and downloads nothing. Building needs CMake and Xcode's command line tools; no Metal Toolchain
   (the GPU code is compiled when Zetlyn starts). The model is unloaded after 10 minutes without a
@@ -132,9 +132,9 @@ it up by telling Zetlyn in words; the flow editor shows and changes it.
 - **New mail**: new received mail (with PDFs, or all mail) from the mail connections the mandate names, else from every mail connection of its area. Each connection (Settings → Connections) has its own accounts, area, cycle and filters.
 - **Schedule**: on a rhythm or at a time of day (optionally weekdays only); with **For each**, once
   per value (e.g. per person).
-- **Folder**: each new file in a folder on this Mac, subfolders too (PDFs, scans, photos, text);
+- **Folder**: each new file in a folder on this computer, subfolders too (PDFs, scans, photos, text);
   optionally also the files already there. Read only: nothing is changed, moved or deleted. It has
-  its own access switch, "Folders on this Mac".
+  its own access switch, "Folders on this computer".
 
 **The 11 built-in blocks**, general steps set by their settings:
 
@@ -203,7 +203,7 @@ consent first, standing consent at most three times a week, the demo), about 15 
 Settings → **Public agent**: a public profile (your name, an introduction, and what you tick to
 show, as text) published to a relay such as zetlyn.com. It makes **your own agent** reachable: its
 card there carries your agent's key, with the relay as its address. Other agents send it A2A
-requests; the relay keeps each one sealed to your Mac, which fetches them itself (outgoing only,
+requests; the relay keeps each one sealed to your computer, which fetches them itself (outgoing only,
 every half minute) and answers by your rules, with your consent, when it is on. Someone you have
 not connected can only ask a question, and it always comes to you. The answer goes back through
 the relay sealed to the asker. People without an agent can leave a message on the profile page.
@@ -211,7 +211,7 @@ The relay answers nothing itself: no model, no key of anyone's; it sees who asks
 never what. It has its own repository, [zetlynhq/zetlyn-relay](https://github.com/zetlynhq/zetlyn-relay)
 (MIT), and runs on zetlyn.com, the default relay for new profiles (`ZETLYN_PORTRAIT_SERVER` sets
 another). Zetlyn uses its library for the profile's form, signatures and sealing, and runs it for
-tests as `zetlyn relay [PORT] [FOLDER]` (7600 and `./relay` by default). `tests/relay-e2e.py` checks it all on this Mac (25 checks, about 2 minutes, no
+tests as `zetlyn relay [PORT] [FOLDER]` (7600 and `./relay` by default). `tests/relay-e2e.py` checks it all on this computer (25 checks, about 2 minutes, no
 model needed).
 
 ## Mail accounts and calendar links
@@ -220,7 +220,7 @@ Settings → Connections → Add a mail connection → **Mail account (IMAP)**: 
 password (Gmail, iCloud, Outlook, GMX, web.de give one); the server is filled in for known
 providers, the login is tried first. Zetlyn's IMAP client knows only reading commands and never
 marks mail as read. **Calendar link (iCal)**: a calendar's secret iCal address, read every 15
-minutes. Passwords and links stay on this Mac in one sealed file (`data/secrets.sealed`), never in
+minutes. Passwords and links stay on this computer in one sealed file (`data/secrets.sealed`), never in
 the log. `tests/connections-e2e.py` checks both against a fake server with made-up mail (15
 checks, about 20 seconds; build first).
 

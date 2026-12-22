@@ -1176,7 +1176,7 @@ async fn model_pull(Extension(pulls): Extension<model::Pulls>, Json(m): Json<Mod
     Ok(Json(json!({ "ok": true })))
 }
 
-/// Text normalization: on or off, and whether its model is on this Mac.
+/// Text normalization: on or off, and whether its model is on this computer.
 async fn normalize_status(State(z): State<Zetlyn>) -> ApiResult {
     let o = domain::overview(&z).await.map_err(fail)?;
     let s = model::status().await;
@@ -1402,7 +1402,7 @@ async fn flow_set(State(z): State<Zetlyn>, Path(id): Path<String>, Json(f): Json
             return Err((StatusCode::BAD_REQUEST, format!("the part {} has no block", seg.id)));
         }
         if seg.input == "folder" && !seg.folder.as_deref().is_some_and(|f| std::path::Path::new(f).is_absolute() && std::path::Path::new(f).is_dir()) {
-            return Err((StatusCode::BAD_REQUEST, "the folder must be a full path to a folder on this Mac".into()));
+            return Err((StatusCode::BAD_REQUEST, "the folder must be a full path to a folder on this computer".into()));
         }
         let mut seen = std::collections::HashSet::new();
         for b in &seg.blocks {
@@ -1488,7 +1488,7 @@ struct Wish {
 async fn block_build(State(z): State<Zetlyn>, Json(w): Json<Wish>) -> ApiResult {
     let st = builder::status().await;
     if !st.installed || !st.logged_in {
-        return Err((StatusCode::CONFLICT, "Claude Code is not installed or not logged in on this Mac".into()));
+        return Err((StatusCode::CONFLICT, "Claude Code is not installed or not logged in on this computer".into()));
     }
     if !st.cargo {
         return Err((StatusCode::CONFLICT, "Blocks are built in Rust: install Rust (rustup.rs) first".into()));

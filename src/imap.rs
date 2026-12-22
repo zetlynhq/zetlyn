@@ -49,7 +49,7 @@ fn quote(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// Where and as whom to log in. `tls: false` only to this Mac itself (tests, a local bridge).
+/// Where and as whom to log in. `tls: false` only to this computer itself (tests, a local bridge).
 #[derive(Clone, Debug)]
 pub struct Login {
     pub host: String,
@@ -130,7 +130,7 @@ impl Session {
         } else {
             let local = tcp.peer_addr().map(|a| a.ip().is_loopback()).unwrap_or(false);
             if !local {
-                return Err("without TLS only to this Mac itself".into());
+                return Err("without TLS only to this computer itself".into());
             }
             Box::new(tcp)
         };
@@ -390,7 +390,7 @@ pub fn check(l: &Login) -> Result<usize, String> {
 
 #[cfg(test)]
 pub mod fake {
-    //! A tiny IMAP server on this Mac for tests: answers the reading commands, refuses
+    //! A tiny IMAP server on this computer for tests: answers the reading commands, refuses
     //! everything else, and records every command it got.
     use std::{
         io::{BufRead, BufReader, Write},

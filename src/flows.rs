@@ -71,7 +71,7 @@ pub struct Segment {
     /// For a daily schedule: Monday to Friday only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub weekdays_only: bool,
-    /// For a flow that starts from a folder (input `folder`): its full path on this Mac.
+    /// For a flow that starts from a folder (input `folder`): its full path on this computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
     /// For a folder: also the files that were there before the flow was set up.
@@ -159,7 +159,7 @@ pub fn built_ins() -> Vec<BlockType> {
         group(bt("mail_source", "New mail", "New received mail (with PDFs, or all), from the mail connections it names, else those of its area", "-", "mail", false, "-", json!({})), "Start"),
         group(bt("schedule", "Schedule", "Starts the flow on a rhythm, e.g. every 6 hours", "-", "tick", false, "-", json!({ "every_minutes": 360 })), "Start"),
         group(
-            bt("folder_source", "Folder", "Each new file in a folder on this Mac (PDFs, scans, text; subfolders too) goes on alone; never changed, moved or deleted", "-", "file", false, "-", json!({ "folder": "", "existing": false })),
+            bt("folder_source", "Folder", "Each new file in a folder on this computer (PDFs, scans, text; subfolders too) goes on alone; never changed, moved or deleted", "-", "file", false, "-", json!({ "folder": "", "existing": false })),
             "Start",
         ),
         group(
@@ -353,7 +353,7 @@ pub fn validate(d: &FlowDraft) -> Result<Flow, String> {
     for (si, sd) in d.segments.iter().enumerate() {
         let ok_input = if si == 0 { matches!(sd.input.as_str(), "mail" | "tick" | "folder") } else { matches!(sd.input.as_str(), "record" | "file" | "each" | "all") };
         if si == 0 && sd.input == "folder" && !sd.folder.as_deref().is_some_and(|f| std::path::Path::new(f).is_absolute() && std::path::Path::new(f).is_dir()) {
-            return Err(format!("\"{}\" is not a folder on this Mac (a full path is needed)", sd.folder.as_deref().unwrap_or("")));
+            return Err(format!("\"{}\" is not a folder on this computer (a full path is needed)", sd.folder.as_deref().unwrap_or("")));
         }
         if !ok_input {
             return Err(if si == 0 {

@@ -55,7 +55,7 @@ pub fn made_today() -> Option<i64> {
     cache().lock().unwrap().get(&format!("{day}|")).map(|b| b.made_at)
 }
 
-/// This Mac's offset from UTC in seconds, now.
+/// This computer's offset from UTC in seconds, now.
 pub fn utc_offset() -> i64 {
     let t = calendar::unix_now() as libc::time_t;
     // SAFETY: localtime_r writes into the given struct only.
@@ -191,7 +191,7 @@ never invent appointments, times or numbers. No greeting line, no list."
 }
 
 /// The next days' appointments of an area, for the model before it answers (calendar titles stay
-/// on this Mac; the conversation that holds them is sealed).
+/// on this computer; the conversation that holds them is sealed).
 pub async fn upcoming_for_context(z: &Zetlyn, area: &str, days: i64) -> String {
     let ids = calendar::by_area(z).await.remove(area).unwrap_or_default();
     if ids.is_empty() || !crate::access::allowed(crate::access::CALENDAR) {

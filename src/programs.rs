@@ -1,4 +1,4 @@
-//! Programs Zetlyn runs: existing tools on this Mac (e.g. the scripts that prepare a report).
+//! Programs Zetlyn runs: existing tools on this computer (e.g. the scripts that prepare a report).
 //!
 //! - A program is added with its folder and its exact command (`python3 make_report.py`). Zetlyn
 //!   takes a **fingerprint** over the command and every script in the folder (top level: .py, .sh,

@@ -633,7 +633,13 @@ exist); it is now sorted out. Checked: 94 unit tests (a fake IMAP server records
 and `tests/connections-e2e.py`, 15 checks against a fake server and link with made-up mail.
 Not checked: a real Gmail or iCloud account (needs the founder's app password).
 
-**The first run, in pictures** (2026-12-22, founder: a logo animation while Zetlyn checks the Mac,
+**"This computer", not "this Mac"** (2026-12-22, founder; with Linux in view and as the website
+says it): the app and Zetlyn's messages say "this computer" wherever the statement is general
+(it stays on this computer, runs on this computer, GB free on this computer); "Mac" only where it
+is the Mac's own: the Mail and Calendar apps and their stores, System Settings, Full Disk Access,
+the install's requirement (Apple Silicon). Older entries below keep the words of their time.
+
+**The first run, in pictures** (2026-12-22, founder: a logo animation while Zetlyn checks the computer,
 then little text and many pictures, for people who are not technical; style "illustrated scenes"
 chosen from a prototype; the sample bill in English with a made-up company). On the built-in path
 the first setup is four moments:
@@ -641,7 +647,7 @@ the first setup is four moments:
    one (chip, memory, space, the model: here, in Ollama, or to fetch) and "Hello, I'm Zetlyn." One
    button starts the download (or the check of Ollama's copy).
 2. **The story while the model arrives**: five animated scenes, one sentence each (a lot lands on
-   you; Zetlyn takes it off your hands; you decide how much; everything stays on this Mac; never
+   you; Zetlyn takes it off your hands; you decide how much; everything stays on this computer; never
    alone: send, pay, delete), every 7 s or by hand; the download fills a winding road under them.
 3. **The first read**: the model test now reads a whole sample bill (`model::TEST_BILL`, "Example
    Energy Ltd") and must get sender, amount, currency, due date and IBAN right; the page shows

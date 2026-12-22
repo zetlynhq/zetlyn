@@ -3,7 +3,7 @@
 //! both lay in plain text on disk with words from your conversations, documents and messages.
 //!
 //! The key comes from the instance key (the one seed) with its own label, like every other key; it
-//! lies on the same Mac, so this protects against the files being copied or read on their own, not
+//! lies on the same computer, so this protects against the files being copied or read on their own, not
 //! against someone who has the whole working folder. XChaCha20-Poly1305, a fresh nonce each time.
 
 use std::sync::OnceLock;

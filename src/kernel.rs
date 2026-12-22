@@ -11,7 +11,7 @@ use crate::workspace::Workspace;
 
 pub struct Kernel {
     pub url: String,
-    /// kernable's own dashboard (read-only, this Mac only): processes, events, data.
+    /// kernable's own dashboard (read-only, this computer only): processes, events, data.
     pub ui: String,
     /// `data/`: the kernel's stores and log.
     pub dir: PathBuf,

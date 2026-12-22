@@ -1154,7 +1154,7 @@ pub async fn ticks(z: &Zetlyn) -> Result<usize, kernable::BoxError> {
         }
         if let Some(at) = seg.at.as_deref().and_then(flows::minutes_of_day) {
             // Daily at a local time: due once the time has come today and no run since then
-            // (the Mac off at 07:30 → it runs when Zetlyn is back the same day).
+            // (the computer off at 07:30 → it runs when Zetlyn is back the same day).
             let off = crate::briefing::utc_offset();
             let local = now() + off;
             let day = local.div_euclid(86_400);

@@ -1009,7 +1009,7 @@ pub fn time_of_day(text: &str) -> Option<String> {
     None
 }
 
-/// The first full path in what you wrote that is a folder on this Mac.
+/// The first full path in what you wrote that is a folder on this computer.
 pub fn folder_in(text: &str) -> Option<String> {
     text.split_whitespace()
         .map(|w| w.trim_matches(|c: char| matches!(c, ',' | ';' | ':' | '"' | '\'' | '`' | '(' | ')') || c == '.' && w.len() > 1))
@@ -1682,7 +1682,7 @@ async fn answer_with_proposal(
                     name = format!("{name}-2");
                 }
                 let problem = if !std::path::Path::new(&folder).is_absolute() || !std::path::Path::new(&folder).is_dir() {
-                    Some(format!("\"{folder}\" is not a folder on this Mac (a full path is needed)"))
+                    Some(format!("\"{folder}\" is not a folder on this computer (a full path is needed)"))
                 } else if let Some(why) = crate::programs::refused(&command) {
                     Some(why.to_string())
                 } else if !command.iter().skip(1).any(|a| std::path::Path::new(&folder).join(a).is_file()) {
@@ -1815,7 +1815,7 @@ pub async fn apply(z: &Zetlyn, conversation: &str, message: usize, internal: std
         "build_block" => {
             let st = crate::builder::status().await;
             if !st.installed || !st.logged_in || !st.cargo {
-                return Err("building blocks needs Claude Code (logged in) and Rust on this Mac".into());
+                return Err("building blocks needs Claude Code (logged in) and Rust on this computer".into());
             }
             crate::builder::start(z.clone(), internal, p.wish.unwrap_or_default())?;
             "Claude Code builds the block; you approve it in Space settings → Building blocks.".to_string()

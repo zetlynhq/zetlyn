@@ -14,7 +14,7 @@
 //! - A changed folder is a new version and needs a new approval; code that changed on disk since
 //!   its approval is not started.
 //!
-//! The kernel enforces the grants. The Mac does not: an app runs with your user's rights, so only
+//! The kernel enforces the grants. The computer does not: an app runs with your user's rights, so only
 //! apps you approved run, and the manifest says what each claims to reach.
 
 use std::{
@@ -98,7 +98,7 @@ pub struct Reaches {
     /// Whether it reads the files Zetlyn keeps (documents): grants `data_read`.
     #[serde(default)]
     pub files: bool,
-    /// Paths on this Mac outside its folder.
+    /// Paths on this computer outside its folder.
     #[serde(default)]
     pub paths: Vec<String>,
 }

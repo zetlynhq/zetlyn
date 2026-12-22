@@ -25,7 +25,7 @@ use crate::{
     domain::Zetlyn,
 };
 
-/// Whether Claude Code is on this Mac and logged in.
+/// Whether Claude Code is on this computer and logged in.
 #[derive(Clone, Serialize)]
 pub struct Status {
     /// Rust's `cargo` is there: blocks are built in Rust.

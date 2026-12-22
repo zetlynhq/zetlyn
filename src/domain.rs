@@ -686,7 +686,7 @@ pub async fn set_normalize(z: &Zetlyn, on: bool) -> Result<(), kernable::BoxErro
     }
 }
 
-/// The model for text normalization, if it is on and on this Mac.
+/// The model for text normalization, if it is on and on this computer.
 pub async fn normalizer(z: &Zetlyn) -> Option<&'static str> {
     let o = overview(z).await.ok()?;
     if o["spaces"]["default"]["normalize"].as_bool() != Some(true) {

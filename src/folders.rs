@@ -1,4 +1,4 @@
-//! A folder on this Mac as the start of a flow: each new file in it (subfolders included) goes into
+//! A folder on this computer as the start of a flow: each new file in it (subfolders included) goes into
 //! the flow as an item of its own, like a mail's PDFs. Read only: Zetlyn never changes, moves,
 //! renames or deletes a file there. Files that were there before the flow was set up only if you
 //! said so ("include existing files").

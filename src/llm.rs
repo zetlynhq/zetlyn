@@ -58,7 +58,7 @@ pub struct Choice {
     url: &'static str,
     sha256: &'static str,
     pub size: u64,
-    /// The Mac's memory it needs, in GB.
+    /// The computer's memory it needs, in GB.
     pub min_memory_gb: u64,
     /// The same model in Ollama's library (`<name>/<tag>`), whose file can be used instead.
     ollama: &'static str,
@@ -67,7 +67,7 @@ pub struct Choice {
     pub main: bool,
 }
 
-/// The main models largest first (the first that fits the Mac's memory is recommended), then the
+/// The main models largest first (the first that fits the computer's memory is recommended), then the
 /// helper for text correction.
 pub const CHOICES: [Choice; 3] = [
     Choice {
@@ -162,7 +162,7 @@ pub struct State {
     pub from_ollama: bool,
 }
 
-/// The built-in models and which of them are on this Mac.
+/// The built-in models and which of them are on this computer.
 pub fn status(memory_gb: u64) -> Value {
     let state = |c: &Choice| {
         let p = path(c);
@@ -183,9 +183,9 @@ pub fn status(memory_gb: u64) -> Value {
     let mains: Vec<&Choice> = CHOICES.iter().filter(|c| c.main).collect();
     let rec = mains.iter().find(|c| memory_gb >= c.min_memory_gb).copied().unwrap_or(mains[mains.len() - 1]);
     let why = if rec.id == CHOICES[0].id {
-        format!("This Mac has {memory_gb} GB of memory: enough for {}, the model Zetlyn is tested with.", rec.name)
+        format!("This computer has {memory_gb} GB of memory: enough for {}, the model Zetlyn is tested with.", rec.name)
     } else {
-        format!("This Mac has {memory_gb} GB of memory; {} needs {} GB, so {} fits better.", CHOICES[0].name, CHOICES[0].min_memory_gb, rec.name)
+        format!("This computer has {memory_gb} GB of memory; {} needs {} GB, so {} fits better.", CHOICES[0].name, CHOICES[0].min_memory_gb, rec.name)
     };
     json!({ "models": list, "helpers": helpers, "recommended": rec.id, "why": why, "folder": dir().display().to_string() })
 }
@@ -372,7 +372,7 @@ fn engine(rx: mpsc::Receiver<Msg>) {
         };
         let id = first.model.clone();
         let Some(file) = choice(&id).and_then(path) else {
-            let _ = first.reply.send(Err(format!("{id} is not on this Mac yet")));
+            let _ = first.reply.send(Err(format!("{id} is not on this computer yet")));
             continue;
         };
         let started = Instant::now();

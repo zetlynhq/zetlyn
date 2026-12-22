@@ -239,7 +239,7 @@ pub struct Use {
 pub struct ToolInfo {
     pub id: String,
     pub name: String,
-    /// `mac` (reads or runs on this Mac), `outside` (reads from outside), `sends` (sends out).
+    /// `mac` (reads or runs on this computer), `outside` (reads from outside), `sends` (sends out).
     pub reach: String,
     pub what: String,
     /// When Zetlyn uses it, in words.
@@ -385,7 +385,7 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
     );
     push(
         FILES.into(),
-        "Folders on this Mac".into(),
+        "Folders on this computer".into(),
         "mac",
         "Reads the files (PDFs, scans, text) in the folders a task starts from, subfolders included. Never changes, moves, renames or deletes a file.".into(),
         "every 5 minutes, while a task works from a folder".into(),
@@ -446,7 +446,7 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
             format!("app:{}", a.kind),
             a.manifest.name.clone(),
             "mac",
-            format!("{} Its own key lets it take only its own requests; on this Mac it runs as you.", a.manifest.does),
+            format!("{} Its own key lets it take only its own requests; on this computer it runs as you.", a.manifest.does),
             "while Zetlyn runs (a service), for each item a task gives it".into(),
             true,
             false,

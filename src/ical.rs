@@ -53,7 +53,7 @@ fn unescape(v: &str) -> String {
 }
 
 /// A date or date-time with its parameters: unix seconds, and whether it is a whole day.
-/// Times with a TZID are taken in the zone of this Mac (the common case: your own calendar);
+/// Times with a TZID are taken in the zone of this computer (the common case: your own calendar);
 /// `Z` is UTC.
 fn when(params: &str, v: &str) -> Option<(i64, bool)> {
     let v = v.trim();
@@ -68,7 +68,7 @@ fn when(params: &str, v: &str) -> Option<(i64, bool)> {
     Some((if v.ends_with('Z') { naive } else { local(naive) }, false))
 }
 
-/// Wall-clock seconds in this Mac's zone to unix seconds.
+/// Wall-clock seconds in this computer's zone to unix seconds.
 fn local(naive: i64) -> i64 {
     #[cfg(test)]
     {
@@ -267,7 +267,7 @@ pub fn about(connection: &str) -> Option<(String, usize, i64)> {
     cache().lock().unwrap().get(connection).map(|(at, t, e)| (t.clone(), e.len(), *at))
 }
 
-/// Fetches one link now. `webcal://` is read as `https://`; only https (or this Mac).
+/// Fetches one link now. `webcal://` is read as `https://`; only https (or this computer).
 pub async fn fetch(connection: &str, link: &str) -> Result<usize, String> {
     let url = link.trim().replacen("webcal://", "https://", 1);
     let local = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
@@ -333,7 +333,7 @@ mod tests {
         let (title, evs) = parse(CAL);
         assert_eq!(title, "Family");
         assert_eq!(evs[0].title, "Dentist, Dr. Weiß");
-        // Tests take this Mac's zone as UTC+1.
+        // Tests take this computer's zone as UTC+1.
         assert_eq!(evs[0].start, at("2026-12-22 08:30"));
         cache().lock().unwrap().insert("fam".into(), (0, title, evs));
         let all = events(&["fam".into()], at("2026-12-14 00:00"), at("2027-01-01 00:00"));

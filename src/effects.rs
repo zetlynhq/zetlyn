@@ -32,7 +32,7 @@ pub fn label(effect: &str) -> &'static str {
     match effect {
         "reads" => "reads",
         "keeps" => "keeps in Zetlyn",
-        "writes_local" => "writes on this Mac",
+        "writes_local" => "writes on this computer",
         "sends" => "sends out",
         "pays" => "pays",
         "signs" => "signs",

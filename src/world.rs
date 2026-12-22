@@ -979,7 +979,7 @@ pub fn parse_day(d: &str) -> Option<i64> {
 
 pub use zetlyn_relay::core::day_string;
 
-/// Today on this Mac, as days since 1970.
+/// Today on this computer, as days since 1970.
 pub fn today_days() -> i64 {
     parse_day(&crate::briefing::today().1).unwrap_or(now() / 86_400)
 }

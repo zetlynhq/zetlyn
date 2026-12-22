@@ -2,7 +2,7 @@
 //! a public profile on a relay (`zetlyn-relay`, its own repository) that makes your own agent
 //! reachable. You choose what the profile shows (statements about you, things of Your world,
 //! documents), as text; Zetlyn checks it in code and publishes it one way, signed, with your
-//! agent's card. Requests from other agents wait on the relay sealed to this Mac, which fetches
+//! agent's card. Requests from other agents wait on the relay sealed to this computer, which fetches
 //! them itself (outgoing only) and hands them to your agent (`a2a`); answering stays consent-first.
 //! Messages left on the profile page are fetched the same way.
 //!
@@ -54,13 +54,13 @@ pub fn public_key() -> String {
     b64(keys().sign.verifying_key().as_bytes())
 }
 
-/// The public half of this Mac's drop key: what requests and answers through the relay are
+/// The public half of this computer's drop key: what requests and answers through the relay are
 /// sealed to.
 pub fn drop_public_key() -> String {
     b64(&drop_public(&keys().drop))
 }
 
-/// Opens what was sealed to this Mac's drop key.
+/// Opens what was sealed to this computer's drop key.
 pub fn open_own(sealed: &str) -> Result<Vec<u8>, String> {
     open_with(&keys().drop, sealed)
 }
@@ -111,7 +111,7 @@ pub struct PortraitWithdrawn {
     pub at: i64,
 }
 
-/// A message left at a portrait, fetched by this Mac.
+/// A message left at a portrait, fetched by this computer.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PortraitMessage {
     pub portrait: String,
@@ -175,7 +175,7 @@ pub fn validate(p: &PortraitSet) -> Result<(), String> {
     }
     let local = p.server.starts_with("http://127.0.0.1:") || p.server.starts_with("http://localhost:");
     if !(p.server.is_empty() || p.server.starts_with("https://") || local) {
-        return Err("the relay: https://…, or http://127.0.0.1:… on this Mac".into());
+        return Err("the relay: https://…, or http://127.0.0.1:… on this computer".into());
     }
     if p.released.iter().any(|r| !matches!(r.kind.as_str(), "statement" | "thing" | "document")) {
         return Err("only statements, things and documents can be released".into());

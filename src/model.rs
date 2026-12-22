@@ -1,6 +1,6 @@
 //! The local model: built into Zetlyn (`crate::llm`, the default since 2026-12-21) or through
 //! Ollama (http://127.0.0.1:11434, or `OLLAMA_HOST`). A model's name says which: built-in models
-//! are named `builtin/…`. Zetlyn recommends a model for this Mac, gets it with progress (its own
+//! are named `builtin/…`. Zetlyn recommends a model for this computer, gets it with progress (its own
 //! download, or Ollama's), and tests it with one real request before a space uses it.
 
 use std::{
@@ -25,7 +25,7 @@ fn client(timeout: Duration) -> reqwest::Client {
 
 #[derive(Clone, Serialize)]
 pub struct Status {
-    /// The `ollama` program or Ollama.app exists on this Mac.
+    /// The `ollama` program or Ollama.app exists on this computer.
     pub installed: bool,
     /// Ollama answers at `host`.
     pub running: bool,
@@ -37,7 +37,7 @@ pub struct Status {
     pub free_disk_gb: u64,
     /// The chip, as the first setup names it: "Apple M2".
     pub chip: String,
-    /// The model Zetlyn recommends for this Mac (through Ollama).
+    /// The model Zetlyn recommends for this computer (through Ollama).
     pub recommended: Recommended,
     /// The built-in models (`crate::llm::status`): the default.
     pub builtin: Value,
@@ -60,8 +60,8 @@ pub async fn status() -> Status {
     let memory_gb = memory_gb();
     let (name, _, download_gb) = CHOICES.iter().find(|(_, min, _)| memory_gb >= *min).copied().unwrap_or(CHOICES[2]);
     let why = match name {
-        "qwen3:8b" => format!("This Mac has {memory_gb} GB of memory: enough for qwen3:8b, the model Zetlyn is tested with."),
-        _ => format!("This Mac has {memory_gb} GB of memory; qwen3:8b needs 16 GB, so a smaller model fits better."),
+        "qwen3:8b" => format!("This computer has {memory_gb} GB of memory: enough for qwen3:8b, the model Zetlyn is tested with."),
+        _ => format!("This computer has {memory_gb} GB of memory; qwen3:8b needs 16 GB, so a smaller model fits better."),
     };
     let mut s = Status {
         installed: installed(),

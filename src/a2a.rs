@@ -485,7 +485,7 @@ pub async fn my_name(z: &Zetlyn) -> String {
 
 fn unsigned_card(name: &str, endpoint: &str, public: bool) -> Value {
     let description = if public {
-        "A personal agent (Zetlyn), public through a relay: it answers asynchronously, when its person's Mac is on. Anyone may leave a question; connected agents may ask for what its person allowed. Nothing is answered without its person's consent."
+        "A personal agent (Zetlyn), public through a relay: it answers asynchronously, when its person's computer is on. Anyone may leave a question; connected agents may ask for what its person allowed. Nothing is answered without its person's consent."
     } else {
         "A personal agent (Zetlyn) that answers only connected agents, for purposes its person allowed, with their consent."
     };
@@ -534,7 +534,7 @@ fn canonical(v: &Value) -> String {
 pub async fn read_card(url: &str) -> Result<(String, String, String), String> {
     let url = if url.contains("/.well-known/") { url.to_string() } else { format!("{}/.well-known/agent-card.json", url.trim_end_matches('/')) };
     if !(url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:") || url.starts_with("https://")) {
-        return Err("an agent's address: https://…, or http://127.0.0.1:… on this Mac".into());
+        return Err("an agent's address: https://…, or http://127.0.0.1:… on this computer".into());
     }
     let card: Value = reqwest::Client::new().get(&url).send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| format!("not an agent card: {e}"))?;
     let sig = card["signatures"].get(0).ok_or("the card is not signed")?;
@@ -585,9 +585,9 @@ pub async fn overview(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
     let model = crate::llm::choice(&model).map(|c| format!("{} (built in)", c.name)).unwrap_or(model);
     let public = crate::portrait::view(z).await.ok().map(|p| p.portraits.values().filter(|x| x.published.is_some()).map(|x| format!("{}/p/{}", x.set.server.trim_end_matches('/'), x.set.handle)).collect::<Vec<_>>()).unwrap_or_default();
     let reach = if public.is_empty() {
-        "this Mac only (loopback); everyone else through your public agent, once you publish a profile (Settings → Public agent)".to_string()
+        "this computer only (loopback); everyone else through your public agent, once you publish a profile (Settings → Public agent)".to_string()
     } else {
-        format!("this Mac directly; everyone else through your public agent: {}", public.join(", "))
+        format!("this computer directly; everyone else through your public agent: {}", public.join(", "))
     };
     Ok(json!({
         "me": { "name": if v.name.is_empty() { "Zetlyn".to_string() } else { v.name.clone() }, "card_url": card_url(), "endpoint": endpoint(), "fingerprint": fingerprint(&public_key()),
@@ -633,7 +633,7 @@ pub async fn handle(z: &Zetlyn, key: &str, time: &str, signature: &str, body: &s
     handle_inner(z, key, time, signature, body, None).await
 }
 
-/// A request that waited on the relay (`relay`: `{server, handle, task}`), fetched by this Mac.
+/// A request that waited on the relay (`relay`: `{server, handle, task}`), fetched by this computer.
 /// Its signature is checked as always but not its age (it may have waited for days); someone
 /// not connected may ask a question, which always comes to you.
 pub async fn handle_relayed(z: &Zetlyn, key: &str, time: &str, signature: &str, body: &str, relay: Value) -> Value {
@@ -651,7 +651,7 @@ async fn handle_inner(z: &Zetlyn, key: &str, time: &str, signature: &str, body: 
         return rpc_err(&id, -32603, "my person paused everything");
     }
     let Ok(mut v) = view(z).await else { return rpc_err(&id, -32603, "internal error") };
-    // Straight to this Mac only connected agents are heard at all.
+    // Straight to this computer only connected agents are heard at all.
     if relay.is_none() && !v.contacts.values().any(|c| c.key == key && !c.revoked) {
         crate::access::looked(crate::access::AGENTS, "refused an agent that is not connected", None);
         return rpc_err(&id, -32600, "not a connected agent");
@@ -989,7 +989,7 @@ pub async fn ask_for(z: &Zetlyn, contact: &str, purpose: &str, context: &Value, 
     let req = json!({ "jsonrpc": "2.0", "id": short_id(), "method": "SendMessage", "params": {
         "message": { "role": "ROLE_USER", "messageId": format!("m-{}", short_id()), "parts": parts },
         "configuration": { "returnImmediately": true, "acceptedOutputModes": ["text/plain"] },
-        // Where an answer through a relay is sealed to: only this Mac can open it.
+        // Where an answer through a relay is sealed to: only this computer can open it.
         "metadata": { "zetlyn_reply_key": crate::portrait::drop_public_key() }
     } });
     let res = call(&c.endpoint, &req).await?;
@@ -1072,7 +1072,7 @@ pub fn start(z: Zetlyn) {
                 let req = json!({ "jsonrpc": "2.0", "id": short_id(), "method": "GetTask", "params": { "id": x.remote_task } });
                 if let Ok(res) = call(&c.endpoint, &req).await {
                     if let Some(task) = res.get("result") {
-                        // Through a relay the answer comes sealed to this Mac.
+                        // Through a relay the answer comes sealed to this computer.
                         let task = match task["metadata"]["zetlyn_sealed"].as_str() {
                             Some(sealed) => match crate::portrait::open_own(sealed).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
                                 Some(t) => t,

@@ -25,7 +25,7 @@ use crate::domain::{ATTENTION, Zetlyn};
 /// The kinds of ask: what it is, which kind of attention, and its fixed estimate in seconds.
 pub const ASKS: [(&str, &str, u32, &str); 18] = [
     ("bubble", "interruption", 5, "a note beside the button"),
-    ("notification", "interruption", 15, "a notification on the Mac"),
+    ("notification", "interruption", 15, "a notification on the computer"),
     ("message", "interruption", 15, "a chat message"),
     ("answer", "decision", 30, "answered a question of a run"),
     ("proposal", "decision", 60, "applied or discarded a proposal"),

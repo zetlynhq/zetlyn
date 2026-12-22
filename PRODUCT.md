@@ -647,8 +647,8 @@ but it links to zetlyn.com's. Done:
   `/licenses`; each release ships it as THIRD-PARTY-NOTICES.html (also in Zetlyn.app); the release
   workflow fails if it is not current.
 - zetlyn.com/privacy gets a section on the relay (what it keeps, sealed, for how long, the abuse
-  counters in memory only, the browser's own storage on a profile page): drafted, waits for the
-  founder's approval before it goes live.
+  counters in memory only, the browser's own storage on a profile page): approved by the founder
+  and live since 2026-12-22.
 
 **"This computer", not "this Mac"** (2026-12-22, founder; with Linux in view and as the website
 says it): the app and Zetlyn's messages say "this computer" wherever the statement is general

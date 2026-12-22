@@ -418,13 +418,14 @@ header{transition:opacity .5s}
 @keyframes frfall{0%{transform:translateY(-140px) rotate(-8deg);opacity:0}12%{opacity:1}70%{transform:translateY(0) rotate(4deg);opacity:1}100%{transform:translateY(0) rotate(4deg);opacity:0}}
 .fr-sway{animation:frsway 1.8s ease-in-out infinite;transform-origin:50% 100%}
 @keyframes frsway{50%{transform:rotate(-3deg)}}
-.fr-climb{animation:frclimb 7s cubic-bezier(.6,0,.3,1) infinite}
+.fr-climb{animation:frclimb 7s cubic-bezier(.6,0,.3,1) forwards}
 @keyframes frclimb{0%,62%{transform:translate(0,0)}74%,100%{transform:translate(310px,-110px)}}
 .fr-tk{opacity:.18}
-.fr-tk1{animation:frtick 7s infinite}.fr-tk2{animation:frtick 7s .6s infinite}.fr-tk3{animation:frtick 7s 1.2s infinite}.fr-tk4{animation:frtick 7s 1.8s infinite}.fr-tk5{animation:frtick 7s 2.4s infinite}
-@keyframes frtick{0%,8%{opacity:.18}12%,88%{opacity:1}96%,100%{opacity:.18}}
-.fr-offer{opacity:0;animation:froffer 7s infinite}
-@keyframes froffer{0%,50%{opacity:0;transform:translateY(8px)}55%,70%{opacity:1;transform:none}76%,100%{opacity:0}}
+/* "You decide how much" plays once and stays: five yeses, the offer, the step up (founder, 2026-12-22) */
+.fr-tk1{animation:frtick 7s forwards}.fr-tk2{animation:frtick 7s .6s forwards}.fr-tk3{animation:frtick 7s 1.2s forwards}.fr-tk4{animation:frtick 7s 1.8s forwards}.fr-tk5{animation:frtick 7s 2.4s forwards}
+@keyframes frtick{0%,8%{opacity:.18}12%,100%{opacity:1}}
+.fr-offer{opacity:0;animation:froffer 7s forwards}
+@keyframes froffer{0%,50%{opacity:0;transform:translateY(8px)}55%,100%{opacity:1;transform:none}}
 .fr-bounce{animation:frbounce 3.2s ease-in-out infinite}
 @keyframes frbounce{0%{transform:translateX(0);opacity:0}10%{opacity:1}45%{transform:translateX(205px)}55%{transform:translateX(185px)}90%{transform:translateX(30px);opacity:1}100%{transform:translateX(0);opacity:0}}
 .fr-shield{animation:frshield 3.2s ease-in-out infinite;transform-origin:50% 50%}

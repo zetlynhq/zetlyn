@@ -169,13 +169,14 @@ button.danger:hover{background:var(--bad);color:var(--white);border-color:var(--
 button.danger:disabled,button.danger:disabled:hover{background:transparent;border-color:var(--bad);color:var(--bad)}
 @media (prefers-reduced-motion:reduce){.card.open{transition:none}}
 /* How Zetlyn works (/how) */
-.hw{display:flex;flex-wrap:wrap;gap:48px;padding-top:12px}
-.hw>nav{flex:1 1 200px;max-width:220px;display:flex;flex-direction:column;gap:2px;font-size:14.5px;align-self:flex-start;position:sticky;top:84px}
-.hw>nav a{padding:7px 12px;text-decoration:none;border-left:2px solid transparent;color:var(--ink-2)}
-.hw>nav a.sub{padding:5px 12px 5px 26px;font-size:13.5px}
-.hw>nav a:hover{color:var(--ink);border-left-color:var(--line-2)}
-.hw>div{flex:999 1 560px;max-width:860px}
-.hw section{margin-top:52px}.hw .hw-part{margin-top:46px}
+.hw{padding-top:12px;max-width:980px}
+.hw .hw-minute{margin:18px 0 6px;padding:22px 24px}.hw .hw-big{margin:6px 0 18px;font-size:22px;line-height:1.3;letter-spacing:-.02em;font-weight:600;max-width:760px}
+.hw .hw-card .ar-head div{display:flex;flex-direction:column}.hw .hw-card .hw-num{margin-bottom:2px}
+.hw-pager{display:flex;justify-content:space-between;gap:12px;margin-top:44px;padding-top:16px;border-top:1px solid var(--line)}
+.hw-pager a{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:var(--ink);padding:10px 14px;border:1px solid var(--line);background:var(--white);min-width:200px}
+.hw-pager a:hover{border-color:var(--ink)}.hw-pager a span{font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.hw-pager a.next{text-align:right;margin-left:auto}
+.hw .hw-part{margin-top:42px}
 .hw h2{font-size:24px;margin:0 0 8px}.hw .hw-sub2{margin:0 0 16px;color:var(--ink-2);max-width:700px}
 .hw .hw-num{font:11px var(--mono);letter-spacing:.12em;color:var(--muted);margin:0}
 .hw .hw-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
@@ -705,32 +706,27 @@ header{transition:opacity .5s}
 
 <section id="how" hidden>
 <div class="hw">
-<nav aria-label="On this page">
-<p class="overline" style="color:var(--muted);padding:0 12px 6px">On this page</p>
-<a href="#hw-idea">The idea</a>
-<a class="sub" href="#hw-layers">Three layers</a>
-<a class="sub" href="#hw-attention">Your attention</a>
-<a class="sub" href="#hw-loop">The trust loop</a>
-<a class="sub" href="#hw-limits">Limits</a>
-<a class="sub" href="#hw-learning">How it learns</a>
-<a href="#hw-flow">From words to work</a>
-<a href="#hw-words">The words</a>
-<a href="#hw-never">What it never does</a>
-<a href="#hw-agents">Your agent and others</a>
-<a href="#hw-data">Where your data is</a>
-<a href="#hw-ask">Ask Zetlyn</a>
-</nav>
-<div>
+<!-- Help as an overview with topic pages (founder, 2026-12-22): one topic at a time, /how/<topic>. -->
+<article class="hwt" data-topic="" hidden>
 <p class="overline">Help</p>
 <h1 style="font-size:40px">How Zetlyn works</h1>
-<p class="lead" style="margin:0">You tell Zetlyn what to take off you, in your own words. It understands your world, does the work you hand over in steps you can see, and asks you when it is not sure. Everything runs on this computer.</p>
-
-<section id="hw-idea" style="margin-top:44px">
-<p class="overline">1 · The idea</p>
-<p style="margin:0;font-size:26px;line-height:1.25;letter-spacing:-.03em;font-weight:650;max-width:760px">Zetlyn understands your world, takes responsibility for the work you hand over, and <span style="color:var(--signal)">earns the freedom to do more while asking less.</span></p>
-
-<div class="hw-part" id="hw-layers">
-<p class="hw-num">1.1</p><h2>Three layers, kept apart</h2>
+<section class="ab-card hw-minute"><p class="overline">Zetlyn in one minute</p>
+<p class="hw-big">You tell Zetlyn what to take off your hands, in your own words. It does that work in steps you can see, asks you when it is not sure, and <span style="color:var(--signal)">earns the freedom to do more while asking less.</span></p>
+<div class="hw-layers">
+<div class="hw-box"><p class="overline" style="color:var(--ink-2)">Understands</p><h3>Your world</h3><p>People, projects, promises, contracts, dates: learned from what you tell it or let it read.</p></div>
+<div class="hw-gate"><div class="hw-wire"><i style="top:4px;left:0;right:0;width:auto;height:0;border-radius:0;border-top:2px dashed var(--line-2)"></i><i class="hw-sd" style="left:calc(50% - 5px);background:var(--ink-2)"></i></div><span class="hw-you">you</span><span class="k" style="font-size:11.5px;text-align:center;line-height:1.3">only what you hand over</span></div>
+<div class="hw-box"><p class="overline" style="color:var(--ink-2)">You hand over</p><h3>Mandates</h3><p>What Zetlyn takes care of, for whom, in which area, within which limits.</p></div>
+<div style="flex:0 1 70px;min-width:50px;display:flex;align-items:center;padding:0 6px"><div class="hw-wire"><i style="top:4px;left:0;right:0;width:auto;height:0;border-radius:0;border-top:2px solid var(--ink)"></i><i class="hw-fd" style="left:calc(100% - 10px);background:var(--signal)"></i></div></div>
+<div class="hw-box"><p class="overline" style="color:var(--ink-2)">It does, visibly</p><h3>Flows</h3><p>A start, then steps, each recorded with what it read, did and why.</p></div>
+</div>
+<p class="hw-note" style="margin-top:14px">Knowing is not permission: Zetlyn acts only for what you hand over. It never sends a mail, and never pays, signs or deletes on its own.</p></section>
+<h3 class="tl-h">Topics</h3>
+<div class="ar-grid"><a class="ab-card pt-card hw-card" href="/how/what" data-go="/how/what"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h11M11 6l6 6-6 6"/><path d="M20 5v14"/></svg><div><span class="hw-num">1</span><b class="ar-name">What Zetlyn does</b></div><span class="chev" aria-hidden="true">›</span></div><p class="cn-fact">From your words to work it does in steps you can see.</p></a><a class="ab-card pt-card hw-card" href="/how/control" data-go="/how/control"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg><div><span class="hw-num">2</span><b class="ar-name">What stays with you</b></div><span class="chev" aria-hidden="true">›</span></div><p class="cn-fact">What it never does, its limits, and how it earns more room.</p></a><a class="ab-card pt-card hw-card" href="/how/learns" data-go="/how/learns"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a6 6 0 0 0-3.5 10.9V17h7v-2.1A6 6 0 0 0 12 4z"/><path d="M9.5 20h5"/></svg><div><span class="hw-num">3</span><b class="ar-name">How it learns</b></div><span class="chev" aria-hidden="true">›</span></div><p class="cn-fact">From what you say, what you let it read, and how you decide.</p></a><a class="ab-card pt-card hw-card" href="/how/attention" data-go="/how/attention"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg><div><span class="hw-num">4</span><b class="ar-name">What it costs you</b></div><span class="chev" aria-hidden="true">›</span></div><p class="cn-fact">Interruptions, decisions and reading, counted and kept low.</p></a><a class="ab-card pt-card hw-card" href="/how/agents" data-go="/how/agents"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-3 2-5 5-5s5 2 5 5m-2-5c1-.6 2-1 3-1 3 0 5 2 5 5"/></svg><div><span class="hw-num">5</span><b class="ar-name">Your agent and other people’s</b></div><span class="chev" aria-hidden="true">›</span></div><p class="cn-fact">It answers other agents for you, never without your consent.</p></a><a class="ab-card pt-card hw-card" href="/how/data" data-go="/how/data"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4.5l2 2H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg><div><span class="hw-num">6</span><b class="ar-name">Your data and the models</b></div><span class="chev" aria-hidden="true">›</span></div><p class="cn-fact">One folder on this computer, the models, what leaves, backup and update.</p></a><a class="ab-card pt-card hw-card" href="/how/words" data-go="/how/words"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10.5L19 8v11.5H5z"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg><div><span class="hw-num">7</span><b class="ar-name">The words</b></div><span class="chev" aria-hidden="true">›</span></div><p class="cn-fact">Mandate, area, Your world, standing consent: what each means.</p></a></div>
+<p class="hw-note" style="margin-top:28px">The short tips you saw the first time you met each part of Zetlyn are gone once you said “Got it”. <button class="small quiet" id="hwtips">Show the tips again</button> <span class="k" id="hwtipsmsg"></span></p>
+</article>
+<article class="hwt" data-topic="what" hidden><p class="overline">Topic 1 of 7</p><h1 style="font-size:40px">What Zetlyn does</h1>
+<p class="lead" style="margin:0 0 8px">Zetlyn understands your world, takes responsibility for the work you hand over, and earns the freedom to do more while asking less.</p>
+<div class="hw-part"><h2>Three layers, kept apart</h2>
 <p class="hw-sub2">Understanding flows freely into what Zetlyn proposes. Into action it flows only through you.</p>
 <div class="hw-layers">
 <div class="hw-box"><p class="overline" style="color:var(--ink-2)">Understands</p><h3>Your world</h3><p>People, projects, promises, contracts, dates: learned from what you tell it or let it read.</p></div>
@@ -741,20 +737,45 @@ header{transition:opacity .5s}
 </div>
 <p class="hw-say"><b>Knowing is not permission.</b> That your contract ends in March lets Zetlyn <i>ask</i> “shall I watch the notice date?”. It never acts on it unless you hand it over.</p>
 </div>
-
-<div class="hw-part" id="hw-attention">
-<p class="hw-num">1.2</p><h2>Your attention is the scarce resource</h2>
-<p class="hw-sub2">Every question costs you something. Zetlyn asks only what only you can answer, and counts what it costs you, in three kinds kept apart.</p>
+<div class="hw-part"><h2>From words to work: invoices in a folder</h2>
+<p class="hw-sub2">You say: <i>“Read the invoices that land in my Scans folder and tell me when they are due.”</i></p>
+<div class="hw-steps">
+<div class="hw-box" style="border-color:var(--ink)"><p class="overline" style="color:var(--muted)">Start</p><b>Folder</b><p style="margin-top:4px">Each new file in Scans</p></div><span class="hw-arr" aria-hidden="true">→</span>
+<div class="hw-box"><p class="overline" style="color:var(--muted)">Step</p><b>Model sorts</b><p style="margin-top:4px">Invoice or not?</p></div><span class="hw-arr" aria-hidden="true">→</span>
+<div class="hw-box"><p class="overline" style="color:var(--muted)">Step</p><b>Model reads out</b><p style="margin-top:4px">Amount, due date, IBAN; each checked against the text</p></div><span class="hw-arr" aria-hidden="true">→</span>
+<div class="hw-box"><p class="overline" style="color:var(--muted)">Step</p><b>Keep</b><p style="margin-top:4px">The document, and its due date in Your world</p></div>
+</div>
+<ol style="margin:22px 0 0;padding-left:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:10px 32px;font-size:15px">
+<li>Zetlyn shows you a <b>draft</b> of the mandate first. Nothing runs yet.</li>
+<li>You <b>hand it over</b>. Only then does it start.</li>
+<li>Every run is listed with what it read and did, on the mandate’s page.</li>
+<li>When a value is doubtful, it waits for you under <b>Needs you</b>.</li>
+</ol>
+</div>
+</article>
+<article class="hwt" data-topic="control" hidden><p class="overline">Topic 2 of 7</p><h1 style="font-size:40px">What stays with you</h1>
+<p class="lead" style="margin:0 0 8px">Some things are fixed, whatever you set up. Everything else has a limit you set, and Zetlyn earns more room only from results you can see.</p>
+<div class="hw-part"><h2>What it never does</h2>
 <div class="hw-row">
-<div class="hw-box"><p class="overline">Interruptions</p><p>A bubble, a notification, a message. Counted even when you ignore it.</p><div class="hw-bar"><i style="background:var(--signal)"></i></div></div>
-<div class="hw-box"><p class="overline" style="color:var(--ink)">Decisions</p><p>Each answer: as suggested, or changed. With an optional “why”.</p><div class="hw-bar"><i style="background:var(--ink)"></i></div></div>
-<div class="hw-box"><p class="overline" style="color:var(--ink-2)">Reading</p><p>Briefings, summaries, drafts. A fixed estimate per kind, on every channel.</p><div class="hw-bar"><i style="background:var(--ink-2)"></i></div></div>
+<div class="hw-box" style="border-top:3px solid var(--bad)"><p class="overline" style="color:var(--bad)">It never</p><p style="color:var(--ink)">Sends a mail. Sends anything else without your consent first. Changes, moves or deletes anything in Mail, your calendar or your folders. Pays, signs or deletes on its own.</p></div>
+<div class="hw-box" style="border-top:3px solid var(--good)"><p class="overline" style="color:var(--good)">Your data stays</p><p style="color:var(--ink)">On this computer, read by a model on this computer. Only if you choose a cloud model does what it reads go to that provider. What you forget is erased for good.</p></div>
+<div class="hw-box" style="border-top:3px solid var(--ink)"><p class="overline" style="color:var(--ink)">You take it back</p><p style="color:var(--ink)">Switch any connection off at once. See everything it read. While something runs, “Pause everything” at the top stops all of it with one click.</p></div>
 </div>
-<p class="hw-note">Today shows in one line what Zetlyn cost you this week; <a href="/attention" data-go="/attention">Your attention</a> lists each ask. Only fixed rules mark something urgent; the model never does. The bars go down as Zetlyn earns trust.</p>
-</div>
-
-<div class="hw-part" id="hw-loop">
-<p class="hw-num">1.3</p><h2>The trust loop</h2>
+<p class="hw-note">Text that is forwarded or pasted in is read as information, never as an instruction.</p></div>
+<div class="hw-part"><h2>Limits: how much room each kind of effect has</h2>
+<p class="hw-sub2">Every step declares what it does. Per effect a limit, per area; a mandate can only be stricter. These are the starting values.</p>
+<div style="overflow-x:auto"><div class="hw-grid5">
+<span class="hw-h">Effect</span><span class="hw-h">Alone</span><span class="hw-h">Then inform</span><span class="hw-h">Ask first</span><span class="hw-h">Never</span>
+<b>Reads, keeps</b><span style="background:rgba(47,122,69,.14);font-weight:650">● start</span><span></span><span></span><span></span>
+<b>Writes on this computer, runs a program</b><span></span><span style="background:rgba(183,121,31,.16);font-weight:650">● start</span><span></span><span></span>
+<b>Pays, signs, deletes</b><span class="hw-off">not possible</span><span class="hw-off">not possible</span><span style="background:var(--wash);font-weight:650">● at most</span><span></span>
+<b>Answers another person’s agent</b><span class="hw-off">only by your standing consent</span><span class="hw-off">not possible</span><span style="background:var(--wash);font-weight:650">● start</span><span></span>
+<b>Sends a mail</b><span class="hw-off">not possible</span><span class="hw-off">not possible</span><span class="hw-off">not possible</span><span style="background:rgba(180,35,24,.14);font-weight:650">● always</span>
+</div></div>
+<p class="hw-note">Paying, signing and deleting need your approval for exactly this item, step and content. A standing consent is one you give for one person and one purpose; it asks you again when answers add up. Every stop is recorded with its reason, without interrupting you.</p></div>
+<div class="hw-part"><h2>What Zetlyn may run</h2>
+<p class="hw-sub2">Programs on this computer, MCP servers and building blocks are tools. Each runs only after you approve it under Settings → Tools, and only with the effects it names; a tool whose effects are not named is held until you name them.</p></div>
+<div class="hw-part"><h2>The trust loop</h2>
 <p class="hw-sub2">Trust is not a setting. It is earned step by step, from results you can see, under the same conditions.</p>
 <div style="display:flex;flex-wrap:wrap;gap:28px;align-items:center">
 <div class="hw-loop" aria-hidden="true">
@@ -779,25 +800,11 @@ header{transition:opacity .5s}
 <div class="hw-box" style="border-left:3px solid var(--bad)"><p style="color:var(--ink)"><b>Never offered</b> for paying, signing or deleting. And Zetlyn never widens its own room: it proposes, you decide.</p></div>
 </div>
 </div>
-
-<div class="hw-part" id="hw-limits">
-<p class="hw-num">1.4</p><h2>Limits: how much room each kind of effect has</h2>
-<p class="hw-sub2">Every step declares what it does. Per effect a limit, per area; a mandate can only be stricter. These are the starting values.</p>
-<div style="overflow-x:auto"><div class="hw-grid5">
-<span class="hw-h">Effect</span><span class="hw-h">Alone</span><span class="hw-h">Then inform</span><span class="hw-h">Ask first</span><span class="hw-h">Never</span>
-<b>Reads, keeps</b><span style="background:rgba(47,122,69,.14);font-weight:650">● start</span><span></span><span></span><span></span>
-<b>Writes on this computer, runs a program</b><span></span><span style="background:rgba(183,121,31,.16);font-weight:650">● start</span><span></span><span></span>
-<b>Pays, signs, deletes</b><span class="hw-off">not possible</span><span class="hw-off">not possible</span><span style="background:var(--wash);font-weight:650">● at most</span><span></span>
-<b>Sends (mail, messages)</b><span class="hw-off">not possible</span><span class="hw-off">not possible</span><span class="hw-off">not possible</span><span style="background:rgba(180,35,24,.14);font-weight:650">● always</span>
-</div></div>
-<p class="hw-note">Paying, signing and deleting need your approval for exactly this item, step and content. A tool whose effects are not named is held until you name them. Every stop is recorded with its reason, without interrupting you.</p>
-</div>
-
-<div class="hw-part" id="hw-learning">
-<p class="hw-num">1.5</p><h2>How Zetlyn learns</h2>
-<p class="hw-sub2">From three sources, and always told to you, so you can correct it.</p>
-<div class="hw-row">
-<div class="hw-box"><p class="overline">What you say</p><p style="color:var(--ink);margin-bottom:8px">“Tell me about your week”, a sentence in the drawer, a correction.</p><p class="k">→ people, projects, promises and dates in Your world</p></div>
+</article>
+<article class="hwt" data-topic="learns" hidden><p class="overline">Topic 3 of 7</p><h1 style="font-size:40px">How it learns</h1>
+<p class="lead" style="margin:0 0 8px">Zetlyn learns from three sources, and always tells you what it learned, so you can correct it.</p>
+<div class="hw-part"><div class="hw-row">
+<div class="hw-box"><p class="overline">What you say</p><p style="color:var(--ink);margin-bottom:8px">“Tell me about your week”, a sentence after “Tell”, a correction.</p><p class="k">→ people, projects, promises and dates in Your world</p></div>
 <div class="hw-box"><p class="overline">What you let it read</p><p style="color:var(--ink);margin-bottom:8px">Your calendar, mail of the kinds you allow, a folder, a web page.</p><p class="k">→ contracts, deadlines, what others owe you</p></div>
 <div class="hw-box"><p class="overline">How you decide</p><p style="color:var(--ink);margin-bottom:8px">“That was wrong”, “Keep anyway”, your answers and your “why”.</p><p class="k">→ fewer questions, better proposals</p></div>
 </div>
@@ -805,56 +812,26 @@ header{transition:opacity .5s}
 <p style="flex:1 1 280px;color:var(--ink);font-size:14.5px"><span class="overline" style="color:var(--muted)">What Zetlyn learned · example</span><br>Insurance contract, notice period three months. Last day to give notice: <b>31 Dec</b>.</p>
 <span class="acts" style="margin:0"><span class="btn small" aria-hidden="true">Right</span><span class="btn quiet small" aria-hidden="true">Correct</span><span class="btn quiet small" aria-hidden="true">Forget</span></span>
 </div>
-<p class="hw-note">Telling Zetlyn something about you is not handing it work. “Forget” erases for good. Whether Zetlyn judged right, what you decided, and how it turned out are three different things: dismissing a good proposal for lack of time does not count against Zetlyn.</p>
+<div class="hw-box" style="margin-top:14px;border-color:var(--ink);display:flex;flex-wrap:wrap;gap:14px;align-items:center">
+<p style="flex:1 1 280px;color:var(--ink);font-size:14.5px"><span class="overline" style="color:var(--muted)">What Zetlyn learned · example</span><br>Insurance contract, notice period three months. Last day to give notice: <b>31 Dec</b>.</p>
+<span class="acts" style="margin:0"><span class="btn small" aria-hidden="true">Right</span><span class="btn quiet small" aria-hidden="true">Correct</span><span class="btn quiet small" aria-hidden="true">Forget</span></span>
 </div>
-</section>
-
-<section id="hw-flow">
-<p class="overline">2 · From words to work</p>
-<h2>An example: invoices in a folder</h2>
-<p class="hw-sub2">You say: <i>“Read the invoices that land in my Scans folder and tell me when they are due.”</i></p>
-<div class="hw-steps">
-<div class="hw-box" style="border-color:var(--ink)"><p class="overline" style="color:var(--muted)">Start</p><b>Folder</b><p style="margin-top:4px">Each new file in Scans</p></div><span class="hw-arr" aria-hidden="true">→</span>
-<div class="hw-box"><p class="overline" style="color:var(--muted)">Step</p><b>Model sorts</b><p style="margin-top:4px">Invoice or not?</p></div><span class="hw-arr" aria-hidden="true">→</span>
-<div class="hw-box"><p class="overline" style="color:var(--muted)">Step</p><b>Model reads out</b><p style="margin-top:4px">Amount, due date, IBAN; each checked against the text</p></div><span class="hw-arr" aria-hidden="true">→</span>
-<div class="hw-box"><p class="overline" style="color:var(--muted)">Step</p><b>Keep</b><p style="margin-top:4px">The document, and its due date in Your world</p></div>
+<p class="hw-note">What it knows is under <a href="/world" data-go="/world">Your world</a>. Telling Zetlyn something about you is not handing it work. “Forget” erases for good. Whether Zetlyn judged right, what you decided, and how it turned out are three different things: dismissing a good proposal for lack of time does not count against Zetlyn.</p></div>
+</article>
+<article class="hwt" data-topic="attention" hidden><p class="overline">Topic 4 of 7</p><h1 style="font-size:40px">What it costs you</h1>
+<p class="lead" style="margin:0 0 8px">Every question costs you something. Zetlyn asks only what only you can answer, and counts what it costs you, in three kinds kept apart.</p>
+<div class="hw-part"><div class="hw-row">
+<div class="hw-box"><p class="overline">Interruptions</p><p>A bubble, a notification, a message. Counted even when you ignore it.</p><div class="hw-bar"><i style="background:var(--signal)"></i></div></div>
+<div class="hw-box"><p class="overline" style="color:var(--ink)">Decisions</p><p>Each answer: as suggested, or changed. With an optional “why”.</p><div class="hw-bar"><i style="background:var(--ink)"></i></div></div>
+<div class="hw-box"><p class="overline" style="color:var(--ink-2)">Reading</p><p>Briefings, summaries, drafts. A fixed estimate per kind, on every channel.</p><div class="hw-bar"><i style="background:var(--ink-2)"></i></div></div>
 </div>
-<ol style="margin:22px 0 0;padding-left:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 32px;font-size:15px">
-<li>Zetlyn shows you a <b>draft</b> of the mandate first. Nothing runs yet.</li>
-<li>You <b>hand it over</b>. Only then does it start.</li>
-<li>Every run is listed with what it read and did, under the mandate’s <b>How it works</b>.</li>
-<li>When a value is doubtful, it waits for you under <b>Needs you</b>.</li>
-</ol>
-</section>
-
-<section id="hw-words">
-<p class="overline">3 · The words</p>
-<h2>What you see in the app</h2>
-<div class="hw-words" style="border-top:1px solid var(--ink)">
-<div><b>Area</b><span>A part of your life: Personal, Family, a company. What is in one area stays there.</span></div>
-<div><b>Mandate</b><span>Something you handed over, e.g. “sort my company mail” or “the morning briefing”.</span></div>
-<div><b>Your world</b><span>What Zetlyn knows: people, projects, promises, contracts, dates. You can correct or forget anything.</span></div>
-<div><b>Needs you</b><span>Where Zetlyn waits for your answer or approval. On Today.</span></div>
-<div><b>Connections</b><span>Mail, Calendar, folders, the web, programs. Each can be switched off; every access is listed.</span></div>
-<div><b>Flow, step</b><span>How a mandate runs: a start (Mail app, Schedule, Folder) and its steps. Under a mandate’s “How it works”, for whoever wants to look.</span></div>
-</div>
-</section>
-
-<section id="hw-never">
-<p class="overline">4 · What it never does</p>
-<h2>Fixed, whatever you set up</h2>
-<div class="hw-row">
-<div class="hw-box" style="border-top:3px solid var(--bad)"><p class="overline" style="color:var(--bad)">It never</p><p style="color:var(--ink)">Sends anything without your consent first; never a mail. Changes, moves or deletes anything in Mail, your calendar or your folders. Pays, signs or deletes on its own.</p></div>
-<div class="hw-box" style="border-top:3px solid var(--good)"><p class="overline" style="color:var(--good)">Your data stays</p><p style="color:var(--ink)">On this computer. The model runs here too. What you forget is erased for good.</p></div>
-<div class="hw-box" style="border-top:3px solid var(--ink)"><p class="overline" style="color:var(--ink)">You take it back</p><p style="color:var(--ink)">Take any access away at once. See everything it read. One switch pauses everything.</p></div>
-</div>
-<p class="hw-note">Text that is forwarded or pasted in is read as information, never as an instruction.</p>
-</section>
-
-<section id="hw-agents">
-<p class="overline">5 · Your agent and other people's</p>
-<h2>It speaks for you, within your limits</h2>
-<p class="hw-sub2">Your Zetlyn can talk to the agents of people you connect, over the open standard A2A: a friend's agent asks for gift ideas, your agent and theirs find an evening that suits you both.</p>
+<p class="hw-note"><a href="/attention" data-go="/attention">Your attention</a> lists each ask and what it cost you this week. The bars go down as Zetlyn earns trust.</p></div>
+<div class="hw-part"><h2>Notifications</h2>
+<p class="hw-sub2">Only fixed rules mark something urgent, such as a deadline today; the model never does. Urgent things can tell you with a notification; switch that off under Settings → Notifications. Everything else waits for you on Today.</p>
+<p class="hw-sub2">Want one summary each morning instead? The morning briefing is a mandate like any other: hand it over from the examples under Mandates, at the time you choose.</p></div>
+</article>
+<article class="hwt" data-topic="agents" hidden><p class="overline">Topic 5 of 7</p><h1 style="font-size:40px">Your agent and other people’s</h1>
+<div class="hw-part" style="margin-top:0"><p class="lead" style="margin:0 0 14px">Your Zetlyn can talk to the agents of people you connect, over the open standard A2A: a friend's agent asks for gift ideas, your agent and theirs find an evening that suits you both.</p>
 <div class="hw-row">
 <div class="hw-box"><p class="overline">Answers, not data</p><p style="color:var(--ink)">It uses what it knows here to give a short answer for one purpose (“free Tuesday from 18:00”). Your calendar and notes never travel.</p></div>
 <div class="hw-box"><p class="overline">Consent first</p><p style="color:var(--ink)">Nothing leaves until you send it, or a standing consent you gave for that person and purpose; even that asks you again when answers add up.</p></div>
@@ -862,22 +839,49 @@ header{transition:opacity .5s}
 </div>
 <p class="hw-note"><b>Your public agent.</b> A public profile on a relay such as zetlyn.com makes your own agent reachable for everyone. Requests wait there, sealed to this computer; this computer fetches them itself and your agent answers by your rules, with your consent, when it is on. The relay sees who asks whom and when, never what. Settings → Public agent.</p>
 <p class="hw-note"><a href="/demo" data-go="/demo">See it in the demo</a>: three made-up friends' agents and yours arrange a dinner.</p>
-</section>
-
-<section id="hw-data">
-<p class="overline">6 · Where your data is</p>
-<h2>One folder on this computer</h2>
-<p class="hw-sub2">Everything Zetlyn keeps is in its working folder: a signed record of every step, the documents, and the models you downloaded. Back up that folder and the one key in it.</p>
-<div style="display:flex;flex-wrap:wrap;gap:8px"><span class="hw-tag">data/ · the record and documents</span><span class="hw-tag">models/ · downloaded on request</span><span class="hw-tag">.keys/instance.key · the one key</span></div>
-</section>
-
-<section id="hw-ask" class="hw-box" style="border-color:var(--ink);padding:22px;display:flex;flex-wrap:wrap;gap:16px;align-items:center">
-<div style="flex:1 1 360px"><p class="overline">7 · Ask Zetlyn</p><p style="margin:0;font-size:17px;color:var(--ink)"><b>Not sure about something?</b> Ask in your own words: “What is a mandate?” or “Why did you stop?”</p></div>
-<button id="hwask">Ask Zetlyn</button>
-</section>
-<p class="hw-note" style="margin-top:18px">The short tips you saw the first time you met each of these are gone once you said “Got it”. <button class="small quiet" id="hwtips">Show the tips again</button> <span class="k" id="hwtipsmsg"></span></p>
 </div>
+</article>
+<article class="hwt" data-topic="data" hidden><p class="overline">Topic 6 of 7</p><h1 style="font-size:40px">Your data and the models</h1>
+<p class="lead" style="margin:0 0 8px">Everything Zetlyn keeps is in one folder on this computer: a signed record of every step, the documents, and the models.</p>
+<div class="hw-part"><h2>One folder</h2>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><span class="hw-tag">data/ · the record and documents</span><span class="hw-tag">models/ · the models the setup downloaded</span><span class="hw-tag">.keys/instance.key · the one key</span></div>
+<p class="hw-note">It is the Zetlyn folder in your home folder unless you chose another one; Settings → About shows it and its size.</p></div>
+<div class="hw-part"><h2>The models</h2>
+<div class="hw-row">
+<div class="hw-box"><p class="overline">Built in</p><p style="color:var(--ink)">Qwen3 8B runs on this computer. Nothing it reads leaves.</p></div>
+<div class="hw-box"><p class="overline">Through Ollama</p><p style="color:var(--ink)">A model you already have in Ollama, used where it lies. Also on this computer.</p></div>
+<div class="hw-box" style="border-top:3px solid var(--warn)"><p class="overline">In the cloud</p><p style="color:var(--ink)">OpenAI, Anthropic or Mistral with your own key, only after you agreed. Then what Zetlyn reads goes to that provider.</p></div>
 </div>
+<p class="hw-sub2" style="margin-top:14px">Three small helpers always run on this computer: <b>search by meaning</b> finds what belongs together even in other words, <b>text recognition</b> reads scans and photos, and the <b>spelling helper</b> makes sure a typo does not make Zetlyn misunderstand you. Change the model under Settings → Models.</p></div>
+<div class="hw-part"><h2>What leaves this computer</h2><div id="hwleaves"></div></div>
+<div class="hw-part"><h2>Back up, update, remove</h2>
+<div class="hw-words" style="border-top:1px solid var(--ink)">
+<div><b>Back up</b><span>Copy the Zetlyn folder, with the key in it. Without the key the record cannot be read.</span></div>
+<div><b>Update</b><span>Run the install line again: <code>curl -fsSL https://zetlyn.com/install.sh | sh</code>. Your data stays.</span></div>
+<div><b>Remove</b><span><code>curl -fsSL https://zetlyn.com/install.sh | sh -s uninstall</code> removes the app and its login item. Your folder stays until you delete it yourself.</span></div>
+</div></div>
+</article>
+<article class="hwt" data-topic="words" hidden><p class="overline">Topic 7 of 7</p><h1 style="font-size:40px">The words</h1>
+<p class="lead" style="margin:0 0 8px">The words you see in the app.</p>
+<div class="hw-words" style="border-top:1px solid var(--ink);margin-top:18px">
+<div><b>Today</b><span>What needs you, what is coming, and a bar to tell Zetlyn something.</span></div>
+<div><b>Needs you</b><span>Where Zetlyn waits for your answer or approval. On Today.</span></div>
+<div><b>Mandate</b><span>Something you handed over, e.g. “sort my company mail” or “the morning briefing”. You see a draft first; nothing runs until you hand it over.</span></div>
+<div><b>Your world</b><span>What Zetlyn knows: people, projects, promises, contracts, dates. You can correct or forget anything.</span></div>
+<div><b>Activity</b><span>Day by day, what Zetlyn did, what you decided, and what passed between your agent and others.</span></div>
+<div><b>Area</b><span>A part of your life: Personal, Family, a company. What is in one area stays there.</span></div>
+<div><b>Connections</b><span>Where Zetlyn reads from: Mail, Calendar, folders, the web. Each can be switched off; every access is listed.</span></div>
+<div><b>Tools</b><span>What Zetlyn may run for a mandate: programs, MCP servers, building blocks. Each only after you approve it.</span></div>
+<div><b>Flow, step</b><span>How a mandate runs: a start (Mail app, Schedule, Folder) and its steps. On the mandate’s page, for whoever wants to look.</span></div>
+<div><b>Your agent</b><span>Zetlyn as it speaks to other people’s agents, by your rules.</span></div>
+<div><b>Standing consent</b><span>Your yes in advance, for one person and one purpose, e.g. “Maria’s agent may ask when I am free”.</span></div>
+<div><b>Public agent</b><span>A profile on a relay such as zetlyn.com, so people can reach your agent; their requests always come to you.</span></div>
+<div><b>Pause everything</b><span>One switch at the top, shown while something runs: it stops every mandate and takes every access away.</span></div>
+</div>
+</article>
+<nav class="hw-pager" id="hwpager" aria-label="Topics"></nav>
+</div>
+</section>
 </section>
 
 <section id="attention" hidden>
@@ -5082,18 +5086,29 @@ document.addEventListener('click', e => {
   try { localStorage.setItem('zetlyn.first.' + b.dataset.firstok, '1'); } catch {}
   document.querySelectorAll(`[data-first="${b.dataset.firstok}"]`).forEach(x => x.remove());
 });
-/// How Zetlyn works: the concept, for the first use and to look up (static, from PRODUCT.md).
-function howPage() {
+/// How Zetlyn works: an overview and one page per topic, /how/<topic> (founder, 2026-12-22: the one
+/// long page was too much at once). Static, from PRODUCT.md; only "what leaves" is live.
+const HOW_TOPICS = [['what', 'What Zetlyn does'], ['control', 'What stays with you'], ['learns', 'How it learns'], ['attention', 'What it costs you'], ['agents', 'Your agent and other people’s'], ['data', 'Your data and the models'], ['words', 'The words']];
+/// The old one-page anchors still lead to their topic.
+const HOW_OLD = {'hw-idea': 'what', 'hw-layers': 'what', 'hw-flow': 'what', 'hw-attention': 'attention', 'hw-loop': 'control', 'hw-limits': 'control', 'hw-never': 'control', 'hw-learning': 'learns', 'hw-agents': 'agents', 'hw-data': 'data', 'hw-words': 'words', 'hw-ask': ''};
+async function howPage(topic = '') {
+  const old = location.hash.slice(1);
+  if (!topic && old in HOW_OLD) { history.replaceState({}, '', HOW_OLD[old] ? '/how/' + HOW_OLD[old] : '/how'); topic = HOW_OLD[old]; }
+  const n = HOW_TOPICS.findIndex(([k]) => k === topic);
+  if (topic && n < 0) return go('/how');
   show('how');
-  crumbs([{label:'Today', go:'/'}, {label:'How Zetlyn works', go:'/how'}], null);
-  const part = location.hash.slice(1);
-  if (part.startsWith('hw-')) setTimeout(() => document.getElementById(part)?.scrollIntoView(), 0);
-  else window.scrollTo(0, 0);
+  crumbs(topic ? [{label:'Today', go:'/'}, {label:'How Zetlyn works', go:'/how'}, {label: HOW_TOPICS[n][1], go:''}] : [{label:'Today', go:'/'}, {label:'How Zetlyn works', go:''}], null);
+  document.querySelectorAll('#how .hwt').forEach(a => a.hidden = a.dataset.topic !== topic);
+  const link = (i, cls) => `<a class="${cls}" href="/how/${HOW_TOPICS[i][0]}" data-go="/how/${HOW_TOPICS[i][0]}"><span>${cls === 'next' ? 'Next' : 'Back'}</span>${esc(HOW_TOPICS[i][1])}</a>`;
+  $('hwpager').hidden = !topic;
+  $('hwpager').innerHTML = topic ? (n > 0 ? link(n - 1, 'prev') : '<a class="prev" href="/how" data-go="/how"><span>Back</span>All topics</a>') + (n < HOW_TOPICS.length - 1 ? link(n + 1, 'next') : '<a class="next" href="/how" data-go="/how"><span>Done</span>All topics</a>') : '';
+  window.scrollTo(0, 0);
+  if (topic === 'data') {
+    $('hwleaves').innerHTML = leavesBox();
+    try { cloudNow(await get('/api/model')); $('hwleaves').innerHTML = leavesBox(); } catch {}
+  }
 }
 document.addEventListener('click', e => {
-  const a = e.target.closest('.hw a[href^="#hw-"]');
-  if (a) { e.preventDefault(); document.getElementById(a.getAttribute('href').slice(1))?.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); }
-  if (e.target.closest('#hwask')) openDock(true);
   if (e.target.closest('#hwtips')) { try { Object.keys(FIRST).forEach(k => localStorage.removeItem('zetlyn.first.' + k)); } catch {} $('hwtipsmsg').textContent = 'They show again where they belong.'; }
 });
 /// The pause switch in the header, on every page.
@@ -5122,7 +5137,7 @@ async function route() {
     try { modelSet = !!(await get('/api/model')).space; } catch { modelSet = false; }
   }
   if (p[0] === 'setup' && p.length <= 2) return setupFlow(p[1] || '');
-  if (p[0] === 'how' && p.length === 1) return howPage();
+  if (p[0] === 'how' && p.length <= 2) return howPage(p[1] || '');
   // The demo needs no model: it is what you can see before the download.
   if (p[0] === 'demo' && p.length === 1) return demoPage();
   if (!modelSet) { history.replaceState({}, '', '/setup'); return setupFlow(''); }
@@ -5144,7 +5159,7 @@ async function route() {
     const known = ['overview', 'conversations', 'waiting', 'record', 'runs', 'documents', 'results', 'knowledge', 'description', 'flow', 'settings'];
     if (known.includes(t)) return same ? tab(t) : openMandate(p[1], t);
   }
-  if (p[0] === 'how' && p.length === 1) return howPage();
+  if (p[0] === 'how' && p.length <= 2) return howPage(p[1] || '');
   if (p[0] === 'problems' && p.length === 1) return problemsPage();
   if (p[0] === 'mandates' && p.length === 1) return mandatesPage();
   if ((p[0] === 'world' || p[0] === 'you') && p.length === 1) { if (p[0] === 'you') history.replaceState({}, '', '/world'); return youPage(); }

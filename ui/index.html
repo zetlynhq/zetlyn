@@ -436,6 +436,23 @@ header{transition:opacity .5s}
 .pt-mhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .pt-foot{margin-top:22px}
 .pt-sec{margin-top:14px}.pt-sec h3{margin:0 0 10px;font-size:15px}
+/* Settings → Your agent */
+.ag-head svg{width:56px;height:56px}
+.ag-head p{display:flex;align-items:center;gap:6px}
+.ag-week{grid-template-columns:repeat(4,minmax(0,1fr));margin:6px 0 18px;border-top:2px solid var(--ink);padding-top:12px}
+@media(max-width:700px){.ag-week{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ag-week b{font-size:30px}
+.ag-kv{display:grid;grid-template-columns:130px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.ag-kv:first-of-type{border-top:0}.ag-kv>span{color:var(--ink-2)}.ag-kv code{font-size:12.5px;overflow-wrap:anywhere}
+.ag-rule{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.ag-rule:first-of-type{border-top:0}
+.ag-rule svg{width:20px;height:20px;fill:none;stroke:var(--good);stroke-width:1.7;stroke-linejoin:round;margin-top:2px}
+.ag-rule b{display:block;font-size:14.5px}.ag-rule span{font-size:13.5px;color:var(--ink-2)}
+.ag-purposes{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.ag-p{font-size:12.5px;padding:2px 8px;border:1px solid var(--line);color:var(--ink-2)}
+.ag-p.ag-alone{border-color:var(--good);color:var(--good)}.ag-p.ag-ask{border-color:var(--ink);color:var(--ink)}
+.ag-act{font-size:13px;font-weight:400;margin-left:8px}
+.ag-hist .setrow{border-left:0;border-right:0;margin:0}
 .mm-main{margin:14px 0 0}
 .mm-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .mm-top h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -4361,29 +4378,38 @@ async function myAgent() {
   const ST = {asks_you: 'waits for your consent', waiting: 'no answer yet', answered: 'answered', declined: 'declined'};
   const row = x => `<a class="setrow line" href="/settings/agents/${esc(x.contact)}" data-go="/settings/agents/${esc(x.contact)}"><span class="k" style="min-width:58px">${x.direction === 'in' ? 'In' : 'Out'}</span><b>${esc(name(x.contact))}</b><span class="k fact">${esc(P[x.purpose] || x.purpose)} · ${esc(ST[x.state] || x.state)}${x.by === 'standing' ? ' alone (standing consent)' : x.by === 'rule' ? ' (not shared)' : ''}${x.answer && !(x.context && x.context.surprise && x.direction === 'in') ? ' · ' + esc(x.answer) : ''}</span><span class="k">${esc(ago(x.updated))}</span></a>`;
   const q = (k, v) => `<div><div class="k">${k}</div><div>${v}</div></div>`;
-  box.innerHTML = `<div class="k"><span class="dot ${me.paused ? 'you' : 'ok'}"></span>${me.paused ? 'Paused: it answers no one' : 'On: it answers connected agents within your rules'}</div>
-    <h2 style="margin:4px 0 6px">${esc(me.name)} <button class="small quiet" id="agrename2">Rename</button></h2>
+  // The page (2026-12-22, founder: improve it as the others): your agent large, the week in
+  // figures, its identity and its rules side by side, the agents it knows as cards, the history.
+  const live = d.contacts.filter(c => !(c.revoked && / \(demo\)$/.test(c.name)));
+  const fig = (v, label) => `<div><b>${v}</b><span>${label}</span></div>`;
+  const rule = (title, text) => `<div class="ag-rule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg><div><b>${title}</b><span>${text}</span></div></div>`;
+  const LV2 = {no: 'not shared', ask: 'asks you', alone: 'answers alone'};
+  box.innerHTML = `<div class="ab-head ag-head"><svg viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg><div><h2>${esc(me.name)} <button class="small quiet" id="agrename2">Rename</button></h2>
+      <p><span class="dot ${me.paused ? 'you' : 'ok'}"></span> ${me.paused ? 'Paused: it answers no one' : 'On: it answers connected agents within your rules'}</p></div></div>
     ${me.name === 'Zetlyn' ? '<div class="box" style="max-width:none;margin:6px 0 10px">Other agents see yours as just “Zetlyn”. <b>Give it your name</b> (e.g. “Alex’s Zetlyn”), so the people you connect know whose agent asks. <button class="small" id="agnamenow">Name it</button></div>' : ''}
-    <div class="matter">
-      ${q('Protocol', esc(me.protocol))}
-      ${q('Model for drafts', me.model ? esc(me.model) + ' <span class="k">· runs on this computer</span>' : 'none set')}
-      ${q('Reachable', esc(me.reach))}
-      ${q('Its card', `<a href="${esc(me.card_url)}" target="_blank" rel="noopener">agent-card.json ↗</a> <span class="k">· signed</span>`)}
-      ${q('Key fingerprint', esc(me.fingerprint) + '<div class="k">Read it to people who connect yours.</div>')}
-      ${q('This week', `${n(x => x.direction === 'in')} request(s) in · ${n(x => x.direction === 'in' && x.state === 'answered')} answered · ${n(x => x.by === 'rule' || (x.direction === 'in' && x.by === 'you' && x.state === 'declined'))} not shared · ${n(x => x.direction === 'out')} asked by you`)}
+    <div class="ab-figs ag-week">${fig(n(x => x.direction === 'in'), 'requests in, this week')}${fig(n(x => x.direction === 'in' && x.state === 'answered'), 'answered')}${fig(n(x => x.by === 'rule' || (x.direction === 'in' && x.by === 'you' && x.state === 'declined')), 'not shared')}${fig(n(x => x.direction === 'out'), 'asked by you')}</div>
+    <div class="ab-grid">
+      <section class="ab-card"><h3>Its identity</h3>
+        <div class="ag-kv"><span>Model for drafts</span><b>${me.model ? esc(me.model) : 'none set'}</b></div>
+        <div class="ag-kv"><span>Reachable</span><b>${esc(me.reach)}</b></div>
+        <div class="ag-kv"><span>Protocol</span><b>${esc(me.protocol)}</b></div>
+        <div class="ag-kv"><span>Its card</span><b><a href="${esc(me.card_url)}" target="_blank" rel="noopener">agent-card.json ↗</a> <span class="k">signed</span></b></div>
+        <div class="ag-kv"><span>Key fingerprint</span><b><code>${esc(me.fingerprint)}</code></b></div>
+        <p class="ab-note">Read the fingerprint to people who connect yours: it shows them it is really your agent.</p></section>
+      <section class="ab-card"><h3>The rules it keeps</h3>
+        ${rule('Your consent first', 'Nothing leaves without it: you send each answer, or a standing consent you gave does.')}
+        ${rule('Standing consents', standing.length ? standing.join(' · ') + ` <span class="k">(each at most ${L.alone_per_week} times a week)</span>` : 'none: it asks you every time')}
+        ${rule('Who is heard', `only agents you connected, each request signed by their key, at most ${L.fresh_seconds / 60} minutes old and ${L.per_day} a day`)}
+        ${rule('What they may ask', d.purposes.map(p => esc(p.label)).join(' · ') + '; anything else is refused')}
+        ${rule('Checked before it goes', L.checks.map(esc).join(' · ') + `; at most ${L.answer_chars} characters`)}</section>
     </div>
-    <h3 class="seth">The rules it keeps</h3>
-    <div class="arow2"><b style="min-width:200px">Consent</b><span>Nothing leaves without your consent first: you send each answer, or a standing consent you gave does.</span></div>
-    <div class="arow2"><b style="min-width:200px">Standing consents</b><span>${standing.length ? standing.join(' · ') + `<div class="k">Each answers alone at most ${L.alone_per_week} times a week per agent and purpose; answers add up, so beyond that Zetlyn asks you.</div>` : 'None: every answer waits for you.'}</span></div>
-    <div class="arow2"><b style="min-width:200px">Who is heard</b><span>Only agents you connected; each request signed by their pinned key, at most ${L.fresh_seconds / 60} minutes old; at most ${L.per_day} requests a day per agent.</span></div>
-    <div class="arow2"><b style="min-width:200px">What they may ask</b><span>${d.purposes.map(p => esc(p.label)).join(' · ')}; anything else is refused. Free questions are always yours.</span></div>
-    <div class="arow2"><b style="min-width:200px">What an answer is made of</b><span>Gift ideas: only interests you confirmed, nothing sensitive. Free times: worked out in code from busy times, never a title.</span></div>
-    <div class="arow2"><b style="min-width:200px">Checked before it goes</b><span>${L.checks.map(esc).join(' · ')}; at most ${L.answer_chars} characters.</span></div>
-    <h3 class="seth">Connected agents <span class="k" style="font-weight:400">· ${d.contacts.filter(c => !c.revoked).length}</span></h3>
-    ${d.contacts.filter(c => !(c.revoked && / \(demo\)$/.test(c.name))).map(c => `<a class="setrow line" href="/settings/agents/${esc(c.id)}" data-go="/settings/agents/${esc(c.id)}"><span class="dot ${c.revoked ? '' : 'ok'}"></span><b>${esc(c.name)}</b><span class="k fact">${c.revoked ? 'disconnected' : esc(c.relationship) + ' · ' + d.purposes.map(p => `${p.label[0].toLowerCase() + p.label.slice(1)}: ${({no: 'not shared', ask: 'asks you', alone: 'alone'})[c.rules[p.id]] || 'not shared'}`).join(' · ')}</span><span class="chev">›</span></a>`).join('') || '<p class="k">None yet.</p>'}
-    <p class="acts" style="margin:8px 0 0"><button class="small quiet" data-go="/settings/agents/new">+ Connect an agent</button><button class="small quiet" data-go="/activity?who=agents">In Activity</button></p>
-    <h3 class="seth">History <span class="k" style="font-weight:400">· ${d.exchanges.length}</span></h3>
-    ${d.exchanges.map(row).join('') || '<p class="k">Nothing has passed yet.</p>'}
+    <h3 class="tl-h">Connected agents <span class="k" style="font-weight:400">· ${d.contacts.filter(c => !c.revoked).length}</span></h3>
+    <div class="ar-grid">${live.map(c => `<a class="ab-card pt-card" href="/settings/agents/${esc(c.id)}" data-go="/settings/agents/${esc(c.id)}">
+        <div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/></svg><div><b class="ar-name">${esc(c.name)}</b><span class="k">${c.revoked ? 'disconnected' : esc(c.relationship || '')}</span></div><span class="chev" aria-hidden="true">›</span></div>
+        ${c.revoked ? '' : `<div class="ag-purposes">${d.purposes.map(p => `<span class="ag-p ag-${esc(c.rules[p.id] || 'no')}">${esc(p.label)}: ${esc(LV2[c.rules[p.id]] || 'not shared')}</span>`).join('')}</div>`}</a>`).join('')}
+      <button class="ar-add" type="button" data-go="/settings/agents/new"><b>+ Connect an agent</b><span>A friend's or a company's agent: you check its key, then decide per purpose what it may ask.</span></button></div>
+    <h3 class="tl-h">History <span class="k" style="font-weight:400">· ${d.exchanges.length}</span> <a class="ag-act" href="/activity?who=agents" data-go="/activity?who=agents">In Activity ›</a></h3>
+    ${d.exchanges.length ? `<div class="ab-card ag-hist">${d.exchanges.map(row).join('')}</div>` : '<p class="k">Nothing has passed yet.</p>'}
     <p class="k" style="margin-top:10px">Every message in and out is in the signed log; questions and answers are sealed. A surprise's content stays out of lists; open it to see.</p>`;
   if ($('agnamenow')) $('agnamenow').onclick = () => $('agrename2').click();
   $('agrename2').onclick = async () => { const nn = prompt("Your agent's name, as others see it:", me.name); if (!nn) return; try { await post('/api/agents/name', {name: nn}); } catch (err) { say(err.message); } myAgent(); };

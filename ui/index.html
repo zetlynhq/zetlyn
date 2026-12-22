@@ -385,12 +385,21 @@ header{transition:opacity .5s}
 .fr-cform select,.fr-cform input{width:min(420px,100%)}
 .fr-consent{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start;padding:10px 12px;border:1px solid var(--signal);background:var(--wash);font-size:14px;cursor:pointer}
 .fr-consent input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--signal)}
-.fr-abil{width:min(720px,100%);margin:22px auto 0;display:grid;gap:10px;text-align:left}
-.fr-arow{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:start;border:1px solid var(--line);background:var(--card);padding:14px 16px;cursor:pointer}
-.fr-arow:has(input:checked){border-color:var(--ink)}
-.fr-arow input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--signal)}
-.fr-arow b{font-size:16px}.fr-arow .d{display:block;font-size:14px;color:var(--ink-2);margin-top:4px}
-.fr-arow .when{margin-left:6px;font-size:12px;padding:1px 7px;border:1px solid var(--good);color:var(--good)}
+.fr-abil{width:min(760px,100%);margin:22px auto 0;display:grid;gap:12px;text-align:left}
+.fr-acard{border:1px solid var(--ink);background:var(--card);padding:14px 16px 12px}
+.fr-ahead{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.fr-ahead b{font-size:17px}.fr-ahead .fr-ok,.fr-ahead .err{font-size:14px}
+.fr-ex{margin:10px 0 0;font-size:14.5px}
+.fr-exq{margin-bottom:8px}
+.fr-excols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media(max-width:600px){.fr-excols{grid-template-columns:minmax(0,1fr)}}
+.fr-excols>div{border:1px solid var(--line);padding:8px 10px;background:var(--paper)}
+.fr-excols span.k{display:block;font-size:12.5px;margin-bottom:3px}
+.fr-excols .no{color:var(--ink-2);font-style:italic}
+.fr-excols .yes{border-color:var(--good)}
+.fr-ex s{text-decoration-color:var(--bad);text-decoration-thickness:2px;color:var(--bad)}
+.fr-ex u{text-decoration-color:var(--good);text-decoration-thickness:2px;color:var(--good);text-underline-offset:3px}
+.fr-scanimg{aspect-ratio:900/330;background:url(/sample-scan.png) no-repeat;background-size:100% auto;background-position:0 6%;border:1px solid var(--line);filter:grayscale(1)}
+.fr-why{margin:10px 0 0;font-size:14px;color:var(--ink-2)}
 .fr-checklist{width:min(720px,100%);margin:22px auto 0;display:grid;gap:8px;text-align:left}
 .fr-crow{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;align-items:start;border:1px solid var(--line);background:var(--card);padding:12px 14px}
 .fr-crow i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;color:#fff;background:var(--line-2)}
@@ -1399,48 +1408,70 @@ function frModelPanel(box, d, m, again) {
   if (m.pulling) frLater(async () => { let d2; try { d2 = await get('/api/model'); } catch { return; } if (box.isConnected) frModelPanel(box, d2, frChosen(d2), again); }, 1000);
 }
 
-/// 4. More abilities: three optional models, each with a switch; downloads run in the background.
+/// 4. Abilities: three models that belong to Zetlyn (founder, 2026-12-22: not optional). They
+/// download as soon as the step opens; each shows, with a small example, what it does and why.
 const ABILITIES = [
-  ['search', 'Search by meaning', 'Finds things by what they mean, not only by their words: “remote maintenance” finds the tool you fix Mum’s laptop with.', 'about 490 MB', true],
-  ['ocr', 'Text recognition', 'Reads scans and photos of letters and bills, in German and 31 other Latin-script languages.', '13 MB', true],
-  ['spell', 'Spelling helper', 'A small model that corrects typos before Zetlyn reads what you wrote. Only spelling, grammar and punctuation.', 'about 640 MB', false],
+  ['search', 'Search by meaning', 'about 490 MB',
+   `<div class="fr-exq"><span class="k">You ask</span> <b>“remote maintenance”</b></div>
+    <div class="fr-excols"><div class="no"><span class="k">By words only</span>nothing found</div>
+    <div class="yes"><span class="k">By meaning</span>“The tool we use to fix Mum’s laptop from afar is called FarHand.”</div></div>`,
+   'Without it, Zetlyn finds only the exact words you used.'],
+  ['ocr', 'Text recognition', '13 MB',
+   `<div class="fr-excols"><div><span class="k">A scanned bill</span><div class="fr-scanimg" role="img" aria-label="A made-up scanned bill"></div></div>
+    <div class="yes"><span class="k">What Zetlyn reads</span>Example Energy Ltd · Total €84.20 · due 15 January 2027</div></div>`,
+   'Without it, scanned letters and photos of bills stay unread.'],
+  ['spell', 'Spelling helper', 'about 640 MB',
+   `<div class="fr-excols"><div><span class="k">You write</span>“<s>Plese</s> call me back <s>tomorow</s> morning.”</div>
+    <div class="yes"><span class="k">Zetlyn reads</span>“<u>Please</u> call me back <u>tomorrow</u> morning.”</div></div>`,
+   'A typo shouldn’t make Zetlyn misunderstand you. It corrects only spelling, grammar and punctuation.'],
 ];
 async function abilityStates() {
-  const [se, oc, no] = await Promise.all([get('/api/search/model'), get('/api/ocr'), get('/api/normalize')]);
+  const [se, oc, no, dm] = await Promise.all([get('/api/search/model'), get('/api/ocr'), get('/api/normalize'), get('/api/model')]);
+  const p = dm.pull || {}, mine = p.model === no.model;
   return {
-    search: {here: ['ready', 'downloaded'].includes(se.state), busy: ['downloading', 'loading'].includes(se.state), failed: (se.state || '').startsWith('failed') ? se.state : ''},
-    ocr: {here: oc.state === 'downloaded', busy: oc.state === 'downloading', failed: ''},
-    spell: {here: no.downloaded && no.on, downloaded: no.downloaded, on: no.on, busy: false, failed: '', model: no.model},
+    search: {here: ['ready', 'downloaded'].includes(se.state), busy: ['downloading', 'loading'].includes(se.state), pct: se.bytes_total ? Math.min(99, Math.round((se.bytes || 0) / se.bytes_total * 100)) : 0, failed: (se.state || '').startsWith('failed') ? se.state : ''},
+    ocr: {here: oc.state === 'downloaded', busy: oc.state === 'downloading', pct: 0, failed: ''},
+    spell: {here: no.downloaded && no.on, downloaded: no.downloaded, on: no.on, busy: mine && p.running, pct: mine && p.total ? Math.round(p.completed / p.total * 100) : 0, failed: mine && p.error && p.error !== 'stopped' ? p.error : '', model: no.model, other: p.running && !mine},
   };
+}
+/// Starts what is not here yet (the spelling helper waits while another model downloads).
+async function abilitiesGet(st) {
+  try {
+    if (!st.search.here && !st.search.busy) await post('/api/search/model/download');
+    if (!st.ocr.here && !st.ocr.busy) await post('/api/ocr/download');
+    if (!st.spell.downloaded && !st.spell.busy && !st.spell.other) await frPull(st.spell.model);
+    if (st.spell.downloaded && !st.spell.on) await post('/api/normalize', {on: true});
+  } catch (e) { say(e.message); }
 }
 async function frAbilities(d, m, bar) {
   const b = $('setup-body');
   let st;
   try { st = await abilityStates(); } catch (e) { b.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  setupState.abil = setupState.abil || Object.fromEntries(ABILITIES.map(a => [a[0], st[a[0]].here || a[4]]));
-  b.innerHTML = `<div class="fr" id="frabil">${bar}<h1>More abilities</h1><p class="sub">Optional. Each runs on this computer too, and downloads while you go on.</p>
-    <div class="fr-abil">${ABILITIES.map(([k, name, what, size, rec]) => `<label class="fr-arow"><input type="checkbox" data-ab="${k}" ${setupState.abil[k] ? 'checked' : ''} ${st[k].here ? 'disabled' : ''}>
-      <span><b>${esc(name)}</b>${rec ? ' <span class="when">recommended</span>' : ''}<span class="k"> · ${st[k].here ? 'here ✓' : esc(size)}</span><span class="d">${esc(what)}</span></span></label>`).join('')}</div>
-    <p class="acts" style="justify-content:center;margin-top:22px">${frBack()}<button class="big" type="button" id="frabnext">Next: check everything</button></p>
-    <p class="small">You can change these any time in Settings → Models.</p></div>`;
-  b.querySelectorAll('[data-ab]').forEach(x => x.onchange = () => { setupState.abil[x.dataset.ab] = x.checked; });
-  $('frabnext').onclick = async () => {
-    $('frabnext').disabled = true;
-    const a = setupState.abil;
-    try {
-      if (a.search && !st.search.here && !st.search.busy) await post('/api/search/model/download');
-      if (a.ocr && !st.ocr.here && !st.ocr.busy) await post('/api/ocr/download');
-      // The spelling helper uses the same download as the language model: it starts in the check
-      // once the language model is here.
-    } catch (e) { say(e.message); }
-    go('/setup/check');
+  b.innerHTML = `<div class="fr" id="frabil">${bar}<h1>Three abilities</h1><p class="sub">They belong to Zetlyn and run on this computer too. They download now, while you look.</p>
+    <div class="fr-abil">${ABILITIES.map(([k, name, size, ex, why]) => `<div class="fr-acard"><div class="fr-ahead"><b>${esc(name)}</b><span class="k" id="frab-${k}"></span></div>
+      <div class="fr-ex">${ex}</div><p class="fr-why">${esc(why)}</p></div>`).join('')}</div>
+    <p class="acts" style="justify-content:center;margin-top:22px">${frBack()}<button class="big" type="button" data-go="/setup/check">Next: check everything</button></p>
+    <p class="small">The check waits for what is still downloading.</p></div>`;
+  const show = s => ABILITIES.forEach(([k, , size]) => {
+    const x = s[k], el = $('frab-' + k); if (!el) return;
+    el.className = x.here ? 'fr-ok' : x.failed ? 'err' : 'k';
+    el.textContent = x.here ? 'here ✓' : x.failed ? 'stopped: ' + x.failed : x.busy ? `downloading${x.pct ? ` · ${x.pct}%` : '…'}` : k === 'spell' && x.other ? 'waits for the language model' : `${size}, once`;
+  });
+  show(st);
+  await abilitiesGet(st);
+  const tick = async () => {
+    if (!$('frabil')) return;
+    let s2; try { s2 = await abilityStates(); } catch { return frLater(tick, 2000); }
+    show(s2);
+    if (!(s2.search.here && s2.ocr.here && s2.spell.here)) { await abilitiesGet(s2); frLater(tick, 1500); }
   };
+  frLater(tick, 800);
 }
 
 /// 5. Check: the language model reads the sample bill, then each ability shows it works.
 const SPELL_TEST = ['Plese call me back tomorow morning.', 'Please call me back tomorrow morning.'];
 async function frCheck(d, m, bar) {
-  const a = setupState.abil || {search: true, ocr: true, spell: false};
+  const a = {search: true, ocr: true, spell: true};
   setupState.check = setupState.check || {};
   const rows = [['search', 'Search by meaning'], ['ocr', 'Text recognition'], ['spell', 'Spelling helper']].filter(([k]) => a[k]);
   $('setup-body').innerHTML = `<div class="fr" id="frcheck">${bar}<h1>Let’s check everything.</h1><p class="sub">Here is a bill. Watch ${esc(m.name)} read it, on this computer.</p>

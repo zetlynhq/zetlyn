@@ -40,6 +40,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/autostart", get(autostart_get).post(autostart_set))
         .route("/api/restart", post(restart))
         .route("/mark.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], MARK) }))
+        .route("/sample-scan.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], SAMPLE_SCAN) }))
         .route("/licenses", get(|| async { ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "max-age=3600")], LICENSES) }))
         .route("/favicon.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], FAVICON) }))
         // Every view of the app has its own path (/settings, /mandates/<id>/documents, …); the

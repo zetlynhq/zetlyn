@@ -633,6 +633,13 @@ exist); it is now sorted out. Checked: 94 unit tests (a fake IMAP server records
 and `tests/connections-e2e.py`, 15 checks against a fake server and link with made-up mail.
 Not checked: a real Gmail or iCloud account (needs the founder's app password).
 
+**Three abilities, not optional** (2026-12-22, founder): search by meaning, text recognition and the
+spelling helper belong to Zetlyn. The setup's step downloads all three as it opens (the spelling
+helper waits while another model downloads) and shows, for each, a small example of what it does
+and why: "remote maintenance" found by meaning where words find nothing; the made-up scanned bill
+and what Zetlyn reads from it (`/sample-scan.png`); "Plese … tomorow" corrected. The check tests all
+three.
+
 **Models: nothing weaker than Qwen3 8B, as tabs** (2026-12-22, founder: "too many models; Qwen3 8B is
 the standard"). The built-in Gemma 3 4B is gone. Ollama's models are offered only when at least as
 strong: Qwen3 from 8B parameters, any other model from 12B (a model named for its effective size,

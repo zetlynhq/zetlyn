@@ -23,7 +23,7 @@ pub struct Kernel {
 }
 
 /// `ZETLYN_KERNEL`, else `kernable` next to this executable, else `kernable` from the PATH.
-fn binary() -> String {
+pub fn binary() -> String {
     if let Ok(path) = std::env::var("ZETLYN_KERNEL") {
         return path;
     }

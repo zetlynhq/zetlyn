@@ -361,6 +361,36 @@ header{transition:opacity .5s}
 .fr-hello{opacity:0;transform:translateY(8px);transition:opacity .5s,transform .5s;margin-top:30px}
 .fr-hello.on{opacity:1;transform:none}
 .fr-hello .acts{justify-content:center;margin-top:22px}
+/* Settings → About, in cards */
+.ab-head{display:flex;gap:18px;align-items:center;margin:4px 0 22px}
+.ab-head svg{width:64px;height:64px;flex:none}
+.ab-head h2{margin:0;font-size:clamp(26px,3vw,34px);letter-spacing:-.035em;line-height:1.1}
+.ab-head h2 span{font-size:14px;font-weight:600;color:var(--signal);letter-spacing:0;border:1px solid var(--signal);padding:2px 8px;vertical-align:middle;margin-left:6px}
+.ab-head p{margin:4px 0 0;color:var(--ink-2)}
+.ab-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:900px){.ab-grid{grid-template-columns:minmax(0,1fr)}}
+.ab-card{background:var(--card);border:1px solid var(--ink);box-shadow:6px 6px 0 var(--line);padding:16px 18px}
+.ab-card h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--ink-2);text-transform:none;letter-spacing:0}
+.ab-row{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.ab-row:first-of-type{border-top:0}
+.ab-row i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;color:#fff;background:var(--line-2)}
+.ab-row i.ok{background:var(--good)}
+.ab-row b{display:block;font-size:15px}.ab-row span{font-size:13.5px;color:var(--ink-2)}
+.ab-warn{font-style:normal;color:var(--signal);font-weight:600}
+.ab-figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;margin:6px 0}
+.ab-figs b{display:block;font-size:22px;letter-spacing:-.03em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ab-figs span{font-size:13px;color:var(--ink-2)}
+.ab-line{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.ab-line b{display:block;font-size:15px}.ab-line code{font-size:13px;color:var(--ink-2)}
+.ab-note{font-size:14px;color:var(--ink-2);margin:10px 0 6px}.ab-note b{color:var(--ink)}
+.ab-more{margin:8px 0 0;font-size:14px}
+.ab-cmd{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--paper);padding:6px 6px 6px 10px}
+.ab-cmd code{flex:1;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ab-card button{white-space:nowrap}
+.ab-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:6px 0 0}
+.ab-leaves{margin-top:12px;text-align:left}
+.ab-leaves>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:13px}
+.ab-leaves>summary::-webkit-details-marker{display:none}
+.ab-leaves .lvgrid{grid-template-columns:minmax(0,1fr)}
 /* the setup's steps */
 .fr-steps{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 8px;font-size:13px;color:var(--ink-2);margin:0 0 26px}
 .fr-steps a{color:var(--good);text-decoration:none}.fr-steps a:hover{text-decoration:underline}
@@ -3904,19 +3934,67 @@ async function dailyCard() {
   };
 }
 /// About Zetlyn: where its things are, its version.
+/// Settings → About (2026-12-22, founder: "terribly ugly, other information missing"): Zetlyn at a
+/// glance, in cards: the model and abilities, this computer, your data and what to back up, what
+/// runs, update and remove, open source and legal.
+const INSTALL_LINE = 'curl -fsSL https://zetlyn.com/install.sh | sh';
 async function aboutCard() {
-  let a = {};
-  try { a = await get('/api/about'); } catch {}
-  try { cloudNow(await get('/api/model')); } catch {}
-  $('aboutcard').innerHTML = `<div class="setrow line" style="cursor:default"><b>Zetlyn ${esc(a.version || '')}</b><span class="k fact">build ${esc(a.build || '')}</span>${a.kernel_ui ? `<a class="btn small quiet" href="${esc(a.kernel_ui)}" target="_blank" rel="noopener" title="kernable's own view of the log, processes and data (read-only, this computer only)">Kernel dashboard</a>` : ''}</div>
-    <div class="setrow line" style="cursor:default"><b>Working folder</b><span class="k fact"><code>${esc(a.folder || '')}</code></span></div>${a.installed ? `
-    <div class="setrow line" style="cursor:default"><b>Start at login</b><span class="k fact" id="autofact">${a.autostart ? 'On: Zetlyn starts when you log in to this computer.' : 'Off: Zetlyn starts when you open the Zetlyn app.'}</span><button class="small quiet" id="autosw">${a.autostart ? 'Switch off' : 'Switch on'}</button></div>
-    <div class="setrow line" style="cursor:default"><b>Restart Zetlyn</b><span class="k fact">For example after you gave it Full Disk Access. This page comes back by itself.</span><button class="small quiet" id="restartz">Restart</button></div>` : ''}
-    <details class="setmore" style="margin-top:10px"><summary class="k">What is in it, and what to back up</summary><div class="k" style="max-width:720px;margin-top:4px">data/ (events, vault, documents, search), blocks/, models/, .keys/. <b>Back up</b> <code>${esc(a.instance_key || '')}</code> together with data/: every other key comes from it. Never replace it.</div></details><div class="legal" style="text-align:left;margin:28px 0 0">${legalLine()}</div>`;
-  if ($('autosw')) $('autosw').onclick = async () => {
-    try { await post('/api/autostart', {on: !a.autostart}); } catch (e) { say(e.message); }
-    aboutCard();
-  };
+  let a = {}, d = null, st = null;
+  try { [a, d] = await Promise.all([get('/api/about'), get('/api/model')]); } catch {}
+  try { st = await abilityStates(); } catch {}
+  cloudNow(d);
+  const day = s => s ? new Date(s * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'}) : '';
+  const since = s => { if (!s) return ''; const t = new Date(s * 1000), today = new Date().toDateString() === t.toDateString(); return (today ? 'today, ' : day(s) + ', ') + t.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); };
+  const size = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round((b || 0) / 1e6)) + ' MB';
+  const home = p => String(p || '').replace(/^\/Users\/[^/]+/, '~');
+  const sp = d?.space, s = d?.status || {};
+  const cloud = sp && CLOUD[sp.provider];
+  const mname = sp ? ((s.builtin?.models || []).find(x => x.id === sp.model)?.name || sp.model.replace(/^[a-z]+\//, '')) : 'none yet';
+  const row = (ok, name, text, act = '') => `<div class="ab-row"><i class="${ok ? 'ok' : ''}">${ok ? '✓' : '–'}</i><div><b>${name}</b><span>${text}</span></div>${act}</div>`;
+  const reveal = (what, label = 'Show in Finder') => `<button class="small quiet" type="button" data-reveal="${what}">${label}</button>`;
+  const copy = (id, text) => `<div class="ab-cmd"><code id="${id}">${esc(text)}</code><button class="small quiet" type="button" data-copy="${id}">Copy</button></div>`;
+  const cards = [
+    ['Language model and abilities', `
+      ${row(!!sp, esc(mname), sp ? (cloud ? `<em class="ab-warn">in the cloud, ${esc(cloud)}: what Zetlyn reads goes there</em>` : `${sp.provider === 'builtin' ? 'built into Zetlyn' : 'through Ollama'} · ${esc(String(sp.tokens_per_second))} tokens per second`) : 'not set up', '<button class="small quiet" type="button" data-go="/settings/model">Change</button>')}
+      ${row(st?.search.here, 'Search by meaning', st?.search.here ? 'finds things by what they mean' : 'not here: searches by words')}
+      ${row(st?.ocr.here, 'Text recognition', st?.ocr.here ? 'reads scans and photos' : 'not here: scans stay unread')}
+      ${row(st?.spell.here, 'Spelling helper', st?.spell.here ? 'corrects typos first' : 'off')}
+      <p class="ab-more"><a href="/settings/models" data-go="/settings/models">Settings → Models</a></p>`],
+    ['This computer', `
+      <div class="ab-figs"><div><b>${esc(s.chip || '–')}</b><span>chip</span></div><div><b>${esc(String(s.memory_gb ?? '–'))} GB</b><span>memory</span></div><div><b>${esc(a.macos || '–')}</b><span>macOS</span></div><div><b>${esc(String(s.free_disk_gb ?? '–'))} GB</b><span>free</span></div></div>
+      ${s.memory_gb && s.memory_gb < 16 ? '<p class="ab-note">The language model works best with 16 GB of memory; here it may be slow.</p>' : ''}`],
+    ['Your data', `
+      <div class="ab-line"><div><b>Working folder</b><code>${esc(home(a.folder))}</code></div>${reveal('folder')}</div>
+      <div class="ab-figs"><div><b>${size(a.bytes?.data)}</b><span>your data</span></div><div><b>${size(a.bytes?.models)}</b><span>models${a.bytes?.models_linked ? ', plus Ollama’s copy' : ''}</span></div></div>
+      <p class="ab-note"><b>Back up these two</b>, together: the folder <code>data</code> and the key <code>instance.key</code>. Every other key comes from it; without it, the backup cannot be opened. Never replace it.</p>
+      <p class="acts" style="margin:8px 0 0">${reveal('data', 'Show data')}${reveal('key', 'Show the key')}</p>`],
+    ['Running', `
+      ${row(true, 'Zetlyn ' + esc(a.version || ''), 'running since ' + esc(since(a.started_at)))}
+      ${row(true, 'Kernel', `${esc(a.kernable || 'kernable')}${a.kernel_ui ? ` · <a href="${esc(a.kernel_ui)}" target="_blank" rel="noopener">its dashboard ↗</a>` : ''}`)}
+      ${a.installed ? row(a.autostart, 'Start at login', a.autostart ? 'on: starts when you log in' : 'off: starts when you open Zetlyn', `<button class="small quiet" type="button" id="autosw">${a.autostart ? 'Switch off' : 'Switch on'}</button>`)
+        + row(true, 'Restart', 'for example after you gave it Full Disk Access', '<button class="small quiet" type="button" id="restartz">Restart</button>') : ''}
+      ${a.log ? row(true, 'Log', 'what Zetlyn writes while it runs', reveal('log')) : ''}`],
+    ['Update and remove', a.installed ? `
+      <p class="ab-note" style="margin-top:0">Get the newest version: run this in Terminal. Your data stays.</p>${copy('abinstall', INSTALL_LINE)}
+      <p class="ab-note">Remove Zetlyn and its login item. Your data stays in the working folder.</p>${copy('abremove', INSTALL_LINE + ' -s uninstall')}` : `
+      <p class="ab-note" style="margin-top:0">This Zetlyn was built from its source. Update it there: <code>git pull</code>, then <code>cargo build --release</code>.</p>
+      <p class="ab-note">To install it as an app instead:</p>${copy('abinstall', INSTALL_LINE)}`],
+    ['Open source and legal', `
+      <p class="ab-note" style="margin-top:0">Zetlyn is open source: MIT licence, no warranty. Built on kernable and llama.cpp.</p>
+      <p class="ab-links"><a href="/licenses" target="_blank" rel="noopener">Open-source licences</a><a href="https://github.com/zetlynhq/zetlyn" target="_blank" rel="noopener">Source on GitHub</a><a href="https://github.com/zetlynhq/zetlyn/issues" target="_blank" rel="noopener">Report a problem</a><a href="https://zetlyn.com/legal" target="_blank" rel="noopener">Legal notice</a><a href="https://zetlyn.com/privacy" target="_blank" rel="noopener">Privacy</a></p>
+      <details class="leaves ab-leaves"><summary>What leaves this computer</summary>${leavesBox()}</details>`],
+  ];
+  $('aboutcard').innerHTML = `<div class="ab">
+    <div class="ab-head"><svg viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg><div><h2>Zetlyn ${esc(a.version || '')} <span>pre-alpha</span></h2><p>Your life, less work.${a.built_at ? ` · Built ${esc(day(a.built_at))}` : ''}</p></div></div>
+    <div class="ab-grid">${cards.map(([t, body]) => `<section class="ab-card"><h3>${t}</h3>${body}</section>`).join('')}</div></div>`;
+  const box = $('aboutcard');
+  box.querySelectorAll('[data-reveal]').forEach(x => x.onclick = async () => { try { await post('/api/about/reveal', {what: x.dataset.reveal}); } catch (e) { say(e.message); } });
+  box.querySelectorAll('[data-copy]').forEach(x => x.onclick = async () => {
+    const t = $(x.dataset.copy).textContent;
+    try { await navigator.clipboard.writeText(t); x.textContent = 'Copied'; setTimeout(() => { x.textContent = 'Copy'; }, 1500); }
+    catch { const r = document.createRange(); r.selectNodeContents($(x.dataset.copy)); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); say('Selected: press ⌘C to copy.'); }
+  });
+  if ($('autosw')) $('autosw').onclick = async () => { try { await post('/api/autostart', {on: !a.autostart}); } catch (e) { say(e.message); } aboutCard(); };
   if ($('restartz')) $('restartz').onclick = () => restartZetlyn();
 }
 /// Zetlyn as installed: macOS ends it and starts it again; the page waits and reloads.

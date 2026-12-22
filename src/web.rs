@@ -33,10 +33,12 @@ const FAVICON: &[u8] = include_bytes!("../assets/favicon.png");
 const LICENSES: &str = include_str!("../ui/licenses.html");
 
 pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
+    started();
     let app = Router::new()
         .route("/", get(page))
         .route("/api/build", get(|| async { Json(json!({ "build": build() })) }))
         .route("/api/about", get(about))
+        .route("/api/about/reveal", post(about_reveal))
         .route("/api/autostart", get(autostart_get).post(autostart_set))
         .route("/api/restart", post(restart))
         .route("/mark.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], MARK) }))
@@ -1699,17 +1701,66 @@ async fn proposal_discard(State(z): State<Zetlyn>, Path((cid, n)): Path<(String,
 pub static KERNEL_UI: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 /// What Zetlyn is and where its things are, for "About Zetlyn".
+/// When this Zetlyn started (seconds), for "Running since".
+static STARTED: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+fn started() -> i64 {
+    *STARTED.get_or_init(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0))
+}
+
+/// Bytes in a folder and below, links not followed (a model linked from Ollama counts as a link).
+fn folder_bytes(p: &std::path::Path) -> u64 {
+    let Ok(rd) = std::fs::read_dir(p) else { return 0 };
+    rd.flatten().map(|e| match e.path().symlink_metadata() {
+        Ok(m) if m.is_dir() => folder_bytes(&e.path()),
+        Ok(m) if m.is_file() => m.len(),
+        _ => 0,
+    }).sum()
+}
+
+/// The log of Zetlyn as installed (install.sh writes it there).
+fn log_file() -> Option<std::path::PathBuf> {
+    crate::install::agent()?;
+    let p = std::path::PathBuf::from(std::env::var("HOME").ok()?).join("Library/Logs/Zetlyn/zetlyn.log");
+    p.exists().then_some(p)
+}
+
 async fn about() -> ApiResult {
     let folder = std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default();
+    let out = |cmd: &str, args: &[&str]| std::process::Command::new(cmd).args(args).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    let (kernable, macos) = tokio::task::spawn_blocking(move || (out(&crate::kernel::binary(), &["--version"]), out("sw_vers", &["-productVersion"]))).await.unwrap_or_default();
+    let built = std::env::current_exe().ok().and_then(|e| e.metadata().ok()).and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64);
+    let base = std::path::PathBuf::from(&folder);
+    let (data, models) = tokio::task::spawn_blocking(move || (folder_bytes(&base.join("data")), folder_bytes(&base.join("models")))).await.unwrap_or_default();
+    let linked = std::fs::read_dir(std::path::Path::new(&folder).join("models/llm")).map(|r| r.flatten().any(|e| e.path().is_symlink())).unwrap_or(false);
     Ok(Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "build": build(),
+        "built_at": built,
+        "started_at": started(),
+        "kernable": kernable.split_whitespace().take(2).collect::<Vec<_>>().join(" "),
+        "macos": macos,
+        "bytes": { "data": data, "models": models, "models_linked": linked },
+        "log": log_file().map(|p| p.display().to_string()),
         "folder": folder,
         "instance_key": format!("{folder}/.keys/instance.key"),
         "kernel_ui": KERNEL_UI.get().cloned().unwrap_or_default(),
         "installed": crate::install::agent().is_some(),
         "autostart": crate::install::autostart()["on"],
     })))
+}
+
+/// Shows the working folder, the key or the log in Finder (`open -R`): it changes nothing.
+async fn about_reveal(Json(b): Json<Value>) -> ApiResult {
+    let folder = std::env::current_dir().map_err(fail)?;
+    let path = match b["what"].as_str() {
+        Some("folder") => folder,
+        Some("data") => folder.join("data"),
+        Some("key") => folder.join(".keys/instance.key"),
+        Some("log") => log_file().ok_or((StatusCode::NOT_FOUND, "no log file here".to_string()))?,
+        _ => return Err((StatusCode::BAD_REQUEST, "what: folder, data, key or log".into())),
+    };
+    tokio::process::Command::new("open").arg("-R").arg(&path).status().await.map_err(fail)?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// Start at login (Zetlyn as installed by install.sh): off unless switched on here.

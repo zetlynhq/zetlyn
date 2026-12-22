@@ -29,6 +29,8 @@ const INDEX: &str = include_str!("../ui/index.html");
 /// Zetlyn's mark and favicon, from the first zetlyn.com.
 const MARK: &[u8] = include_bytes!("../assets/mark.png");
 const FAVICON: &[u8] = include_bytes!("../assets/favicon.png");
+/// The open-source notices (scripts/notices.sh): every part Zetlyn is built from, with its licence.
+const LICENSES: &str = include_str!("../ui/licenses.html");
 
 pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
     let app = Router::new()
@@ -38,6 +40,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/autostart", get(autostart_get).post(autostart_set))
         .route("/api/restart", post(restart))
         .route("/mark.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], MARK) }))
+        .route("/licenses", get(|| async { ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "max-age=3600")], LICENSES) }))
         .route("/favicon.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], FAVICON) }))
         // Every view of the app has its own path (/settings, /mandates/<id>/documents, …); the
         // page reads it. Unknown /api/ paths stay 404.

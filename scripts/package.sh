@@ -1,7 +1,7 @@
 #!/bin/sh
 # Packs a built Zetlyn for install.sh: dist/zetlyn-<version>-aarch64-apple-darwin.tar.gz and
 # dist/SHA256SUMS. The archive holds zetlyn, the kernable it is built for (get-kernable.sh,
-# checked against kernable's checksums), the app icon and the license. Run after
+# checked against kernable's checksums), the app icon, the license and the open-source notices. Run after
 # `cargo build --release`, on an Apple Silicon Mac (the release workflow does the same).
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -13,6 +13,7 @@ name=zetlyn-$version-aarch64-apple-darwin
 
 rm -rf dist && mkdir -p "dist/$name"
 cp target/release/zetlyn LICENSE "dist/$name/"
+cp ui/licenses.html "dist/$name/THIRD-PARTY-NOTICES.html"
 ./get-kernable.sh "dist/$name"
 
 # The app icon from assets/mark.png.

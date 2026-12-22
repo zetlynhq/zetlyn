@@ -116,6 +116,7 @@ rm -rf "$APP.new"
 mkdir -p "$APP.new/Contents/MacOS" "$APP.new/Contents/Resources"
 cp "$src/zetlyn" "$src/kernable" "$APP.new/Contents/MacOS/"
 [ -f "$src/Zetlyn.icns" ] && cp "$src/Zetlyn.icns" "$APP.new/Contents/Resources/"
+for f in LICENSE THIRD-PARTY-NOTICES.html; do [ -f "$src/$f" ] && cp "$src/$f" "$APP.new/Contents/Resources/"; done
 cat > "$APP.new/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

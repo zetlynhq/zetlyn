@@ -425,6 +425,12 @@ header{transition:opacity .5s}
 .fr-tile svg{width:100%;height:110px}
 .fr-tile b{font-size:19px;letter-spacing:-.02em}
 .fr-tile span{font-size:14px;color:var(--ink-2)}
+/* who makes it, licences, and what leaves this computer (setup footer, Settings → About) */
+.legal{margin:48px auto 8px;text-align:center;font-size:13px;color:var(--ink-2);max-width:760px}
+.legal a{color:inherit}
+.legal details{margin-top:8px}.legal summary{cursor:pointer;display:inline}
+.legal ul{text-align:left;margin:10px auto 0;padding-left:18px;max-width:640px;font-size:14px}
+.legal li{margin:4px 0}
 @media (prefers-reduced-motion:reduce){.fr *,.fr *::before,.fr *::after,#frlogo,header{animation-duration:.001s!important;animation-iteration-count:1!important;animation-delay:0s!important;transition:none!important}}
 </style>
 </head>
@@ -437,6 +443,7 @@ header{transition:opacity .5s}
 <h1 id="setup-title">Welcome to Zetlyn</h1>
 <p class="lead" id="setup-lead">Zetlyn works with a model that runs on this computer, so nothing you hand over leaves it. Let's set it up together; it takes a few minutes.</p>
 <div id="setup-body"></div>
+<footer class="legal" id="setuplegal"></footer>
 </section>
 
 <section id="home" hidden>
@@ -901,6 +908,23 @@ function frClear() { frTimers.forEach(clearTimeout); frTimers = []; clearTimeout
 const frLater = (f, ms) => frTimers.push(setTimeout(() => { if (current.view === 'setup') f(); }, ms));
 function frBare(on) { $('setup-title').hidden = on; $('setup-lead').hidden = on; if (on) $('pagecrumbs').hidden = true; }
 
+/// A model's licence, linked to its text.
+const LICENSE_URL = {'Apache 2.0': 'https://www.apache.org/licenses/LICENSE-2.0', 'Gemma': 'https://ai.google.dev/gemma/terms'};
+const licenseLink = l => LICENSE_URL[l] ? `<a href="${LICENSE_URL[l]}" target="_blank" rel="noopener">${esc(l)} licence</a>` : esc(l || '');
+/// What leaves this computer, all of it (2026-12-22; checked against the code: Hugging Face for
+/// models, what you connect, the relay only for a public agent; no telemetry, no update check).
+const LEAVES = [
+  ['Language models, once', 'downloaded from Hugging Face (or taken from Ollama on this computer) and checked; later ones only when you ask for them.'],
+  ['What you connect', 'mail accounts, calendar links, and pages or feeds a mandate of yours reads. Zetlyn reads them; it sends nothing without your consent.'],
+  ['Your public agent', 'only if you publish one: questions reach it through the relay on zetlyn.com, sealed to this computer.'],
+  ['Agents you connect', 'only what you approve goes to them.'],
+  ['Nothing else', 'no telemetry, no update check. Updates come only when you run the install command again.'],
+];
+function legalLine() {
+  return `Zetlyn is open source: MIT licence, no warranty · <a href="/licenses" target="_blank" rel="noopener">Open-source licences</a> · <a href="https://zetlyn.com/legal" target="_blank" rel="noopener">Legal notice</a> · <a href="https://zetlyn.com/privacy" target="_blank" rel="noopener">Privacy</a>
+    <details><summary>What leaves this computer</summary><ul>${LEAVES.map(([t, d]) => `<li><b>${esc(t)}</b>: ${esc(d)}</li>`).join('')}</ul></details>`;
+}
+
 /// 1. Arrival: the logo draws itself while Zetlyn checks this computer, then says hello.
 async function frArrival() {
   frClear(); frBare(true);
@@ -916,7 +940,7 @@ async function frArrival() {
     ['Language model', m.present ? `${m.name} is here` : m.from_ollama ? 'in Ollama: I use that copy' : 'not here yet, I fetch it next', m.present ? 'ok' : 'todo'],
   ];
   const label = m.present ? 'Continue' : m.from_ollama ? 'Use it and show me how it works' : 'Get my language model and show me how it works';
-  const small = m.present ? '' : m.from_ollama ? 'Nothing to download: I check Ollama’s copy, Ollama stays as it is.' : `About ${gbNeed.toFixed(1)} GB, once. It runs here, on this computer. License: ${esc(m.license)}.`;
+  const small = (m.present ? '' : m.from_ollama ? 'Nothing to download: I check Ollama’s copy, Ollama stays as it is. ' : `About ${gbNeed.toFixed(1)} GB, once. It runs here, on this computer. `) + `${esc(m.name)}: ${licenseLink(m.license)}.`;
   document.body.classList.add('fr-arriving');
   b.innerHTML = `<div class="fr">
     <svg id="frlogo" viewBox="-8 -8 528 528" role="img" aria-label="The Zetlyn logo">
@@ -1117,6 +1141,7 @@ frTiles();
 
 async function setup(inSettings) {
   frClear(); frBare(false); document.body.classList.remove('fr-arriving');
+  $('setuplegal').innerHTML = legalLine();
   show('setup');
   $('setup-title').textContent = inSettings ? 'Change the model' : 'Welcome to Zetlyn';
   $('setup-lead').textContent = inSettings
@@ -1263,7 +1288,7 @@ function builtinStep(d, inSettings) {
   if (!m.present) {
     const enough = d.status.free_disk_gb >= m.size / 1e9 + 2;
     b.innerHTML = stepper(4) + `<div class="box"><b>Zetlyn recommends ${esc(m.name)}, built in.</b>
-      <p>${esc(chosen === bi.recommended ? bi.why : '')} It runs inside Zetlyn, on this computer: no other program, no account, no internet once it is here. License: ${esc(m.license)}.</p>
+      <p>${esc(chosen === bi.recommended ? bi.why : '')} It runs inside Zetlyn, on this computer: no other program, no account, no internet once it is here. ${licenseLink(m.license)}.</p>
       ${m.from_ollama
         ? `<p>Ollama already has this model on this computer. Zetlyn can use that file: nothing is downloaded, Ollama stays as it is.</p><p><button id="pull">Use the model from Ollama</button></p>`
         : `<p>The download is about ${(m.size / 1e9).toFixed(1)} GB, once. ${d.status.free_disk_gb} GB are free on this computer.</p>${enough ? '' : `<p class="err">That is tight: free some disk space first, or the download may fail.</p>`}<p><button id="pull">Download ${esc(m.name)}</button></p>`}
@@ -3630,7 +3655,7 @@ async function aboutCard() {
     <div class="setrow line" style="cursor:default"><b>Working folder</b><span class="k fact"><code>${esc(a.folder || '')}</code></span></div>${a.installed ? `
     <div class="setrow line" style="cursor:default"><b>Start at login</b><span class="k fact" id="autofact">${a.autostart ? 'On: Zetlyn starts when you log in to this computer.' : 'Off: Zetlyn starts when you open the Zetlyn app.'}</span><button class="small quiet" id="autosw">${a.autostart ? 'Switch off' : 'Switch on'}</button></div>
     <div class="setrow line" style="cursor:default"><b>Restart Zetlyn</b><span class="k fact">For example after you gave it Full Disk Access. This page comes back by itself.</span><button class="small quiet" id="restartz">Restart</button></div>` : ''}
-    <details class="setmore" style="margin-top:10px"><summary class="k">What is in it, and what to back up</summary><div class="k" style="max-width:720px;margin-top:4px">data/ (events, vault, documents, search), blocks/, models/, .keys/. <b>Back up</b> <code>${esc(a.instance_key || '')}</code> together with data/: every other key comes from it. Never replace it.</div></details>`;
+    <details class="setmore" style="margin-top:10px"><summary class="k">What is in it, and what to back up</summary><div class="k" style="max-width:720px;margin-top:4px">data/ (events, vault, documents, search), blocks/, models/, .keys/. <b>Back up</b> <code>${esc(a.instance_key || '')}</code> together with data/: every other key comes from it. Never replace it.</div></details><div class="legal" style="text-align:left;margin:28px 0 0">${legalLine()}</div>`;
   if ($('autosw')) $('autosw').onclick = async () => {
     try { await post('/api/autostart', {on: !a.autostart}); } catch (e) { say(e.message); }
     aboutCard();

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open-source licences · Zetlyn</title>
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#f2efe7,#11181d);--card:light-dark(#fbfaf6,#161e24);--ink:light-dark(#14202a,#e9e6de);--ink2:light-dark(#4f5b63,#97a2aa);--line:light-dark(#cfd1ca,#2b353c)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
+main{width:min(900px,calc(100% - 32px));margin:40px auto 60px}
+h1{font-size:clamp(30px,4vw,44px);letter-spacing:-.04em;line-height:1.05;margin:0 0 12px}
+h2{font-size:22px;letter-spacing:-.02em;margin:36px 0 8px}
+p{max-width:70ch}.k{color:var(--ink2);font-size:14px}
+ul.over{columns:2 260px;padding-left:18px}
+details{border-top:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;font-weight:600}
+pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);padding:14px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto}
+.used{font-size:14px;color:var(--ink2)}
+</style>
+</head>
+<body>
+<main>
+<h1>Open-source licences</h1>
+<p>Zetlyn is open source under the MIT licence, without warranty. It is built from the open-source parts below; their licences ask that their notices come with it. They are all used unchanged.</p>
+<p class="k">Generated with cargo-about from Zetlyn's Cargo.lock.</p>
+<h2>Zetlyn</h2>
+<pre>@@ZETLYN_LICENSE@@</pre>
+<h2>Also inside the program</h2>
+<details><summary>llama.cpp and ggml (the engine that runs the language model)</summary><pre>@@LLAMA_LICENSE@@</pre></details>
+<details><summary>kernable (the kernel Zetlyn runs on, shipped beside it)</summary><pre>@@KERNABLE_LICENSE@@</pre></details>
+<h2>Rust libraries</h2>
+<ul class="over">
+{{#each overview}}<li>{{name}}: {{count}}</li>
+{{/each}}</ul>
+{{#each licenses}}
+<details><summary>{{name}}</summary>
+<p class="used">Used by: {{#each used_by}}{{crate.name}} {{crate.version}}{{#unless @last}}, {{/unless}}{{/each}}</p>
+<pre>{{text}}</pre></details>
+{{/each}}
+</main>
+</body>
+</html>

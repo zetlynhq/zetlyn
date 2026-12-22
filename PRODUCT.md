@@ -633,6 +633,23 @@ exist); it is now sorted out. Checked: 94 unit tests (a fake IMAP server records
 and `tests/connections-e2e.py`, 15 checks against a fake server and link with made-up mail.
 Not checked: a real Gmail or iCloud account (needs the founder's app password).
 
+**Legal and licences** (2026-12-22, founder: "fehlt da nicht noch Impressum, Legal?"). The app needs
+no legal notice or privacy policy of its own (it runs on the user's computer; we receive nothing),
+but it links to zetlyn.com's. Done:
+- Under the setup and in Settings → About: "Zetlyn is open source: MIT licence, no warranty ·
+  Open-source licences · Legal notice · Privacy" and "What leaves this computer" (models from
+  Hugging Face; what you connect; the relay only for a public agent; agents you connect; nothing
+  else: no telemetry, no update check), checked against the code. A model's licence links to its
+  text (Apache 2.0, Gemma terms).
+- Open-source notices: `scripts/notices.sh` (cargo-about, `about.toml`, `about.hbs`) writes
+  `ui/licenses.html`: Zetlyn's licence, llama.cpp/ggml and kernable (MIT), and 171 licence texts of
+  the Rust libraries (all permissive; MPL-2.0 only for option-ext, unchanged). Zetlyn serves it at
+  `/licenses`; each release ships it as THIRD-PARTY-NOTICES.html (also in Zetlyn.app); the release
+  workflow fails if it is not current.
+- zetlyn.com/privacy gets a section on the relay (what it keeps, sealed, for how long, the abuse
+  counters in memory only, the browser's own storage on a profile page): drafted, waits for the
+  founder's approval before it goes live.
+
 **"This computer", not "this Mac"** (2026-12-22, founder; with Linux in view and as the website
 says it): the app and Zetlyn's messages say "this computer" wherever the statement is general
 (it stays on this computer, runs on this computer, GB free on this computer); "Mac" only where it

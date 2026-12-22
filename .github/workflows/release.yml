@@ -43,6 +43,15 @@ jobs:
       - name: Unit tests
         run: cargo test --release --locked
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.2
+
+      - name: The open-source notices are current
+        run: |
+          sh scripts/notices.sh
+          git diff --exit-code ui/licenses.html || { echo "ui/licenses.html is out of date: run scripts/notices.sh and commit it"; exit 1; }
+
       - name: Pack
         run: sh scripts/package.sh
 

@@ -48,12 +48,24 @@ pub struct GoogleCalendar {
 
 async fn get(token: &str, url: &str) -> Result<Value, String> {
     let r = client()?.get(url).bearer_auth(token).send().await.map_err(|_| "Google cannot be reached".to_string())?;
-    match r.status().as_u16() {
-        200..=299 => r.json().await.map_err(|e| e.to_string()),
-        401 => Err("Google no longer allows access: sign in again".into()),
-        403 => Err("Google does not allow reading this calendar".into()),
-        404 => Err("this calendar is no longer there".into()),
-        s => Err(format!("Google answered {s}")),
+    let st = r.status().as_u16();
+    if (200..300).contains(&st) {
+        return r.json().await.map_err(|e| e.to_string());
+    }
+    Err(status_note(st, &r.text().await.unwrap_or_default()))
+}
+
+/// What Google's refusal means, in words. A 403 is also how Google says "too many requests".
+fn status_note(status: u16, body: &str) -> String {
+    let v: Value = serde_json::from_str(body).unwrap_or_default();
+    let reason = v["error"]["errors"][0]["reason"].as_str().or(v["error"]["status"].as_str()).unwrap_or("");
+    match status {
+        401 => "Google no longer allows access: sign in again".into(),
+        429 => "Google asks Zetlyn to wait: it reads again in 15 minutes".into(),
+        403 if reason.contains("RateLimit") || reason.contains("rateLimit") || reason == "quotaExceeded" || reason == "RESOURCE_EXHAUSTED" => "Google asks Zetlyn to wait: it reads again in 15 minutes".into(),
+        403 => "Google does not allow reading this calendar".into(),
+        404 | 410 => "this calendar is no longer there".into(),
+        s => format!("Google answered {s}"),
     }
 }
 
@@ -251,6 +263,16 @@ mod tests {
         assert_eq!(rfc3339("2026-12-24T03:00:00.000-05:00"), Some(utc));
         assert_eq!(stamp(utc), "2026-12-24T08:00:00Z");
         assert_eq!(enc("family#x@group.calendar.google.com"), "family%23x%40group.calendar.google.com");
+    }
+
+    #[test]
+    fn a_refusal_is_said_in_words() {
+        let limit = r#"{"error":{"errors":[{"domain":"usageLimits","reason":"rateLimitExceeded"}],"code":403}}"#;
+        assert!(status_note(403, limit).contains("wait"));
+        assert!(status_note(403, r#"{"error":{"errors":[{"reason":"forbidden"}]}}"#).contains("does not allow"));
+        assert!(status_note(429, "").contains("wait"));
+        assert!(status_note(401, "").contains("sign in again"));
+        assert!(status_note(404, "").contains("no longer there"));
     }
 
     #[test]

@@ -2,6 +2,13 @@
 //! `models/` and `.keys/` (see `workspace`).
 #![recursion_limit = "256"]
 
+/// The version this build shows: Cargo.toml's, or the one it was built as
+/// (`ZETLYN_BUILD_VERSION`, e.g. `0.0.3-dev.c436b2f` for a local build of the next release).
+pub const VERSION: &str = match option_env!("ZETLYN_BUILD_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 mod banner;
 mod blockapps;
 mod blocks;
@@ -171,7 +178,7 @@ async fn start_screen(ws: &workspace::Workspace, kernel: &kernel::Kernel, z: &do
         .map(|out| String::from_utf8_lossy(&out.stdout).split_whitespace().take(2).collect::<Vec<_>>().join(" "))
         .unwrap_or_default();
     let mut lines = vec![
-        Line::Title("Zetlyn".into(), format!("{} · Your life, less work.", env!("CARGO_PKG_VERSION"))),
+        Line::Title("Zetlyn".into(), format!("{} · Your life, less work.", crate::VERSION)),
         Line::Blank,
         Line::Field("open", format!("http://{addr}")),
         Line::Field("folder", ws.root.display().to_string()),

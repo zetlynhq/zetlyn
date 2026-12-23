@@ -6,7 +6,8 @@
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+# The version built (ZETLYN_BUILD_VERSION, a local build of the next release), else Cargo.toml's.
+version=${ZETLYN_BUILD_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}
 name=zetlyn-$version-aarch64-apple-darwin
 [ -x target/release/zetlyn ] || { echo "package: build first (cargo build --release)" >&2; exit 1; }
 [ "$(lipo -archs target/release/zetlyn)" = arm64 ] || { echo "package: target/release/zetlyn is not for Apple Silicon" >&2; exit 1; }

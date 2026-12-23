@@ -493,7 +493,7 @@ fn unsigned_card(name: &str, endpoint: &str, public: bool) -> Value {
         "name": name,
         "description": description,
         "supportedInterfaces": [{ "url": endpoint, "protocolBinding": "JSONRPC", "protocolVersion": "1.0" }],
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::VERSION,
         "capabilities": { "streaming": false, "pushNotifications": false, "extensions": [{
             "uri": "https://zetlyn.com/a2a/signed-requests/v1",
             "description": "Every request carries X-Zetlyn-Agent-Key, X-Zetlyn-Agent-Time and X-Zetlyn-Agent-Signature (Ed25519 over \"<time>\\n<body>\", base64url). Only agents connected by their person are answered.",
@@ -1214,7 +1214,7 @@ pub fn demo_card(id: &str) -> Option<Value> {
         "name": format!("{} (demo)", f.name),
         "description": "A fictional friend's agent for Zetlyn's demo. It answers only its demo questions, and only your own agent.",
         "supportedInterfaces": [{ "url": format!("http://127.0.0.1:{}/demo/{}/a2a", me().port, f.id), "protocolBinding": "JSONRPC", "protocolVersion": "1.0" }],
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::VERSION,
         "capabilities": { "streaming": false, "pushNotifications": false, "extensions": [] },
         "defaultInputModes": ["application/json", "text/plain"],
         "defaultOutputModes": ["text/plain", "application/json"],

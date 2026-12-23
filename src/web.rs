@@ -1813,7 +1813,7 @@ async fn about() -> ApiResult {
     let (data, models) = tokio::task::spawn_blocking(move || (folder_bytes(&base.join("data")), folder_bytes(&base.join("models")))).await.unwrap_or_default();
     let linked = std::fs::read_dir(std::path::Path::new(&folder).join("models/llm")).map(|r| r.flatten().any(|e| e.path().is_symlink())).unwrap_or(false);
     Ok(Json(json!({
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::VERSION,
         "build": build(),
         "built_at": built,
         "started_at": started(),
@@ -1863,7 +1863,7 @@ fn build() -> &'static str {
     static BUILD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     BUILD.get_or_init(|| {
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-        format!("{}-{t}", env!("CARGO_PKG_VERSION"))
+        format!("{}-{t}", crate::VERSION)
     })
 }
 

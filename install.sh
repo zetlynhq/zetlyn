@@ -5,7 +5,7 @@
 #
 # - Puts Zetlyn.app (Zetlyn, kernable, nothing else) into /Applications, or ~/Applications if that
 #   is not writable: no administrator password.
-# - Makes the working folder ~/Zetlyn, where your data and models stay.
+# - Makes the working folder ~/zetlyn, where your data and models stay.
 # - Registers Zetlyn with macOS as your login item, off: it starts when you open the Zetlyn app,
 #   or at login once you switch that on in Settings → About.
 # - Starts Zetlyn and opens it in the browser; the setup there does the rest.
@@ -16,14 +16,17 @@
 # Settings (for testing): ZETLYN_VERSION (default: the latest release), ZETLYN_DOWNLOAD (where
 # the releases lie; default GitHub), ZETLYN_APP (the app's path), ZETLYN_FOLDER (the working
 # folder), ZETLYN_PORT, ZETLYN_KERNEL_UI, ZETLYN_LABEL (the login item's name), ZETLYN_OPEN=0
-# (do not open the browser), ZETLYN_MIN_MEMORY_GB (default 8; GitHub's test Mac has 7).
+# (do not open the browser), ZETLYN_MIN_MEMORY_GB (default 8; GitHub's test Mac has 7), ZETLYN_SIGN
+# (a signing identity on this Mac instead of ad hoc).
 set -eu
 
 REPO=https://github.com/zetlynhq/zetlyn
 DOWNLOAD=${ZETLYN_DOWNLOAD:-$REPO/releases/download}
 LABEL=${ZETLYN_LABEL:-com.zetlyn.zetlyn}
-FOLDER=${ZETLYN_FOLDER:-$HOME/Zetlyn}
+FOLDER=${ZETLYN_FOLDER:-$HOME/zetlyn}
 PORT=${ZETLYN_PORT:-7240}
+# Ad hoc unless a local signing identity is named (a build on this Mac keeps Full Disk Access).
+SIGN=${ZETLYN_SIGN:--}
 AGENT=$HOME/Library/LaunchAgents/$LABEL.plist
 LOGS=$HOME/Library/Logs/Zetlyn
 UID_=$(id -u)
@@ -137,8 +140,8 @@ cat > "$APP.new/Contents/Info.plist" <<PLIST
 PLIST
 # Signed on this Mac (ad hoc, no Apple account), so macOS knows the app by its name and can give
 # Full Disk Access to Zetlyn itself.
-codesign --force --sign - "$APP.new/Contents/MacOS/kernable" >/dev/null 2>&1 || true
-codesign --force --sign - "$APP.new" >/dev/null 2>&1 || fail "cannot sign the app on this Mac."
+codesign --force --sign "$SIGN" "$APP.new/Contents/MacOS/kernable" >/dev/null 2>&1 || true
+codesign --force --sign "$SIGN" "$APP.new" >/dev/null 2>&1 || fail "cannot sign the app on this Mac."
 mkdir -p "$(dirname "$APP")"
 rm -rf "$APP"
 mv "$APP.new" "$APP"

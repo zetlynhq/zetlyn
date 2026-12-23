@@ -59,7 +59,7 @@ impl Session {
         let stdin = child.stdin.take().ok_or("no stdin")?;
         let stdout = child.stdout.take().ok_or("no stdout")?;
         let mut s = Session { child, stdin, lines: BufReader::new(stdout).lines(), next: 1 };
-        s.request("initialize", json!({ "protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": { "name": "zetlyn", "version": env!("CARGO_PKG_VERSION") } }))
+        s.request("initialize", json!({ "protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": { "name": "zetlyn", "version": crate::VERSION } }))
             .await?;
         s.notify("notifications/initialized").await?;
         Ok(s)

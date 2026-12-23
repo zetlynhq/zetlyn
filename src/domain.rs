@@ -644,7 +644,7 @@ pub fn grants(name: &str) -> Vec<String> {
 pub async fn first_start(z: &Zetlyn) -> Result<u64, kernable::BoxError> {
     let space = Submit::new(WORLD, "space", PERSONAL, "CreateSpace").data(json!({ "name": "Personal", "kind": "personal" }));
     z.submit(space).await?;
-    let e = json!({ "at": now(), "version": env!("CARGO_PKG_VERSION") });
+    let e = json!({ "at": now(), "version": crate::VERSION });
     match z.submit(Submit::new(WORLD, "space", "default", "NoteStart").data(e)).await? {
         Outcome::Committed(events) => Ok(events.iter().map(|e| e.position).max().unwrap_or(0)),
         Outcome::Rejected(r) => Err(r.message.into()),

@@ -26,7 +26,7 @@ curl -fsSL https://zetlyn.com/install.sh | sh
 It downloads Zetlyn and the kernable it runs on (one archive of about 40 MB from this
 repository's releases, checked against its checksum) and puts them into `/Applications/Zetlyn.app`
 (or `~/Applications` without write access there; no administrator password). It makes the working
-folder `~/Zetlyn`, registers Zetlyn with macOS as a login item, starts it and opens it in your
+folder `~/zetlyn`, registers Zetlyn with macOS as a login item, starts it and opens it in your
 browser, where the setup gets the model (about 5 GB, once) and guides you through the first steps.
 After that you need no terminal:
 

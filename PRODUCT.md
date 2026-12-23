@@ -743,7 +743,7 @@ Apple Silicon only; start at login **off** by default, switched on in Settings â
 - `curl -fsSL https://zetlyn.com/install.sh | sh` (zetlyn.com redirects to the latest release's
   script): checks the Mac (Apple Silicon, macOS 13+, memory, 8 GB free), downloads one archive
   (Zetlyn and kernable, 38 MB) and checks it, makes `Zetlyn.app` (in /Applications, else
-  ~/Applications; signed ad hoc on the Mac, no Apple account), the working folder `~/Zetlyn` and
+  ~/Applications; signed ad hoc on the Mac, no Apple account), the working folder `~/zetlyn` and
   a login item (LaunchAgent, `RunAtLoad` off), starts Zetlyn and opens the setup in the browser.
   The same line updates (running work finishes first; data, key and the start-at-login choice
   stay); `sh -s uninstall` removes app and login item, never data.

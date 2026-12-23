@@ -153,6 +153,9 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/connections/{id}/check", post(connection_check))
         .route("/api/connections/imap-server", post(imap_server))
         .route("/api/connections/try", post(connection_try))
+        .route("/api/oauth/start", post(oauth_start))
+        .route("/api/oauth/{id}", get(oauth_status))
+        .route("/oauth/callback", get(oauth_callback))
         .route("/api/portraits", get(portraits))
         .route("/api/portraits/new", post(portrait_new))
         .route("/api/portraits/fetch", post(portrait_fetch))
@@ -1064,6 +1067,29 @@ async fn try_secret(c: &ConnectionSet, secret: &str) -> Result<String, String> {
         }
         _ => Ok(String::new()),
     }
+}
+
+#[derive(Deserialize)]
+struct OauthStart {
+    provider: String,
+    #[serde(default)]
+    hint: Option<String>,
+}
+
+/// Starts signing in with an account (OAuth): the page opens the provider's address in a new tab.
+async fn oauth_start(Json(o): Json<OauthStart>) -> ApiResult {
+    let (id, url) = crate::oauth::start(&o.provider, o.hint.as_deref()).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true, "id": id, "url": url })))
+}
+
+async fn oauth_status(Path(id): Path<String>) -> ApiResult {
+    let s = crate::oauth::status(&id).ok_or((StatusCode::NOT_FOUND, "this sign-in has expired: start it again".to_string()))?;
+    Ok(Json(serde_json::to_value(s).map_err(fail)?))
+}
+
+/// The provider sends the browser back here; the tab then shows whether it worked.
+async fn oauth_callback(Query(q): Query<std::collections::HashMap<String, String>>) -> Html<String> {
+    Html(crate::oauth::page(&crate::oauth::callback(&q).await))
 }
 
 /// Tries an IMAP login or a calendar link before anything is kept (the steps of a new connection).

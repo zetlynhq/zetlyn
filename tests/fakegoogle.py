@@ -1,0 +1,127 @@
+"""A stand-in for Google's sign-in and calendar addresses, on this Mac, with made-up data only.
+Zetlyn is pointed at it with ZETLYN_OAUTH_GOOGLE_BASE. It checks what Google checks (client,
+return address, the PKCE proof, one use per code) and records every request, so a test can say
+that Zetlyn only signed in and read.
+
+    from fakegoogle import FakeGoogle
+    g = FakeGoogle(7343).start()   # g.base, g.requests, g.revoked
+"""
+import base64, hashlib, http.server, json, secrets, threading, urllib.parse
+
+CLIENT = "test-client"
+ACCOUNT = "tester@example.com"
+# Made-up calendars and events (step 2 reads them).
+CALENDARS = [
+    {"id": "tester@example.com", "summary": "Tester", "primary": True, "accessRole": "owner"},
+    {"id": "family-made-up@group.calendar.google.com", "summary": "Family (made up)", "accessRole": "reader"},
+]
+
+
+class FakeGoogle:
+    def __init__(self, port):
+        self.port = port
+        self.base = f"http://127.0.0.1:{port}"
+        self.requests = []      # (method, path)
+        self.codes = {}         # code -> (challenge, redirect_uri, used)
+        self.refresh = {}       # refresh token -> revoked?
+        self.access = set()
+        self.revoked = []
+        self.events = {}        # calendar id -> [event]
+
+    def start(self):
+        fake = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def send(self, code, body=None, headers=()):
+                self.send_response(code)
+                for k, v in headers:
+                    self.send_header(k, v)
+                data = b"" if body is None else json.dumps(body).encode()
+                if body is not None:
+                    self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def form(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                return {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(n).decode()).items()}
+
+            def bearer_ok(self):
+                return self.headers.get("Authorization", "").removeprefix("Bearer ") in fake.access
+
+            def do_GET(self):
+                u = urllib.parse.urlparse(self.path)
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+                fake.requests.append(("GET", u.path))
+                if u.path == "/auth":
+                    # The person signs in and allows it at once (or not: login_hint deny@…).
+                    if q.get("client_id") != CLIENT or q.get("code_challenge_method") != "S256":
+                        return self.send(400, {"error": "invalid_request"})
+                    back = q["redirect_uri"]
+                    if q.get("login_hint") == "deny@example.com":
+                        to = back + "?" + urllib.parse.urlencode({"error": "access_denied", "state": q["state"]})
+                    else:
+                        code = secrets.token_urlsafe(12)
+                        fake.codes[code] = (q["code_challenge"], back, False)
+                        to = back + "?" + urllib.parse.urlencode({"code": code, "state": q["state"]})
+                    return self.send(302, headers=[("Location", to)])
+                if u.path == "/userinfo":
+                    return self.send(200, {"email": ACCOUNT}) if self.bearer_ok() else self.send(401, {"error": "invalid_token"})
+                if u.path == "/calendar/v3/users/me/calendarList":
+                    return self.send(200, {"items": CALENDARS}) if self.bearer_ok() else self.send(401, {"error": {"code": 401}})
+                if u.path.startswith("/calendar/v3/calendars/") and u.path.endswith("/events"):
+                    if not self.bearer_ok():
+                        return self.send(401, {"error": {"code": 401}})
+                    cal = urllib.parse.unquote(u.path.split("/")[4])
+                    return self.send(200, {"items": fake.events.get(cal, [])})
+                self.send(404, {"error": "not_found"})
+
+            def do_POST(self):
+                u = urllib.parse.urlparse(self.path)
+                fake.requests.append(("POST", u.path))
+                f = self.form()
+                if u.path == "/token":
+                    if f.get("client_id") != CLIENT:
+                        return self.send(401, {"error": "invalid_client"})
+                    if f.get("grant_type") == "authorization_code":
+                        c = fake.codes.get(f.get("code", ""))
+                        proof = base64.urlsafe_b64encode(hashlib.sha256(f.get("code_verifier", "").encode()).digest()).rstrip(b"=").decode()
+                        if not c or c[2] or c[0] != proof or c[1] != f.get("redirect_uri"):
+                            return self.send(400, {"error": "invalid_grant"})
+                        fake.codes[f["code"]] = (c[0], c[1], True)
+                        r, a = secrets.token_urlsafe(24), secrets.token_urlsafe(16)
+                        fake.refresh[r] = False
+                        fake.access.add(a)
+                        return self.send(200, {"access_token": a, "expires_in": 3599, "refresh_token": r, "token_type": "Bearer"})
+                    if f.get("grant_type") == "refresh_token":
+                        r = f.get("refresh_token", "")
+                        if r not in fake.refresh or fake.refresh[r]:
+                            return self.send(400, {"error": "invalid_grant"})
+                        a = secrets.token_urlsafe(16)
+                        fake.access.add(a)
+                        return self.send(200, {"access_token": a, "expires_in": 3599, "token_type": "Bearer"})
+                    return self.send(400, {"error": "unsupported_grant_type"})
+                if u.path == "/revoke":
+                    t = f.get("token", "")
+                    if t in fake.refresh:
+                        fake.refresh[t] = True
+                        fake.revoked.append(t)
+                        fake.access.clear()
+                        return self.send(200, {})
+                    return self.send(400, {"error": "invalid_token"})
+                self.send(404, {"error": "not_found"})
+
+        http.server.ThreadingHTTPServer.allow_reuse_address = True
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), H)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return self
+
+    def withdraw_all(self):
+        """The person removes Zetlyn's access in their Google account."""
+        for r in self.refresh:
+            self.refresh[r] = True
+        self.access.clear()

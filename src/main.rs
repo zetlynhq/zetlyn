@@ -36,6 +36,7 @@ mod model;
 mod needs;
 mod normalize;
 mod ocr;
+mod oauth;
 mod onboarding;
 mod pdftext;
 mod portrait;

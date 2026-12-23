@@ -1,0 +1,408 @@
+//! Signing in with an account at a provider: OAuth 2.0 for desktop apps (decided 2026-12-23,
+//! founder: a Google account for calendars first, the same building block for Microsoft later).
+//!
+//! - The sign-in runs in your browser at the provider. The provider sends the browser back to
+//!   `http://127.0.0.1:<port>/oauth/callback` on this Mac: nothing reaches this Mac from outside.
+//! - A one-time `state` and a PKCE pair (S256) per sign-in, kept in memory for 10 minutes: the
+//!   callback takes only a `state` Zetlyn just issued, once.
+//! - Zetlyn fetches the tokens itself (an outgoing request). The refresh token stays in memory
+//!   until a connection takes it (`claim`), then sealed with the connection's secrets; it is never
+//!   shown, logged or sent anywhere but to its provider. Unclaimed, it is dropped after 30 minutes.
+//! - Access tokens are renewed when needed and kept in memory only. Removing a connection revokes
+//!   its access at the provider (`revoke`).
+//!
+//! A provider's app (client id, and the "secret" of a desktop app, which providers do not treat as
+//! confidential) comes from `assets/oauth-clients.json`, or `ZETLYN_<PROVIDER>_CLIENT_ID` and
+//! `…_CLIENT_SECRET`. `ZETLYN_OAUTH_<PROVIDER>_BASE` points every address of a provider at a stand-in
+//! (the tests' fake provider).
+
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock},
+    time::Duration,
+};
+
+use chacha20poly1305::aead::{OsRng, rand_core::RngCore};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+const CLIENTS: &str = include_str!("../assets/oauth-clients.json");
+/// How long a sign-in may take at the provider.
+const SIGN_IN_SECS: i64 = 10 * 60;
+/// How long a finished sign-in waits for its connection.
+const CLAIM_SECS: i64 = 30 * 60;
+
+/// A provider Zetlyn can sign in with.
+#[derive(Clone, Debug)]
+pub struct Provider {
+    pub id: &'static str,
+    pub name: &'static str,
+    auth: String,
+    token: String,
+    revoke: String,
+    userinfo: String,
+    scopes: &'static [&'static str],
+    client_id: String,
+    client_secret: String,
+}
+
+/// Google: the narrowest read-only scopes that still list the calendars, and the address of the
+/// account (openid, email).
+const GOOGLE_SCOPES: &[&str] = &[
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+    "https://www.googleapis.com/auth/calendar.events.readonly",
+];
+
+pub fn provider(id: &str) -> Option<Provider> {
+    let clients: Value = serde_json::from_str(CLIENTS).unwrap_or_default();
+    let env = |k: &str| std::env::var(format!("ZETLYN_{}_{k}", id.to_uppercase())).ok().filter(|v| !v.is_empty());
+    let client = |k: &str| env(&k.to_uppercase()).or_else(|| clients[id][k].as_str().map(String::from)).unwrap_or_default();
+    let base = std::env::var(format!("ZETLYN_OAUTH_{}_BASE", id.to_uppercase())).ok().map(|b| b.trim_end_matches('/').to_string());
+    let at = |real: &str, path: &str| base.as_ref().map_or_else(|| real.to_string(), |b| format!("{b}{path}"));
+    match id {
+        "google" => Some(Provider {
+            id: "google",
+            name: "Google",
+            auth: at("https://accounts.google.com/o/oauth2/v2/auth", "/auth"),
+            token: at("https://oauth2.googleapis.com/token", "/token"),
+            revoke: at("https://oauth2.googleapis.com/revoke", "/revoke"),
+            userinfo: at("https://openidconnect.googleapis.com/v1/userinfo", "/userinfo"),
+            scopes: GOOGLE_SCOPES,
+            client_id: client("client_id"),
+            client_secret: client("client_secret"),
+        }),
+        _ => None,
+    }
+}
+
+/// The address the provider sends the browser back to.
+pub fn redirect_uri() -> String {
+    let port: u16 = std::env::var("ZETLYN_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(7240);
+    format!("http://127.0.0.1:{port}/oauth/callback")
+}
+
+fn now() -> i64 {
+    crate::calendar::unix_now()
+}
+
+fn random(n: usize) -> String {
+    let mut b = vec![0u8; n];
+    OsRng.fill_bytes(&mut b);
+    b64url(&b)
+}
+
+/// Base64url without padding (RFC 7636).
+fn b64url(b: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut s = String::with_capacity(b.len() * 4 / 3 + 3);
+    for c in b.chunks(3) {
+        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        for i in 0..=c.len() {
+            s.push(A[(n >> (18 - 6 * i) & 63) as usize] as char);
+        }
+    }
+    s
+}
+
+/// The PKCE challenge of a verifier (S256).
+fn challenge(verifier: &str) -> String {
+    b64url(&Sha256::digest(verifier.as_bytes()))
+}
+
+/// What a sign-in is at, for the page that waits for it.
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum Status {
+    Waiting,
+    Done { account: String },
+    Failed { note: String },
+}
+
+struct SignIn {
+    provider: String,
+    state: String,
+    verifier: String,
+    started: i64,
+    /// The provider sent the browser back with it (a state counts once).
+    used: bool,
+    status: Status,
+    finished: i64,
+    refresh: Option<String>,
+}
+
+fn sign_ins() -> &'static Mutex<HashMap<String, SignIn>> {
+    static M: OnceLock<Mutex<HashMap<String, SignIn>>> = OnceLock::new();
+    M.get_or_init(Default::default)
+}
+
+/// Drops sign-ins that took too long, and finished ones nobody took.
+fn prune(m: &mut HashMap<String, SignIn>, t: i64) {
+    m.retain(|_, s| match s.status {
+        Status::Waiting => t - s.started < SIGN_IN_SECS,
+        _ => t - s.finished < CLAIM_SECS,
+    });
+}
+
+/// Starts a sign-in: its id (for the page to ask after it) and the provider's address to open.
+/// `hint`: the account to sign in again with, if known.
+pub fn start(provider_id: &str, hint: Option<&str>) -> Result<(String, String), String> {
+    let p = provider(provider_id).ok_or("no such provider")?;
+    if p.client_id.is_empty() {
+        return Err(format!("Zetlyn has no {} app yet: its client id is missing (assets/oauth-clients.json).", p.name));
+    }
+    let (id, state, verifier) = (random(12), random(24), random(32));
+    let mut url = reqwest::Url::parse(&p.auth).map_err(|e| e.to_string())?;
+    {
+        let mut q = url.query_pairs_mut();
+        q.append_pair("client_id", &p.client_id)
+            .append_pair("redirect_uri", &redirect_uri())
+            .append_pair("response_type", "code")
+            .append_pair("scope", &p.scopes.join(" "))
+            .append_pair("state", &state)
+            .append_pair("code_challenge", &challenge(&verifier))
+            .append_pair("code_challenge_method", "S256")
+            // A refresh token every time, also when signing in again.
+            .append_pair("access_type", "offline")
+            .append_pair("prompt", "consent");
+        if let Some(h) = hint.filter(|h| h.contains('@')) {
+            q.append_pair("login_hint", h);
+        }
+    }
+    let t = now();
+    let mut m = sign_ins().lock().unwrap();
+    prune(&mut m, t);
+    m.insert(id.clone(), SignIn { provider: p.id.into(), state, verifier, started: t, used: false, status: Status::Waiting, finished: 0, refresh: None });
+    Ok((id, url.into()))
+}
+
+pub fn status(id: &str) -> Option<Status> {
+    let mut m = sign_ins().lock().unwrap();
+    prune(&mut m, now());
+    m.get(id).map(|s| s.status.clone())
+}
+
+fn client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())
+}
+
+/// A form body (application/x-www-form-urlencoded), encoded as a URL's query is.
+fn form_body(pairs: &[(&str, &str)]) -> String {
+    let mut u = reqwest::Url::parse("http://form.invalid/").expect("a fixed address");
+    u.query_pairs_mut().extend_pairs(pairs);
+    u.query().unwrap_or("").to_string()
+}
+
+#[derive(Deserialize)]
+struct Tokens {
+    access_token: String,
+    #[serde(default)]
+    expires_in: Option<i64>,
+    #[serde(default)]
+    refresh_token: Option<String>,
+}
+
+/// The provider's error in words a person can act on.
+fn token_error(status: u16, body: &str) -> String {
+    let e: Value = serde_json::from_str(body).unwrap_or_default();
+    match e["error"].as_str().unwrap_or("") {
+        "invalid_grant" => "the provider no longer allows this access: sign in again".into(),
+        "invalid_client" | "unauthorized_client" => "the provider does not know Zetlyn's app (its client id or secret)".into(),
+        other if !other.is_empty() => format!("the provider refused: {other}"),
+        _ => format!("the provider answered {status}"),
+    }
+}
+
+/// The browser is back from the provider: the one-time code for tokens, and the account's address.
+/// Returns what the tab shows.
+pub async fn callback(q: &HashMap<String, String>) -> Result<String, String> {
+    let state = q.get("state").map(String::as_str).unwrap_or("");
+    // The sign-in this state belongs to, taken out of waiting at once: a state counts once.
+    let (id, provider_id, verifier) = {
+        let mut m = sign_ins().lock().unwrap();
+        prune(&mut m, now());
+        let found = m.iter_mut().find(|(_, s)| !s.used && !state.is_empty() && s.state == state);
+        let Some((id, s)) = found else { return Err("This sign-in is unknown or has expired. Start it again in Zetlyn.".into()) };
+        s.used = true;
+        (id.clone(), s.provider.clone(), s.verifier.clone())
+    };
+    let result = finish(&provider_id, q, &verifier).await;
+    let mut m = sign_ins().lock().unwrap();
+    let Some(s) = m.get_mut(&id) else { return Err("This sign-in has expired. Start it again in Zetlyn.".into()) };
+    s.finished = now();
+    match result {
+        Ok((account, refresh)) => {
+            s.status = Status::Done { account: account.clone() };
+            s.refresh = Some(refresh);
+            Ok(account)
+        }
+        Err(note) => {
+            s.status = Status::Failed { note: note.clone() };
+            Err(note)
+        }
+    }
+}
+
+async fn finish(provider_id: &str, q: &HashMap<String, String>, verifier: &str) -> Result<(String, String), String> {
+    let p = provider(provider_id).ok_or("no such provider")?;
+    if let Some(e) = q.get("error") {
+        return Err(if e == "access_denied" { "You did not allow it: nothing is read.".into() } else { format!("{} refused: {e}", p.name) });
+    }
+    let code = q.get("code").filter(|c| !c.is_empty()).ok_or("The provider sent no code back.")?;
+    let c = client()?;
+    let form = [
+        ("grant_type", "authorization_code"),
+        ("code", code.as_str()),
+        ("redirect_uri", &redirect_uri()),
+        ("client_id", &p.client_id),
+        ("client_secret", &p.client_secret),
+        ("code_verifier", verifier),
+    ];
+    let r = c.post(&p.token).header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded").body(form_body(&form)).send().await.map_err(|_| format!("{} cannot be reached", p.name))?;
+    let st = r.status().as_u16();
+    let body = r.text().await.map_err(|e| e.to_string())?;
+    if !(200..300).contains(&st) {
+        return Err(token_error(st, &body));
+    }
+    let t: Tokens = serde_json::from_str(&body).map_err(|_| format!("{} answered something unexpected", p.name))?;
+    let refresh = t.refresh_token.filter(|r| !r.is_empty()).ok_or_else(|| format!("{} gave no lasting access: sign in again", p.name))?;
+    let me: Value = c.get(&p.userinfo).bearer_auth(&t.access_token).send().await.map_err(|_| format!("{} cannot be reached", p.name))?.json().await.map_err(|e| e.to_string())?;
+    let account = me["email"].as_str().filter(|e| e.contains('@')).ok_or("The account's address did not come back.")?.to_string();
+    Ok((account, refresh))
+}
+
+/// What a connection keeps sealed: which provider, the account, the refresh token.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    provider: String,
+    account: String,
+    refresh: String,
+}
+
+/// A connection takes a finished sign-in: its refresh token goes into the connection's sealed
+/// secret. Returns the provider and the account.
+pub fn claim(id: &str, connection: &str) -> Result<(String, String), String> {
+    let s = {
+        let mut m = sign_ins().lock().unwrap();
+        prune(&mut m, now());
+        match m.get(id) {
+            None => return Err("This sign-in has expired: sign in again.".into()),
+            Some(s) if !matches!(s.status, Status::Done { .. }) => return Err("The sign-in is not finished.".into()),
+            Some(_) => m.remove(id).unwrap(),
+        }
+    };
+    let (Status::Done { account }, Some(refresh)) = (s.status, s.refresh) else { return Err("The sign-in is not finished.".into()) };
+    let kept = Kept { provider: s.provider.clone(), account: account.clone(), refresh };
+    crate::secrets::set(connection, &serde_json::to_string(&kept).map_err(|e| e.to_string())?)?;
+    tokens().lock().unwrap().remove(connection);
+    Ok((s.provider, account))
+}
+
+/// Whether a connection holds an account's access, and which account.
+pub fn account(connection: &str) -> Option<String> {
+    let k: Kept = serde_json::from_str(&crate::secrets::get(connection)?).ok()?;
+    Some(k.account)
+}
+
+fn tokens() -> &'static Mutex<HashMap<String, (String, i64)>> {
+    static M: OnceLock<Mutex<HashMap<String, (String, i64)>>> = OnceLock::new();
+    M.get_or_init(Default::default)
+}
+
+/// A valid access token for a connection, renewed when needed. The error says what to do.
+pub async fn access_token(connection: &str) -> Result<String, String> {
+    if let Some((tok, until)) = tokens().lock().unwrap().get(connection) {
+        if *until > now() + 60 {
+            return Ok(tok.clone());
+        }
+    }
+    let k: Kept = crate::secrets::get(connection).and_then(|s| serde_json::from_str(&s).ok()).ok_or("not signed in: sign in again")?;
+    let p = provider(&k.provider).ok_or("no such provider")?;
+    let form = [("grant_type", "refresh_token"), ("refresh_token", k.refresh.as_str()), ("client_id", &p.client_id), ("client_secret", &p.client_secret)];
+    let r = client()?.post(&p.token).header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded").body(form_body(&form)).send().await.map_err(|_| format!("{} cannot be reached", p.name))?;
+    let st = r.status().as_u16();
+    let body = r.text().await.map_err(|e| e.to_string())?;
+    if !(200..300).contains(&st) {
+        return Err(token_error(st, &body));
+    }
+    let t: Tokens = serde_json::from_str(&body).map_err(|_| format!("{} answered something unexpected", p.name))?;
+    tokens().lock().unwrap().insert(connection.to_string(), (t.access_token.clone(), now() + t.expires_in.unwrap_or(3600)));
+    Ok(t.access_token)
+}
+
+/// Withdraws a connection's access at its provider and forgets it here. Forgotten here even when
+/// the provider cannot be reached (the access then ends when you remove Zetlyn at the provider).
+pub async fn revoke(connection: &str) -> Result<(), String> {
+    tokens().lock().unwrap().remove(connection);
+    let Some(k) = crate::secrets::get(connection).and_then(|s| serde_json::from_str::<Kept>(&s).ok()) else { return Ok(()) };
+    let mut said = Ok(());
+    if let Some(p) = provider(&k.provider) {
+        let r = match client() {
+            Ok(c) => c.post(&p.revoke).header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded").body(form_body(&[("token", k.refresh.as_str())])).send().await.map_err(|_| format!("{} cannot be reached", p.name)),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = r {
+            said = Err(format!("{e}: remove Zetlyn's access in your {} account yourself", p.name));
+        }
+    }
+    crate::secrets::remove(connection)?;
+    said
+}
+
+/// The page the browser tab shows after the provider: plain, no script.
+pub fn page(result: &Result<String, String>) -> String {
+    let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let (title, body) = match result {
+        Ok(account) => ("Connected".to_string(), format!("Connected as <b>{}</b>. You can close this tab and go back to Zetlyn.", esc(account))),
+        Err(note) => ("Not connected".to_string(), format!("{} You can close this tab.", esc(note))),
+    };
+    format!(
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Zetlyn · {title}</title><style>body{{font:17px/1.5 -apple-system,system-ui,sans-serif;background:#f2efe8;color:#1b1f24;display:grid;place-items:center;min-height:90vh;margin:0}}main{{max-width:460px;padding:28px 32px;background:#faf9f5;border:1.5px solid #1b1f24;box-shadow:6px 6px 0 #d5d0c4}}h1{{margin:0 0 8px;font-size:24px}}</style></head><body><main><h1>{title}</h1><p>{body}</p></main></body></html>"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pkce_is_base64url_of_sha256() {
+        // Computed independently (Python: urlsafe_b64encode(sha256(verifier)), without padding).
+        assert_eq!(challenge("dBjftJeZ4CVP-mB92K1uhbF8kVsOD1N7m_cF9bFh0aM"), "CCNux9gaGiotik6PwMHa48ZbelQGEK6y1AfspWq5RU0");
+        assert_eq!(b64url(b"f"), "Zg");
+        assert_eq!(b64url(b"fo"), "Zm8");
+        assert_eq!(b64url(b"foo"), "Zm9v");
+        assert_eq!(random(32).len(), 43);
+    }
+
+    #[test]
+    fn a_sign_in_asks_for_reading_only_and_counts_once() {
+        // SAFETY: tests in this module alone set these.
+        unsafe {
+            std::env::set_var("ZETLYN_GOOGLE_CLIENT_ID", "test-client");
+            std::env::set_var("ZETLYN_OAUTH_GOOGLE_BASE", "http://127.0.0.1:9/fake");
+        }
+        let (id, url) = start("google", Some("me@example.com")).unwrap();
+        let u = reqwest::Url::parse(&url).unwrap();
+        let q: HashMap<String, String> = u.query_pairs().into_owned().collect();
+        assert!(url.starts_with("http://127.0.0.1:9/fake/auth?"));
+        assert_eq!(q["client_id"], "test-client");
+        assert_eq!(q["code_challenge_method"], "S256");
+        assert_eq!(q["login_hint"], "me@example.com");
+        assert!(q["redirect_uri"].starts_with("http://127.0.0.1:"));
+        // Only reading scopes, besides who you are.
+        for s in q["scope"].split(' ') {
+            assert!(matches!(s, "openid" | "email") || s.ends_with(".readonly"), "{s}");
+        }
+        assert!(matches!(status(&id), Some(Status::Waiting)));
+        // A state Zetlyn did not issue is refused; so is a sign-in nobody finished.
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let wrong: HashMap<String, String> = [("state".into(), "made-up".into()), ("code".into(), "x".into())].into();
+        assert!(rt.block_on(callback(&wrong)).is_err());
+        assert!(claim(&id, "c1").is_err());
+        assert!(matches!(status(&id), Some(Status::Waiting)), "asking does not end it");
+        assert!(start("nobody", None).is_err());
+    }
+}

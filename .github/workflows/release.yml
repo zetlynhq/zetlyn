@@ -15,6 +15,11 @@ permissions:
 jobs:
   macos-arm64:
     runs-on: macos-15
+    # Zetlyn's Google app, built in (build.rs); for every step, so a later build (the tests) does
+    # not build it out again. Empty if the secrets are not set.
+    env:
+      ZETLYN_GOOGLE_CLIENT_ID: ${{ secrets.ZETLYN_GOOGLE_CLIENT_ID }}
+      ZETLYN_GOOGLE_CLIENT_SECRET: ${{ secrets.ZETLYN_GOOGLE_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
 

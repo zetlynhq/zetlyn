@@ -12,9 +12,11 @@
 //!   its access at the provider (`revoke`).
 //!
 //! A provider's app (client id, and the "secret" of a desktop app, which providers do not treat as
-//! confidential) comes from `assets/oauth-clients.json`, or `ZETLYN_<PROVIDER>_CLIENT_ID` and
-//! `…_CLIENT_SECRET`. `ZETLYN_OAUTH_<PROVIDER>_BASE` points every address of a provider at a stand-in
-//! (the tests' fake provider).
+//! confidential) is built in, never in the code: `build.rs` takes it from `oauth-clients.local.env`
+//! (git ignores it) or the build's environment (the release: GitHub secrets). At run time
+//! `ZETLYN_<PROVIDER>_CLIENT_ID` and `…_CLIENT_SECRET` take its place (the tests).
+//! `ZETLYN_OAUTH_<PROVIDER>_BASE` points every address of a provider at a stand-in (the tests' fake
+//! provider).
 
 use std::{
     collections::HashMap,
@@ -27,7 +29,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-const CLIENTS: &str = include_str!("../assets/oauth-clients.json");
+/// Zetlyn's apps as built in (`build.rs`): client id and secret per provider.
+fn built_in(provider: &str, key: &str) -> Option<&'static str> {
+    match (provider, key) {
+        ("google", "CLIENT_ID") => option_env!("ZETLYN_GOOGLE_CLIENT_ID"),
+        ("google", "CLIENT_SECRET") => option_env!("ZETLYN_GOOGLE_CLIENT_SECRET"),
+        _ => None,
+    }
+}
 /// How long a sign-in may take at the provider.
 const SIGN_IN_SECS: i64 = 10 * 60;
 /// How long a finished sign-in waits for its connection.
@@ -57,9 +66,8 @@ const GOOGLE_SCOPES: &[&str] = &[
 ];
 
 pub fn provider(id: &str) -> Option<Provider> {
-    let clients: Value = serde_json::from_str(CLIENTS).unwrap_or_default();
     let env = |k: &str| std::env::var(format!("ZETLYN_{}_{k}", id.to_uppercase())).ok().filter(|v| !v.is_empty());
-    let client = |k: &str| env(&k.to_uppercase()).or_else(|| clients[id][k].as_str().map(String::from)).unwrap_or_default();
+    let client = |k: &str| env(&k.to_uppercase()).or_else(|| built_in(id, &k.to_uppercase()).map(String::from)).unwrap_or_default();
     let base = std::env::var(format!("ZETLYN_OAUTH_{}_BASE", id.to_uppercase())).ok().map(|b| b.trim_end_matches('/').to_string());
     let at = |real: &str, path: &str| base.as_ref().map_or_else(|| real.to_string(), |b| format!("{b}{path}"));
     match id {
@@ -153,7 +161,7 @@ fn prune(m: &mut HashMap<String, SignIn>, t: i64) {
 pub fn start(provider_id: &str, hint: Option<&str>) -> Result<(String, String), String> {
     let p = provider(provider_id).ok_or("no such provider")?;
     if p.client_id.is_empty() {
-        return Err(format!("Zetlyn has no {} app yet: its client id is missing (assets/oauth-clients.json).", p.name));
+        return Err(format!("Zetlyn has no {} app yet: it was built without its client id (oauth-clients.local.env).", p.name));
     }
     let (id, state, verifier) = (random(12), random(24), random(32));
     let mut url = reqwest::Url::parse(&p.auth).map_err(|e| e.to_string())?;

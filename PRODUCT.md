@@ -946,8 +946,10 @@ with the connection (`oauth.rs`, general for other providers such as Microsoft l
 in memory only, renewed when needed, once more when Google ends one early. The picked calendars are
 read every 15 minutes, two days back to two months ahead, kept in memory (`gcal.rs`) and reach the
 briefing and answers like the Calendar app's. A withdrawn access shows on the connection ("sign in
-again"); Remove withdraws it at Google too. Zetlyn's Google app comes from
-`assets/oauth-clients.json` (to be filled in: a Google Cloud project "Zetlyn", client type Desktop
+again"); Remove withdraws it at Google too. Zetlyn's Google app is built in, never in
+the code (a public repository: GitHub's secret scanning blocks a Google client secret and reports
+it to Google): `build.rs` takes it from `oauth-clients.local.env` (git ignores it) or, for a
+release, from the GitHub secrets `ZETLYN_GOOGLE_CLIENT_ID` and `ZETLYN_GOOGLE_CLIENT_SECRET` (to be filled in: a Google Cloud project "Zetlyn", client type Desktop
 app, "In production" so access does not end after 7 days; verification by Google before others use
 it). Tests: `tests/oauth-e2e.py` against `tests/fakegoogle.py`. The area sits on the connection; Areas only lists them. Calendar connections are read
 when needed (briefing, answers): no cycle, as nothing watches calendar changes yet. Settings tabs:

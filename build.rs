@@ -1,0 +1,25 @@
+//! Zetlyn's apps at sign-in providers (Google), built in without being in the code: from
+//! `oauth-clients.local.env` next to Cargo.toml (git ignores it), or from the build's environment
+//! (the release: GitHub secrets). A provider's "secret" of a desktop app is not confidential (the
+//! providers say so), but a public repository is still no place for it: GitHub's secret scanning
+//! blocks it and reports it to the provider.
+//!
+//!     ZETLYN_GOOGLE_CLIENT_ID=….apps.googleusercontent.com
+//!     ZETLYN_GOOGLE_CLIENT_SECRET=GOCSPX-…
+
+fn main() {
+    const FILE: &str = "oauth-clients.local.env";
+    const KEYS: [&str; 2] = ["ZETLYN_GOOGLE_CLIENT_ID", "ZETLYN_GOOGLE_CLIENT_SECRET"];
+    println!("cargo:rerun-if-changed={FILE}");
+    for k in KEYS {
+        println!("cargo:rerun-if-env-changed={k}");
+    }
+    let Ok(text) = std::fs::read_to_string(FILE) else { return };
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let (k, v) = (k.trim(), v.trim().trim_matches('"'));
+        if KEYS.contains(&k) && !v.is_empty() {
+            println!("cargo:rustc-env={k}={v}");
+        }
+    }
+}

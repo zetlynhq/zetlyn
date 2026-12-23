@@ -4320,7 +4320,7 @@ function connAccBody() {
   }
   if (c.type === 'google-calendar') {
     const who = CONN.gsign ? CONN.gsign.account : old && old.google && old.google.account;
-    const btn = `<p class="acts" style="margin-top:8px"><button class="small${who ? ' quiet' : ''}" type="button" id="cgsign">${who ? 'Sign in again' : 'Sign in with Google'}</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}</span></p>`;
+    const btn = `<p class="acts" style="margin-top:8px"><button class="small${who ? ' quiet' : ''}" type="button" id="cgsign">${who ? 'Sign in again' : 'Sign in with Google'}</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}${CONN.glink ? ` <a href="${esc(CONN.glink)}" target="_blank" rel="noopener">No tab? Open Google’s page</a>` : ''}</span></p>`;
     if (!who) return `<p class="k" style="margin-top:0">Google opens in a new tab: sign in there and allow Zetlyn to <b>view your calendars</b>. Only reading; no password is kept, and you can withdraw it at any time in your Google account. Then come back to this page.</p>` + btn;
     if (!src) return `<p style="margin:0">Signed in as <b>${esc(who)}</b></p>` + btn;
   }
@@ -4427,10 +4427,12 @@ async function connGoogle() {
   let r;
   try { r = await post('/api/oauth/start', {provider: 'google', ...(who ? {hint: who} : {})}); }
   catch (err) { if (tab) tab.close(); me.gnote = err.message; return connDraw(); }
-  if (tab) tab.location = r.url; else window.open(r.url, '_blank');
-  me.gnote = 'Waiting for Google: sign in in the new tab…';
+  // Google's page gets no hold on this one.
+  if (tab) { tab.opener = null; tab.location = r.url; } else window.open(r.url, '_blank', 'noopener');
+  me.gnote = 'Waiting for Google: sign in in the new tab…'; me.glink = r.url;
   connDraw();
-  for (let i = 0; i < 400 && CONN === me; i++) {
+  let i = 0;
+  for (; i < 400 && CONN === me; i++) {
     await new Promise(f => setTimeout(f, 1500));
     let st;
     try { st = await get('/api/oauth/' + encodeURIComponent(r.id)); } catch (err) { me.gnote = err.message; break; }
@@ -4442,6 +4444,9 @@ async function connGoogle() {
     } else me.gnote = st.note;
     break;
   }
+  me.glink = '';
+  // As long as a sign-in may take at Google (10 minutes).
+  if (i >= 400) me.gnote = 'The sign-in took too long: sign in again.';
   if (CONN === me) connDraw();
 }
 function connChange(e) {

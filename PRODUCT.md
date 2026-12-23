@@ -939,7 +939,7 @@ sits in one connection only, so a family calendar in your own account can belong
 
 **Google account (OAuth)** (2026-12-23, founder: OAuth, as it serves elsewhere too). A calendar
 connection of type "Google account": "Sign in with Google" opens Google in a new tab; Google sends
-the browser back to `http://127.0.0.1:<port>/oauth/callback` on this Mac (nothing reaches the Mac
+the browser back to `http://127.0.0.1:<port>/` on this Mac (the form Google's own libraries use) (nothing reaches the Mac
 from outside), with a one-time state and PKCE; Zetlyn fetches the tokens itself. Scopes: openid,
 email, `calendar.calendarlist.readonly`, `calendar.events.readonly`. The refresh token is sealed
 with the connection (`oauth.rs`, general for other providers such as Microsoft later); access tokens

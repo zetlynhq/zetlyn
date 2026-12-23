@@ -64,7 +64,7 @@ try:
     q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(s.get("url", "")).query))
     scopes = q.get("scope", "").split()
     check("the sign-in asks for reading only, with PKCE",
-          s.get("ok") and q.get("code_challenge_method") == "S256" and q.get("redirect_uri") == f"http://127.0.0.1:{PORT}/oauth/callback"
+          s.get("ok") and q.get("code_challenge_method") == "S256" and q.get("redirect_uri") == f"http://127.0.0.1:{PORT}/"
           and scopes and all(x in ("openid", "email") or x.endswith(".readonly") for x in scopes), s)
     check("waiting until the browser is back", call("GET", "/api/oauth/" + s["id"]).get("state") == "waiting")
 
@@ -81,7 +81,7 @@ try:
 
     again = browser(seen[-1])
     check("the same way back a second time is refused", "unknown or has expired" in again, again[:200])
-    made_up = browser(U + "/oauth/callback?state=made-up&code=x")
+    made_up = browser(U + "/?state=made-up&code=x")
     check("a made-up state is refused", "unknown or has expired" in made_up, made_up[:200])
     n_token = sum(1 for r in g.requests if r == ("POST", "/token"))
     check("refused ways back never reach Google", n_token == 1, g.requests)

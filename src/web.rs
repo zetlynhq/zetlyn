@@ -35,7 +35,7 @@ const LICENSES: &str = include_str!("../ui/licenses.html");
 pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
     started();
     let app = Router::new()
-        .route("/", get(page))
+        .route("/", get(home))
         .route("/api/build", get(|| async { Json(json!({ "build": build() })) }))
         .route("/api/about", get(about))
         .route("/api/about/reveal", post(about_reveal))
@@ -155,7 +155,6 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/connections/try", post(connection_try))
         .route("/api/oauth/start", post(oauth_start))
         .route("/api/oauth/{id}", get(oauth_status))
-        .route("/oauth/callback", get(oauth_callback))
         .route("/api/google/calendars", get(google_calendars))
         .route("/api/portraits", get(portraits))
         .route("/api/portraits/new", post(portrait_new))
@@ -1130,7 +1129,7 @@ async fn google_calendars(Query(q): Query<std::collections::HashMap<String, Stri
     Ok(Json(json!({ "ok": true, "account": account, "calendars": cals })))
 }
 
-/// The provider sends the browser back here; the tab then shows whether it worked.
+/// The provider sent the browser back (to the home page, see `home`); the tab shows whether it worked.
 async fn oauth_callback(Query(q): Query<std::collections::HashMap<String, String>>) -> Html<String> {
     Html(crate::oauth::page(&crate::oauth::callback(&q).await))
 }
@@ -1949,6 +1948,15 @@ fn build() -> &'static str {
 }
 
 /// The app's page, never cached, with this run's build in it.
+/// The home page; also where a provider sends the browser back after signing in (`oauth`): the
+/// form Google's own libraries use, `http://127.0.0.1:<port>/`. Known by its `state`.
+async fn home(Query(q): Query<std::collections::HashMap<String, String>>) -> Response {
+    if q.contains_key("state") {
+        return oauth_callback(Query(q)).await.into_response();
+    }
+    page().await
+}
+
 async fn page() -> Response {
     let html = INDEX.replace("__ZETLYN_BUILD__", build());
     ([(header::CACHE_CONTROL, "no-store")], Html(html)).into_response()

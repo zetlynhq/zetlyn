@@ -2,7 +2,8 @@
 //! founder: a Google account for calendars first, the same building block for Microsoft later).
 //!
 //! - The sign-in runs in your browser at the provider. The provider sends the browser back to
-//!   `http://127.0.0.1:<port>/oauth/callback` on this Mac: nothing reaches this Mac from outside.
+//!   `http://127.0.0.1:<port>/` on this Mac (the loopback form Google documents and its own
+//!   libraries use; the home page knows it by its `state`): nothing reaches this Mac from outside.
 //! - A one-time `state` and a PKCE pair (S256) per sign-in, kept in memory for 10 minutes: the
 //!   callback takes only a `state` Zetlyn just issued, once.
 //! - Zetlyn fetches the tokens itself (an outgoing request). The refresh token stays in memory
@@ -89,7 +90,7 @@ pub fn provider(id: &str) -> Option<Provider> {
 /// The address the provider sends the browser back to.
 pub fn redirect_uri() -> String {
     let port: u16 = std::env::var("ZETLYN_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(7240);
-    format!("http://127.0.0.1:{port}/oauth/callback")
+    format!("http://127.0.0.1:{port}/")
 }
 
 fn now() -> i64 {

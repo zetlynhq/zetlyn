@@ -147,6 +147,9 @@ try:
     time.sleep(4)
     res["items again"] = len(call("GET", "/api/mandates/%s/items" % mid))
     res["ahead"] = "Made-up dentist" in json.dumps(call("GET", "/api/ahead"))
+    # What Zetlyn did with each connection, on its page (2026-12-23).
+    res["imap page"] = call("GET", "/api/connections/%s/activity" % cid)
+    res["link page"] = call("GET", "/api/connections/%s/activity" % res["link"].get("id"))
     call("POST", "/api/connections/%s/remove" % cid)
     res["after remove"] = call("POST", "/api/connections/%s/check" % cid)
     plain = b""
@@ -175,6 +178,10 @@ checks = [
     ("a mail without PDFs sorted out, own mail left out", res["states"] == ["done", "sorted out", "split"]),
     ("a second look enters nothing twice", res["items again"] == 3),
     ("the link's appointment is ahead", res["ahead"] is True),
+    ("the mail account's page logs the mail found and the PDFs taken", (lambda w: any("found new mail" in x for x in w) and any("took a mail's PDFs" in x for x in w))([e["what"] for e in res["imap page"]["log"]["entries"]])),
+    ("its page counts the logins today and the look that found nothing", res["imap page"]["live"]["today"]["requests"] >= 2 and res["imap page"]["live"]["today"]["unchanged"] >= 1 and res["imap page"]["live"]["last"]["ok"] is True),
+    ("its page says the mails sit in Zetlyn's folder, not encrypted", any("not encrypted" in w for w in res["imap page"]["where"]) and "2 mails entered" in res["imap page"]["holds"][0]),
+    ("the link's page logs its first read and holds its event", any("read 1 event (first read" in e["what"] for e in res["link page"]["log"]["entries"]) and "Test family" in res["link page"]["holds"][0]),
     ("removed means gone", res["after remove"].get("error") == 404),
     ("no secret in plain anywhere in the folder", res["plain"] is False),
     ("only reading IMAP commands", verbs <= {"CAPABILITY", "LOGIN", "LIST", "EXAMINE", "UID SEARCH", "UID FETCH", "LOGOUT"}),

@@ -494,7 +494,10 @@ header{transition:opacity .5s}
 .cw .gd-steps{margin-top:14px}.cw-type{max-width:720px}
 .cw-nested .gd-n{width:26px;height:26px;font-size:13px;margin-top:2px}.cw-nested .gd-head{grid-template-columns:28px minmax(0,1fr) auto}.cw-nested .gd-body{margin-left:42px}.cw-nested .gd-head h3{font-size:16px}
 .cw-nested .gd-steps{margin-top:0;gap:4px}.cw-nested .gd-step{border:0;box-shadow:none;background:none;padding:10px 0}
-.cw-part{padding:16px 20px;margin-top:14px;max-width:900px}.cw-ph{display:flex;align-items:center;gap:12px;margin-bottom:8px}.cw-ph h3{margin:0;font-size:16px;flex:1}
+.cw-part{padding:16px 20px;margin-top:14px;max-width:900px}
+.ca-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:4px 0 12px}.ca-tile{border:1px solid var(--line,#e5e5e5);border-radius:8px;padding:10px 12px}.ca-tile .k{display:block;font-size:12px;margin-bottom:2px}.ca-tile b{font-size:15px}.ca-tile p{margin:2px 0 0;font-size:13px}
+.ca-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 24px}.ca-cols ul{margin:4px 0 8px;padding-left:18px;font-size:14px}.ca-cols h4{margin:6px 0 0;font-size:14px}
+.ca-log{margin-top:4px}.ca-e{padding:6px 0;border-top:1px solid var(--line,#eee);font-size:14px}.ca-e.sum{color:var(--muted,#666)}.ca-e details{margin-top:2px}.ca-e details div{font-size:13px}.cw-ph{display:flex;align-items:center;gap:12px;margin-bottom:8px}.cw-ph h3{margin:0;font-size:16px;flex:1}
 .cw .gd-head h3{color:var(--ink)}.cw-done{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
 .cw-sum{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.cw-sum span{font-weight:600}
 .cn-newarea { margin-top: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap }
@@ -4387,7 +4390,7 @@ async function connDraw() {
         `<p class="k" style="margin:0 0 6px">${esc(t ? t.name : c.type)}</p>` + (CONN.open.acc ? connAccBody() : `<p style="margin:0">${esc(connAccSum())}</p>${c.type === 'imap' || c.type === 'ics' ? `<p class="acts" style="margin-top:6px"><button class="small quiet" type="button" id="ccheck">${c.type === 'imap' ? 'Try the login now' : 'Read it now'}</button><span class="k" id="cchecknote"></span></p>` : ''}`))}
       ${part('Area', '', connAreaBody())}
       ${part(kind === 'mail' ? 'Name and details' : 'Name', '', connDetailBody())}
-      ${part('What it read', '', `<p class="k" style="margin:0">Every read is listed, with Forget. <a href="/settings/tools/${kind === 'mail' ? 'mail' : 'calendar'}" data-go="/settings/tools/${kind === 'mail' ? 'mail' : 'calendar'}">What ${kind === 'mail' ? 'Mail' : 'Calendar'} read</a></p>`)}
+      ${CONN.inline ? '' : part('What Zetlyn does with it', '<button class="small quiet" type="button" id="careload">Refresh</button>', '<div id="cactivity"><p class="k">Loading…</p></div>')}
       ${acts}`;
   } else {
     const done = connAccDone();
@@ -4407,6 +4410,45 @@ async function connDraw() {
   }
   box.innerHTML = `<div class="cw${CONN.inline ? ' cw-nested' : ''}">${html}</div>`;
   if ($('csecret') && CONN.secret) $('csecret').value = CONN.secret;
+  if ($('cactivity')) connActivity(old);
+}
+/// What Zetlyn does with a connection (2026-12-23, founder: "maximum transparency"): its last and
+/// next read, today in numbers, what it holds and where that sits, whom it asks outside, and every
+/// read that changed something, every use, every sign-in; reads that changed nothing summed per day.
+/// Refreshed every 30 seconds while shown.
+async function connActivity(c) {
+  const box = $('cactivity');
+  if (!box) return;
+  clearTimeout(connActivity.t);
+  let a, names = {};
+  try { [a, names] = await Promise.all([get('/api/connections/' + encodeURIComponent(c.id) + '/activity'), get('/api/overview').then(o => Object.fromEntries(Object.entries(o.mandates || {}).map(([k, m]) => [k, m.name]))).catch(() => ({}))]); }
+  catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  if (!document.body.contains(box)) return;
+  const L = a.live, t = L.today || {};
+  const ask = c.type === 'google-calendar' ? ['request to Google', 'requests to Google'] : c.type === 'ics' ? ['fetch of the link', 'fetches of the link'] : c.type === 'imap' ? ['login to the mail server', 'logins to the mail server'] : null;
+  const n = (k, w) => `${k} ${k === 1 ? w[0] : w[1]}`;
+  const sum = d => [d.unchanged ? `read ${n(d.unchanged, ['time', 'times'])}, nothing changed` : '', d.failed ? n(d.failed, ['read failed', 'reads failed']) : '',
+    d.requests && ask ? n(d.requests, ask) : '', d.renewals ? `${n(d.renewals, ['fresh access', 'fresh accesses'])} from Google` : ''].filter(Boolean).join(' · ') || 'nothing yet';
+  const who = b => b === 'read' || b === 'mail check' ? '' : ` <span class="k">· for ${names[b] ? `<a href="/mandates/${esc(b)}" data-go="/mandates/${esc(b)}">${esc(names[b])}</a>` : esc(b === 'you' ? 'you' : b)}</span>`;
+  const since = a.started > Date.now() / 1000 - 86400 && new Date(a.started * 1000).toDateString() === new Date().toDateString() ? ` <span class="k">(since Zetlyn started, ${esc(at(a.started))})</span>` : '';
+  const last = L.last ? `<b><span class="dot ${L.last.ok ? 'ok' : 'you'}"></span>${esc(ago(L.last.at))}</b><p>${esc(L.last.note)}</p>` : '<b>not yet</b><p>' + (c.type === 'macos-calendar' ? 'read when needed' : 'since Zetlyn started') + '</p>';
+  const next = !c.on ? '<b>never</b><p>the connection is off</p>' : L.idle ? `<b>not now</b><p>${esc(L.idle)}</p>` : L.next ? `<b>${esc(at(L.next))}</b><p>${c.kind === 'mail' ? EVERY_LABEL(c.every_minutes) : 'every 15 minutes'}</p>` : c.type === 'macos-calendar' ? '<b>when needed</b><p>the briefing, an answer, Ahead, free times</p>' : '<b>—</b>';
+  const tile = (k, body) => `<div class="ca-tile"><span class="k">${k}</span>${body}</div>`;
+  const entry = e => e.day
+    ? `<div class="ca-e sum"><b>${esc(e.day.day === (t.day || '') ? 'today so far' : new Date(e.day.day + 'T12:00').toLocaleDateString(undefined, {weekday:'short', day:'numeric', month:'short'}))}</b> · ${esc(sum(e.day))}</div>`
+    : `<div class="ca-e"><b>${esc(at(e.at))}</b> · ${esc(e.what)}${e.count && !e.items.length ? ` <span class="k">· ${e.count}</span>` : ''}${who(e.by)}
+       ${e.items.length ? `<details ${e.items.length <= 3 ? 'open' : ''}><summary class="k">${e.items.length}${e.count > e.items.length ? ' of ' + e.count : ''} shown</summary><div>${e.items.map(i => esc(i)).join('<br>')}</div></details>` : ''}</div>`;
+  const today = (t.unchanged || t.failed || t.requests || t.renewals) ? [{day: t, at: Date.now() / 1000}] : [];
+  const log = today.concat(a.log.entries);
+  const tool = c.kind === 'mail' ? 'mail' : 'calendar';
+  box.innerHTML = `<div class="ca-grid">${tile('Last read', last)}${tile('Next read', next)}${tile('Today' + since, `<p>${esc(sum(t))}</p>`)}</div>
+    <div class="ca-cols"><div><h4>What it holds</h4><ul>${a.holds.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>
+      <div><h4>Where it sits</h4><ul>${a.where.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div></div>
+    <h4 style="margin:6px 0 0;font-size:14px">Contact with the outside</h4><p style="margin:4px 0 10px;font-size:14px">${esc(a.outside)}${ask ? ` <span class="k">Today: ${n(t.requests || 0, ask)}${t.renewals ? ', ' + n(t.renewals, ['fresh access', 'fresh accesses']) + ' from Google' : ''}.</span>` : ''}</p>
+    <h4 style="margin:6px 0 0;font-size:14px">Log <span class="k" style="font-weight:400">· newest first: each read that changed something, each use, each sign-in; reads that changed nothing summed per day${a.log.total > a.log.entries.length ? ` · the last ${a.log.entries.length} of ${a.log.total}` : ''}</span></h4>
+    <div class="ca-log">${log.length ? log.map(entry).join('') : '<p class="k">Nothing yet.</p>'}</div>
+    <p class="k" style="margin-top:10px">What was read is kept sealed. <a href="/settings/tools/${tool}" data-go="/settings/tools/${tool}">Settings → Tools → ${tool === 'mail' ? 'Mail' : 'Calendars'}</a> forgets it or takes the access away.</p>`;
+  connActivity.t = setTimeout(() => connActivity(c), 30000);
 }
 /// The name follows the account, calendars or address until you type your own.
 function connAutoName() {
@@ -4470,6 +4512,7 @@ async function connBlur(e) {
   try { const r = await post('/api/connections/imap-server', {address: a}); if (r.known) { $('chost').value = r.host; $('cport').value = r.port; $('chostnote').textContent = 'known server'; } else $('chostnote').textContent = 'give your provider\'s IMAP server'; } catch {}
 }
 async function connClick(e) {
+  if (e.target.closest('#careload')) { connActivity(CONN.old); return; }
   const t = e.target, {c, id, old} = CONN;
   const step = t.closest('[data-cwstep]');
   if (step) { connRead(); CONN.step = +step.dataset.cwstep; return connDraw(); }

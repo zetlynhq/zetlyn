@@ -230,6 +230,9 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
     let next = conns.iter().map(|c| last_looks().lock().unwrap().get(&c.id).copied().unwrap_or(0) + i64::from(c.set.every_minutes) * 60).min().map(|n| n.max(t + 60));
     if !crate::access::allowed(crate::access::MAIL) {
         crate::access::looked(crate::access::MAIL, "not looked: access is off", next);
+        for c in &conns {
+            crate::activity::idle(&c.id, crate::access::MAIL, &crate::access::off_note("mail"), None);
+        }
         return Ok(0);
     }
     // Per connection, the mandates that read it: (mandate, segment, all mail or only with PDFs).
@@ -254,6 +257,10 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
         .filter(|c| users.contains_key(&c.id))
         .filter(|c| only.is_some() || t >= last_looks().lock().unwrap().get(&c.id).copied().unwrap_or(0) + i64::from(c.set.every_minutes) * 60)
         .collect();
+    // A connection no task works from is not read at all.
+    for c in conns.iter().filter(|c| !users.contains_key(&c.id)) {
+        crate::activity::idle(&c.id, crate::access::MAIL, "not read: no task works from this connection", None);
+    }
     if users.is_empty() {
         crate::access::looked(crate::access::MAIL, "not looked: no task works from mail", next);
         return Ok(0);
@@ -268,6 +275,11 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
         if checked.ok {
             own = checked.accounts.iter().flat_map(|a| a.addresses.iter().map(|e| e.to_lowercase())).collect();
         } else {
+            let why = checked.problems.iter().map(|p| p.message.clone()).collect::<Vec<_>>().join("; ");
+            for c in due.iter().filter(|c| c.set.type_ == MACOS_MAIL) {
+                last_looks().lock().unwrap().insert(c.id.clone(), t);
+                crate::activity::read(z, crate::access::MAIL, &c.id, Err(why.clone()), "", Some(t + i64::from(c.set.every_minutes) * 60)).await;
+            }
             due.retain(|c| c.set.type_ != MACOS_MAIL);
         }
     }
@@ -279,6 +291,8 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
     let mut n = 0;
     for c in due {
         last_looks().lock().unwrap().insert(c.id.clone(), t);
+        let next_read = Some(t + i64::from(c.set.every_minutes) * 60);
+        let mut found_here: HashSet<i64> = HashSet::new();
         let mut names: HashMap<String, String> = c.set.accounts.iter().map(|a| (a.id.clone(), a.name.clone())).collect();
         let accounts: HashSet<String> = names.keys().cloned().collect();
         let imap = c.set.type_ == IMAP;
@@ -308,12 +322,14 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
             let known: HashSet<i64> = seen.into_iter().filter(|(_, k)| *k >= ids.len()).map(|(m, _)| m).collect();
             let all_wanted = mandates.iter().any(|(_, _, a)| *a);
             let from = if mandates.iter().all(|(_, _, a)| *a) { since_all } else { since };
+            crate::activity::requests(&c.id, 1);
             match imap_read(z, c, from, &known, &own, all_wanted).await {
                 Ok(f) => {
                     names.insert(c.id.clone(), c.set.server.as_ref().map(|s| s.user.clone()).unwrap_or_default());
                     from_imap = Some(f);
                 }
                 Err(e) => {
+                    crate::activity::read(z, crate::access::MAIL, &c.id, Err(e.clone()), "", next_read).await;
                     let p = Problem::new("imap", e);
                     let _ = z.submit(Submit::new(TOOLS, "connection", &c.id, "RecordCheck").data(json!({ "ok": false, "problems": [p], "at": t }))).await;
                     continue;
@@ -346,7 +362,8 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
             }
             if !found.is_empty() {
                 let items = found.iter().map(|m| format!("{} · {} · {}", names.get(&m.account_id).cloned().unwrap_or_default(), m.sender, m.subject)).collect();
-                crate::access::record(z, crate::access::MAIL, &format!("{}: found new mail{}", c.set.name, if all_mail { "" } else { " with PDFs" }), items, "mail check").await;
+                crate::access::record_for(z, crate::access::MAIL, &c.id, &format!("{}: found new mail{}", c.set.name, if all_mail { "" } else { " with PDFs" }), None, items, "mail check").await;
+                found_here.extend(found.iter().map(|m| m.message));
             }
             for m in found {
                 for (mandate, segment, _) in &group {
@@ -381,6 +398,9 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
                 }
             }
         }
+        let k = found_here.len();
+        let note = if k == 0 { "nothing new".to_string() } else { format!("{k} new mail{}", if k == 1 { "" } else { "s" }) };
+        crate::activity::read(z, crate::access::MAIL, &c.id, Ok(k > 0), &note, next_read).await;
     }
     crate::access::looked(crate::access::MAIL, &if n == 0 { "looked for new mail: nothing new".to_string() } else { format!("looked for new mail: {n} new") }, next);
     Ok(n)

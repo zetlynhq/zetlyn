@@ -200,10 +200,12 @@ async fn attachments(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<Block
     let flow_seg = next_segment(z, &r.mandate, "file").await;
     let Some((segment, part)) = flow_seg else { return Ok(done(b, outcome::FAILED, json!({}), "The flow has no step for files")) };
     let mut n = 0;
+    let mut names = vec![];
     for pdf in pdfs {
         if pdf.bytes.len() > MAX_FILE_BYTES {
             continue;
         }
+        let pdf_name = pdf.name.clone();
         let sha256 = hex::encode(Sha256::digest(&pdf.bytes));
         let key = format!("documents/{sha256}");
         let size = pdf.bytes.len();
@@ -225,7 +227,11 @@ async fn attachments(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<Block
             approved: vec![],
         };
         flows::enter(z, &child, &e).await.map_err(|e| Retry(e.to_string()))?;
+        names.push(format!("{} · {} · {}", r.data["sender"].as_str().unwrap_or(""), r.data["subject"].as_str().unwrap_or(""), pdf_name));
         n += 1;
+    }
+    if n > 0 {
+        crate::access::record_for(z, crate::access::MAIL, r.data["connection"].as_str().unwrap_or(""), "took a mail's PDFs (kept in Zetlyn's folder for the steps)", None, names, &r.mandate).await;
     }
     Ok(done(b, outcome::SPLIT, json!({ "files": n }), format!("{n} PDF(s) kept, each goes on alone")))
 }
@@ -317,7 +323,7 @@ async fn seen(z: &Zetlyn, r: &BlockRequested) -> Result<Result<Seen, BlockComple
         };
         let chars = t.text.chars().count();
         let line = format!("{} · {}", d["sender"].as_str().unwrap_or(""), d["subject"].as_str().unwrap_or(""));
-        crate::access::record(z, crate::access::MAIL, "read a mail's text", vec![line], &r.mandate).await;
+        crate::access::record_for(z, crate::access::MAIL, d["connection"].as_str().unwrap_or(""), "read a mail's text (kept in Zetlyn's folder for the steps)", None, vec![line], &r.mandate).await;
         let key = format!("mailtexts/{message}");
         let shown: String = t.text.chars().take(reader::MODEL_CHARS).collect();
         let sha = z.kernable.data().put(WORK, &key, t.text.into_bytes(), "text/plain; charset=utf-8").await.map_err(|e| Retry(e.to_string()))?;

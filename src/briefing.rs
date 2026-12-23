@@ -96,8 +96,8 @@ async fn make(z: &Zetlyn, area: &str, start: i64, day: &str) -> Result<Briefing,
         let ids2 = ids.clone();
         match tokio::task::spawn_blocking(move || (calendar::events(&ids2, start, start + 86_400), calendar::events(&ids2, start + 86_400, start + 2 * 86_400))).await? {
             (Ok(t), Ok(tm)) => {
-                let items = t.iter().map(|e| format!("{} · {}", clock(e.start), e.title)).chain(tm.iter().take(1).map(|e| format!("tomorrow {} · {}", clock(e.start), e.title))).collect();
-                crate::access::record(z, crate::access::CALENDAR, "read today's appointments for the briefing", items, "briefing").await;
+                let used: Vec<calendar::Event> = t.iter().chain(tm.iter().filter(|e| !e.all_day && !e.reminder).take(1)).cloned().collect();
+                calendar::record_use(z, &ids, &used, "used today's appointments (and tomorrow's first) for the briefing", "briefing", true).await;
                 (t, tm.into_iter().find(|e| !e.all_day && !e.reminder), String::new())
             }
             (Err(e), _) | (_, Err(e)) => (vec![], None, e),
@@ -195,7 +195,8 @@ pub async fn upcoming_for_context(z: &Zetlyn, area: &str, days: i64) -> String {
     }
     let (start, _) = today();
     let Ok(Ok(all)) = tokio::task::spawn_blocking(move || calendar::events(&ids, start, start + days * 86_400)).await else { return String::new() };
-    crate::access::record(z, crate::access::CALENDAR, &format!("read the next {days} days' appointments before answering"), all.iter().map(|e| format!("{} · {}", crate::conversations::day(e.start + utc_offset()), e.title)).collect(), &format!("answer in {area}")).await;
+    let asked = calendar::by_area(z).await.remove(area).unwrap_or_default();
+    calendar::record_use(z, &asked, &all, &format!("used the next {days} days' appointments for an answer"), &format!("answer in {area}"), true).await;
     // Appointments of the coming days in time order; reminders only today's (there are many,
     // and they would crowd out the appointments).
     let mut list: Vec<Event> = all.into_iter().filter(|e| !e.reminder || e.start < start + 86_400).collect();

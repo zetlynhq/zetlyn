@@ -63,10 +63,21 @@ sleep 2
 check "a question waits for consent" "asks_you" "$(curl -s $A/api/agents | json '[x for x in d["exchanges"] if x["purpose"]=="question"][0]["state"]')"
 check "a question can never be answered alone" "a free question is always yours to answer" "$(post $A/api/agents/$BID/rule '{"purpose":"question","level":"alone"}')"
 
-# Standing consent: free times alone, at most three a week (A has no calendar: it says so).
+# A's calendar: a made-up link with one morning appointment (evenings stay free for the demo).
+mkdir -p "$tmp/cal"
+day=$(python3 -c "import time; print(time.strftime('%Y%m%d', time.gmtime(time.time() + 86400)))")
+printf 'BEGIN:VCALENDAR\r\nX-WR-CALNAME:Made-up\r\nBEGIN:VEVENT\r\nUID:m\r\nSUMMARY:Made-up meeting\r\nDTSTART:%sT080000Z\r\nDTEND:%sT090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n' "$day" "$day" > "$tmp/cal/a.ics"
+(cd "$tmp/cal" && exec python3 -m http.server 7402 --bind 127.0.0.1 >/dev/null 2>&1) &
+pids="$pids $!"
+sleep 1
+LINK=$(post $A/api/connections/new '{"kind":"calendar","type":"ics","name":"Made-up link","area":"default","on":true,"every_minutes":0,"look_back_months":0,"mailboxes":"","accounts":[],"calendars":[],"secret":"http://127.0.0.1:7402/a.ics"}' | json 'd["id"]')
+
+# Standing consent: free times alone, at most three a week, from A's calendar.
 post $A/api/agents/$BID/rule '{"purpose":"availability","level":"alone"}' >/dev/null
 for _ in 1 2 3 4; do post $B/api/agents/$AID/ask '{"purpose":"availability","context":{"days":7}}' >/dev/null; sleep 2; done
 check "alone three times, then it asks" "answered answered answered asks_you" "$(curl -s $A/api/agents | json '" ".join(x["state"] for x in sorted([x for x in d["exchanges"] if x["purpose"]=="availability" and x["by"]!="rule"], key=lambda x: x["at"]))')"
+check "free times come from the calendar" "Free:" "$(curl -s $A/api/agents | json '[x for x in d["exchanges"] if x["purpose"]=="availability" and x["state"]=="answered"][0]["answer"][:5]')"
+check "the calendar link's page logs the look for another agent" "True" "$(curl -s $A/api/connections/$LINK/activity | json 'any("free times for another agent" in e["what"] for e in d["log"]["entries"])')"
 
 # The demo: three demo agents and A agree a dinner (every evening of the coming week suits A).
 demo=$(A="$A" python3 - <<'EOF'

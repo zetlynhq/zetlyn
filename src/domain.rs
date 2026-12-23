@@ -624,12 +624,14 @@ pub fn grants(name: &str) -> Vec<String> {
                 "data_read=work.*".into(),
             ];
             if name == WORK {
-                g.extend(v(&["process=work.*", "data_write=work.*"]));
+                // Steps record what they read (a mail's text, a feed, the calendar for a briefing).
+                g.extend(v(&["process=work.*", "data_write=work.*", "submit=tools.RecordAccess"]));
             }
             g
         }
         // Other people's agents: only conversations with agents; reads your world to answer.
-        "a2a" => v(&["submit=agent.*", "query=agent.*,world.*,attention.*", "vault_read=agent.*,world.*"]),
+        // Free times: the calendars of your connections, and the record of reading them.
+        "a2a" => v(&["submit=agent.*,tools.RecordAccess", "query=agent.*,world.*,attention.*,tools.Connections", "vault_read=agent.*,world.*"]),
         // Messages left at a portrait: only taken in, nothing else.
         "portrait" => v(&["submit=agent.ReceivePortraitMessage", "query=agent.*"]),
         // Mail, files, calendar links: new runs and what was read, nothing about agents or you.

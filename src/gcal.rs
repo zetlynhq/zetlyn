@@ -129,6 +129,7 @@ fn event(e: &Value, connection: &str, cal: &GoogleCalendar) -> Option<Event> {
         calendar: calendar_id(connection, &cal.id),
         calendar_title: cal.title.clone(),
         reminder: false,
+        uid: e["id"].as_str().unwrap_or("").into(),
     })
 }
 
@@ -151,6 +152,7 @@ async fn read(token: &str, connection: &str, cal: &GoogleCalendar, from: i64, to
         if !page.is_empty() {
             url.query_pairs_mut().append_pair("pageToken", &page);
         }
+        crate::activity::requests(connection, 1);
         let v = get(token, url.as_str()).await?;
         out.extend(v["items"].as_array().into_iter().flatten().filter_map(|e| event(e, connection, cal)));
         match v["nextPageToken"].as_str() {
@@ -166,21 +168,42 @@ fn enc(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
-/// Per connection: when it was read, and its appointments.
-fn cache() -> &'static Mutex<HashMap<String, (i64, Vec<Event>)>> {
-    static C: OnceLock<Mutex<HashMap<String, (i64, Vec<Event>)>>> = OnceLock::new();
+/// One read of a connection: when, the window it read, its appointments.
+#[derive(Clone)]
+struct Read {
+    at: i64,
+    to: i64,
+    events: Vec<Event>,
+}
+
+/// Per connection: its last read.
+fn cache() -> &'static Mutex<HashMap<String, Read>> {
+    static C: OnceLock<Mutex<HashMap<String, Read>>> = OnceLock::new();
     C.get_or_init(Default::default)
 }
 
 /// The appointments of these calendars (`gcal:<connection>:<calendar>`) between two moments.
 pub fn events(ids: &[String], from: i64, to: i64) -> Vec<Event> {
     let c = cache().lock().unwrap();
-    c.values().flat_map(|(_, evs)| evs.iter()).filter(|e| ids.contains(&e.calendar) && e.end > from && e.start < to).cloned().collect()
+    c.values().flat_map(|r| r.events.iter()).filter(|e| ids.contains(&e.calendar) && e.end > from && e.start < to).cloned().collect()
 }
 
 /// When a connection was last read, and how many appointments it gave.
 pub fn about(connection: &str) -> Option<(i64, usize)> {
-    cache().lock().unwrap().get(connection).map(|(at, e)| (*at, e.len()))
+    cache().lock().unwrap().get(connection).map(|r| (r.at, r.events.len()))
+}
+
+/// The window read: days back, days ahead.
+pub const WINDOW: (i64, i64) = (BACK_DAYS, AHEAD_DAYS);
+
+/// What the last read holds: appointments, and how many calendars.
+pub fn holds(connection: &str) -> Option<usize> {
+    cache().lock().unwrap().get(connection).map(|r| r.events.len())
+}
+
+/// The appointments as the log compares them: key, start, end, line.
+fn keyed(evs: &[Event]) -> Vec<(String, i64, i64, String)> {
+    evs.iter().map(|e| (format!("{}|{}", e.calendar, e.uid), e.start, e.end, format!("{} ({})", crate::activity::appointment_line(&e.title, e.start, e.all_day), e.calendar_title))).collect()
 }
 
 pub fn forget(connection: &str) {
@@ -191,24 +214,23 @@ pub fn forget(connection: &str) {
 /// refuses (expired early) is renewed once before it counts as withdrawn. A calendar that cannot be
 /// read (deleted, no longer shared) does not keep the others from being read: its note comes back
 /// with what the others gave.
-async fn read_connection(c: &crate::connections::ConnectionView) -> Result<(Vec<Event>, Vec<String>), String> {
-    match read_with(c).await {
+async fn read_connection(c: &crate::connections::ConnectionView, from: i64, to: i64) -> Result<(Vec<Event>, Vec<String>), String> {
+    match read_with(c, from, to).await {
         Err(e) if e.contains("sign in again") => {
             crate::oauth::drop_access(&c.id);
-            read_with(c).await
+            read_with(c, from, to).await
         }
         r => r,
     }
 }
 
-async fn read_with(c: &crate::connections::ConnectionView) -> Result<(Vec<Event>, Vec<String>), String> {
+async fn read_with(c: &crate::connections::ConnectionView, from: i64, to: i64) -> Result<(Vec<Event>, Vec<String>), String> {
     let token = crate::oauth::access_token(&c.id).await?;
     let account = crate::oauth::account(&c.id).unwrap_or_default();
-    let t = crate::calendar::unix_now();
     let (mut out, mut notes) = (vec![], vec![]);
     for k in &c.set.calendars {
         let cal = GoogleCalendar { id: k.id.clone(), title: k.title.clone(), account: account.clone(), owner: false };
-        match read(&token, &c.id, &cal, t - BACK_DAYS * 86_400, t + AHEAD_DAYS * 86_400).await {
+        match read(&token, &c.id, &cal, from, to).await {
             Ok(evs) => out.extend(evs),
             // The account's access, or Google itself: nothing else will work either.
             Err(e) if e.contains("sign in again") || e.contains("cannot be reached") => return Err(e),
@@ -224,34 +246,65 @@ async fn read_with(c: &crate::connections::ConnectionView) -> Result<(Vec<Event>
 /// Reads every Google connection that is on, and records on each whether it worked.
 pub async fn refresh(z: &Zetlyn) {
     // Calendar access switched off (or everything paused): Google is not asked either.
+    let conns = crate::intake::of_kind(z, "calendar").await.unwrap_or_default();
+    let google = conns.iter().filter(|c| c.set.type_ == crate::connections::GOOGLE_CALENDAR);
     if !crate::access::allowed(crate::access::CALENDAR) {
+        for c in google.filter(|c| c.set.on) {
+            crate::activity::idle(&c.id, crate::access::CALENDAR, &crate::access::off_note("calendars"), None);
+        }
         return;
     }
-    let conns = crate::intake::of_kind(z, "calendar").await.unwrap_or_default();
-    for c in conns.iter().filter(|c| c.set.type_ == crate::connections::GOOGLE_CALENDAR) {
+    for c in google {
         if !c.set.on {
             forget(&c.id);
             continue;
         }
         let t = crate::calendar::unix_now();
-        let problems = match read_connection(c).await {
+        let (from, to) = (t - BACK_DAYS * 86_400, t + AHEAD_DAYS * 86_400);
+        let next = Some(t + EVERY.as_secs() as i64);
+        let problems = match read_connection(c, from, to).await {
             Ok((evs, notes)) => {
-                cache().lock().unwrap().insert(c.id.clone(), (t, evs));
+                let before = cache().lock().unwrap().insert(c.id.clone(), Read { at: t, to, events: evs.clone() });
+                let note = format!("{} appointment{}{}", evs.len(), if evs.len() == 1 { "" } else { "s" }, notes.iter().map(|n| format!("; {n}")).collect::<String>());
+                let changed = log_changes(z, &c.id, before.as_ref(), &evs, from).await;
+                crate::activity::read(z, crate::access::CALENDAR, &c.id, Ok(changed), &note, next).await;
                 notes.into_iter().map(|n| Problem::new("google", n)).collect()
             }
-            Err(e) => vec![Problem::new("google", e)],
+            Err(e) => {
+                crate::activity::read(z, crate::access::CALENDAR, &c.id, Err(e.clone()), "", next).await;
+                vec![Problem::new("google", e)]
+            }
         };
         let cmd = kernable::Submit::new(crate::domain::TOOLS, "connection", &c.id, "RecordCheck").data(json!({ "ok": problems.is_empty(), "problems": problems, "at": t }));
         let _ = z.submit(cmd).await;
     }
 }
 
+/// What a read changed, as an entry on the connection's page; the first read since Zetlyn started
+/// lists what it gave. Whether there was something to record.
+async fn log_changes(z: &Zetlyn, connection: &str, before: Option<&Read>, evs: &[Event], from: i64) -> bool {
+    let (what, n, lines) = match before {
+        None => (format!("read {} appointment{} (first read since Zetlyn started)", evs.len(), if evs.len() == 1 { "" } else { "s" }), evs.len(), keyed(evs).into_iter().map(|k| k.3).collect()),
+        Some(b) => {
+            let ch = crate::activity::calendar_changes(&keyed(&b.events), &keyed(evs), b.to, from);
+            if ch.is_empty() {
+                return false;
+            }
+            (format!("read: {}", crate::activity::change_words(&ch)), ch.len(), ch)
+        }
+    };
+    crate::access::record_for(z, crate::access::CALENDAR, connection, &what, Some(n), lines, "read").await;
+    true
+}
+
+const EVERY: Duration = Duration::from_secs(15 * 60);
+
 /// Reads them now and every 15 minutes.
 pub fn start(z: Zetlyn) {
     tokio::spawn(async move {
         loop {
             refresh(&z).await;
-            tokio::time::sleep(Duration::from_secs(15 * 60)).await;
+            tokio::time::sleep(EVERY).await;
         }
     });
 }

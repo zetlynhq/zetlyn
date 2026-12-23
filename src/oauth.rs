@@ -350,8 +350,10 @@ pub async fn access_token(connection: &str) -> Result<String, String> {
     let st = r.status().as_u16();
     let body = r.text().await.map_err(|e| e.to_string())?;
     if !(200..300).contains(&st) {
+        crate::activity::requests(connection, 1);
         return Err(token_error(st, &body));
     }
+    crate::activity::renewed(connection);
     let t: Tokens = serde_json::from_str(&body).map_err(|_| format!("{} answered something unexpected", p.name))?;
     // Some providers (Microsoft) hand out a new lasting access with each renewal: keep that one.
     if let Some(r) = t.refresh_token.as_ref().filter(|r| !r.is_empty() && **r != k.refresh) {
@@ -371,15 +373,16 @@ pub fn drop_access(connection: &str) {
 /// the provider cannot be reached (the access then ends when you remove Zetlyn at the provider).
 /// `others`: the connections that stay. If one of them reads the same account, the access is only
 /// forgotten here: a provider such as Google withdraws an account's whole access to Zetlyn at once,
-/// which would end the other connection too.
-pub async fn revoke(connection: &str, others: &[String]) -> Result<(), String> {
+/// which would end the other connection too. What was done, in words (`None`: no access held).
+pub async fn revoke(connection: &str, others: &[String]) -> Result<Option<String>, String> {
     tokens().lock().unwrap().remove(connection);
-    let Some(k) = kept(connection) else { return Ok(()) };
+    let Some(k) = kept(connection) else { return Ok(None) };
     let shared = others.iter().filter(|o| o.as_str() != connection).filter_map(|o| kept(o)).any(|o| o.provider == k.provider && o.account.eq_ignore_ascii_case(&k.account));
-    let mut said = Ok(());
+    let name = provider(&k.provider).map(|p| p.name.to_string()).unwrap_or_else(|| k.provider.clone());
+    let mut said = Ok(Some(format!("withdrew Zetlyn's access at {name} ({})", k.account)));
     if shared {
         crate::secrets::remove(connection)?;
-        return said;
+        return Ok(Some(format!("forgot the access to {} here; not withdrawn at {name}, as another connection reads the same account", k.account)));
     }
     if let Some(p) = provider(&k.provider) {
         let r = match client() {

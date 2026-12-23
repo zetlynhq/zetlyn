@@ -554,7 +554,7 @@ async fn week_of(z: &Zetlyn, ids: &[String], start: i64) -> Option<Vec<crate::ca
     }
     let ids2 = ids.to_vec();
     let events = tokio::task::spawn_blocking(move || crate::calendar::events(&ids2, start, start + 8 * 86_400)).await.ok()?.ok()?;
-    crate::access::record(z, crate::access::CALENDAR, "read the next 7 days' appointments for Ahead", events.iter().take(40).map(|e| e.title.clone()).collect(), "Ahead").await;
+    crate::calendar::record_use(z, ids, &events, "used the next 7 days' appointments for Ahead", "Ahead", true).await;
     *cache.lock().unwrap() = Some((now(), key, events.clone()));
     Some(events)
 }

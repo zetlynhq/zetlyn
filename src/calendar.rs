@@ -60,6 +60,10 @@ pub struct Event {
     /// not an appointment.
     #[serde(default)]
     pub reminder: bool,
+    /// Its id where the source gives one (Google, calendar links): what tells a changed
+    /// appointment from a new one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub uid: String,
 }
 
 /// The calendars, with how many events each has around now. Blocking.
@@ -136,6 +140,7 @@ fn app_events(calendar_ids: &[String], from: i64, to: i64) -> Result<Vec<Event>,
                 calendar_title: r.get::<_, Option<String>>(6)?.unwrap_or_default(),
                 // Store type 6: the Reminders app's scheduled reminders.
                 reminder: r.get::<_, i64>(7)? == 6,
+                uid: String::new(),
             })
         })
         .map_err(|e| e.to_string())?;
@@ -161,6 +166,42 @@ pub async fn by_area(z: &Zetlyn) -> BTreeMap<String, Vec<String>> {
     }
     m.retain(|_, v| !v.is_empty());
     m
+}
+
+/// Which connection each calendar id (as `by_area` gives them) belongs to.
+pub async fn owners(z: &Zetlyn) -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    for c in crate::intake::of_kind(z, "calendar").await.unwrap_or_default().into_iter().filter(|c| c.set.on) {
+        if c.set.type_ == crate::connections::ICS {
+            m.insert(format!("{}{}", crate::ical::PREFIX, c.id), c.id.clone());
+        }
+        for k in &c.set.calendars {
+            let id = if c.set.type_ == crate::connections::GOOGLE_CALENDAR { crate::gcal::calendar_id(&c.id, &k.id) } else { k.id.clone() };
+            m.entry(id).or_insert_with(|| c.id.clone());
+        }
+    }
+    m
+}
+
+/// Records a use of appointments: one entry on each connection whose calendars were read (also
+/// when they gave none), listing what it gave (`list` false: only how many, as for free times).
+pub async fn record_use(z: &Zetlyn, ids: &[String], events: &[Event], what: &str, by: &str, list: bool) {
+    let owners = owners(z).await;
+    let mut per: BTreeMap<&str, Vec<&Event>> = BTreeMap::new();
+    for id in ids {
+        if let Some(c) = owners.get(id) {
+            per.entry(c.as_str()).or_default();
+        }
+    }
+    for e in events {
+        if let Some(c) = owners.get(&e.calendar) {
+            per.entry(c.as_str()).or_default().push(e);
+        }
+    }
+    for (c, evs) in per {
+        let items = if list { evs.iter().map(|e| crate::activity::appointment_line(&e.title, e.start, e.all_day)).collect() } else { vec![] };
+        crate::access::record_for(z, crate::access::CALENDAR, c, what, Some(evs.len()), items, by).await;
+    }
 }
 
 /// Whether any Calendar connection is on and reads a calendar.

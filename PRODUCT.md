@@ -30,8 +30,9 @@ leave the work with you. **The scarce resource is your attention.**
 - **It stays calm.** Today shows what needs you, at most three things, and one sentence about the
   rest; 5 or 500 mandates, the page stays the same size. *"I don't need to see everything to know
   that nothing is being forgotten."*
-- **It is yours.** The model runs on your Mac; your data stays there, sealed. Mail and calendar are
-  read-only; one switch pauses everything.
+- **It is yours.** The model runs on your Mac; your data stays there, in Zetlyn's folder, as Mail
+  keeps your mails; what it learns about you and your conversations are sealed. Mail and calendar
+  are read-only; one switch pauses everything.
 
 ### Zetlyn represents you (A2A)
 
@@ -267,7 +268,7 @@ agent through MCP, checked by Zetlyn, approved by you.
 **Onboarding: a trust ladder** (2026-12-17; built as Getting started, see §6). Calendar and mail are the best start
 and the biggest hurdle, so trust comes before access, and every rung is useful on its own:
 1. **Promises first:** one page before anything is connected: what Zetlyn never does (send,
-   change, delete, pay), where data lives (this Mac, sealed), how you take it back.
+   change, delete, pay), where data lives (this Mac), how you take it back.
 2. **Talking, then the calendar:** "Tell me about your week" fills Your world with no access;
    then the calendar for a first briefing.
 3. **Counts before yes:** before allowing calendar or mail, what Zetlyn would see as counts plus a
@@ -477,6 +478,11 @@ kernable).
   encrypted with a key from the instance key (2026-12-17; the plain files of before are deleted at
   start). This protects the files on their own, not against someone with the whole working
   folder.
+- **Not sealed** (decided 2026-12-23): what Zetlyn files to work on, as Mail and Calendar keep
+  theirs: mails read from a mail account, PDFs, documents, recognised text, web pages, program
+  outputs in the data store (`data/files`), and a mail's subject and sender in the event log when
+  it enters a mandate. They stay on this Mac, in Zetlyn's folder; FileVault protects them while the
+  Mac is off. Each connection's page says where its data sits.
 - **Text recognition** (2026-12-18): scans and photos read on this Mac in Rust only (PaddleOCR
   PP-OCRv5 detection and Latin recognition on RTen; German with umlauts and €); the models (13 MB)
   are downloaded only on your request, checked by their hash.
@@ -944,6 +950,21 @@ one of your addresses Zetlyn knows, from the mail and Google connections, or the
 name, as Google names a main calendar after its address). The tool that reads calendars is
 "Calendars" (was "Calendar app on this Mac"): the Calendar app, calendar links and Google accounts,
 one switch; it reads from outside as soon as a link or a Google account is on.
+
+**What Zetlyn does with a connection** (2026-12-23, founder: "Der Nutzer muss exakt wissen was
+passiert"): every connection's page has "What Zetlyn does with it". **Live:** the last read and
+what came of it, the next read (or why none: no task works from it, access off), today in numbers.
+**What it holds** and **where it sits**, per type, honestly (appointments in memory only; IMAP
+mails whole in `data/files`, not encrypted; subject and sender in the log; secrets sealed).
+**Contact with the outside:** whom Zetlyn asks and how often, today's requests and fresh accesses.
+**Log**, newest first: each read that changed something (`+` new, `~` changed, `−` gone; a window
+that only moved on is no change; the first read after a start lists what it gave), each use (the
+briefing, an answer, Ahead, free times for an agent, a mail's text, its PDFs), each sign-in and
+withdrawal; reads that changed nothing are summed per day (one entry, written at midnight and when
+Zetlyn stops). What was read stays sealed and goes with Forget in Settings → Tools. Found on the
+way: steps and other people's agents could not write the access record (their keys lacked
+`tools.RecordAccess`), and agents' free times never saw the calendars (the `a2a` key could not
+query the connections); both keys now have exactly that.
 
 **Google account (OAuth)** (2026-12-23, founder: OAuth, as it serves elsewhere too). A calendar
 connection of type "Google account": "Sign in with Google" opens Google in a new tab; Google sends

@@ -151,6 +151,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/connections/{id}", post(connection_change))
         .route("/api/connections/{id}/remove", post(connection_remove))
         .route("/api/connections/{id}/check", post(connection_check))
+        .route("/api/connections/{id}/activity", get(connection_activity))
         .route("/api/connections/imap-server", post(imap_server))
         .route("/api/connections/try", post(connection_try))
         .route("/api/oauth/start", post(oauth_start))
@@ -1056,9 +1057,12 @@ async fn connection_new(State(z): State<Zetlyn>, Json(f): Json<ConnectionForm>) 
     }
     let id = intake::set(&z, None, f.set).await.map_err(conflict)?;
     if let Some(s) = sign_in {
-        if let Err(e) = crate::oauth::claim(&s, &id) {
-            let _ = intake::remove(&z, &id).await;
-            return Err((StatusCode::BAD_REQUEST, e));
+        match crate::oauth::claim(&s, &id) {
+            Err(e) => {
+                let _ = intake::remove(&z, &id).await;
+                return Err((StatusCode::BAD_REQUEST, e));
+            }
+            Ok((_, account)) => signed_in(&z, &id, &account, false).await,
         }
         crate::gcal::refresh(&z).await;
     }
@@ -1123,6 +1127,7 @@ async fn google_calendars(Query(q): Query<std::collections::HashMap<String, Stri
         (token, account)
     } else {
         let c = q.get("connection").ok_or((StatusCode::BAD_REQUEST, "which sign-in or connection?".to_string()))?;
+        crate::activity::requests(c, 1);
         (crate::oauth::access_token(c).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?, crate::oauth::account(c).unwrap_or_default())
     };
     let cals = crate::gcal::calendars(&token, &account).await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
@@ -1158,7 +1163,8 @@ async fn connection_change(State(z): State<Zetlyn>, Path(id): Path<String>, Json
     }
     // Signed in again: the new access replaces the old (not revoked: at Google that would end both).
     if let Some(s) = f.sign_in.as_deref().filter(|s| !s.is_empty()) {
-        crate::oauth::claim(s, &id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+        let (_, account) = crate::oauth::claim(s, &id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+        signed_in(&z, &id, &account, true).await;
     }
     if ics {
         crate::ical::refresh(&z).await;
@@ -1174,11 +1180,30 @@ async fn connection_remove(State(z): State<Zetlyn>, Path(id): Path<String>) -> A
     intake::remove(&z, &id).await.map_err(conflict)?;
     // An account's access is withdrawn at its provider too, unless another connection reads it.
     let others: Vec<String> = intake::connections(&z).await.map_err(fail)?.into_iter().map(|c| c.id).collect();
-    let note = crate::oauth::revoke(&id, &others).await.err();
+    let (done, note) = match crate::oauth::revoke(&id, &others).await {
+        Ok(d) => (d, None),
+        Err(e) => (Some(format!("could not withdraw the access: {e}")), Some(e)),
+    };
+    if let Some(d) = done {
+        crate::access::record_for(&z, crate::access::CALENDAR, &id, &d, Some(0), vec![], "you").await;
+    }
     crate::secrets::remove(&id).map_err(fail)?;
     crate::ical::forget(&id);
     crate::gcal::forget(&id);
+    crate::activity::forget(&id);
     Ok(Json(json!({ "ok": true, "note": note })))
+}
+
+/// A connection took a sign-in: an entry on its page.
+async fn signed_in(z: &Zetlyn, id: &str, account: &str, again: bool) {
+    let what = format!("signed in{} at Google as {account}: Zetlyn may read the calendars you picked, read only", if again { " again" } else { "" });
+    crate::access::record_for(z, crate::access::CALENDAR, id, &what, Some(0), vec![], "you").await;
+}
+
+/// What Zetlyn does with a connection: live state, what it holds and where, the log.
+async fn connection_activity(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let c = intake::connections(&z).await.map_err(fail)?.into_iter().find(|c| c.id == id).ok_or((StatusCode::NOT_FOUND, "no such connection".to_string()))?;
+    Ok(Json(crate::activity::page(&z, &c).await.map_err(fail)?))
 }
 
 /// Tries a connection's login or link now.

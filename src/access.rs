@@ -7,6 +7,9 @@
 //!   which task); the things read (subjects, appointment titles, addresses) are **sealed** and go
 //!   with "Forget its history" (`AccessForgotten`, erasing). A look that found nothing (the mail
 //!   check every 5 minutes) is only kept in memory as "last checked", with the next one.
+//! - An access of a connection's data (a mail account, a calendar) also names the connection, so
+//!   its page lists what Zetlyn did with it (2026-12-23, founder: "maximum transparency"); reads
+//!   that changed nothing are summed per day (`DaySum`, see `activity`).
 //! - **Off** (`ToolSwitched`): code checks it before every access; nothing of that tool runs until
 //!   you allow it again.
 
@@ -54,6 +57,48 @@ pub struct ToolAccessed {
     /// For which task (its id), or "briefing", "answer", "settings", "you".
     pub by: String,
     pub at: i64,
+    /// The connection whose data it read (its page lists it), if any.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub connection: String,
+    /// A day's sum of the reads that changed nothing (no entry each); only on a connection's page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day: Option<DaySum>,
+}
+
+/// One day of a connection: reads that found nothing new, reads that failed, and Zetlyn's
+/// requests to the outside (the provider, the mail server, the calendar link).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DaySum {
+    /// `YYYY-MM-DD`, this computer's day.
+    pub day: String,
+    pub unchanged: u32,
+    #[serde(default)]
+    pub failed: u32,
+    #[serde(default)]
+    pub requests: u32,
+    /// Fresh short-lived accesses asked of the provider (signed-in accounts).
+    #[serde(default)]
+    pub renewals: u32,
+}
+
+impl DaySum {
+    pub fn is_empty(&self) -> bool {
+        self.unchanged == 0 && self.failed == 0 && self.requests == 0 && self.renewals == 0
+    }
+
+    fn add(&mut self, o: &DaySum) {
+        self.unchanged += o.unchanged;
+        self.failed += o.failed;
+        self.requests += o.requests;
+        self.renewals += o.renewals;
+    }
+}
+
+/// A connection's log as its page shows it: newest first, a day's sums merged into one entry.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ConnectionLog {
+    pub entries: Vec<ToolAccessed>,
+    pub total: usize,
 }
 
 fn or_empty<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
@@ -112,14 +157,21 @@ pub fn register(d: &Domain) {
     tool.command("ForgetAccess", |_t, e: Value, _cmd, _ctx| Ok(vec![NewEvent::new("AccessForgotten", json!({ "at": e["at"] }))]));
 
     let view: Arc<Mutex<BTreeMap<String, ToolView>>> = Arc::default();
+    let logs: Arc<Mutex<BTreeMap<String, ConnectionLog>>> = Arc::default();
     let rm = d.read_model("tools");
-    let v = Arc::clone(&view);
+    let (v, cl) = (Arc::clone(&view), Arc::clone(&logs));
     rm.on("ToolAccessed", move |e: ToolAccessed, evt, _ctx| {
-        let mut all = v.lock().unwrap();
-        let t = all.entry(evt.aggregate_id.clone()).or_default();
-        t.total += 1;
-        t.accesses.insert(0, e);
-        t.accesses.truncate(KEEP);
+        if !e.connection.is_empty() {
+            log_entry(cl.lock().unwrap().entry(e.connection.clone()).or_default(), e.clone());
+        }
+        // A day's sums belong to the connection's page only.
+        if e.day.is_none() {
+            let mut all = v.lock().unwrap();
+            let t = all.entry(evt.aggregate_id.clone()).or_default();
+            t.total += 1;
+            t.accesses.insert(0, e);
+            t.accesses.truncate(KEEP);
+        }
         async { Ok(()) }
     });
     let v = Arc::clone(&view);
@@ -131,11 +183,17 @@ pub fn register(d: &Domain) {
         offs().lock().unwrap().insert(evt.aggregate_id.clone(), !e.on);
         async { Ok(()) }
     });
-    let v = Arc::clone(&view);
+    let (v, cl) = (Arc::clone(&view), Arc::clone(&logs));
     rm.on("AccessForgotten", move |_e: Value, evt, _ctx| {
         if let Some(t) = v.lock().unwrap().get_mut(&evt.aggregate_id) {
             t.accesses.clear();
             t.total = 0;
+        }
+        // The tool's history goes from every connection's page too (the day's sums hold no data read).
+        for l in cl.lock().unwrap().values_mut() {
+            let before = l.entries.len();
+            l.entries.retain(|e| e.tool != evt.aggregate_id || e.day.is_some());
+            l.total -= before - l.entries.len();
         }
         async { Ok(()) }
     });
@@ -145,6 +203,33 @@ pub fn register(d: &Domain) {
         let all = v.lock().unwrap().clone();
         async move { Ok(crate::domain::pack(serde_json::to_value(all)?)) }
     });
+    let cl = Arc::clone(&logs);
+    rm.query("ConnectionLog", move |q: Value, _qry, _ctx| {
+        let l = cl.lock().unwrap().get(q["connection"].as_str().unwrap_or("")).cloned().unwrap_or_default();
+        async move { Ok(crate::domain::pack(serde_json::to_value(l)?)) }
+    });
+}
+
+/// Puts an entry on a connection's page: a day's sums go into the entry of that day if there is
+/// one (Zetlyn stopped and started again that day).
+fn log_entry(l: &mut ConnectionLog, e: ToolAccessed) {
+    if let Some(d) = &e.day {
+        if let Some(old) = l.entries.iter_mut().find(|x| x.day.as_ref().is_some_and(|o| o.day == d.day) && x.tool == e.tool) {
+            old.day.as_mut().unwrap().add(d);
+            old.at = old.at.max(e.at);
+            return;
+        }
+    }
+    l.total += 1;
+    // Newest first; a day's sums are written when the day is over, so they go by their time.
+    let at = l.entries.iter().position(|x| x.at <= e.at).unwrap_or(l.entries.len());
+    l.entries.insert(at, e);
+    l.entries.truncate(KEEP);
+}
+
+/// A connection's page: what Zetlyn read, used and asked from outside, newest first.
+pub async fn connection_log(z: &Zetlyn, connection: &str) -> Result<ConnectionLog, kernable::BoxError> {
+    Ok(serde_json::from_value(crate::domain::ask(&z.kernable, Query::new(TOOLS, "ConnectionLog").data(json!({ "connection": connection }))).await?)?)
 }
 
 fn now() -> i64 {
@@ -172,12 +257,46 @@ pub fn off_note(name: &str) -> String {
 
 /// Records an access that read or did something. Never fails the work it describes.
 pub async fn record(z: &Zetlyn, tool: &str, what: &str, items: Vec<String>, by: &str) {
+    record_for(z, tool, "", what, None, items, by).await;
+}
+
+/// Records an access of one connection's data; `count`: how many things, when more than listed
+/// (none: the items listed).
+pub async fn record_for(z: &Zetlyn, tool: &str, connection: &str, what: &str, count: Option<usize>, items: Vec<String>, by: &str) {
+    let n = count.unwrap_or(items.len());
     let items: Vec<String> = items.into_iter().map(|i| i.chars().take(300).collect()).take(50).collect();
-    let e = ToolAccessed { tool: tool.into(), what: what.into(), count: items.len(), items, by: by.into(), at: now() };
+    let e = ToolAccessed { tool: tool.into(), what: what.into(), count: n, items, by: by.into(), at: now(), connection: connection.into(), day: None };
     if let Err(err) = z.submit(Submit::new(TOOLS, "tool", tool, "RecordAccess").data(&e)).await {
         eprintln!("access: {tool}: {err}");
     }
     looked(tool, what, None);
+}
+
+/// Records a finished day of a connection (reads that changed nothing, requests).
+pub async fn record_day(z: &Zetlyn, tool: &str, connection: &str, sum: DaySum, at: i64) {
+    let what = sum_words(&sum);
+    let e = ToolAccessed { tool: tool.into(), what, count: 0, items: vec![], by: "read".into(), at, connection: connection.into(), day: Some(sum) };
+    if let Err(err) = z.submit(Submit::new(TOOLS, "tool", tool, "RecordAccess").data(&e)).await {
+        eprintln!("access: {tool}: {err}");
+    }
+}
+
+/// A day's sums in words (the page builds its own from the numbers).
+pub fn sum_words(s: &DaySum) -> String {
+    let mut p = vec![];
+    if s.unchanged > 0 {
+        p.push(format!("read {} time{}, nothing changed", s.unchanged, if s.unchanged == 1 { "" } else { "s" }));
+    }
+    if s.failed > 0 {
+        p.push(format!("{} read{} failed", s.failed, if s.failed == 1 { "" } else { "s" }));
+    }
+    if s.requests > 0 {
+        p.push(format!("{} request{} to the outside", s.requests, if s.requests == 1 { "" } else { "s" }));
+    }
+    if s.renewals > 0 {
+        p.push(format!("access renewed {} time{}", s.renewals, if s.renewals == 1 { "" } else { "s" }));
+    }
+    p.join(" · ")
 }
 
 /// Records a look in memory only (it found nothing worth a log entry), and when the next comes.

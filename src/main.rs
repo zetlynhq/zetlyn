@@ -9,6 +9,7 @@ pub const VERSION: &str = match option_env!("ZETLYN_BUILD_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
+mod activity;
 mod banner;
 mod blockapps;
 mod blocks;
@@ -144,6 +145,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     let _ = web::KERNEL_UI.set(kernel.ui.clone());
     let addr = web::serve(zetlyn.clone()).await?;
     start_screen(&ws, &kernel, &zetlyn, addr).await;
+    activity::started();
     intake::start(domain::card("intake"));
     ical::start(domain::card("intake"));
     gcal::start(domain::card("intake"));
@@ -161,6 +163,8 @@ async fn serve() -> Result<(), kernable::BoxError> {
         _ = term.recv() => {}
     }
     println!("\nstopping Zetlyn…");
+    // Today's reads of each connection go into its log so far.
+    activity::flush(&zetlyn).await;
     blockapps::stop_all();
     // The built-in model gives its GPU memory back first (llama.cpp aborts otherwise while exiting).
     let _ = tokio::task::spawn_blocking(llm::shutdown).await;

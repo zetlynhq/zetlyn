@@ -48,7 +48,7 @@ checks = []
 
 
 def check(name, ok, detail=""):
-    checks.append(ok)
+    checks.append(bool(ok))
     print(("ok  " if ok else "FAIL"), name, "" if ok else detail)
 
 
@@ -102,11 +102,11 @@ try:
     day = int(time.time()) // 86400 * 86400 + 86400
     stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
     g.events["tester@example.com"] = [
-        {"summary": "Made-up dentist", "start": {"dateTime": stamp(day + 8 * 3600)}, "end": {"dateTime": stamp(day + 9 * 3600)}},
-        {"summary": "Made-up holiday", "start": {"date": time.strftime("%Y-%m-%d", time.gmtime(day + 86400))}, "end": {"date": time.strftime("%Y-%m-%d", time.gmtime(day + 2 * 86400))}},
-        {"summary": "Declined invitation", "attendees": [{"email": ACCOUNT, "self": True, "responseStatus": "declined"}],
+        {"id": "dentist", "summary": "Made-up dentist", "start": {"dateTime": stamp(day + 8 * 3600)}, "end": {"dateTime": stamp(day + 9 * 3600)}},
+        {"id": "holiday", "summary": "Made-up holiday", "start": {"date": time.strftime("%Y-%m-%d", time.gmtime(day + 86400))}, "end": {"date": time.strftime("%Y-%m-%d", time.gmtime(day + 2 * 86400))}},
+        {"id": "declined", "summary": "Declined invitation", "attendees": [{"email": ACCOUNT, "self": True, "responseStatus": "declined"}],
          "start": {"dateTime": stamp(day + 12 * 3600)}, "end": {"dateTime": stamp(day + 13 * 3600)}},
-        {"summary": "Cancelled one", "status": "cancelled", "start": {"dateTime": stamp(day + 10 * 3600)}, "end": {"dateTime": stamp(day + 11 * 3600)}},
+        {"id": "cancelled", "summary": "Cancelled one", "status": "cancelled", "start": {"dateTime": stamp(day + 10 * 3600)}, "end": {"dateTime": stamp(day + 11 * 3600)}},
     ]
     conn = {"kind": "calendar", "type": "google-calendar", "name": ACCOUNT, "area": "default", "on": True, "every_minutes": 0, "look_back_months": 0,
             "mailboxes": "", "accounts": [], "calendars": [{"id": "tester@example.com", "title": "Tester"}]}
@@ -127,15 +127,40 @@ try:
     tool = next((t for t in call("GET", "/api/tools") if t.get("id") == "calendar"), {})
     check("the calendar tool is called Calendars and reads from outside with a Google account", tool.get("name") == "Calendars" and tool.get("reach") == "outside", tool)
 
+    # What Zetlyn does with it, on its page (2026-12-23, founder: maximum transparency).
+    act = lambda: call("GET", "/api/connections/" + cid + "/activity")
+    whats = lambda p: [e["what"] for e in p.get("log", {}).get("entries", [])]
+    p1 = act()
+    check("its page logs the sign-in, the first read and the use for Ahead",
+          any("signed in at Google as " + ACCOUNT in w for w in whats(p1)) and any("read 2 appointments (first read" in w for w in whats(p1))
+          and any("for Ahead" in w for w in whats(p1)) and p1["live"]["last"]["ok"] is True and p1["holds"][0].startswith("2 appointments"), p1)
+    check("its page says where the appointments sit and whom Zetlyn asks", any("in memory only" in w for w in p1["where"]) and "googleapis.com" in p1["outside"]
+          and p1["live"]["today"]["requests"] >= 1 and p1["live"]["next"], p1)
+    g.events["tester@example.com"] = [
+        {"id": "dentist", "summary": "Made-up dentist", "start": {"dateTime": stamp(day + 9 * 3600)}, "end": {"dateTime": stamp(day + 10 * 3600)}},
+        {"id": "lunch", "summary": "Made-up lunch", "start": {"dateTime": stamp(day + 12 * 3600)}, "end": {"dateTime": stamp(day + 13 * 3600)}},
+    ]
+    call("POST", "/api/connections/" + cid, conn)
+    p2 = act()
+    top = p2["log"]["entries"][0]
+    check("a read that changed something is an entry with what changed", top["what"] == "read: 1 new, 1 changed, 1 gone"
+          and [i[:2] for i in top["items"]] == ["~ ", "+ ", "− "] and "Made-up lunch" in top["items"][1] and "Made-up holiday" in top["items"][2], top)
+    n_log = p2["log"]["total"]
+    call("POST", "/api/connections/" + cid, conn)
+    p3 = act()
+    check("a read that changed nothing is only counted for the day", p3["log"]["total"] == n_log and p3["live"]["today"]["unchanged"] >= 1, p3["live"])
     n_before = sum(1 for r in g.requests if r == ("POST", "/token"))
     g.access.clear()   # Google ends the access token early
     call("POST", "/api/connections/" + cid, conn)
     c = mine()
     check("an ended access is renewed by itself", c.get("ok") is True and sum(1 for r in g.requests if r == ("POST", "/token")) > n_before, c)
+    check("its page counts the renewal", act()["live"]["today"]["renewals"] >= 1, act()["live"])
     g.withdraw_all()   # you remove Zetlyn in your Google account
     call("POST", "/api/connections/" + cid, conn)
     c = mine()
     check("a withdrawn access shows, in words", c.get("ok") is False and "sign in again" in json.dumps(c.get("problems")), c)
+    p4 = act()
+    check("a failed read is an entry, and its page says it", p4["live"]["last"]["ok"] is False and "sign in again" in p4["log"]["entries"][0]["what"], p4["live"])
 
     leaked = [t for t in g.refresh if any(t.encode() in open(os.path.join(dp, f), "rb").read()
                                          for dp, _, fs in os.walk(here) for f in fs if os.path.isfile(os.path.join(dp, f)))]

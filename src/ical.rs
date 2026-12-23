@@ -266,7 +266,7 @@ pub fn events(connections: &[String], from: i64, to: i64) -> Vec<Event> {
                 if e.rrule.is_some() && moved.contains(&(e.uid.as_str(), t)) {
                     continue;
                 }
-                out.push(Event { title: e.title.clone(), start: t, end: t + (e.end - e.start), all_day: e.all_day, location: e.location.clone(), calendar: format!("{PREFIX}{id}"), calendar_title: title.clone(), reminder: false });
+                out.push(Event { title: e.title.clone(), start: t, end: t + (e.end - e.start), all_day: e.all_day, location: e.location.clone(), calendar: format!("{PREFIX}{id}"), calendar_title: title.clone(), reminder: false, uid: format!("{}@{t}", e.uid) });
             }
         }
     }
@@ -340,19 +340,67 @@ pub fn start(z: crate::domain::Zetlyn) {
 }
 
 pub async fn refresh(z: &crate::domain::Zetlyn) {
+    let links: Vec<_> = crate::intake::of_kind(z, "calendar").await.unwrap_or_default().into_iter().filter(|c| c.set.on && c.set.type_ == crate::connections::ICS).collect();
     if !crate::access::allowed(crate::access::CALENDAR) {
+        for c in &links {
+            crate::activity::idle(&c.id, crate::access::CALENDAR, &crate::access::off_note("calendars"), None);
+        }
         return;
     }
     learn_own(z).await;
-    for c in crate::intake::of_kind(z, "calendar").await.unwrap_or_default().into_iter().filter(|c| c.set.on && c.set.type_ == crate::connections::ICS) {
+    for c in links {
         let Some(link) = crate::secrets::get(&c.id) else { continue };
+        let before = cache().lock().unwrap().get(&c.id).map(|(_, _, e)| e.clone());
+        crate::activity::requests(&c.id, 1);
         let r = fetch(&c.id, &link).await;
+        let next = Some(crate::calendar::unix_now() + 15 * 60);
+        match &r {
+            Ok(n) => {
+                let after = cache().lock().unwrap().get(&c.id).map(|(_, _, e)| e.clone()).unwrap_or_default();
+                let changed = log_changes(z, &c.id, before.as_deref(), &after).await;
+                crate::activity::read(z, crate::access::CALENDAR, &c.id, Ok(changed), &format!("{n} event{}", if *n == 1 { "" } else { "s" }), next).await;
+            }
+            Err(e) => crate::activity::read(z, crate::access::CALENDAR, &c.id, Err(e.clone()), "", next).await,
+        }
         let problems = match &r {
             Ok(_) => vec![],
             Err(e) => vec![crate::mail::Problem::new("ics", e.clone())],
         };
         let _ = z.submit(kernable::Submit::new(crate::domain::TOOLS, "connection", &c.id, "RecordCheck").data(serde_json::json!({ "ok": r.is_ok(), "problems": problems, "at": crate::calendar::unix_now() }))).await;
     }
+}
+
+/// The events as the log compares them: one per event as written (a repeating one once).
+fn keyed(evs: &[Vevent]) -> Vec<(String, i64, i64, String)> {
+    evs.iter()
+        .map(|e| {
+            let mut line = crate::activity::appointment_line(&e.title, e.start, e.all_day);
+            if e.rrule.is_some() {
+                line.push_str(" (repeats)");
+            }
+            if e.cancelled {
+                line.push_str(" (cancelled)");
+            }
+            (format!("{}|{}", e.uid, e.recurrence_id.unwrap_or(0)), e.start, e.end, line)
+        })
+        .collect()
+}
+
+/// What a fetch changed, as an entry on the connection's page; the first fetch since Zetlyn
+/// started lists what it gave. Whether there was something to record.
+async fn log_changes(z: &crate::domain::Zetlyn, connection: &str, before: Option<&[Vevent]>, after: &[Vevent]) -> bool {
+    let (what, n, lines) = match before {
+        None => (format!("read {} event{} (first read since Zetlyn started)", after.len(), if after.len() == 1 { "" } else { "s" }), after.len(), keyed(after).into_iter().map(|k| k.3).collect()),
+        Some(b) => {
+            let ch = crate::activity::calendar_changes(&keyed(b), &keyed(after), i64::MAX, i64::MIN);
+            if ch.is_empty() {
+                return false;
+            }
+            (format!("read: {}", crate::activity::change_words(&ch)), ch.len(), ch)
+        }
+    };
+    crate::access::record_for(z, crate::access::CALENDAR, connection, &what, Some(n), lines, "read").await;
+    true
 }
 
 #[cfg(test)]

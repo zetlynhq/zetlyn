@@ -814,8 +814,9 @@ async fn free_windows(z: &Zetlyn, days: i64, why: &str) -> Option<Vec<Window>> {
     let days = days.clamp(1, 21);
     let start = (today + 1) * 86_400 - off;
     let end = start + days * 86_400;
+    let asked = ids.clone();
     let Ok(Ok(events)) = tokio::task::spawn_blocking(move || crate::calendar::events(&ids, start, end)).await else { return None };
-    crate::access::record(z, crate::access::CALENDAR, why, vec![], "agents").await;
+    crate::calendar::record_use(z, &asked, &events, why, "agents", false).await;
     let busy: Vec<(i64, i64)> = events.iter().filter(|e| !e.reminder && !e.all_day).map(|e| (e.start, e.end)).collect();
     let mut free = vec![];
     for d in (today + 1)..(today + 1 + days) {

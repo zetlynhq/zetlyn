@@ -147,6 +147,11 @@ pub async fn set(z: &Zetlyn, id: Option<&str>, mut c: ConnectionSet) -> Result<S
         if let Some(a) = c.accounts.iter().find(|a| o.set.accounts.iter().any(|x| x.id == a.id)) {
             return Err(format!("{} is already read by the connection “{}”", a.name, o.set.name).into());
         }
+        // A calendar, too, sits in one connection only (2026-12-23, founder): by calendar, not by account,
+        // as a family calendar in a private account can belong to the Family area.
+        if let Some(x) = c.calendars.iter().find(|x| o.set.calendars.iter().any(|y| y.id == x.id)) {
+            return Err(format!("{} is already read by the connection “{}”", x.title, o.set.name).into());
+        }
         if let (Some(a), Some(b)) = (&c.server, &o.set.server) {
             if login(a) == login(b) {
                 return Err(format!("{} is already read by the connection “{}”", a.user.trim(), o.set.name).into());

@@ -473,7 +473,7 @@ header{transition:opacity .5s}
 .gd-head{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:14px;align-items:start}
 .gd-head h3{margin:3px 0 2px;font-size:18px}.gd-head p{margin:0;font-size:14px;color:var(--ink-2)}
 .gd-n{width:32px;height:32px;display:grid;place-items:center;border:1.5px solid var(--ink);font-weight:700}
-.gd-step.done .gd-n{background:var(--good);border-color:var(--good);color:#fff}.gd-step.now .gd-n{background:var(--ink);color:var(--paper)}
+.gd-step.done>.gd-head .gd-n{background:var(--good);border-color:var(--good);color:#fff}.gd-step.now>.gd-head .gd-n{background:var(--ink);color:var(--paper)}
 .gd-ok{font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--good);margin-top:8px}
 .gd-body{margin:14px 0 0 48px}
 @media(max-width:640px){.gd-body{margin-left:0}}
@@ -491,6 +491,12 @@ header{transition:opacity .5s}
 .gd-read{margin-top:14px;border-left:3px solid var(--good);padding:2px 0 2px 14px}
 .gd-read dl{display:grid;grid-template-columns:90px minmax(0,1fr);gap:4px 12px;margin:8px 0}.gd-read dt{color:var(--ink-2)}.gd-read dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .gd-doubt{color:var(--warn)}
+.cw .gd-steps{margin-top:14px}.cw-type{max-width:720px}
+.cw-nested .gd-n{width:26px;height:26px;font-size:13px;margin-top:2px}.cw-nested .gd-head{grid-template-columns:28px minmax(0,1fr) auto}.cw-nested .gd-body{margin-left:42px}.cw-nested .gd-head h3{font-size:16px}
+.cw-nested .gd-steps{margin-top:0;gap:4px}.cw-nested .gd-step{border:0;box-shadow:none;background:none;padding:10px 0}
+.cw-part{padding:16px 20px;margin-top:14px;max-width:900px}.cw-ph{display:flex;align-items:center;gap:12px;margin-bottom:8px}.cw-ph h3{margin:0;font-size:16px;flex:1}
+.cw .gd-head h3{color:var(--ink)}.cw-done{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.cw-sum{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.cw-sum span{font-weight:600}
 .cn-newarea { margin-top: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap }
 .connform .opt.off { opacity: .55 }
 .mm-main{margin:14px 0 0}
@@ -4224,7 +4230,9 @@ document.addEventListener('click', async e => {
 const connBody = c => ({kind: c.kind, type: c.type, name: c.name, area: c.area, on: !!c.on, every_minutes: c.kind === 'mail' ? c.every_minutes : 0, look_back_months: c.kind === 'mail' ? c.look_back_months : 0, mailboxes: c.kind === 'mail' ? c.mailboxes : '',
   accounts: c.kind === 'mail' && c.type !== 'imap' ? c.accounts : [], calendars: c.kind === 'calendar' && c.type !== 'ics' ? c.calendars : [],
   ...(c.type === 'imap' ? {server: c.server} : {}), ...(c.secret ? {secret: c.secret} : {})});
-/// One connection: its type, name, area, on or off, accounts or calendars, how often, filters.
+/// One connection (2026-12-23, founder: structured, not one long page). New: steps, each opening
+/// when the one before is done: how it reads, which account or calendars, which area, name and
+/// details. One that exists: a card per part, each changed on its own.
 async function connPage(id, kind, opt = {}) {
   // opt.box: drawn there (a guide on Start), opt.done: what follows a save.
   const box = opt.box || $('conndetail');
@@ -4234,145 +4242,233 @@ async function connPage(id, kind, opt = {}) {
   const old = id ? d.connections.find(c => c.id === id) : null;
   if (id && !old) { box.innerHTML = '<p>This connection no longer exists. <a href="/settings/connections" data-go="/settings/connections">All connections</a></p>'; return; }
   kind = old ? old.kind : kind === 'calendar' ? 'calendar' : 'mail';
-  const types = d.types.filter(t => t.kind === kind);
-  const c = old ? clone(old) : {kind, type: (types.find(t => t.available) || types[0]).type, name: kind === 'mail' ? 'Mail' : 'Calendar', area: 'default', on: true, every_minutes: 5, look_back_months: 0, mailboxes: 'all', accounts: [], calendars: []};
-  CONN = {id, c, others: d.connections.filter(x => x.kind === kind && x.id !== id), box, done: opt.done};
+  const types = d.types.filter(t => t.kind === kind), avail = types.filter(t => t.available);
+  const c = old ? clone(old) : {kind, type: avail.length === 1 ? avail[0].type : '', name: '', area: 'default', on: true, every_minutes: 5, look_back_months: 0, mailboxes: 'all', accounts: [], calendars: [], server: null};
+  CONN = {id, old, c, kind, types, every: d.mail_every, others: d.connections.filter(x => x.kind === kind && x.id !== id), box, done: opt.done, inline: !!opt.box,
+    src: null, secret: '', tried: old && (old.type === 'imap' || old.type === 'ics') ? 'kept' : '', open: {acc: !!old && old.accounts.length > 1}, named: !!old};
   if (!opt.box) crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label: old ? old.name : 'New ' + kind + ' connection', go:''}], 'a new mandate');
-  // What can be chosen: Mail's accounts, or the Calendar app's calendars.
-  let pick = '', problems = '';
-  if (kind === 'mail') {
+  box.onchange = connChange; box.onclick = connClick;
+  box.oninput = e => { if (e.target.id === 'cname') CONN.named = true; };
+  box.onfocusout = connBlur;
+  connDraw();
+}
+const connApp = t => t === 'macos-mail' || t === 'macos-calendar';
+/// The step "which account or calendars" is done.
+function connAccDone() {
+  const {c} = CONN;
+  return c.type === 'macos-mail' ? c.accounts.length === 1 : c.type === 'macos-calendar' ? c.calendars.length > 0 : !!CONN.tried;
+}
+/// What the Mail app or the Calendar app offers, read once a type is chosen (not before).
+async function connSource() {
+  const {c} = CONN;
+  if (CONN.src && CONN.src.type === c.type) return;
+  const src = CONN.src = {type: c.type, list: [], problems: ''};
+  if (c.type === 'macos-mail') {
     let ch = null;
-    try { ch = await post('/api/connections/macos-mail/check'); } catch (e) { problems = '<p class="err">' + esc(e.message) + '</p>'; }
-    if (ch && !ch.ok) problems = ch.problems.map(p => problem(p, ch.started_by)).join('');
-    const known = (ch && ch.ok ? ch.accounts : []).map(a => ({id: a.id, name: a.name, addresses: a.addresses}));
-    for (const a of c.accounts) if (!known.some(k => k.id === a.id)) known.push(a);
-    CONN.accounts = known;
-    // One account, one connection, one area (2026-12-23, founder): accounts that have nothing to do
-    // with each other never share a connection. An account another connection reads is taken.
-    const taken = a => CONN.others.find(o => o.accounts.some(x => x.id === a.id));
-    const free = known.filter(a => !taken(a));
-    const mine = c.accounts.length === 1 ? c.accounts[0].id : !old && free.length === 1 ? free[0].id : '';
-    pick = (c.accounts.length > 1 ? `<div class="problem">It reads ${c.accounts.length} accounts in one area. Keep one here, and add the others as their own connections, each in its own area.</div>` : '')
-      + `<p class="k" style="margin-top:0">One account per connection: its mail belongs to this connection's area only.${known.length > 1 && !old ? ' Add a connection for each other account.' : ''}</p>`
-      + (known.map(a => { const o = taken(a);
-      return `<label class="opt${o ? ' off' : ''}" style="margin:4px 0"><input type="radio" name="cacc" value="${esc(a.id)}" ${a.id === mine ? 'checked' : ''} ${o ? 'disabled' : ''}><span><b>${esc(a.name)}</b> <span class="k">${esc(a.addresses.join(', '))}${o ? ' · read by “' + esc(o.name) + '”' : ''}</span></span></label>`; }).join('') || '<p class="k">No account found in the Mail app.</p>');
+    try { ch = await post('/api/connections/macos-mail/check'); } catch (e) { src.problems = '<p class="err">' + esc(e.message) + '</p>'; }
+    if (ch && !ch.ok) src.problems = ch.problems.map(p => problem(p, ch.started_by)).join('');
+    src.list = (ch && ch.ok ? ch.accounts : []).map(a => ({id: a.id, name: a.name, addresses: a.addresses}));
+    for (const a of c.accounts) if (!src.list.some(k => k.id === a.id)) src.list.push(a);
   } else {
     let cal = null;
-    try { cal = await get('/api/calendars'); } catch (e) { problems = '<p class="err">' + esc(e.message) + '</p>'; }
-    if (cal && !cal.ok) problems = `<div class="problem">${/Full Disk Access/.test(cal.problem || '') ? 'The calendar cannot be read: the program that starts Zetlyn needs Full Disk Access (System Settings → Privacy &amp; Security).' : esc(firstSentence(cal.problem || 'The calendar cannot be read.'))}</div>`;
-    const known = (cal && cal.ok ? cal.calendars : []).map(x => ({id: x.id, title: x.title, account: x.account, events: x.events}));
-    for (const x of c.calendars) if (!known.some(k => k.id === x.id)) known.push(x);
-    CONN.calendars = known;
-    const byAcc = {};
-    for (const x of known) (byAcc[x.account || 'Other'] = byAcc[x.account || 'Other'] || []).push(x);
-    pick = Object.entries(byAcc).map(([acc, xs]) => `<div class="k" style="margin:10px 0 2px">${esc(acc)}</div>` + xs.map(x => `<label class="opt" style="margin:2px 0"><input type="checkbox" data-ccal="${esc(x.id)}" ${c.calendars.some(y => y.id === x.id) ? 'checked' : ''}><span>${esc(x.title)}${x.events ? ` <span class="k">· ${x.events} in 60 days</span>` : ''}</span></label>`).join('')).join('') || '<p class="k">No calendar found in the Calendar app.</p>';
+    try { cal = await get('/api/calendars'); } catch (e) { src.problems = '<p class="err">' + esc(e.message) + '</p>'; }
+    if (cal && !cal.ok) src.problems = `<div class="problem">${/Full Disk Access/.test(cal.problem || '') ? 'The calendar cannot be read: the program that starts Zetlyn needs Full Disk Access (System Settings → Privacy &amp; Security).' : esc(firstSentence(cal.problem || 'The calendar cannot be read.'))}</div>`;
+    src.list = (cal && cal.ok ? cal.calendars : []).map(x => ({id: x.id, title: x.title, account: x.account, events: x.events}));
+    for (const x of c.calendars) if (!src.list.some(k => k.id === x.id)) src.list.push(x);
   }
-  const sel = (id2, opts, val) => `<select id="${id2}" style="width:auto">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-  const sect = (t, body) => `<h3 class="seth">${t}</h3>${body}`;
-  box.innerHTML = `<div class="k"${opt.box ? ' hidden' : ''}><span class="dot ${old ? (!old.on ? '' : old.ok === false ? 'you' : 'ok') : ''}"></span>${old ? esc(connFact(old)) : 'New'}</div>
-    ${opt.box ? '' : `<h2 style="margin:4px 0 12px">${esc(old ? old.name : `New ${kind} connection`)}</h2>`}
-    <div data-for="app">${problems}</div>
-    <div class="connform">
-    <p><label class="k" for="cname">Name</label><input class="field" id="cname" value="${esc(c.name)}" style="max-width:360px" placeholder="${kind === 'mail' ? 'e.g. Company mail, Private invoices' : 'e.g. Family calendars'}"></p>
-    <p><label class="opt" style="margin:0"><input type="checkbox" id="con" ${c.on ? 'checked' : ''}><span>On: it reads${kind === 'mail' ? ' new mail' : ' appointments'}</span></label></p>
-    ${sect('Type', types.map(t => `<label class="opt" style="margin:4px 0"><input type="radio" name="ctype" value="${esc(t.type)}" ${t.type === c.type ? 'checked' : ''} ${t.available ? '' : 'disabled'}><span><b>${esc(t.name)}</b>${t.available ? '' : ' <span class="k">· coming</span>'}<div class="k">${esc(t.description)}</div></span></label>`).join(''))}
-    <div data-for="app">${sect(kind === 'mail' ? 'Accounts' : 'Calendars', pick)}</div>
-    ${kind === 'mail' ? `<div data-for="imap">${sect('Account', `<p class="k" style="margin-top:0">Your address and an <b>app password</b>, not your normal password: Gmail (<a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">make one ↗</a>, needs 2-step verification), iCloud (<a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com ↗</a> → App-Specific Passwords), Outlook, GMX, web.de give one too. It stays on this computer, sealed, and is never shown again. Zetlyn only reads: it cannot send, move, delete or mark mail as read.</p>
+}
+/// The inputs into CONN, before anything is drawn again.
+function connRead() {
+  const {c, box} = CONN, v = id => box.querySelector('#' + id);
+  if (v('cname')) c.name = v('cname').value.trim();
+  if (v('con')) c.on = v('con').checked;
+  if (v('csecret')) CONN.secret = v('csecret').value.trim();
+  if (v('cuser')) c.server = {host: v('chost').value.trim(), port: +v('cport').value || 993, user: v('cuser').value.trim()};
+  if (v('cevery')) c.every_minutes = +v('cevery').value;
+  const b = box.querySelector('[name=cbox]:checked'); if (b) c.mailboxes = b.value;
+  if (v('clook')) c.look_back_months = +v('clook').value;
+  if (v('carea') && v('carea').value !== '+') c.area = v('carea').value;
+}
+const connSel = (id, opts, val) => `<select id="${id}" style="width:auto">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+const connWhat = () => CONN.kind === 'mail' ? 'mail' : 'appointments';
+function connTypeBody() {
+  const {c, types, old} = CONN;
+  if (old) { const t = types.find(x => x.type === c.type); return `<p class="k" style="margin:0">${esc(t ? t.name : c.type)}. To read another way, add a new connection.</p>`; }
+  return types.map(t => `<label class="opt cw-type" style="margin:4px 0"><input type="radio" name="ctype" value="${esc(t.type)}" ${t.type === c.type ? 'checked' : ''} ${t.available ? '' : 'disabled'}><span><b>${esc(t.name)}</b>${t.available ? '' : ' <span class="k">· coming</span>'}<div class="k">${esc(t.description)}</div></span></label>`).join('');
+}
+function connAccBody() {
+  const {c, src, others, old} = CONN;
+  const tryBtn = (label, ph) => `<p class="acts" style="margin-top:6px"><button class="small" type="button" id="ctry">${label}</button><span class="k" id="ctrynote">${CONN.tried && CONN.tried !== 'kept' ? '✓ ' + esc(CONN.tried) : ''}</span></p>`;
+  if (c.type === 'macos-mail') {
+    const taken = a => others.find(o => o.accounts.some(x => x.id === a.id));
+    return (src ? src.problems : '') + (c.accounts.length > 1 ? `<div class="problem">It reads ${c.accounts.length} accounts in one area. Keep one here, and add the others as their own connections, each in its own area.</div>` : '')
+      + (src && src.list.length ? src.list.map(a => { const o = taken(a);
+        return `<label class="opt${o ? ' off' : ''}" style="margin:4px 0"><input type="radio" name="cacc" value="${esc(a.id)}" ${c.accounts.length === 1 && c.accounts[0].id === a.id ? 'checked' : ''} ${o ? 'disabled' : ''}><span><b>${esc(a.name)}</b> <span class="k">${esc(a.addresses.join(', '))}${o ? ' · read by “' + esc(o.name) + '”' : ''}</span></span></label>`; }).join('')
+        + (src.list.length > 1 && !old ? '<p class="k">One account here. Add a connection for each other account, each in its own area.</p>' : '')
+      : src && !src.problems ? '<p class="k">No account found in the Mail app.</p>' : '');
+  }
+  if (c.type === 'macos-calendar') {
+    const taken = x => others.find(o => o.calendars.some(y => y.id === x.id));
+    const byAcc = {};
+    for (const x of (src ? src.list : [])) (byAcc[x.account || 'Other'] = byAcc[x.account || 'Other'] || []).push(x);
+    return (src ? src.problems : '') + (Object.entries(byAcc).map(([acc, xs]) => `<div class="k" style="margin:10px 0 2px">${esc(acc)}</div>` + xs.map(x => { const o = taken(x);
+      return `<label class="opt${o ? ' off' : ''}" style="margin:2px 0"><input type="checkbox" data-ccal="${esc(x.id)}" ${c.calendars.some(y => y.id === x.id) ? 'checked' : ''} ${o ? 'disabled' : ''}><span>${esc(x.title)}${x.events ? ` <span class="k">· ${x.events} in 60 days</span>` : ''}${o ? ` <span class="k">· read by “${esc(o.name)}”</span>` : ''}</span></label>`; }).join('')).join('')
+      || (src && !src.problems ? '<p class="k">No calendar found in the Calendar app.</p>' : ''))
+      + '<p class="k">Each calendar belongs to one connection, and so to one area: a family calendar in your own account can go to Family.</p>';
+  }
+  if (c.type === 'imap') return `<p class="k" style="margin-top:0">Your address and an <b>app password</b>, not your normal password: Gmail (<a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">make one ↗</a>, needs 2-step verification), iCloud (<a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com ↗</a> → App-Specific Passwords), Outlook, GMX, web.de give one too. It stays on this computer, sealed, and is never shown again. Zetlyn only reads: it cannot send, move, delete or mark mail as read.</p>
       <p><label class="k" for="cuser">Address</label><input class="field" id="cuser" autocomplete="off" value="${esc(c.server ? c.server.user : '')}" placeholder="you@gmail.com" style="max-width:360px"></p>
-      <p><label class="k" for="csecret">App password</label><input class="field" id="csecret" type="password" autocomplete="new-password" placeholder="${old && old.type === 'imap' ? 'kept sealed · type a new one to change it' : 'e.g. abcd efgh ijkl mnop'}" style="max-width:360px"></p>
+      <p><label class="k" for="csecret">App password</label><input class="field" id="csecret" type="password" autocomplete="new-password" placeholder="${old ? 'kept sealed · type a new one to change it' : 'e.g. abcd efgh ijkl mnop'}" style="max-width:360px"></p>
       <p><label class="k" for="chost">Server</label><input class="field" id="chost" value="${esc(c.server ? c.server.host : '')}" placeholder="filled in from the address" style="max-width:260px"> <input class="field" id="cport" value="${esc(c.server ? c.server.port : 993)}" style="max-width:80px" inputmode="numeric"> <span class="k" id="chostnote"></span></p>
-      ${old && old.type === 'imap' ? '<p class="acts"><button class="small quiet" id="ccheck">Try the login now</button><span class="k" id="cchecknote"></span></p>' : ''}`)}</div>`
-      : `<div data-for="ics">${sect('Calendar link', `<p class="k" style="margin-top:0">The calendar's <b>secret iCal address</b>: Google Calendar → the calendar's settings → “Secret address in iCal format”; iCloud → share the calendar as a public calendar; Outlook → Settings → Shared calendars → Publish. It can only be read from. It stays on this computer, sealed, and is never shown again.</p>
-      <p><label class="k" for="csecret">Secret iCal address</label><input class="field" id="csecret" type="password" autocomplete="off" placeholder="${old && old.type === 'ics' ? 'kept sealed · paste a new one to change it' : 'https://… or webcal://…'}" style="max-width:520px"></p>
-      ${old && old.type === 'ics' ? '<p class="acts"><button class="small quiet" id="ccheck">Read it now</button><span class="k" id="cchecknote"></span></p>' : ''}`)}</div>`}
-    ${sect('Area', `<p class="k" style="margin-top:0">Its ${kind === 'mail' ? 'mail' : 'appointments'} belong to this area: only its mandates see them.</p>${sel('carea', [...Object.entries(AREAS).map(([k, a]) => [k, a.name]), ['+', '+ New area…']], c.area)}
-      <div class="cn-newarea" id="cnewarea" hidden><input class="field" id="cnan" placeholder="e.g. Company A, Family, Club" style="max-width:260px"> <select id="cnak" style="width:auto">${Object.entries(AREA_KIND).filter(([k]) => k !== 'goal').map(([k, l]) => `<option value="${k}" ${k === 'other' ? 'selected' : ''}>${l}</option>`).join('')}</select> <button class="small" type="button" id="cnaadd">Add area</button> <button class="small quiet" type="button" id="cnacancel">Cancel</button> <span class="err" id="cnamsg"></span></div>`)}
-    ${kind === 'mail' ? sect('When', `<p class="k" style="margin-top:0">How often it looks for new mail, while a mandate works from it.</p>${sel('cevery', d.mail_every.map(m => [m, EVERY_LABEL(m)]), c.every_minutes)}`)
-      : sect('When', '<p class="k" style="margin-top:0" data-for="app">When it is needed: for the morning briefing, and before Zetlyn answers in its area.</p><p class="k" style="margin-top:0" data-for="ics">Read every 15 minutes while Zetlyn runs; the appointments are kept in memory only.</p>')}
-    ${kind === 'mail' ? sect('Filters', `<p><label class="k">Mailboxes</label></p><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="inbox" ${c.mailboxes === 'inbox' ? 'checked' : ''}><span>Only the inbox</span></label><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="all" ${c.mailboxes !== 'inbox' ? 'checked' : ''}><span>Every mailbox of incoming mail <span class="k">(never sent, drafts, spam or trash)</span></span></label>
-      <p style="margin-top:12px"><label class="k" for="clook">Mail from before ${old ? 'it was set up (' + esc(day(old.connected_at)) + ')' : 'today'}</label></p>${sel('clook', [[0, 'none: only new mail'], [3, 'the last 3 months'], [12, 'the last 12 months']], c.look_back_months)}
-      <p class="k" style="margin-top:12px">For every mail connection: <a href="/start/mail" data-go="/start/mail">which mail it may read, and senders it never looks at</a>.</p>`) : ''}
-    ${old ? sect('What it read', `<p class="k" style="margin-top:0">Every read is listed, with Forget. <a href="/settings/tools/${kind === 'mail' ? 'mail' : 'calendar'}" data-go="/settings/tools/${kind === 'mail' ? 'mail' : 'calendar'}">What ${kind === 'mail' ? 'Mail' : 'Calendar'} read</a></p>`) : ''}
-    <p class="acts" style="margin-top:18px"><button id="csave">${old ? 'Save' : 'Add connection'}</button>${opt.box ? '' : '<button class="quiet" data-go="/settings/connections">Cancel</button>'}${old ? '<span style="flex:1"></span><button class="quiet" id="cremove">Remove</button>' : ''}<span class="err" id="cmsg"></span></p>
-    </div>`;
-  $('csave').onclick = connSave;
-  const showType = () => {
-    const t = (box.querySelector('[name=ctype]:checked') || {}).value || c.type;
-    box.querySelectorAll('[data-for]').forEach(x => x.hidden = x.dataset.for !== (t === 'imap' || t === 'ics' ? t : 'app'));
-  };
-  box.querySelectorAll('[name=ctype]').forEach(r => r.onchange = showType);
-  showType();
-  // The name follows the account picked, until you type your own.
-  let autoName = old ? null : $('cname').value;
-  $('cname').oninput = () => { autoName = null; };
-  box.querySelectorAll('[name=cacc]').forEach(r => r.onchange = () => {
-    const a = (CONN.accounts || []).find(x => x.id === r.value);
-    if (a && autoName !== null) { $('cname').value = a.name; autoName = a.name; }
-  });
-  if (autoName !== null) { const r = box.querySelector('[name=cacc]:checked'); if (r) r.onchange(); }
-  // A new area, made right here: it is chosen at once.
-  let lastArea = $('carea').value === '+' ? 'default' : $('carea').value;
-  const areaForm = on => { $('cnewarea').hidden = !on; if (on) $('cnan').focus(); else $('carea').value = lastArea; $('cnamsg').textContent = ''; };
-  $('carea').onchange = () => { if ($('carea').value === '+') areaForm(true); else { lastArea = $('carea').value; areaForm(false); } };
-  $('cnacancel').onclick = () => areaForm(false);
-  $('cnan').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('cnaadd').click(); } };
-  $('cnaadd').onclick = async () => {
+      ${tryBtn('Try the login')}`;
+  if (c.type === 'ics') return `<p class="k" style="margin-top:0">The calendar's <b>secret iCal address</b>: Google Calendar → the calendar's settings → “Secret address in iCal format”; iCloud → share the calendar as a public calendar; Outlook → Settings → Shared calendars → Publish. It can only be read from. It stays on this computer, sealed, and is never shown again.</p>
+      <p><label class="k" for="csecret">Secret iCal address</label><input class="field" id="csecret" type="password" autocomplete="off" placeholder="${old ? 'kept sealed · paste a new one to change it' : 'https://… or webcal://…'}" style="max-width:520px"></p>
+      ${tryBtn('Read it')}`;
+  return '';
+}
+function connAreaBody() {
+  const {c} = CONN;
+  return `${CONN.old ? `<p class="k" style="margin-top:0">Its ${connWhat()} belong to this area: only its mandates see them.</p>` : ''}${connSel('carea', [...Object.entries(AREAS).map(([k, a]) => [k, a.name]), ['+', '+ New area…']], c.area)}
+    <div class="cn-newarea" id="cnewarea" hidden><input class="field" id="cnan" placeholder="e.g. Company A, Family, Club" style="max-width:260px"> <select id="cnak" style="width:auto">${Object.entries(AREA_KIND).filter(([k]) => k !== 'goal').map(([k, l]) => `<option value="${k}" ${k === 'other' ? 'selected' : ''}>${l}</option>`).join('')}</select> <button class="small" type="button" id="cnaadd">Add area</button> <button class="small quiet" type="button" id="cnacancel">Cancel</button> <span class="err" id="cnamsg"></span></div>`;
+}
+function connDetailBody() {
+  const {c, old, kind} = CONN;
+  const name = `<p style="margin-top:0"><label class="k" for="cname">Name</label><input class="field" id="cname" value="${esc(c.name)}" style="max-width:360px" placeholder="${kind === 'mail' ? 'e.g. Company mail, Private invoices' : 'e.g. Family calendars'}"></p>`;
+  const on = old ? `<p><label class="opt" style="margin:0"><input type="checkbox" id="con" ${c.on ? 'checked' : ''}><span>On: it reads${kind === 'mail' ? ' new mail' : ' appointments'}</span></label></p>` : '';
+  if (kind !== 'mail') return name + on + `<p class="k">${c.type === 'ics' ? 'Read every 15 minutes while Zetlyn runs; the appointments are kept in memory only.' : 'Read when needed: for the morning briefing, and before Zetlyn answers in its area.'}</p>`;
+  const sum = `${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'only the inbox' : 'all incoming mail'} · ${c.look_back_months ? `mail from the last ${c.look_back_months} months` : 'only new mail'}`;
+  if (!CONN.open.det) return name + on + `<p class="cw-sum"><span>${esc(sum)}</span> <button class="small quiet" type="button" id="cdet">Change</button></p>`;
+  return name + on + `<p><label class="k" for="cevery">How often it looks</label>${connSel('cevery', CONN.every.map(m => [m, EVERY_LABEL(m)]), c.every_minutes)}</p>
+    <p><label class="k">Mailboxes</label></p><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="inbox" ${c.mailboxes === 'inbox' ? 'checked' : ''}><span>Only the inbox</span></label><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="all" ${c.mailboxes !== 'inbox' ? 'checked' : ''}><span>Every mailbox of incoming mail <span class="k">(never sent, drafts, spam or trash)</span></span></label>
+    <p style="margin-top:12px"><label class="k" for="clook">Mail from before ${old ? 'it was set up (' + esc(day(old.connected_at)) + ')' : 'today'}</label>${connSel('clook', [[0, 'none: only new mail'], [3, 'the last 3 months'], [12, 'the last 12 months']], c.look_back_months)}</p>
+    <p class="k" style="margin-top:12px">For every mail connection: <a href="/start/mail" data-go="/start/mail">which mail it may read, and senders it never looks at</a>.</p>`;
+}
+/// The account part of a connection that exists, in short.
+function connAccSum() {
+  const {c, old} = CONN;
+  if (c.type === 'macos-mail') return c.accounts.length ? c.accounts.map(a => `${a.name} (${a.addresses.join(', ')})`).join(', ') : 'no account';
+  if (c.type === 'macos-calendar') return c.calendars.map(x => x.title).join(', ') || 'no calendar';
+  if (c.type === 'imap') return `${c.server ? c.server.user + ' · ' + c.server.host : ''}, password sealed`;
+  return old && old.link ? `“${old.link.title || 'calendar'}”, ${old.link.events} event${old.link.events === 1 ? '' : 's'}, link sealed` : 'link sealed';
+}
+async function connDraw() {
+  const {c, old, box, kind} = CONN;
+  if (connApp(c.type) && (!old || CONN.open.acc)) {
+    if (!CONN.src || CONN.src.type !== c.type) { box.querySelector('.cw-wait') || box.insertAdjacentHTML('beforeend', '<p class="k cw-wait">Looking…</p>'); await connSource(); }
+  }
+  const accTitle = kind === 'mail' ? (c.type === 'imap' ? 'Mail account' : 'Which account') : (c.type === 'ics' ? 'The calendar link' : 'Which calendars');
+  const acts = `<p class="acts" style="margin-top:18px"><button type="button" id="csave" ${old || connAccDone() ? '' : 'disabled'}>${old ? 'Save' : 'Add connection'}</button>${CONN.inline ? '' : '<button class="quiet" type="button" data-go="/settings/connections">Cancel</button>'}${old ? '<span style="flex:1"></span><button class="quiet" type="button" id="cremove">Remove</button>' : ''}<span class="err" id="cmsg"></span></p>`;
+  let html;
+  if (old) {
+    const part = (title, right, body) => `<section class="ab-card cw-part"><div class="cw-ph"><h3>${title}</h3>${right || ''}</div>${body}</section>`;
+    const t = CONN.types.find(x => x.type === c.type);
+    html = `<div class="k"${CONN.inline ? ' hidden' : ''}><span class="dot ${!old.on ? '' : old.ok === false ? 'you' : 'ok'}"></span>${esc(connFact(old))}</div>
+      ${CONN.inline ? '' : `<h2 style="margin:4px 0 4px">${esc(old.name)}</h2>`}
+      ${part(accTitle.replace('Which ', '').replace(/^./, x => x.toUpperCase()), CONN.open.acc ? '' : '<button class="small quiet" type="button" data-cwopen="acc">Change</button>',
+        `<p class="k" style="margin:0 0 6px">${esc(t ? t.name : c.type)}</p>` + (CONN.open.acc ? connAccBody() : `<p style="margin:0">${esc(connAccSum())}</p>${c.type === 'imap' || c.type === 'ics' ? `<p class="acts" style="margin-top:6px"><button class="small quiet" type="button" id="ccheck">${c.type === 'imap' ? 'Try the login now' : 'Read it now'}</button><span class="k" id="cchecknote"></span></p>` : ''}`))}
+      ${part('Area', '', connAreaBody())}
+      ${part(kind === 'mail' ? 'Name and details' : 'Name', '', connDetailBody())}
+      ${part('What it read', '', `<p class="k" style="margin:0">Every read is listed, with Forget. <a href="/settings/tools/${kind === 'mail' ? 'mail' : 'calendar'}" data-go="/settings/tools/${kind === 'mail' ? 'mail' : 'calendar'}">What ${kind === 'mail' ? 'Mail' : 'Calendar'} read</a></p>`)}
+      ${acts}`;
+  } else {
+    const done = connAccDone();
+    // A step done folds into one line with Change; picking calendars stays open (several at once).
+    const st = (n, title, lead, state, body, sum) => { const fold = state === 'done' && sum && CONN.step !== n;
+      return `<section class="ab-card gd-step ${state}"><div class="gd-head"><span class="gd-n">${state === 'done' ? '✓' : CONN.inline ? 'abcd'[n - 1] : n}</span><div><h3>${title}</h3><p>${fold ? `<b class="cw-done">${esc(sum)}</b>` : lead}</p></div>${fold ? `<button class="small quiet" type="button" data-cwstep="${n}">Change</button>` : ''}</div>${state === 'later' || fold ? '' : `<div class="gd-body">${body}</div>`}</section>`; };
+    const tname = (CONN.types.find(x => x.type === c.type) || {}).name || '';
+    const sum2 = c.type === 'macos-mail' && c.accounts[0] ? `${c.accounts[0].name} · ${c.accounts[0].addresses.join(', ')}` : c.type === 'imap' ? `${c.server ? c.server.user : ''} · ${CONN.tried}` : c.type === 'ics' ? CONN.tried : '';
+    const lead2 = c.type === 'imap' ? 'Your address and an app password; the login is tried right away.' : c.type === 'ics' ? 'Paste the link; Zetlyn reads it right away.' : c.type === 'macos-calendar' ? 'Pick the calendars; each belongs to one connection only.' : 'One account per connection: its mail belongs to one area.';
+    html = `${CONN.inline ? '' : `<h2 style="margin:4px 0 0">New ${kind} connection</h2>`}
+      <div class="gd-steps">
+      ${st(1, 'How Zetlyn reads it', kind === 'mail' ? 'From the Mail app on this Mac, or straight from the mail server.' : 'From the Calendar app on this Mac, or from a calendar\'s secret link.', c.type ? 'done' : 'now', connTypeBody(), tname)}
+      ${st(2, accTitle, lead2, !c.type ? 'later' : done ? 'done' : 'now', connAccBody(), sum2)}
+      ${st(3, 'Which area', `Only the mandates of this area see its ${connWhat()}.`, done ? 'now' : 'later', connAreaBody())}
+      ${st(4, kind === 'mail' ? 'Name and details' : 'Name', kind === 'mail' ? 'Sensible defaults: change them if you like.' : 'How it shows in Zetlyn.', done ? 'now' : 'later', connDetailBody() + acts)}
+      </div>`;
+  }
+  box.innerHTML = `<div class="cw${CONN.inline ? ' cw-nested' : ''}">${html}</div>`;
+  if ($('csecret') && CONN.secret) $('csecret').value = CONN.secret;
+}
+/// The name follows the account, calendars or address until you type your own.
+function connAutoName() {
+  const {c} = CONN;
+  if (CONN.named) return;
+  if (c.type === 'macos-mail') c.name = c.accounts[0] ? c.accounts[0].name : '';
+  else if (c.type === 'macos-calendar') c.name = c.calendars.slice(0, 3).map(x => x.title).join(', ') + (c.calendars.length > 3 ? ` +${c.calendars.length - 3}` : '');
+  else if (c.type === 'imap') c.name = c.server && c.server.user || '';
+  else if (c.type === 'ics') c.name = c.name || 'Calendar';
+}
+function connChange(e) {
+  const t = e.target, {c} = CONN;
+  if (t.name === 'ctype') { connRead(); CONN.step = 0; c.type = t.value; c.accounts = []; c.calendars = []; CONN.tried = ''; CONN.secret = ''; if (!CONN.named) c.name = ''; return connDraw(); }
+  if (t.name === 'cacc') { connRead(); CONN.step = 0; const a = CONN.src.list.find(x => x.id === t.value); c.accounts = a ? [{id: a.id, name: a.name, addresses: a.addresses}] : []; connAutoName(); return connDraw(); }
+  if (t.dataset.ccal !== undefined) { connRead(); c.calendars = CONN.src.list.filter(x => CONN.box.querySelector(`[data-ccal="${CSS.escape(x.id)}"]`)?.checked).map(x => ({id: x.id, title: x.title})); connAutoName(); return connDraw(); }
+  if (t.id === 'csecret' || t.id === 'cuser' || t.id === 'chost' || t.id === 'cport') {
+    // What was tried no longer holds: try again.
+    if (CONN.tried && CONN.tried !== 'kept') { connRead(); CONN.tried = ''; return connDraw(); }
+  }
+  if (t.id === 'carea') {
+    if (t.value === '+') { $('cnewarea').hidden = false; $('cnan').focus(); }
+    else { c.area = t.value; $('cnewarea').hidden = true; }
+  }
+}
+async function connBlur(e) {
+  if (e.target.id !== 'cuser') return;
+  const a = $('cuser').value.trim();
+  if (!a.includes('@') || $('chost').value.trim()) return;
+  try { const r = await post('/api/connections/imap-server', {address: a}); if (r.known) { $('chost').value = r.host; $('cport').value = r.port; $('chostnote').textContent = 'known server'; } else $('chostnote').textContent = 'give your provider\'s IMAP server'; } catch {}
+}
+async function connClick(e) {
+  const t = e.target, {c, id, old} = CONN;
+  const step = t.closest('[data-cwstep]');
+  if (step) { connRead(); CONN.step = +step.dataset.cwstep; return connDraw(); }
+  const open = t.closest('[data-cwopen]');
+  if (open) { connRead(); CONN.open[open.dataset.cwopen] = true; return connDraw(); }
+  if (t.id === 'cdet') { connRead(); CONN.open.det = true; return connDraw(); }
+  if (t.id === 'cnacancel') { $('cnewarea').hidden = true; $('carea').value = c.area; return; }
+  if (t.id === 'cnaadd') {
     const name = $('cnan').value.trim();
     if (!name) { $('cnamsg').textContent = 'Give it a name.'; return; }
-    try {
-      const r = await post('/api/areas', {name, kind: $('cnak').value, goal: '', until: ''});
-      await loadAreas();
-      $('carea').innerHTML = [...Object.entries(AREAS).map(([k, a]) => [k, a.name]), ['+', '+ New area…']].map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
-      lastArea = r.id; $('cnan').value = '';
-      areaForm(false);
-      say(`Area added: ${name}.`);
-    } catch (err) { $('cnamsg').textContent = err.message; }
-  };
-  if ($('cuser')) $('cuser').onblur = async () => {
-    const a = $('cuser').value.trim();
-    if (!a.includes('@') || $('chost').value.trim()) return;
-    try { const r = await post('/api/connections/imap-server', {address: a}); if (r.known) { $('chost').value = r.host; $('cport').value = r.port; $('chostnote').textContent = 'known server'; } else $('chostnote').textContent = 'give your provider\'s IMAP server'; } catch {}
-    if ($('cname').value === 'Mail') $('cname').value = a;
-  };
-  if ($('ccheck')) $('ccheck').onclick = async () => {
+    try { const r = await post('/api/areas', {name, kind: $('cnak').value, goal: '', until: ''}); await loadAreas(); connRead(); c.area = r.id; say(`Area added: ${name}.`); return connDraw(); }
+    catch (err) { $('cnamsg').textContent = err.message; }
+    return;
+  }
+  if (t.id === 'ctry') {
+    connRead();
+    if (!CONN.secret && old) { $('ctrynote').textContent = ' type the new one first'; return; }
+    $('ctrynote').textContent = c.type === 'imap' ? ' trying…' : ' reading…';
+    connAutoName();
+    try { const r = await post('/api/connections/try', connBody({...c, name: c.name || 'probe', secret: CONN.secret})); CONN.tried = r.note; CONN.step = 0; return connDraw(); }
+    catch (err) { CONN.tried = ''; $('ctrynote').textContent = ' ' + err.message; }
+    return;
+  }
+  if (t.id === 'ccheck') {
     $('cchecknote').textContent = ' trying…';
     try { const r = await post('/api/connections/' + encodeURIComponent(id) + '/check'); $('cchecknote').textContent = ' ' + r.note; } catch (err) { $('cchecknote').textContent = ' ' + err.message; }
-  };
-  if ($('cremove')) $('cremove').onclick = async () => {
+    return;
+  }
+  if (t.id === 'cremove') {
     if (!confirm(`Remove “${old.name}”? It reads nothing more; mandates that name it read from their area's other connections.`)) return;
     try { await post('/api/connections/' + encodeURIComponent(id) + '/remove'); say('Removed.'); go('/settings/connections'); } catch (err) { $('cmsg').textContent = err.message; }
-  };
+    return;
+  }
+  if (t.id === 'csave') return connSave();
 }
 async function connSave() {
-  const {id, c, box} = CONN;
-  c.name = $('cname').value.trim();
-  c.on = $('con').checked;
-  c.type = (box.querySelector('[name=ctype]:checked') || {}).value || c.type;
+  const {id, c} = CONN;
+  connRead();
   if ($('carea').value === '+') { $('cmsg').textContent = 'Add the new area first, or pick one.'; return; }
-  c.area = $('carea').value;
-  c.secret = $('csecret') && (c.type === 'imap' || c.type === 'ics') ? $('csecret').value.trim() : '';
-  if (c.type === 'imap') c.server = {host: $('chost').value.trim(), port: +$('cport').value || 993, user: $('cuser').value.trim()};
-  if (c.kind === 'mail') {
-    if (c.type !== 'imap') {
-      const r = box.querySelector('[name=cacc]:checked');
-      if (!r && c.on) { $('cmsg').textContent = 'Pick the account it reads.'; return; }
-      c.accounts = (CONN.accounts || []).filter(a => r && a.id === r.value).map(a => ({id: a.id, name: a.name, addresses: a.addresses}));
-    } else c.accounts = [];
-    c.every_minutes = +$('cevery').value;
-    c.mailboxes = (box.querySelector('[name=cbox]:checked') || {}).value || 'all';
-    c.look_back_months = +$('clook').value;
-  } else {
-    c.calendars = (CONN.calendars || []).filter(x => box.querySelector(`[data-ccal="${CSS.escape(x.id)}"]`)?.checked).map(x => ({id: x.id, title: x.title}));
-  }
+  if (!connAccDone() && (c.on || !id)) { $('cmsg').textContent = c.type === 'macos-mail' ? 'Pick the account it reads.' : c.type === 'macos-calendar' ? 'Pick a calendar.' : 'Try it first.'; return; }
+  if (!c.name) connAutoName();
+  if (!c.name) { $('cmsg').textContent = 'Give it a name.'; return; }
   $('csave').disabled = true;
-  if (c.secret) $('cmsg').textContent = c.type === 'imap' ? 'Trying the login…' : 'Reading the calendar…';
+  if (CONN.secret) $('cmsg').textContent = c.type === 'imap' ? 'Trying the login…' : 'Reading the calendar…';
   try {
-    const r = await post(id ? '/api/connections/' + encodeURIComponent(id) : '/api/connections/new', connBody(c));
-    c.secret = '';
+    const r = await post(id ? '/api/connections/' + encodeURIComponent(id) : '/api/connections/new', connBody({...c, secret: CONN.secret}));
+    CONN.secret = '';
     say(id ? 'Saved.' : `Added: ${c.name}.`);
     if (CONN.done) return CONN.done(r);
     go('/settings/connections');
-    void r;
   } catch (err) { $('cmsg').textContent = err.message; $('csave').disabled = false; }
 }
 

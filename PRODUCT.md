@@ -927,7 +927,15 @@ connection of its area); a mail counts once per mandate. **One account, one conn
 (2026-12-23, founder): a Mail app connection reads exactly one account, and an account (or an IMAP
 login) sits in one connection only, so accounts that have nothing to do with each other never share an
 area. An older connection with several accounts says so and can still be switched off; the form
-offers "+ New area…" right where the area is chosen. The area sits on the connection; Areas only lists them. Calendar connections are read
+offers "+ New area…" right where the area is chosen.
+**Connections step by step** (2026-12-23, founder: A). A new connection is set up in steps that open
+one after another: how Zetlyn reads it (Mail app or IMAP; Calendar app or link), which account or
+calendars (an IMAP login or a link is tried right away, `/api/connections/try`, and the step is done
+only when it works), which area, name and details (mail: one line of defaults with Change). A step
+done folds into one line with Change. One that exists shows a card per part (account, area, name and
+details, what it read); its type stays (another way of reading is a new connection). The guided
+pages draw the same steps inline, lettered a–d. Calendars go by calendar, not by account: a calendar
+sits in one connection only, so a family calendar in your own account can belong to Family. The area sits on the connection; Areas only lists them. Calendar connections are read
 when needed (briefing, answers): no cycle, as nothing watches calendar changes yet. Settings tabs:
 Connections (Mail, Calendar, also folders and the web) · **Tools** (programs, MCP, building
 blocks) · Areas · Models · Daily · About. Senders never looked at and which mail texts may be read

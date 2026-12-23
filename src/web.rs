@@ -152,6 +152,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/connections/{id}/remove", post(connection_remove))
         .route("/api/connections/{id}/check", post(connection_check))
         .route("/api/connections/imap-server", post(imap_server))
+        .route("/api/connections/try", post(connection_try))
         .route("/api/portraits", get(portraits))
         .route("/api/portraits/new", post(portrait_new))
         .route("/api/portraits/fetch", post(portrait_fetch))
@@ -1059,10 +1060,20 @@ async fn try_secret(c: &ConnectionSet, secret: &str) -> Result<String, String> {
         crate::connections::ICS => {
             let n = crate::ical::fetch("probe", secret).await?;
             crate::ical::forget("probe");
-            Ok(format!("Read the calendar: {n} events."))
+            Ok(format!("Read the calendar: {n} event{}.", if n == 1 { "" } else { "s" }))
         }
         _ => Ok(String::new()),
     }
+}
+
+/// Tries an IMAP login or a calendar link before anything is kept (the steps of a new connection).
+async fn connection_try(Json(f): Json<ConnectionForm>) -> ApiResult {
+    let secret = f.secret.as_deref().map(str::trim).filter(|s| !s.is_empty()).ok_or((StatusCode::BAD_REQUEST, if f.set.type_ == crate::connections::IMAP { "give the app password".to_string() } else { "give the calendar's secret iCal address".to_string() }))?;
+    if !matches!(f.set.type_.as_str(), crate::connections::IMAP | crate::connections::ICS) {
+        return Err((StatusCode::BAD_REQUEST, "only a mail account or a calendar link is tried".into()));
+    }
+    let note = try_secret(&f.set, secret).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true, "note": note })))
 }
 
 /// A connection changed: the whole of it, as you set it now; a new secret only if given.

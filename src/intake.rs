@@ -141,6 +141,18 @@ fn new_id(name: &str, taken: &HashSet<String>) -> String {
 /// Sets up a connection (`id` none: a new one) or changes it. Its id.
 pub async fn set(z: &Zetlyn, id: Option<&str>, mut c: ConnectionSet) -> Result<String, kernable::BoxError> {
     let all = connections(z).await?;
+    // An account sits in one connection only, so its mail belongs to one area.
+    let login = |s: &connections::ServerLink| format!("{}@{}", s.user.trim().to_lowercase(), s.host.trim().to_lowercase());
+    for o in all.iter().filter(|o| Some(o.id.as_str()) != id && o.set.kind == c.kind) {
+        if let Some(a) = c.accounts.iter().find(|a| o.set.accounts.iter().any(|x| x.id == a.id)) {
+            return Err(format!("{} is already read by the connection “{}”", a.name, o.set.name).into());
+        }
+        if let (Some(a), Some(b)) = (&c.server, &o.set.server) {
+            if login(a) == login(b) {
+                return Err(format!("{} is already read by the connection “{}”", a.user.trim(), o.set.name).into());
+            }
+        }
+    }
     let id = match id {
         Some(i) => {
             let old = all.iter().find(|x| x.id == i).ok_or("no such connection")?;

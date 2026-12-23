@@ -104,7 +104,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/onboarding/lookback", get(onb_look_back))
         .route("/api/onboarding/lookback/dismiss", post(onb_dismiss))
         .route("/api/onboarding/calendar", get(onb_calendar).post(onb_calendar_allow))
-        .route("/api/onboarding/mail", get(onb_mail).post(onb_mail_allow))
+        .route("/api/onboarding/mail", get(onb_mail))
         .route("/api/onboarding/mail/never", post(onb_never))
         .route("/api/onboarding/mail/kinds", post(onb_kinds))
         .route("/api/onboarding/proposals", get(onb_proposals))
@@ -1935,18 +1935,6 @@ async fn onb_calendar_allow(State(z): State<Zetlyn>) -> ApiResult {
 async fn onb_mail(State(z): State<Zetlyn>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> ApiResult {
     let days = q.get("days").and_then(|d| d.parse().ok()).unwrap_or(3);
     Ok(Json(crate::onboarding::mail_look(&z, q.get("account").cloned().filter(|a| !a.is_empty()), days).await.map_err(fail)?))
-}
-
-#[derive(Deserialize)]
-struct OnbMail {
-    account: String,
-    #[serde(default)]
-    look_back_months: u32,
-}
-
-async fn onb_mail_allow(State(z): State<Zetlyn>, Json(m): Json<OnbMail>) -> ApiResult {
-    crate::onboarding::mail_allow(&z, &m.account, m.look_back_months).await.map_err(conflict)?;
-    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]

@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 use crate::{
     access, briefing, calendar,
-    connections::{self, AccountLink, CalendarLink, ConnectionSet, EVERY_SPACE, MACOS_CALENDAR, MACOS_MAIL, SenderRuleSet},
+    connections::{self, CalendarLink, ConnectionSet, EVERY_SPACE, MACOS_CALENDAR, SenderRuleSet},
     domain::{self, TOOLS, Zetlyn},
     intake, mail,
 };
@@ -275,47 +275,6 @@ pub async fn mail_look(z: &Zetlyn, account: Option<String>, days: i64) -> Result
         "never": never_list(z).await,
         "connected": connected,
     }))
-}
-
-/// Allows the envelopes of one account, for your area. `look_back_months`: 0, 3 or 12 (only for
-/// a first connection; later the connection keeps its own).
-pub async fn mail_allow(z: &Zetlyn, account: &str, look_back_months: u32) -> Result<(), kernable::BoxError> {
-    let check = intake::check(z).await?;
-    if !check.ok {
-        return Err(check.problems.first().map(|p| p.message.clone()).unwrap_or_else(|| "Mail cannot be read".into()).into());
-    }
-    let Some(a) = check.accounts.into_iter().find(|a| a.id == account) else { return Err("no such account in Mail".into()) };
-    let link = AccountLink { id: a.id, name: a.name, addresses: a.addresses };
-    // Into the first Mail app connection of your area; none yet: a new one.
-    let mine = intake::of_kind(z, "mail").await?.into_iter().find(|c| c.set.type_ == MACOS_MAIL && c.set.area == AREA);
-    match mine {
-        Some(mut c) => {
-            if !c.set.accounts.iter().any(|x| x.id == link.id) {
-                c.set.accounts.push(link);
-            }
-            c.set.on = true;
-            intake::set(z, Some(&c.id), c.set).await?;
-        }
-        None => {
-            let c = ConnectionSet {
-                kind: "mail".into(),
-                type_: MACOS_MAIL.into(),
-                server: None,
-                name: "Mail".into(),
-                area: AREA.into(),
-                on: true,
-                every_minutes: 5,
-                look_back_months: if [0, 3, 12].contains(&look_back_months) { look_back_months } else { 3 },
-                mailboxes: "all".into(),
-                accounts: vec![link],
-                calendars: vec![],
-                connected_at: 0,
-            };
-            intake::set(z, None, c).await?;
-        }
-    }
-    access::switch(z, access::MAIL, true).await?;
-    mark(z, "envelopes", "done").await
 }
 
 /// Never look at a sender (an address, or `@domain`), or look again.

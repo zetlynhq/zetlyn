@@ -491,6 +491,8 @@ header{transition:opacity .5s}
 .gd-read{margin-top:14px;border-left:3px solid var(--good);padding:2px 0 2px 14px}
 .gd-read dl{display:grid;grid-template-columns:90px minmax(0,1fr);gap:4px 12px;margin:8px 0}.gd-read dt{color:var(--ink-2)}.gd-read dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .gd-doubt{color:var(--warn)}
+.cn-newarea { margin-top: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap }
+.connform .opt.off { opacity: .55 }
 .mm-main{margin:14px 0 0}
 .mm-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .mm-top h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -4156,7 +4158,8 @@ function connFact(c) {
   if (c.type === 'ics') return `${c.link ? `“${c.link.title || 'calendar'}”, ${c.link.events} event${c.link.events === 1 ? '' : 's'}` : 'calendar link'} · ${area} · read every 15 minutes`;
   if (c.kind === 'mail') {
     const acc = c.accounts.map(a => a.name);
-    return `${acc.length ? acc.slice(0, 3).join(', ') + (acc.length > 3 ? ` +${acc.length - 3}` : '') : 'no account'} · ${area} · ${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'inbox only' : 'all mailboxes'}`;
+    if (acc.length > 1) return `${acc.length} accounts in one area: keep one, add the others as their own connections`;
+    return `${acc[0] || 'no account'} · ${area} · ${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'inbox only' : 'all mailboxes'}`;
   }
   return `${c.calendars.length} calendar${c.calendars.length === 1 ? '' : 's'} · ${area} · when needed`;
 }
@@ -4244,8 +4247,15 @@ async function connPage(id, kind, opt = {}) {
     const known = (ch && ch.ok ? ch.accounts : []).map(a => ({id: a.id, name: a.name, addresses: a.addresses}));
     for (const a of c.accounts) if (!known.some(k => k.id === a.id)) known.push(a);
     CONN.accounts = known;
-    pick = known.map(a => { const elsewhere = CONN.others.filter(o => o.accounts.some(x => x.id === a.id)).map(o => o.name);
-      return `<label class="opt" style="margin:4px 0"><input type="checkbox" data-cacc="${esc(a.id)}" ${c.accounts.some(x => x.id === a.id) ? 'checked' : ''}><span><b>${esc(a.name)}</b> <span class="k">${esc(a.addresses.join(', '))}${elsewhere.length ? ' · also in ' + esc(elsewhere.join(', ')) : ''}</span></span></label>`; }).join('') || '<p class="k">No account found in the Mail app.</p>';
+    // One account, one connection, one area (2026-12-23, founder): accounts that have nothing to do
+    // with each other never share a connection. An account another connection reads is taken.
+    const taken = a => CONN.others.find(o => o.accounts.some(x => x.id === a.id));
+    const free = known.filter(a => !taken(a));
+    const mine = c.accounts.length === 1 ? c.accounts[0].id : !old && free.length === 1 ? free[0].id : '';
+    pick = (c.accounts.length > 1 ? `<div class="problem">It reads ${c.accounts.length} accounts in one area. Keep one here, and add the others as their own connections, each in its own area.</div>` : '')
+      + `<p class="k" style="margin-top:0">One account per connection: its mail belongs to this connection's area only.${known.length > 1 && !old ? ' Add a connection for each other account.' : ''}</p>`
+      + (known.map(a => { const o = taken(a);
+      return `<label class="opt${o ? ' off' : ''}" style="margin:4px 0"><input type="radio" name="cacc" value="${esc(a.id)}" ${a.id === mine ? 'checked' : ''} ${o ? 'disabled' : ''}><span><b>${esc(a.name)}</b> <span class="k">${esc(a.addresses.join(', '))}${o ? ' · read by “' + esc(o.name) + '”' : ''}</span></span></label>`; }).join('') || '<p class="k">No account found in the Mail app.</p>');
   } else {
     let cal = null;
     try { cal = await get('/api/calendars'); } catch (e) { problems = '<p class="err">' + esc(e.message) + '</p>'; }
@@ -4266,7 +4276,6 @@ async function connPage(id, kind, opt = {}) {
     <p><label class="k" for="cname">Name</label><input class="field" id="cname" value="${esc(c.name)}" style="max-width:360px" placeholder="${kind === 'mail' ? 'e.g. Company mail, Private invoices' : 'e.g. Family calendars'}"></p>
     <p><label class="opt" style="margin:0"><input type="checkbox" id="con" ${c.on ? 'checked' : ''}><span>On: it reads${kind === 'mail' ? ' new mail' : ' appointments'}</span></label></p>
     ${sect('Type', types.map(t => `<label class="opt" style="margin:4px 0"><input type="radio" name="ctype" value="${esc(t.type)}" ${t.type === c.type ? 'checked' : ''} ${t.available ? '' : 'disabled'}><span><b>${esc(t.name)}</b>${t.available ? '' : ' <span class="k">· coming</span>'}<div class="k">${esc(t.description)}</div></span></label>`).join(''))}
-    ${sect('Area', `<p class="k" style="margin-top:0">Its ${kind === 'mail' ? 'mail' : 'appointments'} belong to this area: only its mandates see them.</p>${sel('carea', Object.entries(AREAS).map(([k, a]) => [k, a.name]), c.area)}`)}
     <div data-for="app">${sect(kind === 'mail' ? 'Accounts' : 'Calendars', pick)}</div>
     ${kind === 'mail' ? `<div data-for="imap">${sect('Account', `<p class="k" style="margin-top:0">Your address and an <b>app password</b>, not your normal password: Gmail (<a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">make one ↗</a>, needs 2-step verification), iCloud (<a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com ↗</a> → App-Specific Passwords), Outlook, GMX, web.de give one too. It stays on this computer, sealed, and is never shown again. Zetlyn only reads: it cannot send, move, delete or mark mail as read.</p>
       <p><label class="k" for="cuser">Address</label><input class="field" id="cuser" autocomplete="off" value="${esc(c.server ? c.server.user : '')}" placeholder="you@gmail.com" style="max-width:360px"></p>
@@ -4276,6 +4285,8 @@ async function connPage(id, kind, opt = {}) {
       : `<div data-for="ics">${sect('Calendar link', `<p class="k" style="margin-top:0">The calendar's <b>secret iCal address</b>: Google Calendar → the calendar's settings → “Secret address in iCal format”; iCloud → share the calendar as a public calendar; Outlook → Settings → Shared calendars → Publish. It can only be read from. It stays on this computer, sealed, and is never shown again.</p>
       <p><label class="k" for="csecret">Secret iCal address</label><input class="field" id="csecret" type="password" autocomplete="off" placeholder="${old && old.type === 'ics' ? 'kept sealed · paste a new one to change it' : 'https://… or webcal://…'}" style="max-width:520px"></p>
       ${old && old.type === 'ics' ? '<p class="acts"><button class="small quiet" id="ccheck">Read it now</button><span class="k" id="cchecknote"></span></p>' : ''}`)}</div>`}
+    ${sect('Area', `<p class="k" style="margin-top:0">Its ${kind === 'mail' ? 'mail' : 'appointments'} belong to this area: only its mandates see them.</p>${sel('carea', [...Object.entries(AREAS).map(([k, a]) => [k, a.name]), ['+', '+ New area…']], c.area)}
+      <div class="cn-newarea" id="cnewarea" hidden><input class="field" id="cnan" placeholder="e.g. Company A, Family, Club" style="max-width:260px"> <select id="cnak" style="width:auto">${Object.entries(AREA_KIND).filter(([k]) => k !== 'goal').map(([k, l]) => `<option value="${k}" ${k === 'other' ? 'selected' : ''}>${l}</option>`).join('')}</select> <button class="small" type="button" id="cnaadd">Add area</button> <button class="small quiet" type="button" id="cnacancel">Cancel</button> <span class="err" id="cnamsg"></span></div>`)}
     ${kind === 'mail' ? sect('When', `<p class="k" style="margin-top:0">How often it looks for new mail, while a mandate works from it.</p>${sel('cevery', d.mail_every.map(m => [m, EVERY_LABEL(m)]), c.every_minutes)}`)
       : sect('When', '<p class="k" style="margin-top:0" data-for="app">When it is needed: for the morning briefing, and before Zetlyn answers in its area.</p><p class="k" style="margin-top:0" data-for="ics">Read every 15 minutes while Zetlyn runs; the appointments are kept in memory only.</p>')}
     ${kind === 'mail' ? sect('Filters', `<p><label class="k">Mailboxes</label></p><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="inbox" ${c.mailboxes === 'inbox' ? 'checked' : ''}><span>Only the inbox</span></label><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="all" ${c.mailboxes !== 'inbox' ? 'checked' : ''}><span>Every mailbox of incoming mail <span class="k">(never sent, drafts, spam or trash)</span></span></label>
@@ -4291,6 +4302,32 @@ async function connPage(id, kind, opt = {}) {
   };
   box.querySelectorAll('[name=ctype]').forEach(r => r.onchange = showType);
   showType();
+  // The name follows the account picked, until you type your own.
+  let autoName = old ? null : $('cname').value;
+  $('cname').oninput = () => { autoName = null; };
+  box.querySelectorAll('[name=cacc]').forEach(r => r.onchange = () => {
+    const a = (CONN.accounts || []).find(x => x.id === r.value);
+    if (a && autoName !== null) { $('cname').value = a.name; autoName = a.name; }
+  });
+  if (autoName !== null) { const r = box.querySelector('[name=cacc]:checked'); if (r) r.onchange(); }
+  // A new area, made right here: it is chosen at once.
+  let lastArea = $('carea').value === '+' ? 'default' : $('carea').value;
+  const areaForm = on => { $('cnewarea').hidden = !on; if (on) $('cnan').focus(); else $('carea').value = lastArea; $('cnamsg').textContent = ''; };
+  $('carea').onchange = () => { if ($('carea').value === '+') areaForm(true); else { lastArea = $('carea').value; areaForm(false); } };
+  $('cnacancel').onclick = () => areaForm(false);
+  $('cnan').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('cnaadd').click(); } };
+  $('cnaadd').onclick = async () => {
+    const name = $('cnan').value.trim();
+    if (!name) { $('cnamsg').textContent = 'Give it a name.'; return; }
+    try {
+      const r = await post('/api/areas', {name, kind: $('cnak').value, goal: '', until: ''});
+      await loadAreas();
+      $('carea').innerHTML = [...Object.entries(AREAS).map(([k, a]) => [k, a.name]), ['+', '+ New area…']].map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+      lastArea = r.id; $('cnan').value = '';
+      areaForm(false);
+      say(`Area added: ${name}.`);
+    } catch (err) { $('cnamsg').textContent = err.message; }
+  };
   if ($('cuser')) $('cuser').onblur = async () => {
     const a = $('cuser').value.trim();
     if (!a.includes('@') || $('chost').value.trim()) return;
@@ -4311,11 +4348,16 @@ async function connSave() {
   c.name = $('cname').value.trim();
   c.on = $('con').checked;
   c.type = (box.querySelector('[name=ctype]:checked') || {}).value || c.type;
+  if ($('carea').value === '+') { $('cmsg').textContent = 'Add the new area first, or pick one.'; return; }
   c.area = $('carea').value;
   c.secret = $('csecret') && (c.type === 'imap' || c.type === 'ics') ? $('csecret').value.trim() : '';
   if (c.type === 'imap') c.server = {host: $('chost').value.trim(), port: +$('cport').value || 993, user: $('cuser').value.trim()};
   if (c.kind === 'mail') {
-    c.accounts = (CONN.accounts || []).filter(a => box.querySelector(`[data-cacc="${CSS.escape(a.id)}"]`)?.checked).map(a => ({id: a.id, name: a.name, addresses: a.addresses}));
+    if (c.type !== 'imap') {
+      const r = box.querySelector('[name=cacc]:checked');
+      if (!r && c.on) { $('cmsg').textContent = 'Pick the account it reads.'; return; }
+      c.accounts = (CONN.accounts || []).filter(a => r && a.id === r.value).map(a => ({id: a.id, name: a.name, addresses: a.addresses}));
+    } else c.accounts = [];
     c.every_minutes = +$('cevery').value;
     c.mailboxes = (box.querySelector('[name=cbox]:checked') || {}).value || 'all';
     c.look_back_months = +$('clook').value;

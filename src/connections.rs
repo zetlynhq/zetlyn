@@ -221,6 +221,11 @@ pub fn validate(c: &ConnectionSet) -> Result<(), String> {
         if !c.calendars.is_empty() {
             return Err("a mail connection has no calendars".into());
         }
+        // One account, one connection, one area (2026-12-23, founder): accounts that have nothing
+        // to do with each other never share a connection. Switching an older one off stays possible.
+        if c.type_ == MACOS_MAIL && c.on && c.accounts.len() != 1 {
+            return Err("a Mail app connection reads one account: pick it, and add a connection for each other account".into());
+        }
     } else if !c.accounts.is_empty() {
         return Err("a calendar connection has no mail accounts".into());
     }
@@ -402,7 +407,11 @@ mod tests {
     use super::*;
 
     fn mail() -> ConnectionSet {
-        ConnectionSet { kind: "mail".into(), type_: MACOS_MAIL.into(), name: "Mail".into(), area: "default".into(), on: true, every_minutes: 5, look_back_months: 3, mailboxes: "inbox".into(), accounts: vec![], calendars: vec![], server: None, connected_at: 0 }
+        ConnectionSet { kind: "mail".into(), type_: MACOS_MAIL.into(), name: "Mail".into(), area: "default".into(), on: true, every_minutes: 5, look_back_months: 3, mailboxes: "inbox".into(), accounts: vec![acc("a")], calendars: vec![], server: None, connected_at: 0 }
+    }
+
+    fn acc(id: &str) -> AccountLink {
+        AccountLink { id: id.into(), name: id.into(), addresses: vec![] }
     }
 
     #[test]
@@ -411,11 +420,15 @@ mod tests {
         assert!(validate(&ConnectionSet { every_minutes: 7, ..mail() }).is_err());
         assert!(validate(&ConnectionSet { mailboxes: "sent".into(), ..mail() }).is_err());
         assert!(validate(&ConnectionSet { name: " ".into(), ..mail() }).is_err());
+        // A Mail app connection reads one account; an older one with more can still be switched off.
+        assert!(validate(&ConnectionSet { accounts: vec![], ..mail() }).is_err());
+        assert!(validate(&ConnectionSet { accounts: vec![acc("a"), acc("b")], ..mail() }).is_err());
+        assert!(validate(&ConnectionSet { accounts: vec![acc("a"), acc("b")], on: false, ..mail() }).is_ok());
         // Types not there yet, and no type that sends.
         assert!(validate(&ConnectionSet { type_: "imap".into(), ..mail() }).is_err());
         assert!(validate(&ConnectionSet { type_: "smtp".into(), ..mail() }).is_err());
-        let cal = ConnectionSet { kind: "calendar".into(), type_: MACOS_CALENDAR.into(), every_minutes: 0, mailboxes: String::new(), ..mail() };
+        let cal = ConnectionSet { kind: "calendar".into(), type_: MACOS_CALENDAR.into(), every_minutes: 0, mailboxes: String::new(), accounts: vec![], ..mail() };
         assert!(validate(&cal).is_ok());
-        assert!(validate(&ConnectionSet { accounts: vec![AccountLink { id: "x".into(), name: "x".into(), addresses: vec![] }], ..cal }).is_err());
+        assert!(validate(&ConnectionSet { accounts: vec![acc("x")], ..cal }).is_err());
     }
 }

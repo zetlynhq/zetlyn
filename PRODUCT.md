@@ -923,8 +923,11 @@ each its own: name, type (Mail app / Calendar app on this Mac now; IMAP and CalD
 coming, read-only; SMTP removed: Zetlyn never sends), area, on/off, accounts or calendars, and
 for mail its cycle (1, 5, 15, 60 min), mailboxes (inbox only or all incoming) and mail from before
 (0, 3, 12 months). A mandate's mail start names its connections (none named: every mail
-connection of its area); one account may sit in several connections, a mail counts once per
-mandate. The area sits on the connection; Areas only lists them. Calendar connections are read
+connection of its area); a mail counts once per mandate. **One account, one connection, one area**
+(2026-12-23, founder): a Mail app connection reads exactly one account, and an account (or an IMAP
+login) sits in one connection only, so accounts that have nothing to do with each other never share an
+area. An older connection with several accounts says so and can still be switched off; the form
+offers "+ New area…" right where the area is chosen. The area sits on the connection; Areas only lists them. Calendar connections are read
 when needed (briefing, answers): no cycle, as nothing watches calendar changes yet. Settings tabs:
 Connections (Mail, Calendar, also folders and the web) · **Tools** (programs, MCP, building
 blocks) · Areas · Models · Daily · About. Senders never looked at and which mail texts may be read

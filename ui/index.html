@@ -4167,6 +4167,7 @@ function connFact(c) {
     if (acc.length > 1) return `${acc.length} accounts in one area: keep one, add the others as their own connections`;
     return `${acc[0] || 'no account'} · ${area} · ${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'inbox only' : 'all mailboxes'}`;
   }
+  if (c.type === 'google-calendar') return `${c.google && c.google.account || 'Google account'} · ${c.calendars.length} calendar${c.calendars.length === 1 ? '' : 's'} · ${area} · read every 15 minutes`;
   return `${c.calendars.length} calendar${c.calendars.length === 1 ? '' : 's'} · ${area} · when needed`;
 }
 /// Settings → Connections (2026-12-22, founder: improve it as the others): each connection a card,
@@ -4181,7 +4182,7 @@ const CONN_ICON = {
 async function connList() {
   let d, tools = [];
   try { [d, tools] = await Promise.all([get('/api/connections'), get('/api/tools').catch(() => [])]); } catch (e) { $('connlist').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const kindName = c => c.type === 'imap' ? 'Mail account (IMAP)' : c.type === 'ics' ? 'Calendar link' : c.kind === 'mail' ? 'Mail app on this Mac' : 'Calendar app on this Mac';
+  const kindName = c => c.type === 'imap' ? 'Mail account (IMAP)' : c.type === 'ics' ? 'Calendar link' : c.type === 'google-calendar' ? 'Google account' : c.kind === 'mail' ? 'Mail app on this Mac' : 'Calendar app on this Mac';
   const card = c => {
     const bad = c.on && c.ok === false;
     return `<section class="ab-card tl-card cn-card${c.on ? '' : ' off'}" data-conn="${esc(c.id)}" tabindex="0" role="button">
@@ -4207,7 +4208,7 @@ async function connList() {
         <p class="cn-fact">Who may ask your agent what, its rules and its history are under Your agent.</p></a>
       <button class="ar-add" type="button" data-go="/settings/agents/new"><b>+ Connect an agent</b><span>A friend’s or a company’s agent: you check its key, then decide per purpose what it may ask.</span></button></div>` : '';
   $('connlist').innerHTML = group('mail', 'Mail', 'Add a mail connection', 'The Mail app on this Mac, or an account through IMAP with an app password. Read only.')
-    + group('calendar', 'Calendar', 'Add a calendar', 'The Calendar app on this Mac, or a calendar’s secret link. Read only.')
+    + group('calendar', 'Calendar', 'Add a calendar', 'The Calendar app on this Mac, your Google account, or a calendar’s secret link. Read only.')
     + (other ? `<h3 class="tl-h">Also reads</h3><div class="ar-grid">${other}</div>` : '') + agents;
 }
 document.addEventListener('click', async e => {
@@ -4229,7 +4230,7 @@ document.addEventListener('click', async e => {
 /// What the server keeps of a connection.
 const connBody = c => ({kind: c.kind, type: c.type, name: c.name, area: c.area, on: !!c.on, every_minutes: c.kind === 'mail' ? c.every_minutes : 0, look_back_months: c.kind === 'mail' ? c.look_back_months : 0, mailboxes: c.kind === 'mail' ? c.mailboxes : '',
   accounts: c.kind === 'mail' && c.type !== 'imap' ? c.accounts : [], calendars: c.kind === 'calendar' && c.type !== 'ics' ? c.calendars : [],
-  ...(c.type === 'imap' ? {server: c.server} : {}), ...(c.secret ? {secret: c.secret} : {})});
+  ...(c.type === 'imap' ? {server: c.server} : {}), ...(c.secret ? {secret: c.secret} : {}), ...(c.sign_in ? {sign_in: c.sign_in} : {})});
 /// One connection (2026-12-23, founder: structured, not one long page). New: steps, each opening
 /// when the one before is done: how it reads, which account or calendars, which area, name and
 /// details. One that exists: a card per part, each changed on its own.
@@ -4256,6 +4257,7 @@ const connApp = t => t === 'macos-mail' || t === 'macos-calendar';
 /// The step "which account or calendars" is done.
 function connAccDone() {
   const {c} = CONN;
+  if (c.type === 'google-calendar') return !!(CONN.gsign || CONN.old) && c.calendars.length > 0;
   return c.type === 'macos-mail' ? c.accounts.length === 1 : c.type === 'macos-calendar' ? c.calendars.length > 0 : !!CONN.tried;
 }
 /// What the Mail app or the Calendar app offers, read once a type is chosen (not before).
@@ -4269,6 +4271,12 @@ async function connSource() {
     if (ch && !ch.ok) src.problems = ch.problems.map(p => problem(p, ch.started_by)).join('');
     src.list = (ch && ch.ok ? ch.accounts : []).map(a => ({id: a.id, name: a.name, addresses: a.addresses}));
     for (const a of c.accounts) if (!src.list.some(k => k.id === a.id)) src.list.push(a);
+  } else if (c.type === 'google-calendar') {
+    // The account's calendars: of the sign-in just finished, else of the connection.
+    let r = null;
+    try { r = await get('/api/google/calendars?' + new URLSearchParams(CONN.gsign ? {sign_in: CONN.gsign.id} : {connection: CONN.id})); } catch (e) { src.problems = '<p class="err">' + esc(e.message) + '</p>'; }
+    src.list = (r ? r.calendars : []).map(x => ({id: x.id, title: x.title, account: x.account}));
+    for (const x of c.calendars) if (!src.list.some(k => k.id === x.id)) src.list.push(x);
   } else {
     let cal = null;
     try { cal = await get('/api/calendars'); } catch (e) { src.problems = '<p class="err">' + esc(e.message) + '</p>'; }
@@ -4307,14 +4315,21 @@ function connAccBody() {
         + (src.list.length > 1 && !old ? '<p class="k">One account here. Add a connection for each other account, each in its own area.</p>' : '')
       : src && !src.problems ? '<p class="k">No account found in the Mail app.</p>' : '');
   }
-  if (c.type === 'macos-calendar') {
+  if (c.type === 'google-calendar') {
+    const who = CONN.gsign ? CONN.gsign.account : old && old.google && old.google.account;
+    const btn = `<p class="acts" style="margin-top:8px"><button class="small${who ? ' quiet' : ''}" type="button" id="cgsign">${who ? 'Sign in again' : 'Sign in with Google'}</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}</span></p>`;
+    if (!who) return `<p class="k" style="margin-top:0">Google opens in a new tab: sign in there and allow Zetlyn to <b>view your calendars</b>. Only reading; no password is kept, and you can withdraw it at any time in your Google account. Then come back to this page.</p>` + btn;
+    if (!src) return `<p style="margin:0">Signed in as <b>${esc(who)}</b></p>` + btn;
+  }
+  if (c.type === 'macos-calendar' || c.type === 'google-calendar') {
     const taken = x => others.find(o => o.calendars.some(y => y.id === x.id));
     const byAcc = {};
     for (const x of (src ? src.list : [])) (byAcc[x.account || 'Other'] = byAcc[x.account || 'Other'] || []).push(x);
     return (src ? src.problems : '') + (Object.entries(byAcc).map(([acc, xs]) => `<div class="k" style="margin:10px 0 2px">${esc(acc)}</div>` + xs.map(x => { const o = taken(x);
       return `<label class="opt${o ? ' off' : ''}" style="margin:2px 0"><input type="checkbox" data-ccal="${esc(x.id)}" ${c.calendars.some(y => y.id === x.id) ? 'checked' : ''} ${o ? 'disabled' : ''}><span>${esc(x.title)}${x.events ? ` <span class="k">· ${x.events} in 60 days</span>` : ''}${o ? ` <span class="k">· read by “${esc(o.name)}”</span>` : ''}</span></label>`; }).join('')).join('')
-      || (src && !src.problems ? '<p class="k">No calendar found in the Calendar app.</p>' : ''))
-      + '<p class="k">Each calendar belongs to one connection, and so to one area: a family calendar in your own account can go to Family.</p>';
+      || (src && !src.problems ? `<p class="k">No calendar found ${c.type === 'macos-calendar' ? 'in the Calendar app' : 'in this account'}.</p>` : ''))
+      + '<p class="k">Each calendar belongs to one connection, and so to one area: a family calendar in your own account can go to Family.</p>'
+      + (c.type === 'google-calendar' ? `<p class="k" style="margin:10px 0 0">Signed in as <b>${esc(CONN.gsign ? CONN.gsign.account : old && old.google && old.google.account || '')}</b></p><p class="acts" style="margin-top:6px"><button class="small quiet" type="button" id="cgsign">Sign in again</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}</span></p>` : '');
   }
   if (c.type === 'imap') return `<p class="k" style="margin-top:0">Your address and an <b>app password</b>, not your normal password: Gmail (<a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">make one ↗</a>, needs 2-step verification), iCloud (<a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com ↗</a> → App-Specific Passwords), Outlook, GMX, web.de give one too. It stays on this computer, sealed, and is never shown again. Zetlyn only reads: it cannot send, move, delete or mark mail as read.</p>
       <p><label class="k" for="cuser">Address</label><input class="field" id="cuser" autocomplete="off" value="${esc(c.server ? c.server.user : '')}" placeholder="you@gmail.com" style="max-width:360px"></p>
@@ -4335,7 +4350,7 @@ function connDetailBody() {
   const {c, old, kind} = CONN;
   const name = `<p style="margin-top:0"><label class="k" for="cname">Name</label><input class="field" id="cname" value="${esc(c.name)}" style="max-width:360px" placeholder="${kind === 'mail' ? 'e.g. Company mail, Private invoices' : 'e.g. Family calendars'}"></p>`;
   const on = old ? `<p><label class="opt" style="margin:0"><input type="checkbox" id="con" ${c.on ? 'checked' : ''}><span>On: it reads${kind === 'mail' ? ' new mail' : ' appointments'}</span></label></p>` : '';
-  if (kind !== 'mail') return name + on + `<p class="k">${c.type === 'ics' ? 'Read every 15 minutes while Zetlyn runs; the appointments are kept in memory only.' : 'Read when needed: for the morning briefing, and before Zetlyn answers in its area.'}</p>`;
+  if (kind !== 'mail') return name + on + `<p class="k">${c.type === 'ics' || c.type === 'google-calendar' ? 'Read every 15 minutes while Zetlyn runs; the appointments are kept in memory only.' : 'Read when needed: for the morning briefing, and before Zetlyn answers in its area.'}</p>`;
   const sum = `${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'only the inbox' : 'all incoming mail'} · ${c.look_back_months ? `mail from the last ${c.look_back_months} months` : 'only new mail'}`;
   if (!CONN.open.det) return name + on + `<p class="cw-sum"><span>${esc(sum)}</span> <button class="small quiet" type="button" id="cdet">Change</button></p>`;
   return name + on + `<p><label class="k" for="cevery">How often it looks</label>${connSel('cevery', CONN.every.map(m => [m, EVERY_LABEL(m)]), c.every_minutes)}</p>
@@ -4349,11 +4364,12 @@ function connAccSum() {
   if (c.type === 'macos-mail') return c.accounts.length ? c.accounts.map(a => `${a.name} (${a.addresses.join(', ')})`).join(', ') : 'no account';
   if (c.type === 'macos-calendar') return c.calendars.map(x => x.title).join(', ') || 'no calendar';
   if (c.type === 'imap') return `${c.server ? c.server.user + ' · ' + c.server.host : ''}, password sealed`;
+  if (c.type === 'google-calendar') return `${old && old.google && old.google.account || 'Google account'} · ${c.calendars.map(x => x.title).join(', ') || 'no calendar'}`;
   return old && old.link ? `“${old.link.title || 'calendar'}”, ${old.link.events} event${old.link.events === 1 ? '' : 's'}, link sealed` : 'link sealed';
 }
 async function connDraw() {
   const {c, old, box, kind} = CONN;
-  if (connApp(c.type) && (!old || CONN.open.acc)) {
+  if ((connApp(c.type) && (!old || CONN.open.acc)) || (c.type === 'google-calendar' && (CONN.gsign || (old && CONN.open.acc)))) {
     if (!CONN.src || CONN.src.type !== c.type) { box.querySelector('.cw-wait') || box.insertAdjacentHTML('beforeend', '<p class="k cw-wait">Looking…</p>'); await connSource(); }
   }
   const accTitle = kind === 'mail' ? (c.type === 'imap' ? 'Mail account' : 'Which account') : (c.type === 'ics' ? 'The calendar link' : 'Which calendars');
@@ -4377,7 +4393,7 @@ async function connDraw() {
       return `<section class="ab-card gd-step ${state}"><div class="gd-head"><span class="gd-n">${state === 'done' ? '✓' : CONN.inline ? 'abcd'[n - 1] : n}</span><div><h3>${title}</h3><p>${fold ? `<b class="cw-done">${esc(sum)}</b>` : lead}</p></div>${fold ? `<button class="small quiet" type="button" data-cwstep="${n}">Change</button>` : ''}</div>${state === 'later' || fold ? '' : `<div class="gd-body">${body}</div>`}</section>`; };
     const tname = (CONN.types.find(x => x.type === c.type) || {}).name || '';
     const sum2 = c.type === 'macos-mail' && c.accounts[0] ? `${c.accounts[0].name} · ${c.accounts[0].addresses.join(', ')}` : c.type === 'imap' ? `${c.server ? c.server.user : ''} · ${CONN.tried}` : c.type === 'ics' ? CONN.tried : '';
-    const lead2 = c.type === 'imap' ? 'Your address and an app password; the login is tried right away.' : c.type === 'ics' ? 'Paste the link; Zetlyn reads it right away.' : c.type === 'macos-calendar' ? 'Pick the calendars; each belongs to one connection only.' : 'One account per connection: its mail belongs to one area.';
+    const lead2 = c.type === 'imap' ? 'Your address and an app password; the login is tried right away.' : c.type === 'ics' ? 'Paste the link; Zetlyn reads it right away.' : c.type === 'macos-calendar' ? 'Pick the calendars; each belongs to one connection only.' : c.type === 'google-calendar' ? 'Sign in at Google, then pick the calendars.' : 'One account per connection: its mail belongs to one area.';
     html = `${CONN.inline ? '' : `<h2 style="margin:4px 0 0">New ${kind} connection</h2>`}
       <div class="gd-steps">
       ${st(1, 'How Zetlyn reads it', kind === 'mail' ? 'From the Mail app on this Mac, or straight from the mail server.' : 'From the Calendar app on this Mac, or from a calendar\'s secret link.', c.type ? 'done' : 'now', connTypeBody(), tname)}
@@ -4397,6 +4413,33 @@ function connAutoName() {
   else if (c.type === 'macos-calendar') c.name = c.calendars.slice(0, 3).map(x => x.title).join(', ') + (c.calendars.length > 3 ? ` +${c.calendars.length - 3}` : '');
   else if (c.type === 'imap') c.name = c.server && c.server.user || '';
   else if (c.type === 'ics') c.name = c.name || 'Calendar';
+  else if (c.type === 'google-calendar') c.name = CONN.gsign ? CONN.gsign.account : c.name;
+}
+/// Sign in with Google: the tab opens at once (a later one would be blocked), then Zetlyn waits
+/// until the browser is back and lists the account's calendars.
+async function connGoogle() {
+  const me = CONN, {old} = me;
+  const who = me.gsign ? me.gsign.account : old && old.google && old.google.account;
+  const tab = window.open('about:blank', '_blank');
+  let r;
+  try { r = await post('/api/oauth/start', {provider: 'google', ...(who ? {hint: who} : {})}); }
+  catch (err) { if (tab) tab.close(); me.gnote = err.message; return connDraw(); }
+  if (tab) tab.location = r.url; else window.open(r.url, '_blank');
+  me.gnote = 'Waiting for Google: sign in in the new tab…';
+  connDraw();
+  for (let i = 0; i < 400 && CONN === me; i++) {
+    await new Promise(f => setTimeout(f, 1500));
+    let st;
+    try { st = await get('/api/oauth/' + encodeURIComponent(r.id)); } catch (err) { me.gnote = err.message; break; }
+    if (st.state === 'waiting') continue;
+    if (st.state === 'done') {
+      if (me.gsign && me.gsign.account !== st.account || (old && old.google && old.google.account !== st.account)) me.c.calendars = [];
+      me.gsign = {id: r.id, account: st.account}; me.gnote = ''; me.src = null; me.step = 0;
+      connAutoName();
+    } else me.gnote = st.note;
+    break;
+  }
+  if (CONN === me) connDraw();
 }
 function connChange(e) {
   const t = e.target, {c} = CONN;
@@ -4447,9 +4490,10 @@ async function connClick(e) {
     try { const r = await post('/api/connections/' + encodeURIComponent(id) + '/check'); $('cchecknote').textContent = ' ' + r.note; } catch (err) { $('cchecknote').textContent = ' ' + err.message; }
     return;
   }
+  if (t.id === 'cgsign') { connRead(); return connGoogle(); }
   if (t.id === 'cremove') {
-    if (!confirm(`Remove “${old.name}”? It reads nothing more; mandates that name it read from their area's other connections.`)) return;
-    try { await post('/api/connections/' + encodeURIComponent(id) + '/remove'); say('Removed.'); go('/settings/connections'); } catch (err) { $('cmsg').textContent = err.message; }
+    if (!confirm(`Remove “${old.name}”? It reads nothing more; mandates that name it read from their area's other connections.${old.type === 'google-calendar' ? ' Zetlyn\'s access to your Google account is withdrawn too.' : ''}`)) return;
+    try { const r = await post('/api/connections/' + encodeURIComponent(id) + '/remove'); say(r.note ? 'Removed. ' + r.note : 'Removed.'); go('/settings/connections'); } catch (err) { $('cmsg').textContent = err.message; }
     return;
   }
   if (t.id === 'csave') return connSave();
@@ -4464,7 +4508,7 @@ async function connSave() {
   $('csave').disabled = true;
   if (CONN.secret) $('cmsg').textContent = c.type === 'imap' ? 'Trying the login…' : 'Reading the calendar…';
   try {
-    const r = await post(id ? '/api/connections/' + encodeURIComponent(id) : '/api/connections/new', connBody({...c, secret: CONN.secret}));
+    const r = await post(id ? '/api/connections/' + encodeURIComponent(id) : '/api/connections/new', connBody({...c, secret: CONN.secret, sign_in: CONN.gsign ? CONN.gsign.id : ''}));
     CONN.secret = '';
     say(id ? 'Saved.' : `Added: ${c.name}.`);
     if (CONN.done) return CONN.done(r);

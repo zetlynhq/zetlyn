@@ -156,6 +156,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/oauth/start", post(oauth_start))
         .route("/api/oauth/{id}", get(oauth_status))
         .route("/oauth/callback", get(oauth_callback))
+        .route("/api/google/calendars", get(google_calendars))
         .route("/api/portraits", get(portraits))
         .route("/api/portraits/new", post(portrait_new))
         .route("/api/portraits/fetch", post(portrait_fetch))
@@ -997,6 +998,12 @@ async fn connections(State(z): State<Zetlyn>) -> ApiResult {
         if let Some((title, events, at)) = c["id"].as_str().and_then(crate::ical::about) {
             c["link"] = json!({ "title": title, "events": events, "read_at": at });
         }
+        // A Google account: its address, and how many appointments it gave when last read.
+        if c["type"] == crate::connections::GOOGLE_CALENDAR {
+            let id = c["id"].as_str().unwrap_or("").to_string();
+            let (at, events) = crate::gcal::about(&id).map_or((Value::Null, Value::Null), |(a, n)| (json!(a), json!(n)));
+            c["google"] = json!({ "account": crate::oauth::account(&id), "events": events, "read_at": at });
+        }
     }
     Ok(Json(json!({ "types": TYPES, "mail_every": MAIL_EVERY, "connections": v })))
 }
@@ -1027,6 +1034,9 @@ struct ConnectionForm {
     set: ConnectionSet,
     #[serde(default)]
     secret: Option<String>,
+    /// A finished sign-in with an account (OAuth) the connection takes.
+    #[serde(default)]
+    sign_in: Option<String>,
 }
 
 /// A new connection, as you set it. An IMAP account or calendar link is tried first: a wrong
@@ -1040,7 +1050,19 @@ async fn connection_new(State(z): State<Zetlyn>, Json(f): Json<ConnectionForm>) 
     if let Some(s) = &secret {
         try_secret(&f.set, s).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     }
+    let google = f.set.type_ == crate::connections::GOOGLE_CALENDAR;
+    let sign_in = f.sign_in.clone().filter(|s| !s.is_empty());
+    if google && sign_in.is_none() {
+        return Err((StatusCode::BAD_REQUEST, "sign in with Google first".into()));
+    }
     let id = intake::set(&z, None, f.set).await.map_err(conflict)?;
+    if let Some(s) = sign_in {
+        if let Err(e) = crate::oauth::claim(&s, &id) {
+            let _ = intake::remove(&z, &id).await;
+            return Err((StatusCode::BAD_REQUEST, e));
+        }
+        crate::gcal::refresh(&z).await;
+    }
     if let Some(s) = secret {
         crate::secrets::set(&id, &s).map_err(fail)?;
         if needs {
@@ -1087,6 +1109,19 @@ async fn oauth_status(Path(id): Path<String>) -> ApiResult {
     Ok(Json(serde_json::to_value(s).map_err(fail)?))
 }
 
+/// A Google account's calendars: of a finished sign-in (`sign_in`) or of a connection.
+async fn google_calendars(Query(q): Query<std::collections::HashMap<String, String>>) -> ApiResult {
+    let (token, account) = if let Some(s) = q.get("sign_in") {
+        let (account, token) = crate::oauth::pending(s).ok_or((StatusCode::BAD_REQUEST, "this sign-in has expired: sign in again".to_string()))?;
+        (token, account)
+    } else {
+        let c = q.get("connection").ok_or((StatusCode::BAD_REQUEST, "which sign-in or connection?".to_string()))?;
+        (crate::oauth::access_token(c).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?, crate::oauth::account(c).unwrap_or_default())
+    };
+    let cals = crate::gcal::calendars(&token, &account).await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
+    Ok(Json(json!({ "ok": true, "account": account, "calendars": cals })))
+}
+
 /// The provider sends the browser back here; the tab then shows whether it worked.
 async fn oauth_callback(Query(q): Query<std::collections::HashMap<String, String>>) -> Html<String> {
     Html(crate::oauth::page(&crate::oauth::callback(&q).await))
@@ -1109,12 +1144,20 @@ async fn connection_change(State(z): State<Zetlyn>, Path(id): Path<String>, Json
         try_secret(&f.set, s).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     }
     let ics = f.set.type_ == crate::connections::ICS;
+    let google = f.set.type_ == crate::connections::GOOGLE_CALENDAR;
     intake::set(&z, Some(&id), f.set).await.map_err(conflict)?;
     if let Some(s) = secret {
         crate::secrets::set(&id, &s).map_err(fail)?;
     }
+    // Signed in again: the new access replaces the old (not revoked: at Google that would end both).
+    if let Some(s) = f.sign_in.as_deref().filter(|s| !s.is_empty()) {
+        crate::oauth::claim(s, &id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    }
     if ics {
         crate::ical::refresh(&z).await;
+    }
+    if google {
+        crate::gcal::refresh(&z).await;
     }
     Ok(Json(json!({ "ok": true, "id": id })))
 }
@@ -1122,9 +1165,12 @@ async fn connection_change(State(z): State<Zetlyn>, Path(id): Path<String>, Json
 /// Removing a connection removes its secret and what its calendar link gave.
 async fn connection_remove(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
     intake::remove(&z, &id).await.map_err(conflict)?;
+    // An account's access is withdrawn at its provider too.
+    let note = crate::oauth::revoke(&id).await.err();
     crate::secrets::remove(&id).map_err(fail)?;
     crate::ical::forget(&id);
-    Ok(Json(json!({ "ok": true })))
+    crate::gcal::forget(&id);
+    Ok(Json(json!({ "ok": true, "note": note })))
 }
 
 /// Tries a connection's login or link now.

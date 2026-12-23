@@ -20,6 +20,7 @@ mod conversations;
 mod domain;
 mod effects;
 mod feed;
+mod gcal;
 mod flows;
 mod folders;
 mod ical;
@@ -145,6 +146,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     start_screen(&ws, &kernel, &zetlyn, addr).await;
     intake::start(domain::card("intake"));
     ical::start(domain::card("intake"));
+    gcal::start(domain::card("intake"));
     folders::start(domain::card("intake"));
     blocks::start_schedules(zetlyn.clone());
     search::start(zetlyn.clone());

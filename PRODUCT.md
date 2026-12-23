@@ -935,7 +935,21 @@ only when it works), which area, name and details (mail: one line of defaults wi
 done folds into one line with Change. One that exists shows a card per part (account, area, name and
 details, what it read); its type stays (another way of reading is a new connection). The guided
 pages draw the same steps inline, lettered a–d. Calendars go by calendar, not by account: a calendar
-sits in one connection only, so a family calendar in your own account can belong to Family. The area sits on the connection; Areas only lists them. Calendar connections are read
+sits in one connection only, so a family calendar in your own account can belong to Family.
+
+**Google account (OAuth)** (2026-12-23, founder: OAuth, as it serves elsewhere too). A calendar
+connection of type "Google account": "Sign in with Google" opens Google in a new tab; Google sends
+the browser back to `http://127.0.0.1:<port>/oauth/callback` on this Mac (nothing reaches the Mac
+from outside), with a one-time state and PKCE; Zetlyn fetches the tokens itself. Scopes: openid,
+email, `calendar.calendarlist.readonly`, `calendar.events.readonly`. The refresh token is sealed
+with the connection (`oauth.rs`, general for other providers such as Microsoft later); access tokens
+in memory only, renewed when needed, once more when Google ends one early. The picked calendars are
+read every 15 minutes, two days back to two months ahead, kept in memory (`gcal.rs`) and reach the
+briefing and answers like the Calendar app's. A withdrawn access shows on the connection ("sign in
+again"); Remove withdraws it at Google too. Zetlyn's Google app comes from
+`assets/oauth-clients.json` (to be filled in: a Google Cloud project "Zetlyn", client type Desktop
+app, "In production" so access does not end after 7 days; verification by Google before others use
+it). Tests: `tests/oauth-e2e.py` against `tests/fakegoogle.py`. The area sits on the connection; Areas only lists them. Calendar connections are read
 when needed (briefing, answers): no cycle, as nothing watches calendar changes yet. Settings tabs:
 Connections (Mail, Calendar, also folders and the web) · **Tools** (programs, MCP, building
 blocks) · Areas · Models · Daily · About. Senders never looked at and which mail texts may be read

@@ -28,7 +28,7 @@ pub struct Type {
     pub available: bool,
 }
 
-pub const TYPES: [Type; 5] = [
+pub const TYPES: [Type; 6] = [
     Type {
         kind: "mail",
         id: MACOS_MAIL,
@@ -59,6 +59,13 @@ pub const TYPES: [Type; 5] = [
     },
     Type {
         kind: "calendar",
+        id: GOOGLE_CALENDAR,
+        name: "Google account",
+        description: "Signs in with your Google account in the browser and reads the calendars you pick, read-only. No password is kept: Google gives Zetlyn a read-only access you can withdraw at any time.",
+        available: true,
+    },
+    Type {
+        kind: "calendar",
         id: "caldav",
         name: "CalDAV calendar",
         description: "Reads straight from a calendar server, read-only, without the Calendar app.",
@@ -68,6 +75,7 @@ pub const TYPES: [Type; 5] = [
 
 pub const MACOS_MAIL: &str = "macos-mail";
 pub const MACOS_CALENDAR: &str = "macos-calendar";
+pub const GOOGLE_CALENDAR: &str = "google-calendar";
 pub const IMAP: &str = "imap";
 pub const ICS: &str = "ics";
 
@@ -244,6 +252,9 @@ pub fn validate(c: &ConnectionSet) -> Result<(), String> {
     }
     if c.type_ == ICS && !c.calendars.is_empty() {
         return Err("a calendar link is one calendar of its own".into());
+    }
+    if c.type_ == GOOGLE_CALENDAR && c.on && c.calendars.is_empty() {
+        return Err("pick at least one of the account's calendars".into());
     }
     Ok(())
 }

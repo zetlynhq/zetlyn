@@ -69,7 +69,7 @@ fn when(params: &str, v: &str) -> Option<(i64, bool)> {
 }
 
 /// Wall-clock seconds in this computer's zone to unix seconds.
-fn local(naive: i64) -> i64 {
+pub(crate) fn local(naive: i64) -> i64 {
     #[cfg(test)]
     {
         naive - 3600

@@ -131,6 +131,8 @@ struct SignIn {
     status: Status,
     finished: i64,
     refresh: Option<String>,
+    /// The first access, for listing what the account holds before a connection takes it.
+    access: Option<String>,
 }
 
 fn sign_ins() -> &'static Mutex<HashMap<String, SignIn>> {
@@ -174,7 +176,7 @@ pub fn start(provider_id: &str, hint: Option<&str>) -> Result<(String, String), 
     let t = now();
     let mut m = sign_ins().lock().unwrap();
     prune(&mut m, t);
-    m.insert(id.clone(), SignIn { provider: p.id.into(), state, verifier, started: t, used: false, status: Status::Waiting, finished: 0, refresh: None });
+    m.insert(id.clone(), SignIn { provider: p.id.into(), state, verifier, started: t, used: false, status: Status::Waiting, finished: 0, refresh: None, access: None });
     Ok((id, url.into()))
 }
 
@@ -233,9 +235,10 @@ pub async fn callback(q: &HashMap<String, String>) -> Result<String, String> {
     let Some(s) = m.get_mut(&id) else { return Err("This sign-in has expired. Start it again in Zetlyn.".into()) };
     s.finished = now();
     match result {
-        Ok((account, refresh)) => {
+        Ok((account, refresh, access)) => {
             s.status = Status::Done { account: account.clone() };
             s.refresh = Some(refresh);
+            s.access = Some(access);
             Ok(account)
         }
         Err(note) => {
@@ -245,7 +248,7 @@ pub async fn callback(q: &HashMap<String, String>) -> Result<String, String> {
     }
 }
 
-async fn finish(provider_id: &str, q: &HashMap<String, String>, verifier: &str) -> Result<(String, String), String> {
+async fn finish(provider_id: &str, q: &HashMap<String, String>, verifier: &str) -> Result<(String, String, String), String> {
     let p = provider(provider_id).ok_or("no such provider")?;
     if let Some(e) = q.get("error") {
         return Err(if e == "access_denied" { "You did not allow it: nothing is read.".into() } else { format!("{} refused: {e}", p.name) });
@@ -270,7 +273,17 @@ async fn finish(provider_id: &str, q: &HashMap<String, String>, verifier: &str) 
     let refresh = t.refresh_token.filter(|r| !r.is_empty()).ok_or_else(|| format!("{} gave no lasting access: sign in again", p.name))?;
     let me: Value = c.get(&p.userinfo).bearer_auth(&t.access_token).send().await.map_err(|_| format!("{} cannot be reached", p.name))?.json().await.map_err(|e| e.to_string())?;
     let account = me["email"].as_str().filter(|e| e.contains('@')).ok_or("The account's address did not come back.")?.to_string();
-    Ok((account, refresh))
+    Ok((account, refresh, t.access_token))
+}
+
+/// A finished sign-in's account and first access (to list its calendars before a connection
+/// takes it).
+pub fn pending(id: &str) -> Option<(String, String)> {
+    let mut m = sign_ins().lock().unwrap();
+    prune(&mut m, now());
+    let s = m.get(id)?;
+    let Status::Done { account } = &s.status else { return None };
+    Some((account.clone(), s.access.clone()?))
 }
 
 /// What a connection keeps sealed: which provider, the account, the refresh token.
@@ -330,6 +343,11 @@ pub async fn access_token(connection: &str) -> Result<String, String> {
     let t: Tokens = serde_json::from_str(&body).map_err(|_| format!("{} answered something unexpected", p.name))?;
     tokens().lock().unwrap().insert(connection.to_string(), (t.access_token.clone(), now() + t.expires_in.unwrap_or(3600)));
     Ok(t.access_token)
+}
+
+/// Forgets a connection's access token (the provider refused it): the next one is renewed.
+pub fn drop_access(connection: &str) {
+    tokens().lock().unwrap().remove(connection);
 }
 
 /// Withdraws a connection's access at its provider and forgets it here. Forgotten here even when

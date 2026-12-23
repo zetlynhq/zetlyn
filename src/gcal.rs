@@ -1,0 +1,252 @@
+//! Google Calendar through a Google account (decided 2026-12-23): read-only, with the access
+//! signing in gave (`oauth`). The calendars you picked are read every 15 minutes while Zetlyn
+//! runs, from two days back to two months ahead, recurring events already expanded by Google;
+//! the appointments are kept in memory only, in the shape the Calendar app's have
+//! (`calendar::events` reads them by the ids `gcal:<connection>:<calendar>`).
+
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock},
+    time::Duration,
+};
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::{calendar::Event, domain::Zetlyn, mail::Problem};
+
+pub const PREFIX: &str = "gcal:";
+const BACK_DAYS: i64 = 2;
+const AHEAD_DAYS: i64 = 62;
+
+/// Google's calendar interface, or the tests' stand-in.
+fn api() -> String {
+    match std::env::var("ZETLYN_OAUTH_GOOGLE_BASE") {
+        Ok(b) if !b.is_empty() => format!("{}/calendar/v3", b.trim_end_matches('/')),
+        _ => "https://www.googleapis.com/calendar/v3".into(),
+    }
+}
+
+fn client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())
+}
+
+/// The id `calendar::events` knows a calendar of a connection by.
+pub fn calendar_id(connection: &str, calendar: &str) -> String {
+    format!("{PREFIX}{connection}:{calendar}")
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct GoogleCalendar {
+    pub id: String,
+    pub title: String,
+    /// The account, as the Calendar app's list shows it.
+    pub account: String,
+    /// Yours, or shared with you (read only either way).
+    pub owner: bool,
+}
+
+async fn get(token: &str, url: &str) -> Result<Value, String> {
+    let r = client()?.get(url).bearer_auth(token).send().await.map_err(|_| "Google cannot be reached".to_string())?;
+    match r.status().as_u16() {
+        200..=299 => r.json().await.map_err(|e| e.to_string()),
+        401 => Err("Google no longer allows access: sign in again".into()),
+        403 => Err("Google does not allow reading this calendar".into()),
+        404 => Err("this calendar is no longer there".into()),
+        s => Err(format!("Google answered {s}")),
+    }
+}
+
+/// The calendars of the account a token belongs to.
+pub async fn calendars(token: &str, account: &str) -> Result<Vec<GoogleCalendar>, String> {
+    let v = get(token, &format!("{}/users/me/calendarList?maxResults=250", api())).await?;
+    Ok(v["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| !c["deleted"].as_bool().unwrap_or(false))
+        .map(|c| GoogleCalendar {
+            id: c["id"].as_str().unwrap_or("").into(),
+            title: c["summaryOverride"].as_str().or(c["summary"].as_str()).unwrap_or("Calendar").into(),
+            account: account.into(),
+            owner: c["accessRole"].as_str() == Some("owner"),
+        })
+        .filter(|c| !c.id.is_empty())
+        .collect())
+}
+
+/// `2026-12-24T09:00:00+01:00`, `…Z`, with or without fractions, to unix seconds.
+fn rfc3339(s: &str) -> Option<i64> {
+    let day = crate::world::parse_day(s.get(0..10)?)?;
+    let t = s.get(11..19)?;
+    let secs = t.get(0..2)?.parse::<i64>().ok()? * 3600 + t.get(3..5)?.parse::<i64>().ok()? * 60 + t.get(6..8)?.parse::<i64>().ok()?;
+    let rest = s[19..].trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
+    let off = match rest {
+        "Z" | "z" | "" => 0,
+        o => {
+            let sign = if o.starts_with('-') { -1 } else { 1 };
+            sign * (o.get(1..3)?.parse::<i64>().ok()? * 3600 + o.get(4..6)?.parse::<i64>().ok()? * 60)
+        }
+    };
+    Some(day * 86_400 + secs - off)
+}
+
+/// One Google event in the shape the Calendar app's have; all-day ones on this computer's days.
+fn event(e: &Value, connection: &str, cal: &GoogleCalendar) -> Option<Event> {
+    if e["status"].as_str() == Some("cancelled") {
+        return None;
+    }
+    let when = |k: &str| -> Option<(i64, bool)> {
+        if let Some(d) = e[k]["date"].as_str() {
+            return Some((crate::ical::local(crate::world::parse_day(d)? * 86_400), true));
+        }
+        Some((rfc3339(e[k]["dateTime"].as_str()?)?, false))
+    };
+    let (start, all_day) = when("start")?;
+    let (end, _) = when("end").unwrap_or((start, all_day));
+    Some(Event {
+        title: e["summary"].as_str().unwrap_or("(no title)").into(),
+        start,
+        end,
+        all_day,
+        location: e["location"].as_str().unwrap_or("").into(),
+        calendar: calendar_id(connection, &cal.id),
+        calendar_title: cal.title.clone(),
+        reminder: false,
+    })
+}
+
+fn stamp(t: i64) -> String {
+    format!("{}T{:02}:{:02}:00Z", crate::world::day_string(t.div_euclid(86_400)), t.rem_euclid(86_400) / 3600, t.rem_euclid(3600) / 60)
+}
+
+/// The events of one calendar between two moments, every page.
+async fn read(token: &str, connection: &str, cal: &GoogleCalendar, from: i64, to: i64) -> Result<Vec<Event>, String> {
+    let mut out = vec![];
+    let mut page = String::new();
+    for _ in 0..10 {
+        let mut url = reqwest::Url::parse(&format!("{}/calendars/{}/events", api(), enc(&cal.id))).map_err(|e| e.to_string())?;
+        url.query_pairs_mut()
+            .append_pair("timeMin", &stamp(from))
+            .append_pair("timeMax", &stamp(to))
+            .append_pair("singleEvents", "true")
+            .append_pair("orderBy", "startTime")
+            .append_pair("maxResults", "2500");
+        if !page.is_empty() {
+            url.query_pairs_mut().append_pair("pageToken", &page);
+        }
+        let v = get(token, url.as_str()).await?;
+        out.extend(v["items"].as_array().into_iter().flatten().filter_map(|e| event(e, connection, cal)));
+        match v["nextPageToken"].as_str() {
+            Some(p) if !p.is_empty() => page = p.into(),
+            _ => break,
+        }
+    }
+    Ok(out)
+}
+
+/// A calendar id in a path: Google's ids hold `@` and `#`.
+fn enc(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// Per connection: when it was read, and its appointments.
+fn cache() -> &'static Mutex<HashMap<String, (i64, Vec<Event>)>> {
+    static C: OnceLock<Mutex<HashMap<String, (i64, Vec<Event>)>>> = OnceLock::new();
+    C.get_or_init(Default::default)
+}
+
+/// The appointments of these calendars (`gcal:<connection>:<calendar>`) between two moments.
+pub fn events(ids: &[String], from: i64, to: i64) -> Vec<Event> {
+    let c = cache().lock().unwrap();
+    c.values().flat_map(|(_, evs)| evs.iter()).filter(|e| ids.contains(&e.calendar) && e.end > from && e.start < to).cloned().collect()
+}
+
+/// When a connection was last read, and how many appointments it gave.
+pub fn about(connection: &str) -> Option<(i64, usize)> {
+    cache().lock().unwrap().get(connection).map(|(at, e)| (*at, e.len()))
+}
+
+pub fn forget(connection: &str) {
+    cache().lock().unwrap().remove(connection);
+}
+
+/// Reads one connection now: its picked calendars, through its account's access. An access Google
+/// refuses (expired early) is renewed once before it counts as withdrawn.
+async fn read_connection(c: &crate::connections::ConnectionView) -> Result<Vec<Event>, String> {
+    match read_with(c).await {
+        Err(e) if e.contains("sign in again") => {
+            crate::oauth::drop_access(&c.id);
+            read_with(c).await
+        }
+        r => r,
+    }
+}
+
+async fn read_with(c: &crate::connections::ConnectionView) -> Result<Vec<Event>, String> {
+    let token = crate::oauth::access_token(&c.id).await?;
+    let account = crate::oauth::account(&c.id).unwrap_or_default();
+    let t = crate::calendar::unix_now();
+    let mut out = vec![];
+    for k in &c.set.calendars {
+        let cal = GoogleCalendar { id: k.id.clone(), title: k.title.clone(), account: account.clone(), owner: false };
+        out.extend(read(&token, &c.id, &cal, t - BACK_DAYS * 86_400, t + AHEAD_DAYS * 86_400).await?);
+    }
+    Ok(out)
+}
+
+/// Reads every Google connection that is on, and records on each whether it worked.
+pub async fn refresh(z: &Zetlyn) {
+    let conns = crate::intake::of_kind(z, "calendar").await.unwrap_or_default();
+    for c in conns.iter().filter(|c| c.set.type_ == crate::connections::GOOGLE_CALENDAR) {
+        if !c.set.on {
+            forget(&c.id);
+            continue;
+        }
+        let t = crate::calendar::unix_now();
+        let problems = match read_connection(c).await {
+            Ok(evs) => {
+                cache().lock().unwrap().insert(c.id.clone(), (t, evs));
+                vec![]
+            }
+            Err(e) => vec![Problem::new("google", e)],
+        };
+        let cmd = kernable::Submit::new(crate::domain::TOOLS, "connection", &c.id, "RecordCheck").data(json!({ "ok": problems.is_empty(), "problems": problems, "at": t }));
+        let _ = z.submit(cmd).await;
+    }
+}
+
+/// Reads them now and every 15 minutes.
+pub fn start(z: Zetlyn) {
+    tokio::spawn(async move {
+        loop {
+            refresh(&z).await;
+            tokio::time::sleep(Duration::from_secs(15 * 60)).await;
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn google_times_are_read_with_their_offset() {
+        let utc = rfc3339("2026-12-24T08:00:00Z").unwrap();
+        assert_eq!(rfc3339("2026-12-24T09:00:00+01:00"), Some(utc));
+        assert_eq!(rfc3339("2026-12-24T03:00:00.000-05:00"), Some(utc));
+        assert_eq!(stamp(utc), "2026-12-24T08:00:00Z");
+        assert_eq!(enc("family#x@group.calendar.google.com"), "family%23x%40group.calendar.google.com");
+    }
+
+    #[test]
+    fn a_google_event_becomes_an_appointment() {
+        let cal = GoogleCalendar { id: "me@example.com".into(), title: "Tester".into(), account: "me@example.com".into(), owner: true };
+        let e = json!({ "summary": "Dentist", "start": { "dateTime": "2026-12-24T09:00:00+01:00" }, "end": { "dateTime": "2026-12-24T10:00:00+01:00" }, "location": "Main St" });
+        let a = event(&e, "g", &cal).unwrap();
+        assert_eq!((a.title.as_str(), a.end - a.start, a.all_day, a.calendar.as_str()), ("Dentist", 3600, false, "gcal:g:me@example.com"));
+        let day = json!({ "summary": "Holiday", "start": { "date": "2026-12-25" }, "end": { "date": "2026-12-26" } });
+        assert!(event(&day, "g", &cal).unwrap().all_day);
+        assert!(event(&json!({ "status": "cancelled", "start": { "date": "2026-12-25" } }), "g", &cal).is_none());
+    }
+}

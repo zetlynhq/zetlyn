@@ -87,6 +87,9 @@ pub fn events(calendar_ids: &[String], from: i64, to: i64) -> Result<Vec<Event>,
     // Calendar links (`ics:<connection>`) come from what they gave when last fetched.
     let (links, app): (Vec<&String>, Vec<&String>) = calendar_ids.iter().partition(|i| i.starts_with(crate::ical::PREFIX));
     let mut out = crate::ical::events(&links.iter().map(|i| i[crate::ical::PREFIX.len()..].to_string()).collect::<Vec<_>>(), from, to);
+    // Google accounts' calendars (`gcal:<connection>:<calendar>`) from what they gave when last read.
+    let (google, app): (Vec<&String>, Vec<&String>) = app.into_iter().partition(|i| i.starts_with(crate::gcal::PREFIX));
+    out.extend(crate::gcal::events(&google.into_iter().cloned().collect::<Vec<_>>(), from, to));
     if !app.is_empty() {
         out.extend(app_events(&app.into_iter().cloned().collect::<Vec<_>>(), from, to)?);
     }
@@ -148,8 +151,9 @@ pub async fn by_area(z: &Zetlyn) -> BTreeMap<String, Vec<String>> {
             ids.push(format!("{}{}", crate::ical::PREFIX, c.id));
         }
         for k in c.set.calendars {
-            if !ids.contains(&k.id) {
-                ids.push(k.id);
+            let id = if c.set.type_ == crate::connections::GOOGLE_CALENDAR { crate::gcal::calendar_id(&c.id, &k.id) } else { k.id };
+            if !ids.contains(&id) {
+                ids.push(id);
             }
         }
     }

@@ -7,7 +7,9 @@ on this Mac (tests/fakegoogle.py), with made-up data only. Builds nothing: run
 
 Checks: the sign-in asks for reading only, with PKCE; the browser's way back to Zetlyn connects
 the account; a state counts once and a made-up one is refused; saying no at Google is said in
-words; the lasting token is never in the folder in plain; only sign-in requests reach Google."""
+words; the lasting token is never in the folder in plain; a Google account's calendars become a
+connection whose appointments Zetlyn knows; an ended access is renewed, a withdrawn one is said;
+removing the connection withdraws the access at Google; only signing in and reading reach Google."""
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -89,10 +91,55 @@ try:
     st = call("GET", "/api/oauth/" + d["id"])
     check("saying no at Google is said in words", st.get("state") == "failed" and "did not allow" in st.get("note", "") and "did not allow" in page, st)
 
+    # Google Calendar as a connection (step 2).
+    def sign_in():
+        r = call("POST", "/api/oauth/start", {"provider": "google"})
+        browser(r["url"])
+        return r["id"]
+    sid = sign_in()
+    cals = call("GET", "/api/google/calendars?sign_in=" + sid)
+    check("the account's calendars are listed after signing in", cals.get("account") == ACCOUNT and len(cals.get("calendars", [])) == 2, cals)
+    day = int(time.time()) // 86400 * 86400 + 86400
+    stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+    g.events["tester@example.com"] = [
+        {"summary": "Made-up dentist", "start": {"dateTime": stamp(day + 8 * 3600)}, "end": {"dateTime": stamp(day + 9 * 3600)}},
+        {"summary": "Made-up holiday", "start": {"date": time.strftime("%Y-%m-%d", time.gmtime(day + 86400))}, "end": {"date": time.strftime("%Y-%m-%d", time.gmtime(day + 2 * 86400))}},
+        {"summary": "Cancelled one", "status": "cancelled", "start": {"dateTime": stamp(day + 10 * 3600)}, "end": {"dateTime": stamp(day + 11 * 3600)}},
+    ]
+    conn = {"kind": "calendar", "type": "google-calendar", "name": ACCOUNT, "area": "default", "on": True, "every_minutes": 0, "look_back_months": 0,
+            "mailboxes": "", "accounts": [], "calendars": [{"id": "tester@example.com", "title": "Tester"}]}
+    check("without signing in, no Google connection", call("POST", "/api/connections/new", conn).get("error") == 400)
+    made = call("POST", "/api/connections/new", {**conn, "sign_in": sid})
+    cid = made.get("id", "")
+    mine = lambda: next((c for c in call("GET", "/api/connections").get("connections", []) if c["id"] == cid), {})
+    c = mine()
+    check("the connection reads the picked calendar", made.get("ok") and c.get("google", {}).get("account") == ACCOUNT and c["google"].get("events") == 2 and c.get("ok") is True, (made, c))
+    again = call("POST", "/api/connections/new", {**conn, "name": "Again", "calendars": [{"id": "family-made-up@group.calendar.google.com", "title": "Family (made up)"}], "sign_in": sid})
+    check("a sign-in is taken once", again.get("error") == 400 and "expired" in again.get("text", ""), again)
+    other = call("POST", "/api/connections/new", {**conn, "name": "Twice", "sign_in": sign_in()})
+    check("a calendar sits in one connection only", "already read" in other.get("text", ""), other)
+    check("a refused connection leaves nothing behind", len([x for x in call("GET", "/api/connections")["connections"] if x["kind"] == "calendar"]) == 1)
+    sit = call("GET", "/api/situation")
+    check("the appointments reach what Zetlyn knows of your days (cancelled ones not)", sit.get("ahead", {}).get("week") == 2, sit.get("ahead"))
+
+    n_before = sum(1 for r in g.requests if r == ("POST", "/token"))
+    g.access.clear()   # Google ends the access token early
+    call("POST", "/api/connections/" + cid, conn)
+    c = mine()
+    check("an ended access is renewed by itself", c.get("ok") is True and sum(1 for r in g.requests if r == ("POST", "/token")) > n_before, c)
+    g.withdraw_all()   # you remove Zetlyn in your Google account
+    call("POST", "/api/connections/" + cid, conn)
+    c = mine()
+    check("a withdrawn access shows, in words", c.get("ok") is False and "sign in again" in json.dumps(c.get("problems")), c)
+
     leaked = [t for t in g.refresh if any(t.encode() in open(os.path.join(dp, f), "rb").read()
                                          for dp, _, fs in os.walk(here) for f in fs if os.path.isfile(os.path.join(dp, f)))]
     check("the lasting token is not in the folder in plain", not leaked)
-    check("only sign-in requests reached Google", set(g.requests) <= {("GET", "/auth"), ("POST", "/token"), ("GET", "/userinfo")}, g.requests)
+    n_revoked = len(g.revoked)
+    gone = call("POST", "/api/connections/" + cid + "/remove")
+    check("removing it withdraws the access at Google", gone.get("ok") and len(g.revoked) > n_revoked and not any(x["id"] == cid for x in call("GET", "/api/connections")["connections"]), (gone, g.revoked))
+    allowed = {("GET", "/auth"), ("POST", "/token"), ("GET", "/userinfo"), ("POST", "/revoke"), ("GET", "/calendar/v3/users/me/calendarList")}
+    check("only signing in and reading reached Google", all(r in allowed or (r[0] == "GET" and r[1].startswith("/calendar/v3/calendars/") and r[1].endswith("/events")) for r in g.requests), g.requests)
     check("an unknown provider is refused", call("POST", "/api/oauth/start", {"provider": "nobody"}).get("error") == 400)
 finally:
     os.killpg(inst.pid, 15)

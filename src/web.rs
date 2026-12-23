@@ -1074,6 +1074,11 @@ async fn connection_new(State(z): State<Zetlyn>, Json(f): Json<ConnectionForm>) 
 
 /// Logs in once, or fetches the link once: Ok, or what is wrong in words.
 async fn try_secret(c: &ConnectionSet, secret: &str) -> Result<String, String> {
+    // A switched-off access stays off, also for trying a login or a link.
+    let tool = if c.kind == "mail" { crate::access::MAIL } else { crate::access::CALENDAR };
+    if matches!(c.type_.as_str(), crate::connections::IMAP | crate::connections::ICS) && !crate::access::allowed(tool) {
+        return Err(crate::access::off_note(if c.kind == "mail" { "mail" } else { "calendars" }));
+    }
     match c.type_.as_str() {
         crate::connections::IMAP => {
             let s = c.server.clone().ok_or("no server")?;
@@ -1111,6 +1116,9 @@ async fn oauth_status(Path(id): Path<String>) -> ApiResult {
 
 /// A Google account's calendars: of a finished sign-in (`sign_in`) or of a connection.
 async fn google_calendars(Query(q): Query<std::collections::HashMap<String, String>>) -> ApiResult {
+    if !crate::access::allowed(crate::access::CALENDAR) {
+        return Err((StatusCode::CONFLICT, crate::access::off_note("calendars")));
+    }
     let (token, account) = if let Some(s) = q.get("sign_in") {
         let (account, token) = crate::oauth::pending(s).ok_or((StatusCode::BAD_REQUEST, "this sign-in has expired: sign in again".to_string()))?;
         (token, account)

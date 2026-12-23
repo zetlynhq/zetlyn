@@ -145,6 +145,19 @@ try:
     b = call("POST", "/api/connections/new", {**fam, "sign_in": sign_in()}).get("id", "")
     by = lambda i: next((c for c in call("GET", "/api/connections").get("connections", []) if c["id"] == i), {})
     check("one account in two connections, each with its calendar", a and b and by(a).get("ok") is True and by(b).get("ok") is True, (by(a), by(b)))
+    g.gone.add("missing-made-up@group.calendar.google.com")
+    call("POST", "/api/connections/" + a, {**conn, "calendars": conn["calendars"] + [{"id": "missing-made-up@group.calendar.google.com", "title": "Missing (made up)"}]})
+    x = by(a)
+    check("a calendar that is gone does not stop the others", x.get("ok") is False and x.get("google", {}).get("events") == 2
+          and "Missing (made up): this calendar is no longer there" in json.dumps(x.get("problems")), x)
+    call("POST", "/api/connections/" + a, conn)
+    check("without it, the connection is fine again", by(a).get("ok") is True, by(a))
+    call("POST", "/api/tools/calendar/switch", {"on": False})
+    n = len(g.requests)
+    call("POST", "/api/connections/" + a, conn)
+    listed = call("GET", "/api/google/calendars?connection=" + a)
+    check("calendar access switched off: Google is not asked", len(g.requests) == n and listed.get("error") == 409 and "is off" in listed.get("text", ""), (g.requests[n:], listed))
+    call("POST", "/api/tools/calendar/switch", {"on": True})
     g.rotate = True
     for _ in range(2):
         g.access.clear()

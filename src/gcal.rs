@@ -172,8 +172,10 @@ pub fn forget(connection: &str) {
 }
 
 /// Reads one connection now: its picked calendars, through its account's access. An access Google
-/// refuses (expired early) is renewed once before it counts as withdrawn.
-async fn read_connection(c: &crate::connections::ConnectionView) -> Result<Vec<Event>, String> {
+/// refuses (expired early) is renewed once before it counts as withdrawn. A calendar that cannot be
+/// read (deleted, no longer shared) does not keep the others from being read: its note comes back
+/// with what the others gave.
+async fn read_connection(c: &crate::connections::ConnectionView) -> Result<(Vec<Event>, Vec<String>), String> {
     match read_with(c).await {
         Err(e) if e.contains("sign in again") => {
             crate::oauth::drop_access(&c.id);
@@ -183,20 +185,32 @@ async fn read_connection(c: &crate::connections::ConnectionView) -> Result<Vec<E
     }
 }
 
-async fn read_with(c: &crate::connections::ConnectionView) -> Result<Vec<Event>, String> {
+async fn read_with(c: &crate::connections::ConnectionView) -> Result<(Vec<Event>, Vec<String>), String> {
     let token = crate::oauth::access_token(&c.id).await?;
     let account = crate::oauth::account(&c.id).unwrap_or_default();
     let t = crate::calendar::unix_now();
-    let mut out = vec![];
+    let (mut out, mut notes) = (vec![], vec![]);
     for k in &c.set.calendars {
         let cal = GoogleCalendar { id: k.id.clone(), title: k.title.clone(), account: account.clone(), owner: false };
-        out.extend(read(&token, &c.id, &cal, t - BACK_DAYS * 86_400, t + AHEAD_DAYS * 86_400).await?);
+        match read(&token, &c.id, &cal, t - BACK_DAYS * 86_400, t + AHEAD_DAYS * 86_400).await {
+            Ok(evs) => out.extend(evs),
+            // The account's access, or Google itself: nothing else will work either.
+            Err(e) if e.contains("sign in again") || e.contains("cannot be reached") => return Err(e),
+            Err(e) => notes.push(format!("{}: {e}", k.title)),
+        }
     }
-    Ok(out)
+    if !c.set.calendars.is_empty() && notes.len() == c.set.calendars.len() {
+        return Err(notes.join("; "));
+    }
+    Ok((out, notes))
 }
 
 /// Reads every Google connection that is on, and records on each whether it worked.
 pub async fn refresh(z: &Zetlyn) {
+    // Calendar access switched off (or everything paused): Google is not asked either.
+    if !crate::access::allowed(crate::access::CALENDAR) {
+        return;
+    }
     let conns = crate::intake::of_kind(z, "calendar").await.unwrap_or_default();
     for c in conns.iter().filter(|c| c.set.type_ == crate::connections::GOOGLE_CALENDAR) {
         if !c.set.on {
@@ -205,9 +219,9 @@ pub async fn refresh(z: &Zetlyn) {
         }
         let t = crate::calendar::unix_now();
         let problems = match read_connection(c).await {
-            Ok(evs) => {
+            Ok((evs, notes)) => {
                 cache().lock().unwrap().insert(c.id.clone(), (t, evs));
-                vec![]
+                notes.into_iter().map(|n| Problem::new("google", n)).collect()
             }
             Err(e) => vec![Problem::new("google", e)],
         };

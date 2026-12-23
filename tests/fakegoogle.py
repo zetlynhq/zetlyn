@@ -28,6 +28,7 @@ class FakeGoogle:
         self.access = set()
         self.revoked = []
         self.events = {}        # calendar id -> [event]
+        self.gone = set()       # calendar ids that are no longer there (404)
         self.rotate = False     # a renewal hands out a new lasting token and ends the old one
 
     def start(self):
@@ -79,6 +80,8 @@ class FakeGoogle:
                     if not self.bearer_ok():
                         return self.send(401, {"error": {"code": 401}})
                     cal = urllib.parse.unquote(u.path.split("/")[4])
+                    if cal in fake.gone:
+                        return self.send(404, {"error": {"code": 404, "message": "Not Found"}})
                     return self.send(200, {"items": fake.events.get(cal, [])})
                 self.send(404, {"error": "not_found"})
 

@@ -89,7 +89,7 @@ async fn make(z: &Zetlyn, area: &str, start: i64, day: &str) -> Result<Briefing,
     let by_area = calendar::by_area(z).await;
     let ids: Vec<String> = by_area.iter().filter(|(a, _)| area.is_empty() || a.as_str() == area).flat_map(|(_, v)| v.clone()).collect();
     let (today, tomorrow, note) = if !crate::access::allowed(crate::access::CALENDAR) {
-        (vec![], None, crate::access::off_note("the Calendar app"))
+        (vec![], None, crate::access::off_note("calendars"))
     } else if ids.is_empty() {
         (vec![], None, if by_area.is_empty() { "No calendar linked yet (Settings → Connections → Calendar).".to_string() } else { String::new() })
     } else {

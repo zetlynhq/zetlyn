@@ -108,6 +108,10 @@ fn event(e: &Value, connection: &str, cal: &GoogleCalendar) -> Option<Event> {
     if e["status"].as_str() == Some("cancelled") {
         return None;
     }
+    // An invitation you declined is no appointment of yours (2026-12-23, founder).
+    if e["attendees"].as_array().is_some_and(|l| l.iter().any(|x| x["self"].as_bool() == Some(true) && x["responseStatus"].as_str() == Some("declined"))) {
+        return None;
+    }
     let when = |k: &str| -> Option<(i64, bool)> {
         if let Some(d) = e[k]["date"].as_str() {
             return Some((crate::ical::local(crate::world::parse_day(d)? * 86_400), true));
@@ -284,5 +288,10 @@ mod tests {
         let day = json!({ "summary": "Holiday", "start": { "date": "2026-12-25" }, "end": { "date": "2026-12-26" } });
         assert!(event(&day, "g", &cal).unwrap().all_day);
         assert!(event(&json!({ "status": "cancelled", "start": { "date": "2026-12-25" } }), "g", &cal).is_none());
+        let invited = |answer: &str| json!({ "summary": "Invited", "start": { "dateTime": "2026-12-24T09:00:00Z" }, "end": { "dateTime": "2026-12-24T10:00:00Z" },
+            "attendees": [{ "email": "boss@example.com", "responseStatus": "declined" }, { "email": "me@example.com", "self": true, "responseStatus": answer }] });
+        assert!(event(&invited("declined"), "g", &cal).is_none(), "declined by you: left out");
+        assert!(event(&invited("accepted"), "g", &cal).is_some(), "declined by someone else: still yours");
+        assert!(event(&invited("needsAction"), "g", &cal).is_some(), "not answered yet: still shown");
     }
 }

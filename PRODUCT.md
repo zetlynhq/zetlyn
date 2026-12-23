@@ -937,6 +937,14 @@ details, what it read); its type stays (another way of reading is a new connecti
 pages draw the same steps inline, lettered a–d. Calendars go by calendar, not by account: a calendar
 sits in one connection only, so a family calendar in your own account can belong to Family.
 
+**Declined invitations, the Calendars tool** (2026-12-23, founder): an invitation you declined
+is no appointment of yours, everywhere: the Calendar app (your attendee entry declined), Google
+(the attendee marked `self` declined), calendar links (an attendee that declined is you when it is
+one of your addresses Zetlyn knows, from the mail and Google connections, or the calendar's own
+name, as Google names a main calendar after its address). The tool that reads calendars is
+"Calendars" (was "Calendar app on this Mac"): the Calendar app, calendar links and Google accounts,
+one switch; it reads from outside as soon as a link or a Google account is on.
+
 **Google account (OAuth)** (2026-12-23, founder: OAuth, as it serves elsewhere too). A calendar
 connection of type "Google account": "Sign in with Google" opens Google in a new tab; Google sends
 the browser back to `http://127.0.0.1:<port>/` on this Mac (the form Google's own libraries use) (nothing reaches the Mac

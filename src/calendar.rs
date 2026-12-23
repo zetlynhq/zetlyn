@@ -98,7 +98,8 @@ pub fn events(calendar_ids: &[String], from: i64, to: i64) -> Result<Vec<Event>,
     Ok(out.into_iter().filter(|e| seen.insert((e.title.trim().to_lowercase(), e.start, e.end, e.reminder))).collect())
 }
 
-/// The Calendar app's events of the given calendars.
+/// The Calendar app's events of the given calendars: not cancelled ones (status 3), not invitations
+/// you declined (your attendee entry's status 3, as EventKit counts: 2 accepted, 3 declined).
 fn app_events(calendar_ids: &[String], from: i64, to: i64) -> Result<Vec<Event>, String> {
     if calendar_ids.is_empty() {
         return Ok(vec![]);
@@ -113,8 +114,9 @@ fn app_events(calendar_ids: &[String], from: i64, to: i64) -> Result<Vec<Event>,
          JOIN Calendar c ON c.ROWID = o.calendar_id
          LEFT JOIN Store s ON s.ROWID = c.store_id
          LEFT JOIN Location l ON l.ROWID = ci.location_id
+         LEFT JOIN Participant me ON me.ROWID = ci.self_attendee_id
          WHERE c.UUID IN ({marks}) AND o.occurrence_date < ?2 AND COALESCE(o.occurrence_end_date, o.occurrence_date + (ci.end_date - ci.start_date)) > ?1
-           AND COALESCE(ci.hidden, 0) = 0 AND COALESCE(ci.status, 0) != 3
+           AND COALESCE(ci.hidden, 0) = 0 AND COALESCE(ci.status, 0) != 3 AND COALESCE(me.status, 0) != 3
          ORDER BY ci.all_day DESC, o.occurrence_date"
     );
     let mut st = db.prepare(&sql).map_err(|e| e.to_string())?;

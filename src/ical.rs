@@ -33,6 +33,9 @@ pub struct Vevent {
     /// A changed occurrence of a repeating event (RECURRENCE-ID): its original start.
     pub recurrence_id: Option<i64>,
     pub cancelled: bool,
+    /// The attendees who declined (addresses, lowercase): an invitation you declined is no
+    /// appointment of yours (2026-12-23, founder).
+    pub declined: Vec<String>,
 }
 
 /// Unfolds lines (a line that starts with a space goes on the one before).
@@ -113,6 +116,11 @@ pub fn parse(text: &str) -> (String, Vec<Vevent>) {
             ("SUMMARY", Some(e)) => e.title = unescape(value),
             ("LOCATION", Some(e)) => e.location = unescape(value),
             ("STATUS", Some(e)) => e.cancelled = value.eq_ignore_ascii_case("CANCELLED"),
+            ("ATTENDEE", Some(e)) if params.to_uppercase().split(';').any(|p| p == "PARTSTAT=DECLINED") => {
+                let v = value.trim();
+                let a = if v.len() > 7 && v[..7].eq_ignore_ascii_case("mailto:") { &v[7..] } else { v };
+                e.declined.push(a.trim().to_lowercase());
+            }
             ("DTSTART", Some(e)) => {
                 if let Some((t, d)) = when(params, value) {
                     e.start = t;
@@ -247,8 +255,11 @@ pub fn events(connections: &[String], from: i64, to: i64) -> Vec<Event> {
     for id in connections {
         let Some((_, title, evs)) = c.get(id) else { continue };
         let moved: Vec<(&str, i64)> = evs.iter().filter_map(|e| e.recurrence_id.map(|r| (e.uid.as_str(), r))).collect();
+        let me = own();
+        let you = |a: &String| me.contains(a) || *a == title.trim().to_lowercase();
         for e in evs.iter().filter(|e| !e.cancelled || e.recurrence_id.is_some()) {
-            if e.cancelled {
+            // Cancelled, or declined by you (a changed occurrence declined hides the original too).
+            if e.cancelled || e.declined.iter().any(you) {
                 continue;
             }
             for t in occurrences(e, from, to) {
@@ -288,6 +299,32 @@ pub async fn fetch(connection: &str, link: &str) -> Result<usize, String> {
     Ok(n)
 }
 
+/// Your own addresses (mail accounts, Google accounts): which attendee of an invitation is you.
+fn own_list() -> &'static Mutex<std::collections::HashSet<String>> {
+    static O: std::sync::OnceLock<Mutex<std::collections::HashSet<String>>> = std::sync::OnceLock::new();
+    O.get_or_init(Default::default)
+}
+
+fn own() -> std::collections::HashSet<String> {
+    own_list().lock().unwrap().clone()
+}
+
+/// Learns your own addresses from the connections: the Mail app's accounts, mail logins, Google
+/// accounts.
+pub async fn learn_own(z: &crate::domain::Zetlyn) {
+    let mut set = std::collections::HashSet::new();
+    for c in crate::intake::connections(z).await.unwrap_or_default() {
+        set.extend(c.set.accounts.iter().flat_map(|a| a.addresses.iter().map(|x| x.trim().to_lowercase())));
+        if let Some(u) = c.set.server.as_ref().map(|s| s.user.trim().to_lowercase()).filter(|u| u.contains('@')) {
+            set.insert(u);
+        }
+        if let Some(a) = crate::oauth::account(&c.id) {
+            set.insert(a.to_lowercase());
+        }
+    }
+    *own_list().lock().unwrap() = set;
+}
+
 pub fn forget(connection: &str) {
     cache().lock().unwrap().remove(connection);
 }
@@ -306,6 +343,7 @@ pub async fn refresh(z: &crate::domain::Zetlyn) {
     if !crate::access::allowed(crate::access::CALENDAR) {
         return;
     }
+    learn_own(z).await;
     for c in crate::intake::of_kind(z, "calendar").await.unwrap_or_default().into_iter().filter(|c| c.set.on && c.set.type_ == crate::connections::ICS) {
         let Some(link) = crate::secrets::get(&c.id) else { continue };
         let r = fetch(&c.id, &link).await;
@@ -349,5 +387,21 @@ mod tests {
         // Monthly on the 31st: months without one are left out; 12 counted.
         let rent = events(&["fam".into()], at("2026-01-01 00:00"), at("2028-01-01 00:00")).into_iter().filter(|e| e.title == "Rent").count();
         assert_eq!(rent, 12);
+    }
+
+    #[test]
+    fn an_invitation_you_declined_is_left_out() {
+        let ev = |uid: &str, who: &str, answer: &str| format!("BEGIN:VEVENT\r\nUID:{uid}\r\nSUMMARY:{uid}\r\nDTSTART:20261222T100000Z\r\nDTEND:20261222T110000Z\r\nATTENDEE;CN=Boss;PARTSTAT=DECLINED:mailto:boss@example.com\r\nATTENDEE;CUTYPE=INDIVIDUAL;PARTSTAT={answer};CN=Me:mailto:{who}\r\nEND:VEVENT\r\n");
+        let text = format!("BEGIN:VCALENDAR\r\nX-WR-CALNAME:Me@Example.com\r\n{}{}{}{}END:VCALENDAR\r\n",
+            ev("declined-by-me", "me@example.com", "DECLINED"), ev("accepted", "me@example.com", "ACCEPTED"),
+            ev("declined-by-other-me", "Other.Me@Example.org", "DECLINED"), ev("declined-by-stranger", "x@example.net", "DECLINED"));
+        let (title, evs) = parse(&text);
+        assert_eq!(evs[0].declined, vec!["boss@example.com", "me@example.com"]);
+        cache().lock().unwrap().insert("inv".into(), (0, title, evs));
+        own_list().lock().unwrap().insert("other.me@example.org".into());
+        let mut left: Vec<String> = events(&["inv".into()], at("2026-12-22 00:00"), at("2026-12-23 00:00")).into_iter().map(|e| e.title).collect();
+        left.sort();
+        // You: the calendar's own address (its name), or an address of yours Zetlyn knows.
+        assert_eq!(left, vec!["accepted", "declined-by-stranger"]);
     }
 }

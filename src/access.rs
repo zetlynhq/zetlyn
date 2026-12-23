@@ -363,16 +363,19 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
         vec![],
     );
     let by_area = crate::calendar::by_area(z).await;
+    // Calendar links and Google accounts are read from outside; the Calendar app on this Mac.
+    let cal_conns: Vec<_> = crate::intake::of_kind(z, "calendar").await.unwrap_or_default().into_iter().filter(|c| c.set.on).collect();
+    let outside = cal_conns.iter().any(|c| c.set.type_ != crate::connections::MACOS_CALENDAR);
     let cal_uses: Vec<Use> = by_area
         .keys()
         .map(|a| Use { mandate: String::new(), name: "Answers in this area".into(), area: names.get(a).cloned().unwrap_or(a.clone()), when: "before each answer".into(), next: None, paused: false })
         .collect();
     push(
         CALENDAR.into(),
-        "Calendar app on this Mac".into(),
-        "mac",
-        format!("Reads appointments and scheduled reminders of the calendars linked to an area, from the Calendar app's own data. Writes nothing. {} calendar(s) linked.", by_area.values().map(Vec::len).sum::<usize>()),
-        "for a morning briefing you handed over, before answering in an area with calendars, and when Settings lists the calendars".into(),
+        "Calendars".into(),
+        if outside { "outside" } else { "mac" },
+        format!("Reads the appointments of the calendars linked to an area: from the Calendar app's own data on this Mac (also its scheduled reminders), from calendar links, from Google accounts. Writes nothing; invitations you declined are left out. {} calendar(s) linked.", by_area.values().map(Vec::len).sum::<usize>()),
+        "the Calendar app for a morning briefing you handed over, before answering in an area with calendars, and when Settings lists the calendars; calendar links and Google accounts every 15 minutes".into(),
         !by_area.is_empty(),
         true,
         None,

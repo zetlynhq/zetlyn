@@ -104,6 +104,8 @@ try:
     g.events["tester@example.com"] = [
         {"summary": "Made-up dentist", "start": {"dateTime": stamp(day + 8 * 3600)}, "end": {"dateTime": stamp(day + 9 * 3600)}},
         {"summary": "Made-up holiday", "start": {"date": time.strftime("%Y-%m-%d", time.gmtime(day + 86400))}, "end": {"date": time.strftime("%Y-%m-%d", time.gmtime(day + 2 * 86400))}},
+        {"summary": "Declined invitation", "attendees": [{"email": ACCOUNT, "self": True, "responseStatus": "declined"}],
+         "start": {"dateTime": stamp(day + 12 * 3600)}, "end": {"dateTime": stamp(day + 13 * 3600)}},
         {"summary": "Cancelled one", "status": "cancelled", "start": {"dateTime": stamp(day + 10 * 3600)}, "end": {"dateTime": stamp(day + 11 * 3600)}},
     ]
     conn = {"kind": "calendar", "type": "google-calendar", "name": ACCOUNT, "area": "default", "on": True, "every_minutes": 0, "look_back_months": 0,
@@ -120,7 +122,10 @@ try:
     check("a calendar sits in one connection only", "already read" in other.get("text", ""), other)
     check("a refused connection leaves nothing behind", len([x for x in call("GET", "/api/connections")["connections"] if x["kind"] == "calendar"]) == 1)
     sit = call("GET", "/api/situation")
-    check("the appointments reach what Zetlyn knows of your days (cancelled ones not)", sit.get("ahead", {}).get("week") == 2, sit.get("ahead"))
+    check("the appointments reach what Zetlyn knows of your days (cancelled and declined ones not)", sit.get("ahead", {}).get("week") == 2, sit.get("ahead"))
+
+    tool = next((t for t in call("GET", "/api/tools") if t.get("id") == "calendar"), {})
+    check("the calendar tool is called Calendars and reads from outside with a Google account", tool.get("name") == "Calendars" and tool.get("reach") == "outside", tool)
 
     n_before = sum(1 for r in g.requests if r == ("POST", "/token"))
     g.access.clear()   # Google ends the access token early

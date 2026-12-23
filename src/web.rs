@@ -1165,8 +1165,9 @@ async fn connection_change(State(z): State<Zetlyn>, Path(id): Path<String>, Json
 /// Removing a connection removes its secret and what its calendar link gave.
 async fn connection_remove(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
     intake::remove(&z, &id).await.map_err(conflict)?;
-    // An account's access is withdrawn at its provider too.
-    let note = crate::oauth::revoke(&id).await.err();
+    // An account's access is withdrawn at its provider too, unless another connection reads it.
+    let others: Vec<String> = intake::connections(&z).await.map_err(fail)?.into_iter().map(|c| c.id).collect();
+    let note = crate::oauth::revoke(&id, &others).await.err();
     crate::secrets::remove(&id).map_err(fail)?;
     crate::ical::forget(&id);
     crate::gcal::forget(&id);

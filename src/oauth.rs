@@ -313,10 +313,13 @@ pub fn claim(id: &str, connection: &str) -> Result<(String, String), String> {
     Ok((s.provider, account))
 }
 
+fn kept(connection: &str) -> Option<Kept> {
+    serde_json::from_str(&crate::secrets::get(connection)?).ok()
+}
+
 /// Whether a connection holds an account's access, and which account.
 pub fn account(connection: &str) -> Option<String> {
-    let k: Kept = serde_json::from_str(&crate::secrets::get(connection)?).ok()?;
-    Some(k.account)
+    Some(kept(connection)?.account)
 }
 
 fn tokens() -> &'static Mutex<HashMap<String, (String, i64)>> {
@@ -341,6 +344,11 @@ pub async fn access_token(connection: &str) -> Result<String, String> {
         return Err(token_error(st, &body));
     }
     let t: Tokens = serde_json::from_str(&body).map_err(|_| format!("{} answered something unexpected", p.name))?;
+    // Some providers (Microsoft) hand out a new lasting access with each renewal: keep that one.
+    if let Some(r) = t.refresh_token.as_ref().filter(|r| !r.is_empty() && **r != k.refresh) {
+        let new = Kept { provider: k.provider.clone(), account: k.account.clone(), refresh: r.clone() };
+        crate::secrets::set(connection, &serde_json::to_string(&new).map_err(|e| e.to_string())?)?;
+    }
     tokens().lock().unwrap().insert(connection.to_string(), (t.access_token.clone(), now() + t.expires_in.unwrap_or(3600)));
     Ok(t.access_token)
 }
@@ -352,10 +360,18 @@ pub fn drop_access(connection: &str) {
 
 /// Withdraws a connection's access at its provider and forgets it here. Forgotten here even when
 /// the provider cannot be reached (the access then ends when you remove Zetlyn at the provider).
-pub async fn revoke(connection: &str) -> Result<(), String> {
+/// `others`: the connections that stay. If one of them reads the same account, the access is only
+/// forgotten here: a provider such as Google withdraws an account's whole access to Zetlyn at once,
+/// which would end the other connection too.
+pub async fn revoke(connection: &str, others: &[String]) -> Result<(), String> {
     tokens().lock().unwrap().remove(connection);
-    let Some(k) = crate::secrets::get(connection).and_then(|s| serde_json::from_str::<Kept>(&s).ok()) else { return Ok(()) };
+    let Some(k) = kept(connection) else { return Ok(()) };
+    let shared = others.iter().filter(|o| o.as_str() != connection).filter_map(|o| kept(o)).any(|o| o.provider == k.provider && o.account.eq_ignore_ascii_case(&k.account));
     let mut said = Ok(());
+    if shared {
+        crate::secrets::remove(connection)?;
+        return said;
+    }
     if let Some(p) = provider(&k.provider) {
         let r = match client() {
             Ok(c) => c.post(&p.revoke).header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded").body(form_body(&[("token", k.refresh.as_str())])).send().await.map_err(|_| format!("{} cannot be reached", p.name)),

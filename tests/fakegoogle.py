@@ -1,7 +1,8 @@
 """A stand-in for Google's sign-in and calendar addresses, on this Mac, with made-up data only.
 Zetlyn is pointed at it with ZETLYN_OAUTH_GOOGLE_BASE. It checks what Google checks (client,
 return address, the PKCE proof, one use per code) and records every request, so a test can say
-that Zetlyn only signed in and read.
+that Zetlyn only signed in and read. Withdrawing one token ends the account's whole access to
+the app, as at Google; `rotate` makes renewals hand out new lasting tokens, as Microsoft does.
 
     from fakegoogle import FakeGoogle
     g = FakeGoogle(7343).start()   # g.base, g.requests, g.revoked
@@ -27,6 +28,7 @@ class FakeGoogle:
         self.access = set()
         self.revoked = []
         self.events = {}        # calendar id -> [event]
+        self.rotate = False     # a renewal hands out a new lasting token and ends the old one
 
     def start(self):
         fake = self
@@ -103,12 +105,19 @@ class FakeGoogle:
                             return self.send(400, {"error": "invalid_grant"})
                         a = secrets.token_urlsafe(16)
                         fake.access.add(a)
-                        return self.send(200, {"access_token": a, "expires_in": 3599, "token_type": "Bearer"})
+                        out = {"access_token": a, "expires_in": 3599, "token_type": "Bearer"}
+                        if fake.rotate:
+                            fake.refresh[r] = True
+                            out["refresh_token"] = secrets.token_urlsafe(24)
+                            fake.refresh[out["refresh_token"]] = False
+                        return self.send(200, out)
                     return self.send(400, {"error": "unsupported_grant_type"})
                 if u.path == "/revoke":
                     t = f.get("token", "")
                     if t in fake.refresh:
-                        fake.refresh[t] = True
+                        # As Google does: the account's whole access to the app ends (one account here).
+                        for x in fake.refresh:
+                            fake.refresh[x] = True
                         fake.revoked.append(t)
                         fake.access.clear()
                         return self.send(200, {})

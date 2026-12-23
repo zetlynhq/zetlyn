@@ -138,6 +138,27 @@ try:
     n_revoked = len(g.revoked)
     gone = call("POST", "/api/connections/" + cid + "/remove")
     check("removing it withdraws the access at Google", gone.get("ok") and len(g.revoked) > n_revoked and not any(x["id"] == cid for x in call("GET", "/api/connections")["connections"]), (gone, g.revoked))
+
+    # Two connections of one account (a family calendar in a private account, 2026-12-23).
+    fam = {**conn, "name": "Family", "calendars": [{"id": "family-made-up@group.calendar.google.com", "title": "Family (made up)"}]}
+    a = call("POST", "/api/connections/new", {**conn, "sign_in": sign_in()}).get("id", "")
+    b = call("POST", "/api/connections/new", {**fam, "sign_in": sign_in()}).get("id", "")
+    by = lambda i: next((c for c in call("GET", "/api/connections").get("connections", []) if c["id"] == i), {})
+    check("one account in two connections, each with its calendar", a and b and by(a).get("ok") is True and by(b).get("ok") is True, (by(a), by(b)))
+    g.rotate = True
+    for _ in range(2):
+        g.access.clear()
+        call("POST", "/api/connections/" + a, conn)
+    check("a lasting token the provider renews is kept", by(a).get("ok") is True, by(a))
+    g.rotate = False
+    n_revoked = len(g.revoked)
+    call("POST", "/api/connections/" + a + "/remove")
+    g.access.clear()
+    call("POST", "/api/connections/" + b, fam)
+    check("removing one of them leaves the other reading", len(g.revoked) == n_revoked and by(b).get("ok") is True, (g.revoked, by(b)))
+    call("POST", "/api/connections/" + b + "/remove")
+    check("removing the last one withdraws the access at Google", len(g.revoked) == n_revoked + 1, g.revoked)
+
     allowed = {("GET", "/auth"), ("POST", "/token"), ("GET", "/userinfo"), ("POST", "/revoke"), ("GET", "/calendar/v3/users/me/calendarList")}
     check("only signing in and reading reached Google", all(r in allowed or (r[0] == "GET" and r[1].startswith("/calendar/v3/calendars/") and r[1].endswith("/events")) for r in g.requests), g.requests)
     check("an unknown provider is refused", call("POST", "/api/oauth/start", {"provider": "nobody"}).get("error") == 400)

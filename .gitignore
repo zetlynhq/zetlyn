@@ -6,3 +6,4 @@ experiments/model-test/*.log
 examples/**/target/
 models/
 /dist
+__pycache__/

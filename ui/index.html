@@ -1125,12 +1125,14 @@ function frBare(on) { $('setup-title').hidden = on; $('setup-lead').hidden = on;
 /// A model's licence, linked to its text.
 const LICENSE_URL = {'Apache 2.0': 'https://www.apache.org/licenses/LICENSE-2.0', 'Gemma': 'https://ai.google.dev/gemma/terms'};
 const licenseLink = l => LICENSE_URL[l] ? `<a href="${LICENSE_URL[l]}" target="_blank" rel="noopener">${esc(l)} licence</a>` : esc(l || '');
-/// What leaves this computer, all of it (2026-12-22; checked against the code: Hugging Face for
-/// models, what you connect, the relay only for a public agent; no telemetry, no update check).
+/// What leaves this computer, all of it (2026-12-23; checked against the code: Hugging Face for
+/// models, what you connect, Google only for a connected Google account, the relay only for a
+/// public agent; no telemetry, no update check).
 /// Each way out: an icon, what goes, and when.
 const LEAVES = [
   ['down', 'Language models', 'From Hugging Face, checked when they arrive. Or Ollama’s copy, if it has one.', 'once', ''],
   ['plug', 'What you connect', 'Mail accounts, calendar links, pages a mandate reads. Zetlyn reads; it sends nothing on its own.', 'you choose', ''],
+  ['key', 'A Google account', 'You sign in at Google in your browser; then Zetlyn asks Google for the calendars you picked, read only. Removing the connection withdraws Zetlyn’s access at Google.', 'only if you connect one', ''],
   ['relay', 'Your public agent', 'Questions reach it through the relay on zetlyn.com, sealed to this computer.', 'only if you publish', ''],
   ['agents', 'Agents you connect', 'They get only what you approve, each time or by your rule.', 'with your OK', ''],
   ['none', 'Telemetry, update checks', 'None. Updates come only when you run the install command again.', 'never', 'no'],
@@ -1140,6 +1142,7 @@ const LEAVE_ICON = {
   plug: '<path d="M9 3v5m6-5v5M7 8h10v3a5 5 0 0 1-10 0zm5 8v5"/>',
   relay: '<circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><rect x="9" y="8" width="6" height="8" rx="1"/><path d="M7.5 12H9m6 0h1.5"/>',
   agents: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-3 2-5 5-5s5 2 5 5m-2-5c1-.6 2-1 3-1 3 0 5 2 5 5"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9m-4 4 3 3m-6 0 2 2"/>',
   none: '<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>',
   cloud: '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.6 1.5A3.3 3.3 0 0 0 7 18z"/>',
 };
@@ -4396,7 +4399,7 @@ async function connDraw() {
     const lead2 = c.type === 'imap' ? 'Your address and an app password; the login is tried right away.' : c.type === 'ics' ? 'Paste the link; Zetlyn reads it right away.' : c.type === 'macos-calendar' ? 'Pick the calendars; each belongs to one connection only.' : c.type === 'google-calendar' ? 'Sign in at Google, then pick the calendars.' : 'One account per connection: its mail belongs to one area.';
     html = `${CONN.inline ? '' : `<h2 style="margin:4px 0 0">New ${kind} connection</h2>`}
       <div class="gd-steps">
-      ${st(1, 'How Zetlyn reads it', kind === 'mail' ? 'From the Mail app on this Mac, or straight from the mail server.' : 'From the Calendar app on this Mac, or from a calendar\'s secret link.', c.type ? 'done' : 'now', connTypeBody(), tname)}
+      ${st(1, 'How Zetlyn reads it', kind === 'mail' ? 'From the Mail app on this Mac, or straight from the mail server.' : 'From the Calendar app on this Mac, your Google account, or a calendar\'s secret link.', c.type ? 'done' : 'now', connTypeBody(), tname)}
       ${st(2, accTitle, lead2, !c.type ? 'later' : done ? 'done' : 'now', connAccBody(), sum2)}
       ${st(3, 'Which area', `Only the mandates of this area see its ${connWhat()}.`, done ? 'now' : 'later', connAreaBody())}
       ${st(4, kind === 'mail' ? 'Name and details' : 'Name', kind === 'mail' ? 'Sensible defaults: change them if you like.' : 'How it shows in Zetlyn.', done ? 'now' : 'later', connDetailBody() + acts)}

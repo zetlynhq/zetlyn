@@ -4124,6 +4124,7 @@ async function aboutCard() {
       ${row(true, 'Kernel', `${esc(a.kernable || 'kernable')}${a.kernel_ui ? ` · <a href="${esc(a.kernel_ui)}" target="_blank" rel="noopener">its dashboard ↗</a>` : ''}`)}
       ${a.installed ? row(a.autostart, 'Start at login', a.autostart ? 'on: starts when you log in' : 'off: starts when you open Zetlyn', `<button class="small quiet" type="button" id="autosw">${a.autostart ? 'Switch off' : 'Switch on'}</button>`)
         + row(true, 'Restart', 'for example after you gave it Full Disk Access', '<button class="small quiet" type="button" id="restartz">Restart</button>') : ''}
+      ${row(true, 'Stop', a.installed ? 'ends Zetlyn until you open the Zetlyn app again' : 'ends Zetlyn until you start it again', '<button class="small quiet" type="button" id="stopz">Stop</button>')}
       ${a.log ? row(true, 'Log', 'what Zetlyn writes while it runs', reveal('log')) : ''}`],
     ['Update and remove', a.installed ? `
       <p class="ab-note" style="margin-top:0">Get the newest version: run this in Terminal. Your data stays.</p>${copy('abinstall', INSTALL_LINE)}
@@ -4147,6 +4148,22 @@ async function aboutCard() {
   });
   if ($('autosw')) $('autosw').onclick = async () => { try { await post('/api/autostart', {on: !a.autostart}); } catch (e) { say(e.message); } aboutCard(); };
   if ($('restartz')) $('restartz').onclick = () => restartZetlyn();
+  if ($('stopz')) $('stopz').onclick = () => stopZetlyn(a.installed);
+}
+/// Stops Zetlyn (2026-12-24, founder): asks first; once it is gone the page says how to start it.
+async function stopZetlyn(installed) {
+  if (!confirm('Stop Zetlyn? Until you start it again nothing runs: no mail or calendar is read, no mandate works, other people’s agents get no answer.')) return;
+  try { await post('/api/stop'); } catch (e) { say(e.message); return; }
+  say('Zetlyn stops…');
+  for (let i = 0; i < 60; i++) {
+    await new Promise(r => setTimeout(r, 500));
+    try { await get('/api/overview'); } catch {
+      document.body.innerHTML = `<main style="max-width:560px;margin:18vh auto;padding:0 24px;font-family:inherit"><h1 style="font-size:24px">Zetlyn is stopped.</h1>
+        <p>${installed ? 'Open the Zetlyn app to start it again (Finder → Applications, or Spotlight).' : 'Start it again where you started it, e.g. <code>zetlyn</code> in its working folder.'} Nothing was lost: your mandates go on where they were.</p></main>`;
+      return;
+    }
+  }
+  say('Zetlyn is still running a minute later. Try again, or quit it from Activity Monitor.');
 }
 /// Zetlyn as installed: macOS ends it and starts it again; the page waits and reloads.
 async function restartZetlyn() {

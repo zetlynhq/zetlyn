@@ -160,8 +160,16 @@ try:
             except OSError:
                 pass
     res["plain"] = b"app-pass" in plain or b"secret.ics" in plain
+    # Stop (Settings → About): Zetlyn ends itself cleanly, its kernel with it.
+    res["stop"] = call("POST", "/api/stop")
+    try:
+        res["stopped"] = inst.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        res["stopped"] = None
+    res["kernel left"] = here in subprocess.run(["ps", "-A", "-o", "command="], capture_output=True, text=True).stdout
 finally:
-    inst.terminate()
+    if inst.poll() is None:
+        inst.terminate()
     time.sleep(4)
     shutil.rmtree(here, ignore_errors=True)
 
@@ -182,6 +190,7 @@ checks = [
     ("its page counts the logins today and the look that found nothing", res["imap page"]["live"]["today"]["requests"] >= 2 and res["imap page"]["live"]["today"]["unchanged"] >= 1 and res["imap page"]["live"]["last"]["ok"] is True),
     ("its page says the mails sit in Zetlyn's folder, not encrypted", any("not encrypted" in w for w in res["imap page"]["where"]) and "2 mails entered" in res["imap page"]["holds"][0]),
     ("the link's page logs its first read and holds its event", any("read 1 event (first read" in e["what"] for e in res["link page"]["log"]["entries"]) and "Test family" in res["link page"]["holds"][0]),
+    ("Stop ends Zetlyn cleanly, its kernel too", res["stop"].get("ok") is True and res["stopped"] == 0 and res["kernel left"] is False),
     ("removed means gone", res["after remove"].get("error") == 404),
     ("no secret in plain anywhere in the folder", res["plain"] is False),
     ("only reading IMAP commands", verbs <= {"CAPABILITY", "LOGIN", "LIST", "EXAMINE", "UID SEARCH", "UID FETCH", "LOGOUT"}),

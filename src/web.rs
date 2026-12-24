@@ -41,6 +41,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/about/reveal", post(about_reveal))
         .route("/api/autostart", get(autostart_get).post(autostart_set))
         .route("/api/restart", post(restart))
+        .route("/api/stop", post(stop))
         .route("/mark.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], MARK) }))
         .route("/sample-scan.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], SAMPLE_SCAN) }))
         .route("/licenses", get(|| async { ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "max-age=3600")], LICENSES) }))
@@ -1962,6 +1963,12 @@ async fn autostart_set(Json(b): Json<Value>) -> ApiResult {
 async fn restart() -> ApiResult {
     crate::install::restart().map_err(conflict)?;
     Ok(Json(json!({ "ok": true })))
+}
+
+/// Stops Zetlyn until it is opened again.
+async fn stop() -> ApiResult {
+    crate::install::stop();
+    Ok(Json(json!({ "ok": true, "installed": crate::install::agent().is_some() })))
 }
 
 fn build() -> &'static str {

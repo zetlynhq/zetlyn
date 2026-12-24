@@ -10,6 +10,8 @@
 //!   `ZETLYN_LAUNCH_AGENT`; without it Zetlyn was not installed this way and offers no switch.
 //! - Restart: macOS ends and starts the login item again (`launchctl kickstart -k`), e.g. after
 //!   Full Disk Access was given.
+//! - Stop (2026-12-24, founder): Zetlyn ends itself as Ctrl+C would, cleanly. The login item has no
+//!   KeepAlive, so it stays stopped until you open the app again.
 
 use std::{
     path::{Path, PathBuf},
@@ -71,6 +73,18 @@ pub fn restart() -> Result<(), BoxError> {
     let label = label(&f).ok_or("the login item has no label")?;
     Command::new("sh").arg("-c").arg(format!("sleep 1; launchctl kickstart -k gui/{}/{label}", uid())).spawn()?;
     Ok(())
+}
+
+/// Ends Zetlyn cleanly, a moment after this answer went out: the same signal as macOS or Ctrl+C
+/// sends, so it stops its block apps, the model and the kernel as always.
+pub fn stop() {
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(1));
+        // SAFETY: kill with this process's own id and a standard signal has no preconditions.
+        unsafe {
+            libc::kill(libc::getpid(), libc::SIGTERM);
+        }
+    });
 }
 
 /// The login item whose program is this one: `~/Library/LaunchAgents/*.plist`.

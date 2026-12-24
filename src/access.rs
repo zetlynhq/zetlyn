@@ -474,7 +474,7 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
         "Mail".into(),
         if mail_outside { "outside" } else { "mac" },
         format!(
-            "Reads incoming mail of the mail connections: from the Mail app's own files on this Mac, from a mail account (IMAP) or from a Google account (Gmail): senders, subjects and, where a task asks, a mail's text and PDFs. Never sends, moves, marks or deletes. {}",
+            "Reads incoming mail of the mail connections: from the Mail app's own files on this Mac, from a mail account (IMAP) or from a Google account (Gmail): senders, subjects and, where a task asks, a mail's text and PDFs. Never sends, moves, marks or deletes; puts a reply draft into Gmail only when you press the button, for a Google account you allowed to write. {}",
             if conns.is_empty() { "No mail connection is on.".to_string() } else { format!("{} mail connection(s) on.", conns.len()) }
         ),
         "each mail connection on its own cycle, while a task works from it".into(),
@@ -495,7 +495,7 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
         CALENDAR.into(),
         "Calendars".into(),
         if outside { "outside" } else { "mac" },
-        format!("Reads the appointments of the calendars linked to an area: from the Calendar app's own data on this Mac (also its scheduled reminders), from calendar links, from Google accounts. Writes nothing; invitations you declined are left out. {} calendar(s) linked.", by_area.values().map(Vec::len).sum::<usize>()),
+        format!("Reads the appointments of the calendars linked to an area: from the Calendar app's own data on this Mac (also its scheduled reminders), from calendar links, from Google accounts. Writes nothing, except an appointment you add yourself to a Google calendar you allowed to write; invitations you declined are left out. {} calendar(s) linked.", by_area.values().map(Vec::len).sum::<usize>()),
         "the Calendar app for a morning briefing you handed over, before answering in an area with calendars, and when Settings lists the calendars; calendar links and Google accounts every 15 minutes".into(),
         !by_area.is_empty(),
         true,

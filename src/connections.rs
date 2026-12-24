@@ -143,6 +143,17 @@ pub struct ConnectionSet {
     /// Unix seconds: when it was first set up (Zetlyn sets it).
     #[serde(default)]
     pub connected_at: i64,
+    /// Google connections: `write` when you picked "read and write" (drafts in Gmail, appointments
+    /// in Google Calendar, each only after your OK); empty or `read`: read only (2026-12-24).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub access: String,
+}
+
+impl ConnectionSet {
+    /// Whether you allowed this connection to write (the provider must have granted it too).
+    pub fn writes(&self) -> bool {
+        self.access == "write"
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -264,6 +275,12 @@ pub fn validate(c: &ConnectionSet) -> Result<(), String> {
     }
     if c.type_ == GOOGLE_CALENDAR && c.on && c.calendars.is_empty() {
         return Err("pick at least one of the account's calendars".into());
+    }
+    match c.access.as_str() {
+        "" | "read" => {}
+        "write" if matches!(c.type_.as_str(), GMAIL | GOOGLE_CALENDAR) => {}
+        "write" => return Err("only a Google account can be allowed to write; this connection reads".into()),
+        _ => return Err("a connection reads, or reads and writes".into()),
     }
     Ok(())
 }
@@ -413,7 +430,7 @@ struct RuleQuery {
 mod tests {
     #[test]
     fn a_mail_account_needs_its_server_and_nothing_else_has_one() {
-        let base = ConnectionSet { kind: "mail".into(), type_: IMAP.into(), name: "Gmail".into(), area: "default".into(), on: true, every_minutes: 5, look_back_months: 0, mailboxes: "inbox".into(), accounts: vec![], calendars: vec![], server: None, connected_at: 0 };
+        let base = ConnectionSet { kind: "mail".into(), type_: IMAP.into(), name: "Gmail".into(), area: "default".into(), on: true, every_minutes: 5, look_back_months: 0, mailboxes: "inbox".into(), accounts: vec![], calendars: vec![], server: None, connected_at: 0, access: String::new() };
         assert!(validate(&base).is_err());
         let ok = ConnectionSet { server: Some(ServerLink { host: "imap.gmail.com".into(), port: 993, user: "me@gmail.com".into() }), ..base.clone() };
         assert!(validate(&ok).is_ok());
@@ -427,7 +444,7 @@ mod tests {
     use super::*;
 
     fn mail() -> ConnectionSet {
-        ConnectionSet { kind: "mail".into(), type_: MACOS_MAIL.into(), name: "Mail".into(), area: "default".into(), on: true, every_minutes: 5, look_back_months: 3, mailboxes: "inbox".into(), accounts: vec![acc("a")], calendars: vec![], server: None, connected_at: 0 }
+        ConnectionSet { kind: "mail".into(), type_: MACOS_MAIL.into(), name: "Mail".into(), area: "default".into(), on: true, every_minutes: 5, look_back_months: 3, mailboxes: "inbox".into(), accounts: vec![acc("a")], calendars: vec![], server: None, connected_at: 0, access: String::new() }
     }
 
     fn acc(id: &str) -> AccountLink {
@@ -449,6 +466,12 @@ mod tests {
         assert!(validate(&ConnectionSet { type_: "smtp".into(), ..mail() }).is_err());
         let cal = ConnectionSet { kind: "calendar".into(), type_: MACOS_CALENDAR.into(), every_minutes: 0, mailboxes: String::new(), accounts: vec![], ..mail() };
         assert!(validate(&cal).is_ok());
-        assert!(validate(&ConnectionSet { accounts: vec![acc("x")], ..cal }).is_err());
+        assert!(validate(&ConnectionSet { accounts: vec![acc("x")], ..cal.clone() }).is_err());
+        // Writing: only a Google account, and only read or write.
+        assert!(validate(&ConnectionSet { access: "write".into(), ..cal.clone() }).is_err(), "the Calendar app is never written");
+        assert!(validate(&ConnectionSet { access: "write".into(), ..mail() }).is_err(), "the Mail app is never written");
+        let gmail = ConnectionSet { type_: GMAIL.into(), accounts: vec![], ..mail() };
+        assert!(validate(&ConnectionSet { access: "write".into(), ..gmail.clone() }).is_ok());
+        assert!(validate(&ConnectionSet { access: "delete".into(), ..gmail }).is_err());
     }
 }

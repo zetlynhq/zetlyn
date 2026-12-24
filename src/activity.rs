@@ -301,6 +301,16 @@ pub async fn page(z: &Zetlyn, c: &crate::connections::ConnectionView) -> Result<
         }
         _ => (vec![], ""),
     };
+    // Google connections: how far the access reaches, and when Zetlyn writes.
+    let mut outside = outside.to_string();
+    if matches!(c.set.type_.as_str(), GMAIL | GOOGLE_CALENDAR) {
+        let writes = c.set.writes() && crate::oauth::level(&c.id).as_deref() == Some("write");
+        let what = if c.set.type_ == GMAIL { "puts a reply draft into your Gmail drafts (never sends)" } else { "adds an appointment to a calendar you picked (never changes or deletes one)" };
+        holds.push(if writes { format!("access: read and write: Zetlyn {what} only when you press the button for it") } else { "access: read only".into() });
+        if writes {
+            outside.push_str(&format!(" Writes: Zetlyn {what}, one request each time you press the button."));
+        }
+    }
     let log = crate::access::connection_log(z, &c.id).await?;
     Ok(serde_json::json!({
         "live": of(&c.id),

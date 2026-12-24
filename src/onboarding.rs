@@ -215,6 +215,7 @@ pub async fn calendar_allow(z: &Zetlyn) -> Result<(), kernable::BoxError> {
             accounts: vec![],
             calendars: cals.into_iter().map(|c| CalendarLink { id: c.id, title: c.title }).collect(),
             connected_at: 0,
+            access: String::new(),
         };
         intake::set(z, None, c).await?;
     }

@@ -35,6 +35,8 @@ class FakeGoogle:
         self.scopes = {}        # access or refresh token -> scopes it was signed in with
         self.mails = []         # Gmail: {"id", "labels", "date" (unix), "raw" (bytes)}
         self.queries = []       # Gmail searches Zetlyn sent
+        self.drafts = []        # Gmail drafts Zetlyn put in (the JSON it sent)
+        self.untick = False     # the person unticks the writing permissions at Google (granular consent)
 
     def start(self):
         fake = self
@@ -76,12 +78,14 @@ class FakeGoogle:
                     else:
                         code = secrets.token_urlsafe(12)
                         fake.codes[code] = (q["code_challenge"], back, False)
-                        fake.scopes[code] = q.get("scope", "").split()
+                        asked = q.get("scope", "").split()
+                        # Unticked: the permissions that write are not granted, the rest is.
+                        fake.scopes[code] = [x for x in asked if not (fake.untick and (x.endswith("gmail.compose") or x.endswith("calendar.events")))]
                         to = back + "?" + urllib.parse.urlencode({"code": code, "state": q["state"]})
                     return self.send(302, headers=[("Location", to)])
                 if u.path == "/userinfo":
                     return self.send(200, {"email": ACCOUNT}) if self.bearer_ok() else self.send(401, {"error": "invalid_token"})
-                if u.path.startswith("/calendar/") and self.bearer_ok() and not self.bearer_ok("calendar.events.readonly"):
+                if u.path.startswith("/calendar/") and self.bearer_ok() and not (self.bearer_ok("calendar.events.readonly") or self.bearer_ok("calendar.events")):
                     return self.send(403, {"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}]}})
                 if u.path == "/calendar/v3/users/me/calendarList":
                     return self.send(200, {"items": CALENDARS}) if self.bearer_ok() else self.send(401, {"error": {"code": 401}})
@@ -104,7 +108,7 @@ class FakeGoogle:
                         m = next((m for m in fake.mails if m["id"] == u.path.rsplit("/", 1)[1]), None)
                         if not m or q.get("format") != "raw":
                             return self.send(404, {"error": {"code": 404}})
-                        return self.send(200, {"id": m["id"], "labelIds": m["labels"], "raw": base64.urlsafe_b64encode(m["raw"]).decode()})
+                        return self.send(200, {"id": m["id"], "threadId": "t-" + m["id"], "labelIds": m["labels"], "raw": base64.urlsafe_b64encode(m["raw"]).decode()})
                     return self.send(404, {"error": {"code": 404}})
                 if u.path.startswith("/calendar/v3/calendars/") and u.path.endswith("/events"):
                     if not self.bearer_ok():
@@ -115,9 +119,32 @@ class FakeGoogle:
                     return self.send(200, {"items": fake.events.get(cal, [])})
                 self.send(404, {"error": "not_found"})
 
+            def refuse(self):
+                # Nothing Zetlyn may do: recorded, so a test sees it, and refused.
+                fake.requests.append((self.command, urllib.parse.urlparse(self.path).path))
+                self.send(405, {"error": "not allowed"})
+
+            do_DELETE = do_PUT = do_PATCH = refuse
+
             def do_POST(self):
                 u = urllib.parse.urlparse(self.path)
                 fake.requests.append(("POST", u.path))
+                # Writing (read and write connections only): a Gmail draft, a calendar event.
+                if u.path == "/gmail/v1/users/me/drafts" or (u.path.startswith("/calendar/v3/calendars/") and u.path.endswith("/events")):
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                    if not self.bearer_ok():
+                        return self.send(401, {"error": {"code": 401}})
+                    if u.path.startswith("/gmail/"):
+                        if not self.bearer_ok("gmail.compose"):
+                            return self.send(403, {"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}]}})
+                        fake.drafts.append(body)
+                        return self.send(200, {"id": "draft-%d" % len(fake.drafts), "message": {"id": "m", "threadId": body.get("message", {}).get("threadId", "")}})
+                    if not self.bearer_ok("calendar.events"):
+                        return self.send(403, {"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}]}})
+                    cal = urllib.parse.unquote(u.path.split("/")[4])
+                    ev = {**body, "id": "ev-%d" % (sum(len(v) for v in fake.events.values()) + 1)}
+                    fake.events.setdefault(cal, []).append(ev)
+                    return self.send(200, ev)
                 f = self.form()
                 if u.path == "/token":
                     if f.get("client_id") != CLIENT:
@@ -132,7 +159,7 @@ class FakeGoogle:
                         fake.refresh[r] = False
                         fake.access.add(a)
                         fake.scopes[r] = fake.scopes[a] = fake.scopes.get(f["code"], [])
-                        return self.send(200, {"access_token": a, "expires_in": 3599, "refresh_token": r, "token_type": "Bearer"})
+                        return self.send(200, {"access_token": a, "expires_in": 3599, "refresh_token": r, "token_type": "Bearer", "scope": " ".join(fake.scopes[a])})
                     if f.get("grant_type") == "refresh_token":
                         r = f.get("refresh_token", "")
                         if r not in fake.refresh or fake.refresh[r]:

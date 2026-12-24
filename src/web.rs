@@ -153,6 +153,9 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/connections/{id}/remove", post(connection_remove))
         .route("/api/connections/{id}/check", post(connection_check))
         .route("/api/connections/{id}/activity", get(connection_activity))
+        .route("/api/connections/{id}/read-only", post(connection_read_only))
+        .route("/api/google/draft", post(google_draft))
+        .route("/api/google/event", post(google_event))
         .route("/api/connections/imap-server", post(imap_server))
         .route("/api/connections/try", post(connection_try))
         .route("/api/oauth/start", post(oauth_start))
@@ -1002,13 +1005,13 @@ async fn connections(State(z): State<Zetlyn>) -> ApiResult {
         // A Google account (Gmail): its address.
         if c["type"] == crate::connections::GMAIL {
             let id = c["id"].as_str().unwrap_or("").to_string();
-            c["google"] = json!({ "account": crate::oauth::account(&id) });
+            c["google"] = json!({ "account": crate::oauth::account(&id), "level": crate::oauth::level(&id) });
         }
         // A Google account: its address, and how many appointments it gave when last read.
         if c["type"] == crate::connections::GOOGLE_CALENDAR {
             let id = c["id"].as_str().unwrap_or("").to_string();
             let (at, events) = crate::gcal::about(&id).map_or((Value::Null, Value::Null), |(a, n)| (json!(a), json!(n)));
-            c["google"] = json!({ "account": crate::oauth::account(&id), "events": events, "read_at": at });
+            c["google"] = json!({ "account": crate::oauth::account(&id), "events": events, "read_at": at, "level": crate::oauth::level(&id) });
         }
     }
     Ok(Json(json!({ "types": TYPES, "mail_every": MAIL_EVERY, "connections": v })))
@@ -1071,14 +1074,19 @@ async fn connection_new(State(z): State<Zetlyn>, Json(f): Json<ConnectionForm>) 
         }
     }
     let gmail = f.set.type_ == crate::connections::GMAIL;
+    let set = f.set.clone();
     let id = intake::set(&z, None, f.set).await.map_err(conflict)?;
+    let mut note = None;
     if let Some(s) = sign_in {
         match crate::oauth::claim(&s, &id, purpose) {
             Err(e) => {
                 let _ = intake::remove(&z, &id).await;
                 return Err((StatusCode::BAD_REQUEST, e));
             }
-            Ok((_, account)) => signed_in(&z, &id, &account, purpose, false).await,
+            Ok((_, account, level)) => {
+                signed_in(&z, &id, &account, purpose, &level, false).await;
+                note = granted_less(&z, &id, &set, &level).await;
+            }
         }
         if !gmail {
             crate::gcal::refresh(&z).await;
@@ -1090,7 +1098,19 @@ async fn connection_new(State(z): State<Zetlyn>, Json(f): Json<ConnectionForm>) 
             crate::ical::refresh(&z).await;
         }
     }
-    Ok(Json(json!({ "ok": true, "id": id })))
+    Ok(Json(json!({ "ok": true, "id": id, "note": note })))
+}
+
+/// You asked for read and write, Google granted reading only (you unticked it): the connection
+/// reads, and says so.
+async fn granted_less(z: &Zetlyn, id: &str, set: &ConnectionSet, level: &str) -> Option<String> {
+    if !set.writes() || level == "write" {
+        return None;
+    }
+    let mut c = set.clone();
+    c.access = String::new();
+    let _ = intake::set(z, Some(id), c).await;
+    Some("Google granted reading only: this connection reads. Sign in again and allow writing to change it.".into())
 }
 
 /// Logs in once, or fetches the link once: Ok, or what is wrong in words.
@@ -1123,13 +1143,16 @@ struct OauthStart {
     /// `calendar` (the default) or `mail`.
     #[serde(default)]
     purpose: Option<String>,
+    /// `read` (the default) or `write`.
+    #[serde(default)]
+    level: Option<String>,
     #[serde(default)]
     hint: Option<String>,
 }
 
 /// Starts signing in with an account (OAuth): the page opens the provider's address in a new tab.
 async fn oauth_start(Json(o): Json<OauthStart>) -> ApiResult {
-    let (id, url) = crate::oauth::start(&o.provider, o.purpose.as_deref().unwrap_or("calendar"), o.hint.as_deref()).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    let (id, url) = crate::oauth::start(&o.provider, o.purpose.as_deref().unwrap_or("calendar"), o.level.as_deref().unwrap_or("read"), o.hint.as_deref()).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     Ok(Json(json!({ "ok": true, "id": id, "url": url })))
 }
 
@@ -1179,6 +1202,12 @@ async fn connection_change(State(z): State<Zetlyn>, Path(id): Path<String>, Json
     let ics = f.set.type_ == crate::connections::ICS;
     let google = f.set.type_ == crate::connections::GOOGLE_CALENDAR;
     let kind = f.set.kind.clone();
+    let set = f.set.clone();
+    // Writing needs an access at Google that may write: a new sign-in for it, or one there already.
+    let signs_in = f.sign_in.as_deref().is_some_and(|s| !s.is_empty());
+    if set.writes() && !signs_in && crate::oauth::level(&id).as_deref() != Some("write") {
+        return Err((StatusCode::BAD_REQUEST, "sign in again and allow Zetlyn to write".into()));
+    }
     intake::set(&z, Some(&id), f.set).await.map_err(conflict)?;
     if let Some(s) = secret {
         crate::secrets::set(&id, &s).map_err(fail)?;
@@ -1186,8 +1215,11 @@ async fn connection_change(State(z): State<Zetlyn>, Path(id): Path<String>, Json
     // Signed in again: the new access replaces the old (not revoked: at Google that would end both).
     if let Some(s) = f.sign_in.as_deref().filter(|s| !s.is_empty()) {
         let purpose = if kind == "mail" { "mail" } else { "calendar" };
-        let (_, account) = crate::oauth::claim(s, &id, purpose).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-        signed_in(&z, &id, &account, purpose, true).await;
+        let (_, account, level) = crate::oauth::claim(s, &id, purpose).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+        signed_in(&z, &id, &account, purpose, &level, true).await;
+        if let Some(n) = granted_less(&z, &id, &set, &level).await {
+            return Ok(Json(json!({ "ok": true, "id": id, "note": n })));
+        }
     }
     if ics {
         crate::ical::refresh(&z).await;
@@ -1220,10 +1252,133 @@ async fn connection_remove(State(z): State<Zetlyn>, Path(id): Path<String>) -> A
 }
 
 /// A connection took a sign-in: an entry on its page.
-async fn signed_in(z: &Zetlyn, id: &str, account: &str, purpose: &str, again: bool) {
-    let (may, tool) = if purpose == "mail" { ("read your mail, read only (gmail.readonly)", crate::access::MAIL) } else { ("read the calendars you picked, read only", crate::access::CALENDAR) };
+async fn signed_in(z: &Zetlyn, id: &str, account: &str, purpose: &str, level: &str, again: bool) {
+    let (may, tool) = match (purpose, level) {
+        ("mail", "write") => ("read your mail and put drafts into Gmail, each only after your OK (gmail.readonly, gmail.compose)", crate::access::MAIL),
+        ("mail", _) => ("read your mail, read only (gmail.readonly)", crate::access::MAIL),
+        (_, "write") => ("read the calendars you picked and add appointments, each only after your OK", crate::access::CALENDAR),
+        _ => ("read the calendars you picked, read only", crate::access::CALENDAR),
+    };
     let what = format!("signed in{} at Google as {account}: Zetlyn may {may}", if again { " again" } else { "" });
     crate::access::record_for(z, tool, id, &what, Some(0), vec![], "you").await;
+}
+
+/// A connection that may write now: you allowed it, and Google granted it.
+async fn writer(z: &Zetlyn, id: &str, type_: &str) -> Result<crate::connections::ConnectionView, (StatusCode, String)> {
+    let c = intake::connections(z).await.map_err(fail)?.into_iter().find(|c| c.id == id).ok_or((StatusCode::NOT_FOUND, "no such connection".to_string()))?;
+    if c.set.type_ != type_ || !c.set.on {
+        return Err((StatusCode::BAD_REQUEST, "this connection cannot do that".into()));
+    }
+    if !c.set.writes() || crate::oauth::level(id).as_deref() != Some("write") {
+        return Err((StatusCode::FORBIDDEN, format!("“{}” only reads: allow it to write on its page first", c.set.name)));
+    }
+    let tool = if c.set.kind == "mail" { crate::access::MAIL } else { crate::access::CALENDAR };
+    if !crate::access::allowed(tool) {
+        return Err((StatusCode::CONFLICT, crate::access::off_note(if c.set.kind == "mail" { "mail" } else { "calendars" })));
+    }
+    Ok(c)
+}
+
+#[derive(Deserialize)]
+struct DraftAsk {
+    result: String,
+    /// The draft as you see it (you may have changed it); empty: the one Zetlyn wrote.
+    #[serde(default)]
+    text: String,
+}
+
+/// Puts a result's reply draft into the Gmail drafts of the connection its mail came from: only
+/// when you press the button, never sent (2026-12-24, founder).
+async fn google_draft(State(z): State<Zetlyn>, Json(a): Json<DraftAsk>) -> ApiResult {
+    let r = crate::results::list(&z, None, None).await.map_err(fail)?.into_iter().find(|r| r.id == a.result).ok_or((StatusCode::NOT_FOUND, "no such result".to_string()))?;
+    let d = &r.kept.data;
+    let conn = d["connection"].as_str().unwrap_or("");
+    let c = writer(&z, conn, crate::connections::GMAIL).await?;
+    let text = if a.text.trim().is_empty() { d["draft"].as_str().unwrap_or("").to_string() } else { a.text.clone() };
+    if text.trim().is_empty() || text.len() > 20_000 {
+        return Err((StatusCode::BAD_REQUEST, "there is no draft to save".into()));
+    }
+    let to = d["sender"].as_str().unwrap_or("").to_string();
+    if !to.contains('@') {
+        return Err((StatusCode::BAD_REQUEST, "the mail has no sender to answer".into()));
+    }
+    let message = d["message"].as_i64().unwrap_or(0);
+    let raw = z.kernable.data().get(crate::domain::WORK, &format!("imapmail/{message}")).await.map_err(fail)?;
+    let in_reply_to = raw.as_ref().and_then(|x| mail_parser::MessageParser::default().parse(&x.data).and_then(|m| m.message_id().map(String::from)));
+    let thread = z.kernable.data().get(crate::domain::WORK, &format!("gmailthread/{message}")).await.map_err(fail)?.map(|x| String::from_utf8_lossy(&x.data).into_owned()).unwrap_or_default();
+    let subject = d["subject"].as_str().unwrap_or("");
+    let m = crate::gmail::reply_message(&to, subject, in_reply_to.as_deref(), &text);
+    let id = crate::gmail::create_draft(&c.id, &m, &thread).await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
+    crate::access::record_for(&z, crate::access::MAIL, &c.id, "put a reply draft into your Gmail drafts (not sent)", None, vec![format!("to {to} · Re: {subject}")], "you").await;
+    Ok(Json(json!({ "ok": true, "draft": id, "account": crate::oauth::account(&c.id) })))
+}
+
+#[derive(Deserialize)]
+struct EventAsk {
+    connection: String,
+    calendar: String,
+    title: String,
+    /// `YYYY-MM-DD`.
+    day: String,
+    /// `HH:MM`, both or neither (neither: the whole day).
+    #[serde(default)]
+    start: String,
+    #[serde(default)]
+    end: String,
+    #[serde(default)]
+    location: String,
+}
+
+/// Adds an appointment to a calendar you picked for a connection that may write: only when you
+/// press the button (2026-12-24, founder). Never changes or deletes one.
+async fn google_event(State(z): State<Zetlyn>, Json(a): Json<EventAsk>) -> ApiResult {
+    let c = writer(&z, &a.connection, crate::connections::GOOGLE_CALENDAR).await?;
+    if !c.set.calendars.iter().any(|k| k.id == a.calendar) {
+        return Err((StatusCode::BAD_REQUEST, "Zetlyn writes only into a calendar you picked for this connection".into()));
+    }
+    let title = a.title.trim();
+    if title.is_empty() || title.chars().count() > 200 {
+        return Err((StatusCode::BAD_REQUEST, "an appointment needs a title (at most 200 characters)".into()));
+    }
+    let time = match (a.start.trim(), a.end.trim()) {
+        ("", "") => None,
+        (s, e) if !s.is_empty() && !e.is_empty() => Some((s, e)),
+        _ => return Err((StatusCode::BAD_REQUEST, "give a start and an end, or neither for the whole day".into())),
+    };
+    let location: String = a.location.trim().chars().take(200).collect();
+    let id = crate::gcal::add_event(&c.id, &a.calendar, title, a.day.trim(), time, &location).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    let cal = c.set.calendars.iter().find(|k| k.id == a.calendar).map(|k| k.title.clone()).unwrap_or_default();
+    let when = match time { Some((s, e)) => format!("{} {s}–{e}", a.day.trim()), None => format!("{} (whole day)", a.day.trim()) };
+    crate::access::record_for(&z, crate::access::CALENDAR, &c.id, "added an appointment to Google Calendar", None, vec![format!("{when} · {title} · {cal}")], "you").await;
+    crate::gcal::refresh(&z).await;
+    Ok(Json(json!({ "ok": true, "event": id })))
+}
+
+/// Back to read only: Zetlyn writes nothing more at once; the access at Google is withdrawn (unless
+/// another connection reads the same account) and you sign in again, read only.
+async fn connection_read_only(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let c = intake::connections(&z).await.map_err(fail)?.into_iter().find(|c| c.id == id).ok_or((StatusCode::NOT_FOUND, "no such connection".to_string()))?;
+    let mut set = c.set.clone();
+    set.access = String::new();
+    intake::set(&z, Some(&id), set).await.map_err(conflict)?;
+    let mut note = None;
+    if crate::oauth::level(&id).as_deref() == Some("write") {
+        let others: Vec<String> = intake::connections(&z).await.map_err(fail)?.into_iter().map(|c| c.id).filter(|o| *o != id).collect();
+        let done = crate::oauth::revoke(&id, &others).await;
+        crate::secrets::remove(&id).map_err(fail)?;
+        crate::gcal::forget(&id);
+        let what = match &done {
+            Ok(Some(w)) => w.clone(),
+            Ok(None) => "forgot the access here".into(),
+            Err(e) => format!("could not withdraw the access: {e}"),
+        };
+        if let Err(e) = done {
+            note = Some(e);
+        }
+        let tool = if c.set.kind == "mail" { crate::access::MAIL } else { crate::access::CALENDAR };
+        crate::access::record_for(&z, tool, &id, &format!("back to read only: {what}; sign in again to read"), Some(0), vec![], "you").await;
+    }
+    Ok(Json(json!({ "ok": true, "note": note, "sign_in": crate::oauth::level(&id).is_none() })))
 }
 
 /// What Zetlyn does with a connection: live state, what it holds and where, the log.

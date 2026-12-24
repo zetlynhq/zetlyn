@@ -434,8 +434,10 @@ async fn imap_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<i
 async fn gmail_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<i64>, own: &HashSet<String>) -> Result<Vec<mail::MailInfo>, String> {
     let found = crate::gmail::find(&c.id, since, c.set.mailboxes == "inbox", known, own, 200).await?;
     let mut out = vec![];
-    for f in found {
+    for (f, thread) in found {
         z.kernable.data().put(WORK, &format!("imapmail/{}", f.message), f.raw, "message/rfc822").await.map_err(|e| e.to_string())?;
+        // Its Gmail thread: a reply draft, if you ask for one, goes into it.
+        z.kernable.data().put(WORK, &format!("gmailthread/{}", f.message), thread.into_bytes(), "text/plain").await.map_err(|e| e.to_string())?;
         out.push(mail::MailInfo { message: f.message, account_id: c.id.clone(), mailbox: f.mailbox, sender: f.sender, sender_name: f.sender_name, subject: f.subject, received: f.received, pdf_names: f.pdf_names, bulk: f.bulk });
     }
     out.sort_by_key(|m| m.received);
@@ -522,7 +524,7 @@ mod tests {
     fn a_mandate_reads_the_connections_it_names_else_those_of_its_area() {
         let c = |id: &str, area: &str| ConnectionView {
             id: id.into(),
-            set: ConnectionSet { kind: "mail".into(), type_: MACOS_MAIL.into(), server: None, name: id.into(), area: area.into(), on: true, every_minutes: 5, look_back_months: 0, mailboxes: "all".into(), accounts: vec![], calendars: vec![], connected_at: 0 },
+            set: ConnectionSet { kind: "mail".into(), type_: MACOS_MAIL.into(), server: None, name: id.into(), area: area.into(), on: true, every_minutes: 5, look_back_months: 0, mailboxes: "all".into(), accounts: vec![], calendars: vec![], connected_at: 0, access: String::new() },
             ok: None,
             problems: vec![],
             checked_at: None,

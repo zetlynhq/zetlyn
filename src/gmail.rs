@@ -2,6 +2,10 @@
 //! gave (`oauth`, scope `gmail.readonly`: reading only, Google refuses anything else). Zetlyn only
 //! ever lists messages and fetches one whole (`format=raw`); each new mail is then handled as an
 //! IMAP account's mail is (`intake`): kept in the data store, its text and PDFs read from there.
+//!
+//! Read and write (2026-12-24, founder, when you pick it for the connection): Zetlyn may put a reply
+//! draft into your Gmail drafts (`drafts.create`), only when you press the button for it. It never
+//! sends, never changes or deletes a mail (no such function here).
 
 use std::{collections::HashSet, time::Duration};
 
@@ -92,8 +96,9 @@ fn query(since: i64, inbox_only: bool) -> String {
 }
 
 /// New messages of a Gmail connection since a moment, newest first, at most `limit` a time;
-/// `skip`: ids known already (not fetched again); mail from `own` addresses left out.
-pub async fn find(connection: &str, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<Vec<Found>, String> {
+/// `skip`: ids known already (not fetched again); mail from `own` addresses left out. Each with
+/// its Gmail thread (a reply draft goes into it).
+pub async fn find(connection: &str, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<Vec<(Found, String)>, String> {
     match find_with(connection, since, inbox_only, skip, own, limit).await {
         // An access Google ended early is renewed once before it counts as withdrawn.
         Err(e) if e.contains("sign in again") && !e.contains("allow reading") => {
@@ -104,7 +109,7 @@ pub async fn find(connection: &str, since: i64, inbox_only: bool, skip: &HashSet
     }
 }
 
-async fn find_with(connection: &str, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<Vec<Found>, String> {
+async fn find_with(connection: &str, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<Vec<(Found, String)>, String> {
     let token = crate::oauth::access_token(connection).await?;
     let mut ids: Vec<String> = vec![];
     let mut page = String::new();
@@ -138,14 +143,86 @@ async fn find_with(connection: &str, since: i64, inbox_only: bool, skip: &HashSe
         }
         let labels: Vec<&str> = v["labelIds"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         let mailbox = if labels.contains(&"INBOX") { "INBOX".to_string() } else { labels.iter().find(|l| !l.starts_with("CATEGORY_") && **l != "UNREAD" && **l != "IMPORTANT").map(|l| l.to_string()).unwrap_or_else(|| "All Mail".into()) };
-        out.push(Found { message: message_id(connection, id.as_str()), mailbox, sender, sender_name, subject, received, pdf_names, bulk, raw });
+        let thread = v["threadId"].as_str().unwrap_or("").to_string();
+        out.push((Found { message: message_id(connection, id.as_str()), mailbox, sender, sender_name, subject, received, pdf_names, bulk, raw }, thread));
     }
     Ok(out)
+}
+
+/// Base64 (standard alphabet, padded).
+fn b64(data: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            out.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
+/// One header line's text: no line breaks (nothing can be smuggled in as another header); words
+/// beyond ASCII encoded (RFC 2047).
+fn header_text(s: &str) -> String {
+    let one: String = s.chars().map(|c| if c == '\r' || c == '\n' { ' ' } else { c }).collect();
+    if one.is_ascii() { one } else { format!("=?UTF-8?B?{}?=", b64(one.as_bytes())) }
+}
+
+/// A reply as Gmail takes it (RFC 2822): to the sender, "Re:" before the subject, threaded by the
+/// original's Message-ID. The text as base64, lines of 76.
+pub fn reply_message(to: &str, subject: &str, in_reply_to: Option<&str>, text: &str) -> Vec<u8> {
+    let subject = subject.trim();
+    let subject = if subject.to_lowercase().starts_with("re:") { subject.to_string() } else { format!("Re: {subject}") };
+    let mut m = format!("To: {}\r\nSubject: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: base64\r\n", header_text(to), header_text(&subject));
+    if let Some(id) = in_reply_to.map(|i| header_text(i.trim())).filter(|i| !i.is_empty()) {
+        let id = if id.starts_with('<') { id } else { format!("<{id}>") };
+        m.push_str(&format!("In-Reply-To: {id}\r\nReferences: {id}\r\n"));
+    }
+    m.push_str("\r\n");
+    let body = b64(text.replace("\r\n", "\n").replace('\n', "\r\n").as_bytes());
+    for chunk in body.as_bytes().chunks(76) {
+        m.push_str(std::str::from_utf8(chunk).unwrap_or(""));
+        m.push_str("\r\n");
+    }
+    m.into_bytes()
+}
+
+/// Puts a reply draft into the connection's Gmail drafts (never sends). Its draft id.
+pub async fn create_draft(connection: &str, message: &[u8], thread: &str) -> Result<String, String> {
+    let token = crate::oauth::access_token(connection).await?;
+    let raw = b64(message).replace('+', "-").replace('/', "_");
+    let mut body = serde_json::json!({ "message": { "raw": raw } });
+    if !thread.is_empty() {
+        body["message"]["threadId"] = thread.into();
+    }
+    crate::activity::requests(connection, 1);
+    let r = client()?.post(format!("{}/drafts", api())).bearer_auth(&token).json(&body).send().await.map_err(|_| "Google cannot be reached".to_string())?;
+    let st = r.status().as_u16();
+    if !(200..300).contains(&st) {
+        let note = status_note(st, &r.text().await.unwrap_or_default());
+        return Err(if st == 403 && note.contains("allow reading") { "Google does not allow Zetlyn to write drafts: sign in again and allow writing".into() } else { note });
+    }
+    let v: Value = r.json().await.map_err(|e| e.to_string())?;
+    Ok(v["id"].as_str().unwrap_or("").to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reply_is_threaded_and_cannot_smuggle_headers() {
+        let m = String::from_utf8(reply_message("anna@example.org\r\nBcc: evil@example.net", "Grüße", Some("<abc@x>"), "Hallo Anna,\ndanke!")).unwrap();
+        let head = m.split("\r\n\r\n").next().unwrap();
+        assert!(!head.lines().any(|l| l.starts_with("Bcc:")), "{head}");
+        assert!(head.contains("Subject: =?UTF-8?B?"));
+        assert!(head.contains("In-Reply-To: <abc@x>") && head.contains("References: <abc@x>"));
+        let body = m.split("\r\n\r\n").nth(1).unwrap().replace("\r\n", "");
+        assert_eq!(unb64url(&body).unwrap(), "Hallo Anna,\r\ndanke!".as_bytes());
+        assert!(String::from_utf8(reply_message("a@b.c", "Re: x", None, "y")).unwrap().contains("Subject: Re: x\r\n"));
+        assert_eq!(b64(b"foob"), "Zm9vYg==");
+    }
 
     #[test]
     fn gmail_raw_is_base64url() {

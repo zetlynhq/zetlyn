@@ -956,7 +956,7 @@ header{transition:opacity .5s}
 <nav class="setnav" id="setnav" aria-label="Settings sections"></nav>
 <div class="setbody">
 <div data-sec="connections"><h2>Connections</h2>
-<div class="k">Where Zetlyn reads from. Each connection has its own accounts or calendars, its area, how often it looks and its filters. It only reads: nothing is ever sent, moved or deleted.</div>
+<div class="k">Where Zetlyn reads from. Each connection has its own accounts or calendars, its area, how often it looks and its filters. It reads: nothing is ever sent, moved or deleted. Only a Google account you allow to write may also take a reply draft into Gmail or an appointment into your calendar, each time only when you press the button for it.</div>
 
 <div id="wizard"></div>
 <div id="connlist"></div></div>
@@ -1137,7 +1137,7 @@ const licenseLink = l => LICENSE_URL[l] ? `<a href="${LICENSE_URL[l]}" target="_
 const LEAVES = [
   ['down', 'Language models', 'From Hugging Face, checked when they arrive. Or Ollama’s copy, if it has one.', 'once', ''],
   ['plug', 'What you connect', 'Mail accounts, calendar links, pages a mandate reads. Zetlyn reads; it sends nothing on its own.', 'you choose', ''],
-  ['key', 'A Google account', 'You sign in at Google in your browser; then Zetlyn asks Google for the calendars you picked or your new mail (Gmail), read only. Removing the connection withdraws Zetlyn’s access at Google.', 'only if you connect one', ''],
+  ['key', 'A Google account', 'You sign in at Google in your browser; then Zetlyn asks Google for the calendars you picked or your new mail (Gmail), read only; if you allowed writing, also a reply draft or an appointment, each when you press the button for it. Removing the connection withdraws Zetlyn’s access at Google.', 'only if you connect one', ''],
   ['relay', 'Your public agent', 'Questions reach it through the relay on zetlyn.com, sealed to this computer.', 'only if you publish', ''],
   ['agents', 'Agents you connect', 'They get only what you approve, each time or by your rule.', 'with your OK', ''],
   ['none', 'Telemetry, update checks', 'None. Updates come only when you run the install command again.', 'never', 'no'],
@@ -1887,7 +1887,52 @@ function whenText(l) {
 let WORLD = null, worldView = '', worldEdit = null, viewsEdit = false;
 /// The view (Work, Family, …) is part of the address: /mandates?view=Work, /world?view=Work.
 const viewFromUrl = () => new URLSearchParams(location.search).get('view') || '';
-async function loadWorld() { WORLD = await get('/api/world'); return WORLD; }
+async function loadWorld() { [WORLD, GW] = await Promise.all([get('/api/world'), googleWriters()]); return WORLD; }
+/// The Google connections that may write now (you allowed it and Google granted it), for the buttons
+/// "Save as draft in Gmail" and "Add to calendar" (2026-12-24, founder).
+let GW = {mail: [], cal: []};
+async function googleWriters() {
+  try {
+    const d = await get('/api/connections');
+    const ok = c => c.on && c.access === 'write' && c.google && c.google.level === 'write';
+    return {mail: d.connections.filter(c => c.type === 'gmail' && ok(c)), cal: d.connections.filter(c => c.type === 'google-calendar' && ok(c) && c.calendars.length)};
+  } catch { return {mail: [], cal: []}; }
+}
+/// Adds an appointment to a Google calendar: a small form, sent only when you press Add.
+function addToCalendar(title, day) {
+  const opts = GW.cal.flatMap(c => c.calendars.map(k => [`${c.id}\n${k.id}`, `${k.title} · ${c.google.account}`]));
+  let dlg = $('caldlg');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'caldlg'; dlg.className = 'ab-card'; dlg.style.cssText = 'max-width:520px;width:92vw;padding:20px 24px'; document.body.appendChild(dlg); }
+  dlg.innerHTML = `<h3 style="margin:0 0 4px">Add to Google Calendar</h3><p class="k" style="margin:0 0 12px">Zetlyn adds this one appointment when you press Add, nothing else.</p>
+    <p><label class="k" for="cdcal">Calendar</label><select id="cdcal" style="width:100%">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></p>
+    <p><label class="k" for="cdtitle">Title</label><input class="field" id="cdtitle" value="${esc(title || '')}" maxlength="200"></p>
+    <p style="display:flex;gap:10px;flex-wrap:wrap;align-items:end"><span><label class="k" for="cdday">Day</label><input class="field" type="date" id="cdday" value="${esc(day || '')}" style="max-width:170px"></span>
+      <span><label class="k" for="cdstart">From</label><input class="field" type="time" id="cdstart" style="max-width:120px"></span><span><label class="k" for="cdend">To</label><input class="field" type="time" id="cdend" style="max-width:120px"></span>
+      <span class="k" style="padding-bottom:10px">no time: the whole day</span></p>
+    <p><label class="k" for="cdloc">Place <span class="k">(optional)</span></label><input class="field" id="cdloc" maxlength="200"></p>
+    <p class="acts" style="margin-top:14px"><button type="button" id="cdadd">Add</button><button class="quiet" type="button" id="cdcancel">Cancel</button><span class="err" id="cdmsg"></span></p>`;
+  dlg.showModal();
+  $('cdcancel').onclick = () => dlg.close();
+  $('cdadd').onclick = async () => {
+    const [connection, calendar] = $('cdcal').value.split('\n');
+    const b = {connection, calendar, title: $('cdtitle').value.trim(), day: $('cdday').value, start: $('cdstart').value, end: $('cdend').value, location: $('cdloc').value.trim()};
+    if (!b.title || !b.day) { $('cdmsg').textContent = 'A title and a day, please.'; return; }
+    $('cdadd').disabled = true;
+    try { await post('/api/google/event', b); dlg.close(); say(`Added to Google Calendar: ${b.title}, ${b.day}${b.start ? ' ' + b.start : ''}.`); }
+    catch (err) { $('cdmsg').textContent = err.message; $('cdadd').disabled = false; }
+  };
+}
+document.addEventListener('click', async e => {
+  const cal = e.target.closest('[data-addcal]');
+  if (cal) { e.stopPropagation(); return addToCalendar(cal.dataset.title, cal.dataset.day); }
+  const dr = e.target.closest('[data-gdraft]');
+  if (!dr) return;
+  const text = ($('draft-' + dr.dataset.gdraft) || {}).textContent || '';
+  if (!confirm(`Put this reply draft into your Gmail drafts?\n\nTo: ${dr.dataset.to}\nSubject: Re: ${dr.dataset.subject}\n\n${text.slice(0, 400)}${text.length > 400 ? '…' : ''}\n\nIt is not sent: you open it in Gmail, change it and send it yourself.`)) return;
+  dr.disabled = true;
+  try { const r = await post('/api/google/draft', {result: dr.dataset.gdraft, text}); dr.textContent = '✓ In your Gmail drafts'; say(`The draft is in the Gmail drafts of ${r.account || 'your account'}: not sent.`); }
+  catch (err) { say(err.message); dr.disabled = false; }
+}, true);
 const thingName = id => id.startsWith('mandate:') ? null : ((WORLD && WORLD.things.find(t => t.id === id)) || {}).name;
 /// The view chips: All, each view, and changing the list.
 function viewChips(cur) {
@@ -1919,7 +1964,7 @@ function thingRow(t) {
   const moves = (STATE_MOVES[t.kind] || []).filter(([st]) => st !== t.state && (FINISHED.includes(t.state) ? !FINISHED.includes(st) : FINISHED.includes(st) || st === 'paused')).slice(0, 2);
   return `<div class="stmt"><div style="flex:1;min-width:0">${t.sensitive ? '<span title="Stays in Personal">🔒 </span>' : ''}<a href="/world/${esc(t.id)}" data-go="/world/${esc(t.id)}"><b>${esc(t.name)}</b></a>${t.new ? ' <span class="state you">new</span>' : ''}${STATE_WORD[t.state] && t.state !== (WORLD.states[t.kind] || [])[0] ? `<span class="statepill">${esc(STATE_WORD[t.state])}</span>` : ''}
       <div class="k" style="margin-top:2px">${[t.life_event && '<b>life event</b>', t.note && esc(t.note), whenText(loopOf(t.id)) || (t.due && (t.kind === 'state' ? 'until ' : 'by ') + esc(t.due)), t.every && esc(t.every), t.condition && esc(t.condition), forWhom.length && 'with ' + forWhom.join(', '), mands && `${mands} mandate${mands > 1 ? 's' : ''} for it`, t.area && Object.keys(AREAS).length > 1 && `<span class="arealabel">${esc(areaName(t.area))}</span>`].filter(Boolean).join(' · ')}${t.views.map(v => `<span class="vtag">${esc(v)}</span>`).join('')}</div></div>
-    <div class="acts" style="margin:0;flex-wrap:nowrap">${t.new ? `<button class="small" data-wact="confirm" data-wid="${esc(t.id)}">Right</button><button class="small quiet" data-wedit="${esc(t.id)}">Correct</button><button class="small quiet" data-wact="forget" data-wid="${esc(t.id)}">Forget</button>` : (['routine', 'asset'].includes(t.kind) && t.every ? `<button class="small quiet" data-wact="done" data-wid="${esc(t.id)}">Done now</button>` : '') + moves.map(([st, l]) => `<button class="small quiet" data-wact="state" data-state="${st}" data-wid="${esc(t.id)}">${esc(l)}</button>`).join('') + (loopOf(t.id) && !FINISHED.includes(t.state) ? `<button class="small quiet" data-wact="later" data-wid="${esc(t.id)}" title="Remind me again in 3 days">Later</button>` : '')}</div></div>`;
+    <div class="acts" style="margin:0;flex-wrap:nowrap">${GW.cal.length && t.due && ['commitment', 'waiting', 'decision', 'opportunity'].includes(t.kind) && !FINISHED.includes(t.state) ? `<button class="small quiet" data-addcal="1" data-title="${esc(t.name)}" data-day="${esc(t.due)}" title="Add it to your Google Calendar">Add to calendar</button>` : ''}${t.new ? `<button class="small" data-wact="confirm" data-wid="${esc(t.id)}">Right</button><button class="small quiet" data-wedit="${esc(t.id)}">Correct</button><button class="small quiet" data-wact="forget" data-wid="${esc(t.id)}">Forget</button>` : (['routine', 'asset'].includes(t.kind) && t.every ? `<button class="small quiet" data-wact="done" data-wid="${esc(t.id)}">Done now</button>` : '') + moves.map(([st, l]) => `<button class="small quiet" data-wact="state" data-state="${st}" data-wid="${esc(t.id)}">${esc(l)}</button>`).join('') + (loopOf(t.id) && !FINISHED.includes(t.state) ? `<button class="small quiet" data-wact="later" data-wid="${esc(t.id)}" title="Remind me again in 3 days">Later</button>` : '')}</div></div>`;
 }
 async function youPage(thingId) {
   if (thingId) return thingPage(thingId);
@@ -3158,7 +3203,7 @@ function runLabel(r, runs) {
 async function resultsTab(body) {
   const id = current.mandate;
   if (resForMandate !== id) { resFromUrl(); resSel.clear(); resForMandate = id; }
-  const [all, items] = await Promise.all([get('/api/mandates/' + encodeURIComponent(id) + '/results'), get('/api/mandates/' + encodeURIComponent(id) + '/items')]);
+  const [all, items, gw] = await Promise.all([get('/api/mandates/' + encodeURIComponent(id) + '/results'), get('/api/mandates/' + encodeURIComponent(id) + '/items'), googleWriters()]);
   const runs = Object.fromEntries(items.filter(i => !i.parent).map(i => [i.id, i]));
   const sorted = items.filter(i => i.status === 'sorted out');
   const counts = {};
@@ -3193,14 +3238,15 @@ async function resultsTab(body) {
     const fromMail = d.message != null;
     const files = (d.files || []).length ? `<div class="k" style="margin-top:4px">${d.files.map(f => `<a href="/api/files?key=${encodeURIComponent(f.key)}" target="_blank" rel="noopener" data-resopen="${esc(r.id)}">${esc(f.path)}</a>`).join(' · ')}</div>` : '';
     const warns = (d.warnings || []).length ? `<div class="you" style="margin-top:4px">⚠ ${esc(d.warnings.join('; '))}</div>` : '';
-    const mailLine = fromMail ? `<div class="k" style="margin-top:3px">${esc(d.sender_name || d.sender || '')}${d.sender ? ' · ' + esc(d.sender) : ''}${d.label ? ` · <span class="state">${esc(d.label)}</span>` : ''}${String(r.url).startsWith('message://') ? ` · <a href="${esc(r.url)}" data-resopen="${esc(r.id)}" title="Opens the mail in Mail; nothing changes">Open in Mail</a>` : ''}</div>` : '';
+    const mailLine = fromMail ? `<div class="k" style="margin-top:3px">${esc(d.sender_name || d.sender || '')}${d.sender ? ' · ' + esc(d.sender) : ''}${d.label ? ` · <span class="state">${esc(d.label)}</span>` : ''}${String(r.url).startsWith('message://') && d.message >= 0 ? ` · <a href="${esc(r.url)}" data-resopen="${esc(r.id)}" title="Opens the mail in Mail; nothing changes">Open in Mail</a>` : ''}</div>` : '';
     const warn = (d.draft_promises || []).length ? `<div class="you" style="margin-top:4px">⚠ This draft promises ${esc(d.draft_promises.join(' and '))}: only you decide that. Change it before you use it.</div>` : '';
-    const draft = d.draft ? `<details class="draft" style="margin-top:8px" ${warn ? 'open' : ''}><summary><b>Reply draft</b> <span class="k">· not sent: copy it if you want it</span></summary>${warn}<pre id="draft-${esc(r.id)}">${esc(d.draft)}</pre><button class="small quiet" data-copydraft="draft-${esc(r.id)}">Copy</button></details>` : '';
+    const draft = d.draft ? `<details class="draft" style="margin-top:8px" ${warn ? 'open' : ''}><summary><b>Reply draft</b> <span class="k">· not sent: copy it if you want it</span></summary>${warn}<pre id="draft-${esc(r.id)}">${esc(d.draft)}</pre><button class="small quiet" data-copydraft="draft-${esc(r.id)}">Copy</button>${!r.sortedOut && gw.mail.some(c => c.id === d.connection) ? ` <button class="small" data-gdraft="${esc(r.id)}" data-to="${esc(d.sender || '')}" data-subject="${esc(d.subject || '')}">Save as draft in Gmail</button>` : ''}</details>` : '';
+    const addCal = fromMail && !r.sortedOut && gw.cal.length ? `<button class="small quiet" data-addcal="1" data-title="${esc(d.subject || r.title || '')}" data-day="">Add to calendar</button>` : '';
     const p = pub(r);
     const date = p ? `<span class="k"> · published ${esc(new Date(p).toLocaleDateString(undefined, {day:'numeric', month:'short', year:'numeric'}))}</span>` : '';
     const actions = r.keptAnyway ? '<span class="k">✓ Kept anyway: it is among the results now.</span>' : r.sortedOut
       ? `<button class="small" data-reskeep="${esc(r.id)}">Keep anyway</button><button class="small quiet" data-reskeep="${esc(r.id)}" data-reslearn="1" title="Also saved as knowledge, so the model keeps things like it next time">Keep and remember</button>`
-      : `${act(r, 'pursue', 'Pursue', false)}${act(r, 'seen', 'Seen', true)}${act(r, 'dismissed', 'Dismiss', true)}${r.state !== 'new' ? act(r, 'new', 'Back to new', true) : ''}${r.note === 'Zetlyn judged it wrong' ? '' : `<button class="small quiet" data-reswrong="${esc(r.id)}" title="Zetlyn should not have kept this: it judged wrong">That was wrong</button>`}<button class="small quiet" data-resnoteopen="${esc(r.id)}">${r.note ? 'Edit note' : 'Note'}</button>`;
+      : `${addCal}${act(r, 'pursue', 'Pursue', false)}${act(r, 'seen', 'Seen', true)}${act(r, 'dismissed', 'Dismiss', true)}${r.state !== 'new' ? act(r, 'new', 'Back to new', true) : ''}${r.note === 'Zetlyn judged it wrong' ? '' : `<button class="small quiet" data-reswrong="${esc(r.id)}" title="Zetlyn should not have kept this: it judged wrong">That was wrong</button>`}<button class="small quiet" data-resnoteopen="${esc(r.id)}">${r.note ? 'Edit note' : 'Note'}</button>`;
     return `<div class="res ${r.state}">
       <div class="reshead">${r.sortedOut ? '' : `<input type="checkbox" class="rescheck" data-ressel="${esc(r.id)}" ${resSel.has(r.id) ? 'checked' : ''} aria-label="Select">`}
         <div style="flex:1;min-width:0"><span class="state ${r.state === 'new' ? 'you' : ''}">${esc(r.keptAnyway ? 'Kept anyway' : r.sortedOut ? 'Sorted out' : RESULT_STATES[r.state])}</span> ${link}${date}
@@ -4269,7 +4315,8 @@ document.addEventListener('click', async e => {
 /// What the server keeps of a connection.
 const connBody = c => ({kind: c.kind, type: c.type, name: c.name, area: c.area, on: !!c.on, every_minutes: c.kind === 'mail' ? c.every_minutes : 0, look_back_months: c.kind === 'mail' ? c.look_back_months : 0, mailboxes: c.kind === 'mail' ? c.mailboxes : '',
   accounts: c.kind === 'mail' && c.type !== 'imap' ? c.accounts : [], calendars: c.kind === 'calendar' && c.type !== 'ics' ? c.calendars : [],
-  ...(c.type === 'imap' ? {server: c.server} : {}), ...(c.secret ? {secret: c.secret} : {}), ...(c.sign_in ? {sign_in: c.sign_in} : {})});
+  ...(c.type === 'imap' ? {server: c.server} : {}), ...(c.secret ? {secret: c.secret} : {}), ...(c.sign_in ? {sign_in: c.sign_in} : {}),
+  ...((c.type === 'gmail' || c.type === 'google-calendar') && c.access === 'write' ? {access: 'write'} : {})});
 /// One connection (2026-12-23, founder: structured, not one long page). New: steps, each opening
 /// when the one before is done: how it reads, which account or calendars, which area, name and
 /// details. One that exists: a card per part, each changed on its own.
@@ -4335,6 +4382,7 @@ function connRead() {
   if (v('cevery')) c.every_minutes = +v('cevery').value;
   const b = box.querySelector('[name=cbox]:checked'); if (b) c.mailboxes = b.value;
   if (v('clook')) c.look_back_months = +v('clook').value;
+  const lv = box.querySelector('[name=caccess]:checked'); if (lv) c.access = lv.value === 'write' ? 'write' : '';
   if (v('carea') && v('carea').value !== '+') c.area = v('carea').value;
 }
 const connSel = (id, opts, val) => `<select id="${id}" style="width:auto">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -4357,9 +4405,15 @@ function connAccBody() {
   }
   if (c.type === 'google-calendar' || c.type === 'gmail') {
     const who = CONN.gsign ? CONN.gsign.account : old && old.google && old.google.account;
+    const mail = c.type === 'gmail';
+    // Two levels (2026-12-24, founder): read only, or read and write; every write waits for your OK.
+    const levels = `<div class="cn-levels" role="radiogroup" aria-label="What Zetlyn may do">
+      <label class="opt" style="margin:4px 0"><input type="radio" name="caccess" value="read" ${c.access !== 'write' ? 'checked' : ''}><span><b>Read only</b> <span class="k">· recommended</span><div class="k">${mail ? 'Zetlyn reads your mail. It cannot write, send, change or delete anything.' : 'Zetlyn reads the calendars you pick. It cannot add, change or delete appointments.'}</div></span></label>
+      <label class="opt" style="margin:4px 0"><input type="radio" name="caccess" value="write" ${c.access === 'write' ? 'checked' : ''}><span><b>Read and write</b><div class="k">${mail ? 'Also: Zetlyn may put a reply draft into your Gmail drafts, each time only when you press “Save as draft in Gmail”. It never sends; Google’s permission for drafts also covers sending, which Zetlyn does not do.' : 'Also: Zetlyn may add an appointment to a calendar you picked, each time only when you press “Add to calendar”. It never changes or deletes one.'}</div></span></label></div>`;
     const btn = `<p class="acts" style="margin-top:8px"><button class="small${who ? ' quiet' : ''}" type="button" id="cgsign">${who ? 'Sign in again' : 'Sign in with Google'}</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}${CONN.glink ? ` <a href="${esc(CONN.glink)}" target="_blank" rel="noopener">No tab? Open Google’s page</a>` : ''}</span></p>`;
-    if (!who) return `<p class="k" style="margin-top:0">Google opens in a new tab: sign in there and allow Zetlyn to <b>${c.type === 'gmail' ? 'read your email messages' : 'view your calendars'}</b>. Only reading${c.type === 'gmail' ? ': Zetlyn cannot send, change or delete mail' : ''}; no password is kept, and you can withdraw it at any time in your Google account. Then come back to this page.</p>` + btn;
-    if (c.type === 'gmail') return `<p style="margin:0">Signed in as <b>${esc(who)}</b> <span class="k">· Gmail, read only</span></p>` + btn;
+    const writes = c.access === 'write';
+    if (!who) return levels + `<p class="k" style="margin-top:8px">Google opens in a new tab: sign in there and allow Zetlyn to <b>${mail ? (writes ? 'read your email and manage drafts' : 'read your email messages') : (writes ? 'view and edit events on your calendars' : 'view your calendars')}</b>. No password is kept, and you can withdraw it at any time in your Google account. Then come back to this page.</p>` + btn;
+    if (mail) return `<p style="margin:0">Signed in as <b>${esc(who)}</b> <span class="k">· Gmail, ${writes ? 'read and write (drafts only after your OK)' : 'read only'}</span></p>` + btn;
     if (!src) return `<p style="margin:0">Signed in as <b>${esc(who)}</b></p>` + btn;
   }
   if (c.type === 'macos-calendar' || c.type === 'google-calendar') {
@@ -4399,14 +4453,27 @@ function connDetailBody() {
     <p style="margin-top:12px"><label class="k" for="clook">Mail from before ${old ? 'it was set up (' + esc(day(old.connected_at)) + ')' : 'today'}</label>${connSel('clook', [[0, 'none: only new mail'], [3, 'the last 3 months'], [12, 'the last 12 months']], c.look_back_months)}</p>
     <p class="k" style="margin-top:12px">For every mail connection: <a href="/start/mail" data-go="/start/mail">which mail it may read, and senders it never looks at</a>.</p>`;
 }
+/// A Google connection's level (2026-12-24, founder): read only, or read and write; switched either way.
+function connLevelBody() {
+  const {old, c} = CONN, mail = c.type === 'gmail';
+  const signed = old.google && old.google.account;
+  const writes = old.access === 'write' && old.google && old.google.level === 'write';
+  const what = mail ? 'put a reply draft into your Gmail drafts (never send)' : 'add an appointment to a calendar you picked (never change or delete one)';
+  if (!signed) return `<p style="margin:0"><b>Not signed in.</b> <span class="k">Sign in again under ${mail ? 'Account' : 'Calendars'} → Change: read only, or read and write.</span></p>`;
+  if (CONN.wantWrite) return `<p style="margin:0">To allow writing, sign in at Google again and allow Zetlyn to ${mail ? '<b>manage drafts</b>' : '<b>edit events</b>'}; then press Save. ${CONN.gsign ? `<b>✓ Signed in as ${esc(CONN.gsign.account)}</b>: press Save.` : ''}</p>
+    <p class="acts" style="margin-top:8px"><button class="small" type="button" id="cgsign">Sign in at Google, allowing writing</button><button class="small quiet" type="button" id="clvcancel">Cancel</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}</span></p>`;
+  return writes
+    ? `<p style="margin:0"><b>Read and write.</b> <span class="k">Zetlyn may ${what}, each time only when you press the button for it. Every write is listed under “What Zetlyn does with it”.</span></p><p class="acts" style="margin-top:8px"><button class="small quiet" type="button" id="clvread">Back to read only</button></p>`
+    : `<p style="margin:0"><b>Read only.</b> <span class="k">Zetlyn reads; it cannot write anything${old.access === 'write' ? ' (you allowed writing, but Google granted reading only)' : ''}.</span></p><p class="acts" style="margin-top:8px"><button class="small quiet" type="button" id="clvwrite">Allow writing…</button></p>`;
+}
 /// The account part of a connection that exists, in short.
 function connAccSum() {
   const {c, old} = CONN;
   if (c.type === 'macos-mail') return c.accounts.length ? c.accounts.map(a => `${a.name} (${a.addresses.join(', ')})`).join(', ') : 'no account';
   if (c.type === 'macos-calendar') return c.calendars.map(x => x.title).join(', ') || 'no calendar';
   if (c.type === 'imap') return `${c.server ? c.server.user + ' · ' + c.server.host : ''}, password sealed`;
-  if (c.type === 'google-calendar') return `${old && old.google && old.google.account || 'Google account'} · ${c.calendars.map(x => x.title).join(', ') || 'no calendar'}`;
-  if (c.type === 'gmail') return `${old && old.google && old.google.account || 'Google account'} · Gmail, read only`;
+  if (c.type === 'google-calendar') return `${old && old.google && old.google.account || 'not signed in'} · ${c.calendars.map(x => x.title).join(', ') || 'no calendar'}`;
+  if (c.type === 'gmail') return `${old && old.google && old.google.account || 'not signed in'} · Gmail, ${old && old.access === 'write' && old.google && old.google.level === 'write' ? 'read and write' : 'read only'}`;
   return old && old.link ? `“${old.link.title || 'calendar'}”, ${old.link.events} event${old.link.events === 1 ? '' : 's'}, link sealed` : 'link sealed';
 }
 async function connDraw() {
@@ -4424,6 +4491,7 @@ async function connDraw() {
       ${CONN.inline ? '' : `<h2 style="margin:4px 0 4px">${esc(old.name)}</h2>`}
       ${part(accTitle.replace('Which ', '').replace(/^./, x => x.toUpperCase()), CONN.open.acc ? '' : '<button class="small quiet" type="button" data-cwopen="acc">Change</button>',
         `<p class="k" style="margin:0 0 6px">${esc(t ? t.name : c.type)}</p>` + (CONN.open.acc ? connAccBody() : `<p style="margin:0">${esc(connAccSum())}</p>${c.type === 'imap' || c.type === 'ics' ? `<p class="acts" style="margin-top:6px"><button class="small quiet" type="button" id="ccheck">${c.type === 'imap' ? 'Try the login now' : 'Read it now'}</button><span class="k" id="cchecknote"></span></p>` : ''}`))}
+      ${c.type === 'gmail' || c.type === 'google-calendar' ? part('What Zetlyn may do', '', connLevelBody()) : ''}
       ${part('Area', '', connAreaBody())}
       ${part(kind === 'mail' ? 'Name and details' : 'Name', '', connDetailBody())}
       ${CONN.inline ? '' : part('What Zetlyn does with it', '<button class="small quiet" type="button" id="careload">Refresh</button>', '<div id="cactivity"><p class="k">Loading…</p></div>')}
@@ -4503,7 +4571,7 @@ async function connGoogle() {
   const who = me.gsign ? me.gsign.account : old && old.google && old.google.account;
   const tab = window.open('about:blank', '_blank');
   let r;
-  try { r = await post('/api/oauth/start', {provider: 'google', purpose: me.c.type === 'gmail' ? 'mail' : 'calendar', ...(who ? {hint: who} : {})}); }
+  try { r = await post('/api/oauth/start', {provider: 'google', purpose: me.c.type === 'gmail' ? 'mail' : 'calendar', level: me.c.access === 'write' ? 'write' : 'read', ...(who ? {hint: who} : {})}); }
   catch (err) { if (tab) tab.close(); me.gnote = err.message; return connDraw(); }
   // Google's page gets no hold on this one.
   if (tab) { tab.opener = null; tab.location = r.url; } else window.open(r.url, '_blank', 'noopener');
@@ -4549,6 +4617,13 @@ async function connBlur(e) {
 }
 async function connClick(e) {
   if (e.target.closest('#careload')) { connActivity(CONN.old); return; }
+  if (e.target.id === 'clvwrite') { connRead(); CONN.wantWrite = true; CONN.c.access = 'write'; return connDraw(); }
+  if (e.target.id === 'clvcancel') { CONN.wantWrite = false; CONN.gsign = null; CONN.c.access = CONN.old.access || ''; return connDraw(); }
+  if (e.target.id === 'clvread') {
+    if (!confirm('Back to read only? Zetlyn writes nothing more from now on. Google’s access is withdrawn and you sign in again, read only (if another connection reads the same Google account, it stays signed in).')) return;
+    try { const r = await post('/api/connections/' + encodeURIComponent(CONN.id) + '/read-only'); say(r.sign_in ? 'Read only now. Sign in again so Zetlyn can read.' : 'Read only now.'); } catch (err) { say(err.message); }
+    return connPage(CONN.id);
+  }
   const t = e.target, {c, id, old} = CONN;
   const step = t.closest('[data-cwstep]');
   if (step) { connRead(); CONN.step = +step.dataset.cwstep; return connDraw(); }
@@ -4597,7 +4672,7 @@ async function connSave() {
   try {
     const r = await post(id ? '/api/connections/' + encodeURIComponent(id) : '/api/connections/new', connBody({...c, secret: CONN.secret, sign_in: CONN.gsign ? CONN.gsign.id : ''}));
     CONN.secret = '';
-    say(id ? 'Saved.' : `Added: ${c.name}.`);
+    say(r.note || (id ? 'Saved.' : `Added: ${c.name}.`));
     if (CONN.done) return CONN.done(r);
     go(connTab(CONN.kind));
   } catch (err) { $('cmsg').textContent = err.message; $('csave').disabled = false; }
@@ -5231,7 +5306,7 @@ async function guidePage(k) {
     html += step(2, 'What it may read', 'You decide by kind; every mail it opens is listed, with Forget.', have ? 'now' : 'later', what);
     html += step(3, 'Hand it over', 'It sorts each new mail, sums it up in one sentence, and drafts a reply where one is needed.', have ? (made ? 'done' : 'now') : 'later',
       made ? '<p class="k" style="margin:0">Handed over. Drafts appear on the mandate’s page and under Needs you; you copy what you want to send.</p>'
-        : `${shut('person') ? kindNote('person', 'Mail from people', 'is') : ''}<p class="k" style="margin-top:0">Drafts stay inside Zetlyn: it never sends, and never writes into Mail.</p><p class="acts" style="margin:12px 0 0"><button type="button" id="gdgo">Hand it over</button><span class="err" id="gdmsg"></span></p>`);
+        : `${shut('person') ? kindNote('person', 'Mail from people', 'is') : ''}<p class="k" style="margin-top:0">Drafts stay inside Zetlyn: it never sends, and never writes into Mail (for a Google account you allowed to write, you can put a draft into Gmail yourself, with one press).</p><p class="acts" style="margin:12px 0 0"><button type="button" id="gdgo">Hand it over</button><span class="err" id="gdmsg"></span></p>`);
   }
   if (k === 'bills') {
     const pick = `<div class="gd-src"><label class="opt"><input type="radio" name="gdsrc" value="mail" ${folderWay ? '' : 'checked'}><span><b>By mail</b><span class="k"> · PDFs attached to your mail</span></span></label>

@@ -69,11 +69,25 @@ const GOOGLE_SCOPES: &[&str] = &[
 /// `https://mail.google.com/`, which would allow sending and deleting.
 const GOOGLE_MAIL_SCOPES: &[&str] = &["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"];
 
-/// What a sign-in is for: `calendar` or `mail`; its scopes.
-pub fn scopes(provider: &str, purpose: &str) -> Option<&'static [&'static str]> {
-    match (provider, purpose) {
-        ("google", "calendar") => Some(GOOGLE_SCOPES),
-        ("google", "mail") => Some(GOOGLE_MAIL_SCOPES),
+/// Read and write, when you pick it (2026-12-24, founder): Gmail drafts (`gmail.compose`, which at
+/// Google also allows sending: Zetlyn has no sending yet, and every write waits for your OK), and
+/// appointments (`calendar.events`). Never `gmail.modify` or `https://mail.google.com/`.
+const GOOGLE_MAIL_WRITE_SCOPES: &[&str] = &["openid", "email", "https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"];
+// Reading stays granted on its own when you untick writing at Google.
+const GOOGLE_CALENDAR_WRITE_SCOPES: &[&str] = &["openid", "email", "https://www.googleapis.com/auth/calendar.calendarlist.readonly", "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.events"];
+
+/// The scope that makes a sign-in one that may write, per purpose.
+fn write_scope(purpose: &str) -> &'static str {
+    if purpose == "mail" { "https://www.googleapis.com/auth/gmail.compose" } else { "https://www.googleapis.com/auth/calendar.events" }
+}
+
+/// What a sign-in is for (`calendar` or `mail`) and how far it reaches (`read` or `write`): its scopes.
+pub fn scopes(provider: &str, purpose: &str, level: &str) -> Option<&'static [&'static str]> {
+    match (provider, purpose, level) {
+        ("google", "calendar", "read") => Some(GOOGLE_SCOPES),
+        ("google", "mail", "read") => Some(GOOGLE_MAIL_SCOPES),
+        ("google", "calendar", "write") => Some(GOOGLE_CALENDAR_WRITE_SCOPES),
+        ("google", "mail", "write") => Some(GOOGLE_MAIL_WRITE_SCOPES),
         _ => None,
     }
 }
@@ -145,6 +159,9 @@ struct SignIn {
     provider: String,
     /// `calendar` or `mail`: a connection of the other kind cannot take it.
     purpose: String,
+    /// `read` or `write`, as asked for; what was granted is in `granted`.
+    level: String,
+    granted: Vec<String>,
     state: String,
     verifier: String,
     started: i64,
@@ -172,9 +189,9 @@ fn prune(m: &mut HashMap<String, SignIn>, t: i64) {
 
 /// Starts a sign-in: its id (for the page to ask after it) and the provider's address to open.
 /// `hint`: the account to sign in again with, if known.
-pub fn start(provider_id: &str, purpose: &str, hint: Option<&str>) -> Result<(String, String), String> {
+pub fn start(provider_id: &str, purpose: &str, level: &str, hint: Option<&str>) -> Result<(String, String), String> {
     let p = provider(provider_id).ok_or("no such provider")?;
-    let scopes = scopes(provider_id, purpose).ok_or("a sign-in is for calendars or mail")?;
+    let scopes = scopes(provider_id, purpose, level).ok_or("a sign-in is for calendars or mail, to read or to read and write")?;
     if p.client_id.is_empty() {
         return Err(format!("Zetlyn has no {} app yet: it was built without its client id (oauth-clients.local.env).", p.name));
     }
@@ -199,7 +216,7 @@ pub fn start(provider_id: &str, purpose: &str, hint: Option<&str>) -> Result<(St
     let t = now();
     let mut m = sign_ins().lock().unwrap();
     prune(&mut m, t);
-    m.insert(id.clone(), SignIn { provider: p.id.into(), purpose: purpose.into(), state, verifier, started: t, used: false, status: Status::Waiting, finished: 0, refresh: None, access: None });
+    m.insert(id.clone(), SignIn { provider: p.id.into(), purpose: purpose.into(), level: level.into(), granted: vec![], state, verifier, started: t, used: false, status: Status::Waiting, finished: 0, refresh: None, access: None });
     Ok((id, url.into()))
 }
 
@@ -227,6 +244,9 @@ struct Tokens {
     expires_in: Option<i64>,
     #[serde(default)]
     refresh_token: Option<String>,
+    /// The scopes granted, separated by spaces (Google lets you untick some).
+    #[serde(default)]
+    scope: Option<String>,
 }
 
 /// The provider's error in words a person can act on.
@@ -258,10 +278,11 @@ pub async fn callback(q: &HashMap<String, String>) -> Result<String, String> {
     let Some(s) = m.get_mut(&id) else { return Err("This sign-in has expired. Start it again in Zetlyn.".into()) };
     s.finished = now();
     match result {
-        Ok((account, refresh, access)) => {
+        Ok((account, refresh, access, granted)) => {
             s.status = Status::Done { account: account.clone() };
             s.refresh = Some(refresh);
             s.access = Some(access);
+            s.granted = granted;
             Ok(account)
         }
         Err(note) => {
@@ -271,7 +292,7 @@ pub async fn callback(q: &HashMap<String, String>) -> Result<String, String> {
     }
 }
 
-async fn finish(provider_id: &str, q: &HashMap<String, String>, verifier: &str) -> Result<(String, String, String), String> {
+async fn finish(provider_id: &str, q: &HashMap<String, String>, verifier: &str) -> Result<(String, String, String, Vec<String>), String> {
     let p = provider(provider_id).ok_or("no such provider")?;
     if let Some(e) = q.get("error") {
         return Err(if e == "access_denied" { "You did not allow it: nothing is read.".into() } else { format!("{} refused: {e}", p.name) });
@@ -296,7 +317,8 @@ async fn finish(provider_id: &str, q: &HashMap<String, String>, verifier: &str) 
     let refresh = t.refresh_token.filter(|r| !r.is_empty()).ok_or_else(|| format!("{} gave no lasting access: sign in again", p.name))?;
     let me: Value = c.get(&p.userinfo).bearer_auth(&t.access_token).send().await.map_err(|_| format!("{} cannot be reached", p.name))?.json().await.map_err(|e| e.to_string())?;
     let account = me["email"].as_str().filter(|e| e.contains('@')).ok_or("The account's address did not come back.")?.to_string();
-    Ok((account, refresh, t.access_token))
+    let granted = t.scope.unwrap_or_default().split_whitespace().map(String::from).collect();
+    Ok((account, refresh, t.access_token, granted))
 }
 
 /// A finished sign-in's account and first access (to list its calendars before a connection
@@ -309,17 +331,26 @@ pub fn pending(id: &str) -> Option<(String, String)> {
     Some((account.clone(), s.access.clone()?))
 }
 
-/// What a connection keeps sealed: which provider, the account, the refresh token.
+/// What a connection keeps sealed: which provider, the account, the refresh token, and whether
+/// Google granted writing (`write`) or only reading (`read`).
 #[derive(Serialize, Deserialize)]
 struct Kept {
     provider: String,
     account: String,
     refresh: String,
+    #[serde(default = "read_level")]
+    level: String,
+}
+
+fn read_level() -> String {
+    "read".into()
 }
 
 /// A connection takes a finished sign-in: its refresh token goes into the connection's sealed
 /// secret. Returns the provider and the account.
-pub fn claim(id: &str, connection: &str, purpose: &str) -> Result<(String, String), String> {
+/// Returns the provider, the account and the level granted: `write` only when writing was asked
+/// for and Google granted its scope.
+pub fn claim(id: &str, connection: &str, purpose: &str) -> Result<(String, String, String), String> {
     let s = {
         let mut m = sign_ins().lock().unwrap();
         prune(&mut m, now());
@@ -333,11 +364,17 @@ pub fn claim(id: &str, connection: &str, purpose: &str) -> Result<(String, Strin
             Some(_) => m.remove(id).unwrap(),
         }
     };
+    let level = if s.level == "write" && s.granted.iter().any(|g| g == write_scope(&s.purpose)) { "write" } else { "read" }.to_string();
     let (Status::Done { account }, Some(refresh)) = (s.status, s.refresh) else { return Err("The sign-in is not finished.".into()) };
-    let kept = Kept { provider: s.provider.clone(), account: account.clone(), refresh };
+    let kept = Kept { provider: s.provider.clone(), account: account.clone(), refresh, level: level.clone() };
     crate::secrets::set(connection, &serde_json::to_string(&kept).map_err(|e| e.to_string())?)?;
     tokens().lock().unwrap().remove(connection);
-    Ok((s.provider, account))
+    Ok((s.provider, account, level))
+}
+
+/// Whether a connection's access at the provider may write (`write`) or only read (`read`).
+pub fn level(connection: &str) -> Option<String> {
+    Some(kept(connection)?.level)
 }
 
 fn kept(connection: &str) -> Option<Kept> {
@@ -375,7 +412,7 @@ pub async fn access_token(connection: &str) -> Result<String, String> {
     let t: Tokens = serde_json::from_str(&body).map_err(|_| format!("{} answered something unexpected", p.name))?;
     // Some providers (Microsoft) hand out a new lasting access with each renewal: keep that one.
     if let Some(r) = t.refresh_token.as_ref().filter(|r| !r.is_empty() && **r != k.refresh) {
-        let new = Kept { provider: k.provider.clone(), account: k.account.clone(), refresh: r.clone() };
+        let new = Kept { provider: k.provider.clone(), account: k.account.clone(), refresh: r.clone(), level: k.level.clone() };
         crate::secrets::set(connection, &serde_json::to_string(&new).map_err(|e| e.to_string())?)?;
     }
     tokens().lock().unwrap().insert(connection.to_string(), (t.access_token.clone(), now() + t.expires_in.unwrap_or(3600)));
@@ -448,7 +485,7 @@ mod tests {
             std::env::set_var("ZETLYN_GOOGLE_CLIENT_ID", "test-client");
             std::env::set_var("ZETLYN_OAUTH_GOOGLE_BASE", "http://127.0.0.1:9/fake");
         }
-        let (id, url) = start("google", "calendar", Some("me@example.com")).unwrap();
+        let (id, url) = start("google", "calendar", "read", Some("me@example.com")).unwrap();
         let u = reqwest::Url::parse(&url).unwrap();
         let q: HashMap<String, String> = u.query_pairs().into_owned().collect();
         assert!(url.starts_with("http://127.0.0.1:9/fake/auth?"));
@@ -467,13 +504,22 @@ mod tests {
         assert!(rt.block_on(callback(&wrong)).is_err());
         assert!(claim(&id, "c1", "calendar").is_err());
         assert!(matches!(status(&id), Some(Status::Waiting)), "asking does not end it");
-        assert!(start("nobody", "calendar", None).is_err());
-        assert!(start("google", "contacts", None).is_err(), "only calendars or mail");
+        assert!(start("nobody", "calendar", "read", None).is_err());
+        assert!(start("google", "contacts", "read", None).is_err(), "only calendars or mail");
+        assert!(start("google", "mail", "delete", None).is_err(), "only read or write");
+        let scope_of = |purpose: &str, level: &str| -> Vec<String> {
+            let (_, url) = start("google", purpose, level, None).unwrap();
+            let q: HashMap<String, String> = reqwest::Url::parse(&url).unwrap().query_pairs().into_owned().collect();
+            q["scope"].split(' ').map(String::from).collect()
+        };
         // Mail: reading only, never the scope that may send and delete.
-        let (_, url) = start("google", "mail", None).unwrap();
-        let q: HashMap<String, String> = reqwest::Url::parse(&url).unwrap().query_pairs().into_owned().collect();
-        let scopes: Vec<&str> = q["scope"].split(' ').collect();
-        assert_eq!(scopes, ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"]);
-        assert!(!url.contains("mail.google.com"));
+        assert_eq!(scope_of("mail", "read"), ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"]);
+        // Read and write: drafts and appointments, never modify (archive, trash) or the full mailbox.
+        let w = scope_of("mail", "write");
+        assert!(w.contains(&"https://www.googleapis.com/auth/gmail.compose".to_string()));
+        assert!(scope_of("calendar", "write").contains(&"https://www.googleapis.com/auth/calendar.events".to_string()));
+        for x in [w, scope_of("calendar", "write")] {
+            assert!(!x.iter().any(|s| s.ends_with("gmail.modify") || s.contains("mail.google.com") || s.ends_with("/auth/calendar")), "{x:?}");
+        }
     }
 }

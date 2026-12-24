@@ -32,7 +32,8 @@ leave the work with you. **The scarce resource is your attention.**
   that nothing is being forgotten."*
 - **It is yours.** The model runs on your Mac; your data stays there, in Zetlyn's folder, as Mail
   keeps your mails; what it learns about you and your conversations are sealed. Mail and calendar
-  are read-only; one switch pauses everything.
+  are read-only (a Google account you allow to write takes a draft or an appointment only when you
+  press the button for it); one switch pauses everything.
 
 ### Zetlyn represents you (A2A)
 
@@ -268,7 +269,7 @@ agent through MCP, checked by Zetlyn, approved by you.
 **Onboarding: a trust ladder** (2026-12-17; built as Getting started, see §6). Calendar and mail are the best start
 and the biggest hurdle, so trust comes before access, and every rung is useful on its own:
 1. **Promises first:** one page before anything is connected: what Zetlyn never does (send,
-   change, delete, pay), where data lives (this Mac), how you take it back.
+   change, delete, pay; writing a draft or an appointment only where you allowed it, on your press), where data lives (this Mac), how you take it back.
 2. **Talking, then the calendar:** "Tell me about your week" fills Your world with no access;
    then the calendar for a first briefing.
 3. **Counts before yes:** before allowing calendar or mail, what Zetlyn would see as counts plus a
@@ -976,6 +977,23 @@ one of your addresses Zetlyn knows, from the mail and Google connections, or the
 name, as Google names a main calendar after its address). The tool that reads calendars is
 "Calendars" (was "Calendar app on this Mac"): the Calendar app, calendar links and Google accounts,
 one switch; it reads from outside as soon as a link or a Google account is on.
+
+**Google accounts: read only, or read and write** (2026-12-24, founder: "beide Stufen bauen, erst
+Entwürfe und Termine"; replaces "Mail stays read-only, no drafts" for the connections where you pick
+it). A Gmail or Google Calendar connection reads only (the default, "recommended") or reads and
+writes. Read and write asks Google for `gmail.compose` (drafts; at Google it would also allow
+sending, which Zetlyn has no function for yet) or `calendar.events` (plus `calendar.events.readonly`,
+so reading stays if you untick writing); never `gmail.modify` or `https://mail.google.com/`. What
+Google granted decides: unticked at Google, the connection reads only and says so. Two actions,
+each only when you press its button, each a log entry on the connection's page: **Save as draft in
+Gmail** on a result's reply draft (to the sender, "Re:", in the mail's thread; never sent) and **Add
+to calendar** (a short form: one of the calendars you picked, title, day, time or the whole day,
+place) on dated things in Your world and on mail results. Zetlyn has no function that deletes or
+changes a mail or an appointment. **Back to read only** stops writing at once and withdraws the
+access at Google (unless another connection reads the same account), then you sign in again, read
+only. Sending from Zetlyn comes later as a step of its own. Tested against the fake Google (writes
+refused without the level, never into a calendar you did not pick, nothing sent, changed or
+deleted) and clicked through in the browser.
 
 **Gmail through a Google account** (2026-12-24, founder: "Gmail mit gmail.readonly bauen, Microsoft
 später"): a mail connection of its own type, "Google account (Gmail)". You sign in at Google (the

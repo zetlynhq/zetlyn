@@ -9,7 +9,7 @@ Checks: the sign-in asks for reading only, with PKCE; the browser's way back to 
 the account; a state counts once and a made-up one is refused; saying no at Google is said in
 words; the lasting token is never in the folder in plain; a Google account's calendars become a
 connection whose appointments Zetlyn knows; an ended access is renewed, a withdrawn one is said;
-removing the connection withdraws the access at Google; only signing in and reading reach Google."""
+removing the connection withdraws the access at Google; Gmail read only, then read and write: a reply draft and appointments only on your press, never into a calendar you did not pick; nothing ever sent, changed or deleted."""
 import base64, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -280,12 +280,78 @@ try:
     check("the Gmail access cannot read calendars", cal_with_mail.get("error") == 502, cal_with_mail)
     mail_tool = next((t for t in call("GET", "/api/tools") if t.get("id") == "mail"), {})
     check("the mail tool is called Mail and reads from outside with a Google account", mail_tool.get("name") == "Mail" and mail_tool.get("reach") == "outside", mail_tool)
+    # Read and write (2026-12-24): a reply draft into Gmail, only on your press, never sent.
+    rid = call("POST", "/api/mandates", {"name": "gmail results", "kind": "ongoing", "goal": "Keep mail", "needs": []})["id"]
+    call("POST", "/api/mandates/%s/flow/set" % rid, {"segments": [{"id": "mail", "input": "mail", "all_mail": True, "weekdays_only": False, "connections": [gid], "blocks": [{"id": "keep", "type": "keep", "settings": {}}]}]})
+    call("POST", "/api/mandates/%s/run" % rid)
+    res = []
+    for _ in range(40):
+        res = call("GET", "/api/mandates/%s/results" % rid)
+        if isinstance(res, list) and len(res) >= 2: break
+        time.sleep(1)
+    anna = next((r for r in res if r["data"].get("sender") == "anna@example.org"), {})
+    reply = {"result": anna.get("id", ""), "text": "Hallo Anna, gern am Freitag. (made up)"}
+    refused = call("POST", "/api/google/draft", reply)
+    check("a read-only Gmail connection writes no draft", refused.get("error") == 403 and "only reads" in refused.get("text", "") and not g.drafts, refused)
+    w = call("POST", "/api/oauth/start", {"provider": "google", "purpose": "mail", "level": "write"})
+    wq = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(w.get("url", "")).query)).get("scope", "").split()
+    check("read and write asks for drafts (gmail.compose), never gmail.modify or the whole mailbox",
+          "https://www.googleapis.com/auth/gmail.compose" in wq and "https://www.googleapis.com/auth/gmail.readonly" in wq and not any(x.endswith("gmail.modify") or "mail.google.com" in x for x in wq), wq)
+    check("writing is not switched on without signing in for it", call("POST", "/api/connections/" + gid, {**gm, "access": "write"}).get("error") == 400)
+    browser(w["url"])
+    up = call("POST", "/api/connections/" + gid, {**gm, "access": "write", "sign_in": w["id"]})
+    gc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == gid), {})
+    check("allowing writing: signed in again, the connection reads and writes", up.get("ok") and gc.get("access") == "write" and gc.get("google", {}).get("level") == "write", (up, gc))
+    n_drafts_req = sum(1 for r in g.requests if r == ("POST", "/gmail/v1/users/me/drafts"))
+    made_draft = call("POST", "/api/google/draft", reply)
+    raw = base64.urlsafe_b64decode(g.drafts[-1]["message"]["raw"] + "==").decode() if g.drafts else ""
+    head = raw.split("\r\n\r\n")[0]
+    check("the reply draft goes into Gmail's drafts, in the mail's thread, to the sender, nothing sent",
+          made_draft.get("ok") and len(g.drafts) == 1 and "To: anna@example.org" in head and "Subject: Re: Made-up hello" in head and "In-Reply-To: <g2@fake>" in head
+          and g.drafts[-1]["message"].get("threadId") == "t-g2" and sum(1 for r in g.requests if r == ("POST", "/gmail/v1/users/me/drafts")) == n_drafts_req + 1, (made_draft, head, g.drafts[-1:]))
+    pg = call("GET", "/api/connections/" + gid + "/activity")
+    check("its page says it may write and logs the draft", any("put a reply draft into your Gmail drafts (not sent)" in e["what"] for e in pg["log"]["entries"]) and any("read and write" in h for h in pg["holds"]), pg["holds"])
     n_revoked = len(g.revoked)
+    back = call("POST", "/api/connections/" + gid + "/read-only")
+    gc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == gid), {})
+    check("back to read only: the access is withdrawn at Google, no draft is possible, sign in again to read",
+          back.get("ok") and back.get("sign_in") is True and len(g.revoked) == n_revoked + 1 and not gc.get("access") and call("POST", "/api/google/draft", reply).get("error") == 403, (back, gc))
     call("POST", "/api/connections/" + gid + "/remove")
-    check("removing it withdraws the access at Google", len(g.revoked) == n_revoked + 1, g.revoked)
+    check("removed means gone", not any(c["id"] == gid for c in call("GET", "/api/connections")["connections"]))
 
-    allowed = {("GET", "/auth"), ("POST", "/token"), ("GET", "/userinfo"), ("POST", "/revoke"), ("GET", "/calendar/v3/users/me/calendarList"), ("GET", "/gmail/v1/users/me/messages")}
-    check("only signing in and reading reached Google", all(r in allowed or (r[0] == "GET" and (r[1].startswith("/calendar/v3/calendars/") and r[1].endswith("/events") or r[1].startswith("/gmail/v1/users/me/messages/"))) for r in g.requests), g.requests)
+    # Read and write for calendars: an appointment, only on your press, only into a calendar you picked.
+    cw = call("POST", "/api/oauth/start", {"provider": "google", "purpose": "calendar", "level": "write"}); browser(cw["url"])
+    cal_w = {**conn, "name": "Calendar write", "access": "write"}
+    cid2 = call("POST", "/api/connections/new", {**cal_w, "sign_in": cw["id"]}).get("id", "")
+    cc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == cid2), {})
+    check("a calendar connection that may write", cc.get("access") == "write" and cc.get("google", {}).get("level") == "write", cc)
+    ev = {"connection": cid2, "calendar": "tester@example.com", "title": "Made-up dentist follow-up", "day": time.strftime("%Y-%m-%d", time.gmtime(day + 2 * 86400)), "start": "10:00", "end": "10:30", "location": "Made-up street 1"}
+    added = call("POST", "/api/google/event", ev)
+    got = [e for e in g.events.get("tester@example.com", []) if e.get("summary") == ev["title"]]
+    cc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == cid2), {})
+    check("the appointment is added to the picked calendar, with its time, and Zetlyn reads it back",
+          added.get("ok") and len(got) == 1 and "dateTime" in got[0]["start"] and got[0]["location"] == "Made-up street 1" and cc.get("google", {}).get("events") == 3, (added, got, cc.get("google")))
+    whole = call("POST", "/api/google/event", {**ev, "title": "Made-up holiday trip", "start": "", "end": ""})
+    check("a whole-day appointment", whole.get("ok") and any(e.get("summary") == "Made-up holiday trip" and "date" in e["start"] for e in g.events["tester@example.com"]), whole)
+    check("never into a calendar you did not pick", call("POST", "/api/google/event", {**ev, "calendar": "family-made-up@group.calendar.google.com"}).get("error") == 400)
+    check("half a time is refused", call("POST", "/api/google/event", {**ev, "end": ""}).get("error") == 400)
+    pg = call("GET", "/api/connections/" + cid2 + "/activity")
+    check("its page logs the appointment added", any(e["what"] == "added an appointment to Google Calendar" and "Made-up dentist follow-up" in " ".join(e["items"]) for e in pg["log"]["entries"]), [e["what"] for e in pg["log"]["entries"]])
+    g.untick = True
+    cu = call("POST", "/api/oauth/start", {"provider": "google", "purpose": "calendar", "level": "write"}); browser(cu["url"])
+    fam_w = call("POST", "/api/connections/new", {**fam, "name": "Family write", "access": "write", "sign_in": cu["id"]})
+    fc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == fam_w.get("id")), {})
+    check("writing unticked at Google: the connection reads only, and says so",
+          "granted reading only" in (fam_w.get("note") or "") and not fc.get("access") and fc.get("ok") is True
+          and call("POST", "/api/google/event", {**ev, "connection": fam_w.get("id", ""), "calendar": "family-made-up@group.calendar.google.com"}).get("error") == 403, (fam_w, fc))
+    g.untick = False
+    for x in (cid2, fam_w.get("id", "")):
+        call("POST", "/api/connections/" + x + "/remove")
+
+    allowed = {("GET", "/auth"), ("POST", "/token"), ("GET", "/userinfo"), ("POST", "/revoke"), ("GET", "/calendar/v3/users/me/calendarList"), ("GET", "/gmail/v1/users/me/messages"),
+               ("POST", "/gmail/v1/users/me/drafts"), ("POST", "/calendar/v3/calendars/tester%40example.com/events")}
+    check("nothing was ever sent, changed or deleted at Google", not any(r[0] in ("DELETE", "PUT", "PATCH") or "/send" in r[1] for r in g.requests), [r for r in g.requests if r[0] != "GET"])
+    check("only signing in, reading, and the draft and appointments you pressed for reached Google", all(r in allowed or (r[0] == "GET" and (r[1].startswith("/calendar/v3/calendars/") and r[1].endswith("/events") or r[1].startswith("/gmail/v1/users/me/messages/"))) for r in g.requests), g.requests)
     check("an unknown provider is refused", call("POST", "/api/oauth/start", {"provider": "nobody"}).get("error") == 400)
 finally:
     os.killpg(inst.pid, 15)

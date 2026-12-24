@@ -243,6 +243,37 @@ async fn read_with(c: &crate::connections::ConnectionView, from: i64, to: i64) -
     Ok((out, notes))
 }
 
+/// Adds an appointment to one of a connection's calendars (2026-12-24, founder: only for a
+/// connection you allowed to write, only when you press the button for it). A whole day (`time`
+/// none) or from `start` to `end` on that day, this computer's time. The new event's id.
+pub async fn add_event(connection: &str, calendar: &str, title: &str, day: &str, time: Option<(&str, &str)>, location: &str) -> Result<String, String> {
+    let d = crate::world::parse_day(day).ok_or("the date is not a date")?;
+    let (start, end) = match time {
+        None => (json!({ "date": day }), json!({ "date": crate::world::day_string(d + 1) })),
+        Some((a, b)) => {
+            let hm = |t: &str| -> Option<i64> { let (h, m) = t.split_once(':')?; let (h, m) = (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?); (h < 24 && m < 60).then_some(h * 3600 + m * 60) };
+            let (a, b) = (hm(a).ok_or("the start is not a time (HH:MM)")?, hm(b).ok_or("the end is not a time (HH:MM)")?);
+            if b <= a {
+                return Err("the end comes before the start".into());
+            }
+            let off = crate::briefing::utc_offset();
+            let at = |secs: i64| json!({ "dateTime": stamp(d * 86_400 + secs - off) });
+            (at(a), at(b))
+        }
+    };
+    let token = crate::oauth::access_token(connection).await?;
+    let body = json!({ "summary": title, "location": location, "start": start, "end": end, "description": "Added by Zetlyn, at your request." });
+    crate::activity::requests(connection, 1);
+    let r = client()?.post(format!("{}/calendars/{}/events", api(), enc(calendar))).bearer_auth(&token).json(&body).send().await.map_err(|_| "Google cannot be reached".to_string())?;
+    let st = r.status().as_u16();
+    if !(200..300).contains(&st) {
+        let note = status_note(st, &r.text().await.unwrap_or_default());
+        return Err(if st == 403 { "Google does not allow Zetlyn to add appointments here: sign in again and allow writing".into() } else { note });
+    }
+    let v: Value = r.json().await.map_err(|e| e.to_string())?;
+    Ok(v["id"].as_str().unwrap_or("").to_string())
+}
+
 /// Reads every Google connection that is on, and records on each whether it worked.
 pub async fn refresh(z: &Zetlyn) {
     // Calendar access switched off (or everything paused): Google is not asked either.

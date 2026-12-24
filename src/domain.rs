@@ -630,8 +630,9 @@ pub fn grants(name: &str) -> Vec<String> {
             g
         }
         // Other people's agents: only conversations with agents; reads your world to answer.
-        // Free times: the calendars of your connections, and the record of reading them.
-        "a2a" => v(&["submit=agent.*,tools.RecordAccess", "query=agent.*,world.*,attention.*,tools.Connections", "vault_read=agent.*,world.*"]),
+        // Free times: the calendars of your connections, and the record of reading them. Gift ideas:
+        // which model is set up (the overview, which counts waiting items too).
+        "a2a" => v(&["submit=agent.*,tools.RecordAccess", "query=agent.*,world.*,attention.*,tools.Connections,work.Overview,work.Items", "vault_read=agent.*,world.*"]),
         // Messages left at a portrait: only taken in, nothing else.
         "portrait" => v(&["submit=agent.ReceivePortraitMessage", "query=agent.*"]),
         // Mail, files, calendar links: new runs and what was read, nothing about agents or you.
@@ -915,5 +916,22 @@ mod pack_tests {
         assert_eq!(super::unpack(packed).unwrap(), big);
         let small = json!({ "a": 1 });
         assert_eq!(super::pack(small.clone()), small, "small answers stay as they are");
+    }
+}
+
+#[cfg(test)]
+mod grant_tests {
+    /// What another agent's side must read to answer at all (found 2026-12-23/24: without these
+    /// the kernel refused the reads, free times never saw a calendar and gift ideas never had a
+    /// model), and that it still may not write outside its own domain.
+    #[test]
+    fn another_agents_side_reads_what_its_answers_need() {
+        let g = super::grants("a2a");
+        let query = g.iter().find(|p| p.starts_with("query=")).unwrap();
+        for q in ["tools.Connections", "work.Overview", "work.Items", "world.*"] {
+            assert!(query.split(['=', ',']).any(|x| x == q), "a2a may read {q}");
+        }
+        let submit = g.iter().find(|p| p.starts_with("submit=")).unwrap();
+        assert_eq!(submit, "submit=agent.*,tools.RecordAccess");
     }
 }

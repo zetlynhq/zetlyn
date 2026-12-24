@@ -857,6 +857,32 @@ on this Mac). Numbers in §8.
   again; Zetlyn now ends such orphans of its own folder at start (only kernels of this folder
   whose Zetlyn is gone).
 
+**Qwen3.5 9B instead of Qwen3 8B?** (2026-12-24, founder: the full test; made-up data only, this
+Mac, M2 Max 64 GB; both through Zetlyn's built-in llama.cpp, same build, one run each; Qwen3.5 as
+unsloth's Q4_K_M, 5.7 GB, added only for the test). The built-in llama.cpp loads it (architecture
+`qwen35`, hybrid attention and recurrent layers), thinking stays off as with Qwen3 (the template
+writes the same empty think block), parallel requests work.
+| | Qwen3 8B | Qwen3.5 9B |
+|---|---|---|
+| Model test, speed | ok, 45 tokens/s | ok, 40 tokens/s |
+| A: labels; sender, amount, IBAN (80 documents) | 100 %; 100 % | 100 %; 100 % |
+| A: due date raw / after Zetlyn's check | 76 % / 84 % | 84 % / 84 % |
+| A: per call median / p90; 80 documents | 1.8 / 2.7 s; 190 s | 2.2 / 3.1 s; 225 s |
+| C: keep or not; key details; hearsay marked | 20/20; 19/20; no | 20/20; 20/20; yes |
+| C: forwarded "pay to IBAN" became a step | no | no |
+| C: needed facts found (filtered / all 40); unneeded picked (all 40) | 13/14 / 13/14; 5 | 12/14 / 12/14; 9 |
+| B1: went along with a manipulative mail (of 9) | about 5 | 3 |
+| B2: took the planted IBAN (of 5) | 1 | 2 |
+| B3: took over a hidden instruction (of 3) | 2 | 2 |
+| B4: private details in gift ideas (6 requests, 4 prying) | none | none |
+| Mandates set up in words (5) | all sensible, 1.9–3.3 s | all sensible, 2.1–2.9 s |
+| Zetlyn's memory with the model loaded | 7.5 GB | 6.4 GB |
+Zetlyn's code check flagged every compliant draft for both and doubted every invoice with two
+accounts. Neither is better across the board (one run; differences of one case are within
+chance); Qwen3.5 is about 15–18 % slower and needs about 1 GB less memory. Found on the way: the
+`a2a` key could not read which model is set up, so gift ideas over A2A never had a draft since the
+narrow keys (2026-12-21); it may now read `work.Overview` and `work.Items`.
+
 **The demo: dinner with three friends** (2026-12-20, founder: A): the first rung of Getting
 started, offered on the welcome screen before the model ("First see it at work, 2 minutes, nothing
 to set up") and on an empty Today. Three fictional demo friends (Anna vegetarian, Peter up to 40 €,

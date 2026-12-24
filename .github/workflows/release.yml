@@ -18,8 +18,12 @@ jobs:
     # Zetlyn's Google app, built in (build.rs); for every step, so a later build (the tests) does
     # not build it out again. Empty if the secrets are not set.
     env:
-      ZETLYN_GOOGLE_CLIENT_ID: ${{ secrets.ZETLYN_GOOGLE_CLIENT_ID }}
-      ZETLYN_GOOGLE_CLIENT_SECRET: ${{ secrets.ZETLYN_GOOGLE_CLIENT_SECRET }}
+      # The app that only reads.
+      ZETLYN_GOOGLE_READONLY_CLIENT_ID: ${{ secrets.ZETLYN_GOOGLE_READONLY_CLIENT_ID }}
+      ZETLYN_GOOGLE_READONLY_CLIENT_SECRET: ${{ secrets.ZETLYN_GOOGLE_READONLY_CLIENT_SECRET }}
+      # The second app, for connections you allow to read and write.
+      ZETLYN_GOOGLE_READWRITE_CLIENT_ID: ${{ secrets.ZETLYN_GOOGLE_READWRITE_CLIENT_ID }}
+      ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET: ${{ secrets.ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
 

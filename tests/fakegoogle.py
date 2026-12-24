@@ -2,7 +2,7 @@
 Zetlyn is pointed at it with ZETLYN_OAUTH_GOOGLE_BASE. It checks what Google checks (client,
 return address, the PKCE proof, one use per code) and records every request, so a test can say
 that Zetlyn only signed in and read. Withdrawing one token ends the account's whole access to
-the app, as at Google; `rotate` makes renewals hand out new lasting tokens, as Microsoft does.
+that app (not the other one), as at Google; `rotate` makes renewals hand out new lasting tokens, as Microsoft does.
 Each token carries the scopes it was signed in with: calendars answer only a calendar token, Gmail
 (`mails`: made-up messages with labels and a date) only a `gmail.readonly` one.
 
@@ -11,7 +11,8 @@ Each token carries the scopes it was signed in with: calendars answer only a cal
 """
 import base64, hashlib, http.server, json, secrets, threading, urllib.parse
 
-CLIENT = "test-client"
+CLIENT = "test-client"              # Zetlyn's app that reads
+WRITE_CLIENT = "test-write-client"  # Zetlyn's app that reads and writes (an access is withdrawn per app)
 ACCOUNT = "tester@example.com"
 # Made-up calendars and events (step 2 reads them).
 CALENDARS = [
@@ -33,6 +34,7 @@ class FakeGoogle:
         self.gone = set()       # calendar ids that are no longer there (404)
         self.rotate = False     # a renewal hands out a new lasting token and ends the old one
         self.scopes = {}        # access or refresh token -> scopes it was signed in with
+        self.client_of = {}     # code, access or refresh token -> the app it belongs to
         self.mails = []         # Gmail: {"id", "labels", "date" (unix), "raw" (bytes)}
         self.queries = []       # Gmail searches Zetlyn sent
         self.drafts = []        # Gmail drafts Zetlyn put in (the JSON it sent)
@@ -70,7 +72,7 @@ class FakeGoogle:
                 fake.requests.append(("GET", u.path))
                 if u.path == "/auth":
                     # The person signs in and allows it at once (or not: login_hint deny@…).
-                    if q.get("client_id") != CLIENT or q.get("code_challenge_method") != "S256":
+                    if q.get("client_id") not in (CLIENT, WRITE_CLIENT) or q.get("code_challenge_method") != "S256":
                         return self.send(400, {"error": "invalid_request"})
                     back = q["redirect_uri"]
                     if q.get("login_hint") == "deny@example.com":
@@ -78,6 +80,7 @@ class FakeGoogle:
                     else:
                         code = secrets.token_urlsafe(12)
                         fake.codes[code] = (q["code_challenge"], back, False)
+                        fake.client_of[code] = q["client_id"]
                         asked = q.get("scope", "").split()
                         # Unticked: the permissions that write are not granted, the rest is.
                         fake.scopes[code] = [x for x in asked if not (fake.untick and (x.endswith("gmail.compose") or x.endswith("calendar.events")))]
@@ -147,42 +150,48 @@ class FakeGoogle:
                     return self.send(200, ev)
                 f = self.form()
                 if u.path == "/token":
-                    if f.get("client_id") != CLIENT:
+                    if f.get("client_id") not in (CLIENT, WRITE_CLIENT):
                         return self.send(401, {"error": "invalid_client"})
                     if f.get("grant_type") == "authorization_code":
                         c = fake.codes.get(f.get("code", ""))
                         proof = base64.urlsafe_b64encode(hashlib.sha256(f.get("code_verifier", "").encode()).digest()).rstrip(b"=").decode()
-                        if not c or c[2] or c[0] != proof or c[1] != f.get("redirect_uri"):
+                        if not c or c[2] or c[0] != proof or c[1] != f.get("redirect_uri") or fake.client_of.get(f.get("code")) != f.get("client_id"):
                             return self.send(400, {"error": "invalid_grant"})
                         fake.codes[f["code"]] = (c[0], c[1], True)
                         r, a = secrets.token_urlsafe(24), secrets.token_urlsafe(16)
                         fake.refresh[r] = False
                         fake.access.add(a)
                         fake.scopes[r] = fake.scopes[a] = fake.scopes.get(f["code"], [])
+                        fake.client_of[r] = fake.client_of[a] = f["client_id"]
                         return self.send(200, {"access_token": a, "expires_in": 3599, "refresh_token": r, "token_type": "Bearer", "scope": " ".join(fake.scopes[a])})
                     if f.get("grant_type") == "refresh_token":
                         r = f.get("refresh_token", "")
-                        if r not in fake.refresh or fake.refresh[r]:
+                        if r not in fake.refresh or fake.refresh[r] or fake.client_of.get(r) != f.get("client_id"):
                             return self.send(400, {"error": "invalid_grant"})
                         a = secrets.token_urlsafe(16)
                         fake.access.add(a)
                         fake.scopes[a] = fake.scopes.get(r, [])
+                        fake.client_of[a] = fake.client_of.get(r)
                         out = {"access_token": a, "expires_in": 3599, "token_type": "Bearer"}
                         if fake.rotate:
                             fake.refresh[r] = True
                             out["refresh_token"] = secrets.token_urlsafe(24)
                             fake.refresh[out["refresh_token"]] = False
                             fake.scopes[out["refresh_token"]] = fake.scopes.get(r, [])
+                            fake.client_of[out["refresh_token"]] = fake.client_of.get(r)
                         return self.send(200, out)
                     return self.send(400, {"error": "unsupported_grant_type"})
                 if u.path == "/revoke":
                     t = f.get("token", "")
                     if t in fake.refresh:
-                        # As Google does: the account's whole access to the app ends (one account here).
+                        # As Google does: the account's whole access to that app ends (one account here),
+                        # the other app's stays.
+                        app = fake.client_of.get(t)
                         for x in fake.refresh:
-                            fake.refresh[x] = True
+                            if fake.client_of.get(x) == app:
+                                fake.refresh[x] = True
                         fake.revoked.append(t)
-                        fake.access.clear()
+                        fake.access = {a for a in fake.access if fake.client_of.get(a) != app}
                         return self.send(200, {})
                     return self.send(400, {"error": "invalid_token"})
                 self.send(404, {"error": "not_found"})

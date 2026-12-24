@@ -13,7 +13,7 @@ removing the connection withdraws the access at Google; Gmail read only, then re
 import base64, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fakegoogle import FakeGoogle, ACCOUNT, CLIENT  # noqa: E402
+from fakegoogle import FakeGoogle, ACCOUNT, CLIENT, WRITE_CLIENT  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 BIN = os.path.join(ROOT, "target", "release", "zetlyn")
@@ -69,8 +69,9 @@ if not os.access(BIN, os.X_OK):
     sys.exit("build first: cargo build --release")
 g = FakeGoogle(7343).start()
 here = tempfile.mkdtemp(prefix="zetlyn-oauth-e2e-")
-env = {**os.environ, "ZETLYN_PORT": str(PORT), "ZETLYN_KERNEL_UI": "7353", "ZETLYN_GOOGLE_CLIENT_ID": CLIENT,
-       "ZETLYN_GOOGLE_CLIENT_SECRET": "made-up-secret", "ZETLYN_OAUTH_GOOGLE_BASE": g.base}
+env = {**os.environ, "ZETLYN_PORT": str(PORT), "ZETLYN_KERNEL_UI": "7353", "ZETLYN_GOOGLE_READONLY_CLIENT_ID": CLIENT,
+       "ZETLYN_GOOGLE_READONLY_CLIENT_SECRET": "made-up-secret", "ZETLYN_GOOGLE_READWRITE_CLIENT_ID": WRITE_CLIENT,
+       "ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET": "made-up-write-secret", "ZETLYN_OAUTH_GOOGLE_BASE": g.base}
 inst = subprocess.Popen([BIN], cwd=here, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 checks = []
 
@@ -294,7 +295,10 @@ try:
     refused = call("POST", "/api/google/draft", reply)
     check("a read-only Gmail connection writes no draft", refused.get("error") == 403 and "only reads" in refused.get("text", "") and not g.drafts, refused)
     w = call("POST", "/api/oauth/start", {"provider": "google", "purpose": "mail", "level": "write"})
-    wq = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(w.get("url", "")).query)).get("scope", "").split()
+    wqs = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(w.get("url", "")).query))
+    wq = wqs.get("scope", "").split()
+    check("two apps at Google: reading signs in with the read app, reading and writing with the other",
+          mq.get("client_id") == CLIENT and wqs.get("client_id") == WRITE_CLIENT, (mq.get("client_id"), wqs.get("client_id")))
     check("read and write asks for drafts (gmail.compose), never gmail.modify or the whole mailbox",
           "https://www.googleapis.com/auth/gmail.compose" in wq and "https://www.googleapis.com/auth/gmail.readonly" in wq and not any(x.endswith("gmail.modify") or "mail.google.com" in x for x in wq), wq)
     check("writing is not switched on without signing in for it", call("POST", "/api/connections/" + gid, {**gm, "access": "write"}).get("error") == 400)
@@ -311,11 +315,17 @@ try:
           and g.drafts[-1]["message"].get("threadId") == "t-g2" and sum(1 for r in g.requests if r == ("POST", "/gmail/v1/users/me/drafts")) == n_drafts_req + 1, (made_draft, head, g.drafts[-1:]))
     pg = call("GET", "/api/connections/" + gid + "/activity")
     check("its page says it may write and logs the draft", any("put a reply draft into your Gmail drafts (not sent)" in e["what"] for e in pg["log"]["entries"]) and any("read and write" in h for h in pg["holds"]), pg["holds"])
+    keeper = call("POST", "/api/connections/new", {**conn, "name": "Keeper", "sign_in": sign_in()}).get("id", "")
     n_revoked = len(g.revoked)
     back = call("POST", "/api/connections/" + gid + "/read-only")
     gc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == gid), {})
     check("back to read only: the access is withdrawn at Google, no draft is possible, sign in again to read",
           back.get("ok") and back.get("sign_in") is True and len(g.revoked) == n_revoked + 1 and not gc.get("access") and call("POST", "/api/google/draft", reply).get("error") == 403, (back, gc))
+    g.access.clear()   # the next read needs a fresh access: only the read app's lasting one still works
+    call("POST", "/api/connections/" + keeper, {**conn, "name": "Keeper"})
+    kc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == keeper), {})
+    check("withdrawing the write app's access leaves a reading connection of the same account reading", kc.get("ok") is True and kc.get("google", {}).get("events") is not None, kc)
+    call("POST", "/api/connections/" + keeper + "/remove")
     call("POST", "/api/connections/" + gid + "/remove")
     check("removed means gone", not any(c["id"] == gid for c in call("GET", "/api/connections")["connections"]))
 

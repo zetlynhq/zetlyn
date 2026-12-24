@@ -4,12 +4,17 @@
 //! providers say so), but a public repository is still no place for it: GitHub's secret scanning
 //! blocks it and reports it to the provider.
 //!
-//!     ZETLYN_GOOGLE_CLIENT_ID=….apps.googleusercontent.com
-//!     ZETLYN_GOOGLE_CLIENT_SECRET=GOCSPX-…
+//!     ZETLYN_GOOGLE_READONLY_CLIENT_ID=….apps.googleusercontent.com
+//!     ZETLYN_GOOGLE_READONLY_CLIENT_SECRET=GOCSPX-…
+//!     ZETLYN_GOOGLE_READWRITE_CLIENT_ID=….apps.googleusercontent.com
+//!     ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET=GOCSPX-…
+//!
+//! Two apps at Google (2026-12-24, founder): one that only reads, one that reads and writes
+//! (drafts, appointments); without the second, "read and write" is not offered.
 
 fn main() {
     const FILE: &str = "oauth-clients.local.env";
-    const KEYS: [&str; 2] = ["ZETLYN_GOOGLE_CLIENT_ID", "ZETLYN_GOOGLE_CLIENT_SECRET"];
+    const KEYS: [&str; 4] = ["ZETLYN_GOOGLE_READONLY_CLIENT_ID", "ZETLYN_GOOGLE_READONLY_CLIENT_SECRET", "ZETLYN_GOOGLE_READWRITE_CLIENT_ID", "ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET"];
     println!("cargo:rerun-if-changed={FILE}");
     for k in KEYS {
         println!("cargo:rerun-if-env-changed={k}");

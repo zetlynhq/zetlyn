@@ -991,7 +991,13 @@ to calendar** (a short form: one of the calendars you picked, title, day, time o
 place) on dated things in Your world and on mail results. Zetlyn has no function that deletes or
 changes a mail or an appointment. **Back to read only** stops writing at once and withdraws the
 access at Google (unless another connection reads the same account), then you sign in again, read
-only. Sending from Zetlyn comes later as a step of its own. Tested against the fake Google (writes
+only. **Two apps at Google** (founder: "zwei Google OAuth clients, nicht eines"): `google-readonly`
+(`ZETLYN_GOOGLE_READONLY_CLIENT_ID`, `…_SECRET`) signs in every connection that reads and is never
+asked for a scope that writes; `google-readwrite` (`ZETLYN_GOOGLE_READWRITE_CLIENT_ID`, `…_SECRET`)
+signs in only connections you allow to write. Google withdraws an access per app, so back to read
+only never ends a reading connection of the same account. Built without the second app, "read and
+write" is not offered. An access kept before (provider `google`) counts as `google-readonly`.
+Sending from Zetlyn comes later as a step of its own. Tested against the fake Google (writes
 refused without the level, never into a calendar you did not pick, nothing sent, changed or
 deleted) and clicked through in the browser.
 
@@ -1038,7 +1044,7 @@ briefing and answers like the Calendar app's. A withdrawn access shows on the co
 again"); Remove withdraws it at Google too. Zetlyn's Google app is built in, never in
 the code (a public repository: GitHub's secret scanning blocks a Google client secret and reports
 it to Google): `build.rs` takes it from `oauth-clients.local.env` (git ignores it) or, for a
-release, from the GitHub secrets `ZETLYN_GOOGLE_CLIENT_ID` and `ZETLYN_GOOGLE_CLIENT_SECRET` (to be filled in: a Google Cloud project "Zetlyn", client type Desktop
+release, from the GitHub secrets `ZETLYN_GOOGLE_READONLY_CLIENT_ID` and `ZETLYN_GOOGLE_READONLY_CLIENT_SECRET` (renamed 2026-12-24; the app that reads and writes: `ZETLYN_GOOGLE_READWRITE_CLIENT_ID`, `…_SECRET`) (to be filled in: a Google Cloud project "Zetlyn", client type Desktop
 app, "In production" so access does not end after 7 days; verification by Google before others use
 it). Tests: `tests/oauth-e2e.py` against `tests/fakegoogle.py`. The area sits on the connection; Areas only lists them. Calendar connections are read
 when needed (briefing, answers): no cycle, as nothing watches calendar changes yet. Settings tabs:

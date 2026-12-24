@@ -33,8 +33,10 @@ use sha2::{Digest, Sha256};
 /// Zetlyn's apps as built in (`build.rs`): client id and secret per provider.
 fn built_in(provider: &str, key: &str) -> Option<&'static str> {
     match (provider, key) {
-        ("google", "CLIENT_ID") => option_env!("ZETLYN_GOOGLE_CLIENT_ID"),
-        ("google", "CLIENT_SECRET") => option_env!("ZETLYN_GOOGLE_CLIENT_SECRET"),
+        ("google-readonly", "CLIENT_ID") => option_env!("ZETLYN_GOOGLE_READONLY_CLIENT_ID"),
+        ("google-readonly", "CLIENT_SECRET") => option_env!("ZETLYN_GOOGLE_READONLY_CLIENT_SECRET"),
+        ("google-readwrite", "CLIENT_ID") => option_env!("ZETLYN_GOOGLE_READWRITE_CLIENT_ID"),
+        ("google-readwrite", "CLIENT_SECRET") => option_env!("ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET"),
         _ => None,
     }
 }
@@ -82,24 +84,62 @@ fn write_scope(purpose: &str) -> &'static str {
 }
 
 /// What a sign-in is for (`calendar` or `mail`) and how far it reaches (`read` or `write`): its scopes.
+/// The read app never asks for a scope that writes; the write app only for the write level.
 pub fn scopes(provider: &str, purpose: &str, level: &str) -> Option<&'static [&'static str]> {
     match (provider, purpose, level) {
-        ("google", "calendar", "read") => Some(GOOGLE_SCOPES),
-        ("google", "mail", "read") => Some(GOOGLE_MAIL_SCOPES),
-        ("google", "calendar", "write") => Some(GOOGLE_CALENDAR_WRITE_SCOPES),
-        ("google", "mail", "write") => Some(GOOGLE_MAIL_WRITE_SCOPES),
+        ("google-readonly", "calendar", "read") => Some(GOOGLE_SCOPES),
+        ("google-readonly", "mail", "read") => Some(GOOGLE_MAIL_SCOPES),
+        ("google-readwrite", "calendar", "write") => Some(GOOGLE_CALENDAR_WRITE_SCOPES),
+        ("google-readwrite", "mail", "write") => Some(GOOGLE_MAIL_WRITE_SCOPES),
         _ => None,
     }
 }
 
+/// Which of Zetlyn's apps at a provider signs in for a level: for Google, `google-readonly` reads,
+/// `google-readwrite` reads and writes.
+pub fn app_for(provider: &str, level: &str) -> String {
+    match (provider, level) {
+        ("google" | "google-readonly" | "google-readwrite", "write") => "google-readwrite".into(),
+        ("google" | "google-readonly" | "google-readwrite", _) => "google-readonly".into(),
+        (p, _) => p.into(),
+    }
+}
+
+/// Whether Zetlyn was built with its app that may write (else "read and write" is not offered).
+pub fn can_write(family: &str) -> bool {
+    provider(&app_for(family, "write")).is_some_and(|p| !p.client_id.is_empty())
+}
+
 pub fn provider(id: &str) -> Option<Provider> {
-    let env = |k: &str| std::env::var(format!("ZETLYN_{}_{k}", id.to_uppercase())).ok().filter(|v| !v.is_empty());
+    // Zetlyn's two apps at Google (2026-12-24, founder): `google-readonly` reads
+    // (ZETLYN_GOOGLE_READONLY_…), `google-readwrite` reads and writes (ZETLYN_GOOGLE_READWRITE_…),
+    // both at Google's own addresses.
+    let id = match id {
+        "google" => "google-readonly",
+        other => other,
+    };
+    let prefix = id.replace('-', "_").to_uppercase();
+    let env = |k: &str| std::env::var(format!("ZETLYN_{prefix}_{k}")).ok().filter(|v| !v.is_empty());
     let client = |k: &str| env(&k.to_uppercase()).or_else(|| built_in(id, &k.to_uppercase()).map(String::from)).unwrap_or_default();
-    let base = std::env::var(format!("ZETLYN_OAUTH_{}_BASE", id.to_uppercase())).ok().map(|b| b.trim_end_matches('/').to_string());
+    let place = if id.starts_with("google-") { "google" } else { id };
+    let base = std::env::var(format!("ZETLYN_OAUTH_{}_BASE", place.to_uppercase())).ok().map(|b| b.trim_end_matches('/').to_string());
     let at = |real: &str, path: &str| base.as_ref().map_or_else(|| real.to_string(), |b| format!("{b}{path}"));
     match id {
-        "google" => Some(Provider {
-            id: "google",
+        "google-readonly" => Some(Provider {
+            id: "google-readonly",
+            name: "Google",
+            auth: at("https://accounts.google.com/o/oauth2/v2/auth", "/auth"),
+            token: at("https://oauth2.googleapis.com/token", "/token"),
+            revoke: at("https://oauth2.googleapis.com/revoke", "/revoke"),
+            userinfo: at("https://openidconnect.googleapis.com/v1/userinfo", "/userinfo"),
+            client_id: client("client_id"),
+            client_secret: client("client_secret"),
+        }),
+        // The app that may write (2026-12-24, founder: two apps, not one): asked only for connections
+        // you allow to read and write. At Google an access is withdrawn per app, so going back to read
+        // only never ends a reading connection of the same account.
+        "google-readwrite" => Some(Provider {
+            id: "google-readwrite",
             name: "Google",
             auth: at("https://accounts.google.com/o/oauth2/v2/auth", "/auth"),
             token: at("https://oauth2.googleapis.com/token", "/token"),
@@ -190,10 +230,15 @@ fn prune(m: &mut HashMap<String, SignIn>, t: i64) {
 /// Starts a sign-in: its id (for the page to ask after it) and the provider's address to open.
 /// `hint`: the account to sign in again with, if known.
 pub fn start(provider_id: &str, purpose: &str, level: &str, hint: Option<&str>) -> Result<(String, String), String> {
-    let p = provider(provider_id).ok_or("no such provider")?;
-    let scopes = scopes(provider_id, purpose, level).ok_or("a sign-in is for calendars or mail, to read or to read and write")?;
+    let app = app_for(provider_id, level);
+    let p = provider(&app).ok_or("no such provider")?;
+    let scopes = scopes(&app, purpose, level).ok_or("a sign-in is for calendars or mail, to read or to read and write")?;
     if p.client_id.is_empty() {
-        return Err(format!("Zetlyn has no {} app yet: it was built without its client id (oauth-clients.local.env).", p.name));
+        return Err(if level == "write" {
+            format!("Zetlyn has no {} app for reading and writing yet: it was built without it (oauth-clients.local.env). Reading works.", p.name)
+        } else {
+            format!("Zetlyn has no {} app yet: it was built without its client id (oauth-clients.local.env).", p.name)
+        });
     }
     let (id, state, verifier) = (random(12), random(24), random(32));
     let mut url = reqwest::Url::parse(&p.auth).map_err(|e| e.to_string())?;
@@ -378,7 +423,12 @@ pub fn level(connection: &str) -> Option<String> {
 }
 
 fn kept(connection: &str) -> Option<Kept> {
-    serde_json::from_str(&crate::secrets::get(connection)?).ok()
+    let mut k: Kept = serde_json::from_str(&crate::secrets::get(connection)?).ok()?;
+    // Kept before the two apps (0.0.3): `google` was the app that reads.
+    if k.provider == "google" {
+        k.provider = "google-readonly".into();
+    }
+    Some(k)
 }
 
 /// Whether a connection holds an account's access, and which account.
@@ -482,7 +532,8 @@ mod tests {
     fn a_sign_in_asks_for_reading_only_and_counts_once() {
         // SAFETY: tests in this module alone set these.
         unsafe {
-            std::env::set_var("ZETLYN_GOOGLE_CLIENT_ID", "test-client");
+            std::env::set_var("ZETLYN_GOOGLE_READONLY_CLIENT_ID", "test-client");
+            std::env::set_var("ZETLYN_GOOGLE_READWRITE_CLIENT_ID", "test-write-client");
             std::env::set_var("ZETLYN_OAUTH_GOOGLE_BASE", "http://127.0.0.1:9/fake");
         }
         let (id, url) = start("google", "calendar", "read", Some("me@example.com")).unwrap();
@@ -507,6 +558,16 @@ mod tests {
         assert!(start("nobody", "calendar", "read", None).is_err());
         assert!(start("google", "contacts", "read", None).is_err(), "only calendars or mail");
         assert!(start("google", "mail", "delete", None).is_err(), "only read or write");
+        // Two apps: reading signs in with the read app, reading and writing with the other; the read
+        // app is never asked for a scope that writes.
+        let client_of = |level: &str| -> String {
+            let (_, url) = start("google", "mail", level, None).unwrap();
+            reqwest::Url::parse(&url).unwrap().query_pairs().find(|(k, _)| k == "client_id").unwrap().1.into_owned()
+        };
+        assert_eq!((client_of("read"), client_of("write")), ("test-client".to_string(), "test-write-client".to_string()));
+        assert!(scopes("google-readonly", "mail", "write").is_none() && scopes("google-readonly", "calendar", "write").is_none());
+        assert!(scopes("google-readwrite", "mail", "read").is_none(), "the write app is only for writing connections");
+        assert_eq!((app_for("google", "read"), app_for("google", "write")), ("google-readonly".to_string(), "google-readwrite".to_string()));
         let scope_of = |purpose: &str, level: &str| -> Vec<String> {
             let (_, url) = start("google", purpose, level, None).unwrap();
             let q: HashMap<String, String> = reqwest::Url::parse(&url).unwrap().query_pairs().into_owned().collect();

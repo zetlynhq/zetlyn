@@ -1014,7 +1014,7 @@ async fn connections(State(z): State<Zetlyn>) -> ApiResult {
             c["google"] = json!({ "account": crate::oauth::account(&id), "events": events, "read_at": at, "level": crate::oauth::level(&id) });
         }
     }
-    Ok(Json(json!({ "types": TYPES, "mail_every": MAIL_EVERY, "connections": v })))
+    Ok(Json(json!({ "types": TYPES, "mail_every": MAIL_EVERY, "connections": v, "google_write": crate::oauth::can_write("google") })))
 }
 
 async fn check(State(z): State<Zetlyn>) -> ApiResult {

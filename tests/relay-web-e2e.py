@@ -77,7 +77,8 @@ procs = [
 browser = lambda *a: json.loads(subprocess.run(["node", driver, *a], capture_output=True, text=True, timeout=120).stdout.strip().splitlines()[-1])
 res = {}
 try:
-    assert up(SRV) and up(A), "did not start"
+    # Chrome too: its debugging port can take several seconds (Chrome 159).
+    assert up(SRV) and up(A) and up("http://127.0.0.1:9334/json/version"), "did not start"
     time.sleep(2)
     call(A, "POST", "/api/agents/name", {"name": "Alex Example"})
     pid = call(A, "POST", "/api/portraits/new", {"name": "Alex Example", "handle": "alex-example", "audience": "public", "intro": "Ask me about talks.", "server": SRV, "released": [], "at": 0})["id"]

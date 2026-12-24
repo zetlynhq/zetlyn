@@ -536,6 +536,8 @@ header{transition:opacity .5s}
 .fr-tabs button{min-height:44px;padding:10px 18px;border:1px solid transparent;border-bottom:0;background:transparent;color:var(--ink-2);font-size:15px;margin-bottom:-1px;cursor:pointer}
 .fr-tabs button.on{border-color:var(--ink);background:var(--card);color:var(--ink);font-weight:650}
 .fr-tabs button.cl.on{color:var(--signal)}
+.cn-tabs{margin:18px 0 18px}.cn-tabs button{display:inline-flex;align-items:center;gap:8px;font-size:16px;padding:10px 20px}
+.cn-tabs .n{font-size:12px;font-weight:600;min-width:20px;padding:1px 7px;border-radius:10px;background:var(--line);color:var(--ink-2);text-align:center}.cn-tabs button.on .n{background:var(--ink);color:var(--card)}
 .fr-mstate button:not(.quiet){color:var(--paper)}
 .fr-tabbody{padding-top:6px}.fr-tabintro{margin:10px 0 4px;font-size:14px}
 .fr-crow2{align-items:flex-start}
@@ -4241,8 +4243,8 @@ async function connList() {
     agents: () => agents || '<p class="k">Other people’s agents cannot be shown right now.</p>',
     other: () => `<p class="k" style="margin:0 0 10px">Set per mandate: the folders a mandate starts from and the feeds or pages it reads.</p><div class="ar-grid">${other}</div>`,
   }[tab]();
-  $('connlist').innerHTML = `<div class="tabs" role="tablist" aria-label="Kinds of connection" style="margin-bottom:16px">${tabs.map(([k, l, c]) =>
-    `<button role="tab" type="button" data-conntab="${k}" aria-selected="${k === tab}">${esc(l)}${c === null ? '' : ` · ${c}`}</button>`).join('')}</div><div role="tabpanel">${body}</div>`;
+  $('connlist').innerHTML = `<div class="fr-tabs cn-tabs" role="tablist" aria-label="Kinds of connection">${tabs.map(([k, l, c]) =>
+    `<button role="tab" type="button" data-conntab="${k}" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}">${esc(l)}${c === null ? '' : `<span class="n">${c}</span>`}</button>`).join('')}</div><div role="tabpanel">${body}</div>`;
   $('connlist').querySelectorAll('[data-conntab]').forEach(b => b.onclick = () => go('/settings/connections' + (b.dataset.conntab === 'mail' ? '' : '?tab=' + b.dataset.conntab), true));
 }
 /// The Connections page on the tab of a kind (mail, calendar, agents).

@@ -4214,9 +4214,9 @@ async function connList() {
       <div class="cn-foot"><span class="tl-state"><span class="dot ${!c.on ? '' : bad ? 'you' : 'ok'}"></span>${!c.on ? 'off: reads nothing' : bad ? 'cannot read: open it' : 'on: reads'}</span>
         <button class="small quiet" type="button" data-connon="${esc(c.id)}" data-on="${c.on ? '0' : '1'}">${c.on ? 'Switch off' : 'Switch on'}</button></div></section>`;
   };
-  const group = (kind, title, add, what) => {
+  const group = (kind, add, what) => {
     const cs = d.connections.filter(c => c.kind === kind);
-    return `<h3 class="tl-h">${esc(title)} <span class="k" style="font-weight:400">· ${cs.length}</span></h3><div class="ar-grid">${cs.map(card).join('')}
+    return `<div class="ar-grid">${cs.map(card).join('')}
       <button class="ar-add" type="button" data-go="/settings/connections/new/${kind}"><b>+ ${esc(add)}</b><span>${esc(what)}</span></button></div>`;
   };
   const tool = id => tools.find(t => t.id === id);
@@ -4226,14 +4226,27 @@ async function connList() {
   let ag = null;
   try { ag = await get('/api/agents'); } catch {}
   const live = ag ? ag.contacts.filter(c => !c.revoked).length : 0;
-  const agents = ag ? `<h3 class="tl-h">Other people’s agents</h3><div class="ar-grid">
+  const agents = ag ? `<div class="ar-grid">
       <a class="ab-card pt-card" href="/settings/agent" data-go="/settings/agent"><div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${CONN_ICON.agents}</svg><div><b class="ar-name">${live} connected</b><span class="k">your agent: ${esc(ag.me.name)}</span></div><span class="chev" aria-hidden="true">›</span></div>
         <p class="cn-fact">Who may ask your agent what, its rules and its history are under Your agent.</p></a>
       <button class="ar-add" type="button" data-go="/settings/agents/new"><b>+ Connect an agent</b><span>A friend’s or a company’s agent: you check its key, then decide per purpose what it may ask.</span></button></div>` : '';
-  $('connlist').innerHTML = group('mail', 'Mail', 'Add a mail connection', 'The Mail app on this Mac, or an account through IMAP with an app password. Read only.')
-    + group('calendar', 'Calendar', 'Add a calendar', 'The Calendar app on this Mac, your Google account, or a calendar’s secret link. Read only.')
-    + (other ? `<h3 class="tl-h">Also reads</h3><div class="ar-grid">${other}</div>` : '') + agents;
+  // One tab per kind (2026-12-24, founder): Mail, Calendar, other people's agents, what else Zetlyn reads.
+  const n = k => d.connections.filter(c => c.kind === k).length;
+  const tabs = [['mail', 'Mail', n('mail')], ['calendar', 'Calendar', n('calendar')], ['agents', 'Other people’s agents', ag ? live : null], ['other', 'Also reads', null]];
+  const want = new URLSearchParams(location.search).get('tab');
+  const tab = tabs.some(([k]) => k === want) ? want : 'mail';
+  const body = {
+    mail: () => group('mail', 'Add a mail connection', 'The Mail app on this Mac, or an account through IMAP with an app password. Read only.'),
+    calendar: () => group('calendar', 'Add a calendar', 'The Calendar app on this Mac, your Google account, or a calendar’s secret link. Read only.'),
+    agents: () => agents || '<p class="k">Other people’s agents cannot be shown right now.</p>',
+    other: () => `<p class="k" style="margin:0 0 10px">Set per mandate: the folders a mandate starts from and the feeds or pages it reads.</p><div class="ar-grid">${other}</div>`,
+  }[tab]();
+  $('connlist').innerHTML = `<div class="tabs" role="tablist" aria-label="Kinds of connection" style="margin-bottom:16px">${tabs.map(([k, l, c]) =>
+    `<button role="tab" type="button" data-conntab="${k}" aria-selected="${k === tab}">${esc(l)}${c === null ? '' : ` · ${c}`}</button>`).join('')}</div><div role="tabpanel">${body}</div>`;
+  $('connlist').querySelectorAll('[data-conntab]').forEach(b => b.onclick = () => go('/settings/connections' + (b.dataset.conntab === 'mail' ? '' : '?tab=' + b.dataset.conntab), true));
 }
+/// The Connections page on the tab of a kind (mail, calendar, agents).
+const connTab = kind => '/settings/connections' + (kind && kind !== 'mail' ? '?tab=' + kind : '');
 document.addEventListener('click', async e => {
   const on = e.target.closest('[data-connon]');
   if (on) {
@@ -4270,7 +4283,7 @@ async function connPage(id, kind, opt = {}) {
   const c = old ? clone(old) : {kind, type: avail.length === 1 ? avail[0].type : '', name: '', area: 'default', on: true, every_minutes: 5, look_back_months: 0, mailboxes: 'all', accounts: [], calendars: [], server: null};
   CONN = {id, old, c, kind, types, every: d.mail_every, others: d.connections.filter(x => x.kind === kind && x.id !== id), box, done: opt.done, inline: !!opt.box,
     src: null, secret: '', tried: old && (old.type === 'imap' || old.type === 'ics') ? 'kept' : '', open: {acc: !!old && old.accounts.length > 1}, named: !!old};
-  if (!opt.box) crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label: old ? old.name : 'New ' + kind + ' connection', go:''}], 'a new mandate');
+  if (!opt.box) crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go: connTab(kind)}, {label: old ? old.name : 'New ' + kind + ' connection', go:''}], 'a new mandate');
   box.onchange = connChange; box.onclick = connClick;
   box.oninput = e => { if (e.target.id === 'cname') CONN.named = true; };
   box.onfocusout = connBlur;
@@ -4396,7 +4409,7 @@ async function connDraw() {
     if (!CONN.src || CONN.src.type !== c.type) { box.querySelector('.cw-wait') || box.insertAdjacentHTML('beforeend', '<p class="k cw-wait">Looking…</p>'); await connSource(); }
   }
   const accTitle = kind === 'mail' ? (c.type === 'imap' ? 'Mail account' : 'Which account') : (c.type === 'ics' ? 'The calendar link' : 'Which calendars');
-  const acts = `<p class="acts" style="margin-top:18px"><button type="button" id="csave" ${old || connAccDone() ? '' : 'disabled'}>${old ? 'Save' : 'Add connection'}</button>${CONN.inline ? '' : '<button class="quiet" type="button" data-go="/settings/connections">Cancel</button>'}${old ? '<span style="flex:1"></span><button class="quiet" type="button" id="cremove">Remove</button>' : ''}<span class="err" id="cmsg"></span></p>`;
+  const acts = `<p class="acts" style="margin-top:18px"><button type="button" id="csave" ${old || connAccDone() ? '' : 'disabled'}>${old ? 'Save' : 'Add connection'}</button>${CONN.inline ? '' : `<button class="quiet" type="button" data-go="${connTab(kind)}">Cancel</button>`}${old ? '<span style="flex:1"></span><button class="quiet" type="button" id="cremove">Remove</button>' : ''}<span class="err" id="cmsg"></span></p>`;
   let html;
   if (old) {
     const part = (title, right, body) => `<section class="ab-card cw-part"><div class="cw-ph"><h3>${title}</h3>${right || ''}</div>${body}</section>`;
@@ -4561,7 +4574,7 @@ async function connClick(e) {
   if (t.id === 'cgsign') { connRead(); return connGoogle(); }
   if (t.id === 'cremove') {
     if (!confirm(`Remove “${old.name}”? It reads nothing more; mandates that name it read from their area's other connections.${old.type === 'google-calendar' ? ' Zetlyn\'s access to your Google account is withdrawn too.' : ''}`)) return;
-    try { const r = await post('/api/connections/' + encodeURIComponent(id) + '/remove'); say(r.note ? 'Removed. ' + r.note : 'Removed.'); go('/settings/connections'); } catch (err) { $('cmsg').textContent = err.message; }
+    try { const r = await post('/api/connections/' + encodeURIComponent(id) + '/remove'); say(r.note ? 'Removed. ' + r.note : 'Removed.'); go(connTab(CONN.kind)); } catch (err) { $('cmsg').textContent = err.message; }
     return;
   }
   if (t.id === 'csave') return connSave();
@@ -4580,7 +4593,7 @@ async function connSave() {
     CONN.secret = '';
     say(id ? 'Saved.' : `Added: ${c.name}.`);
     if (CONN.done) return CONN.done(r);
-    go('/settings/connections');
+    go(connTab(CONN.kind));
   } catch (err) { $('cmsg').textContent = err.message; $('csave').disabled = false; }
 }
 
@@ -4756,7 +4769,7 @@ async function myAgent() {
 const LEVEL_LABEL = {no: 'Not shared', ask: 'Ask me each time', alone: 'Answer alone (my standing consent)'};
 async function agentConnect() {
   const box = $('conndetail');
-  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label:'Connect an agent', go:''}], 'a new mandate');
+  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go: connTab('agents')}, {label:'Connect an agent', go:''}], 'a new mandate');
   let persons = [];
   try { await loadWorld(); persons = WORLD.things.filter(t => t.kind === 'person'); } catch {}
   let mine = 'Zetlyn';
@@ -4789,8 +4802,8 @@ async function agentPage(id) {
   let d;
   try { d = await get('/api/agents'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const c = d.contacts.find(x => x.id === id);
-  if (!c) { box.innerHTML = '<p>No such agent. <a href="/settings/connections" data-go="/settings/connections">Connections</a></p>'; return; }
-  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label:c.name, go:''}], 'a new mandate');
+  if (!c) { box.innerHTML = '<p>No such agent. <a href="/settings/connections?tab=agents" data-go="/settings/connections?tab=agents">Connections</a></p>'; return; }
+  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go: connTab('agents')}, {label:c.name, go:''}], 'a new mandate');
   let person = null;
   try { await loadWorld(); person = WORLD.things.find(t => t.id === c.person); } catch {}
   const mine = d.exchanges.filter(x => x.contact === id);
@@ -5010,7 +5023,7 @@ async function toolDetail(id) {
       ? `<div class="box" style="max-width:none;margin-top:12px"><b>Its access is off.</b> <span class="k">Nothing of it runs: mandates that need it stop at that step and show it under Problems.</span><p class="acts" style="margin:8px 0 0"><button class="small" data-toolon="${esc(id)}">Allow access again</button></p></div>`
       : `<div class="box" style="max-width:none;margin-top:12px"><b>Take its access away</b> <span class="k">at once: Zetlyn checks this before every access. Mandates that need it stop at that step until you allow it again; nothing is lost.</span><p class="acts" style="margin:8px 0 0"><button class="small" data-tooloff="${esc(id)}">Take access away</button></p></div>`)
     : '';
-  const extra = id === 'mail' || id === 'calendar' ? `<p class="acts"><button class="small quiet" data-go="/settings/connections">${id === 'mail' ? 'Mail' : 'Calendar'} connections</button>${id === 'mail' ? '<button class="small quiet" data-connect="macos-mail">Check that Zetlyn may read Mail</button>' : ''}</p>` : '';
+  const extra = id === 'mail' || id === 'calendar' ? `<p class="acts"><button class="small quiet" data-go="${connTab(id)}">${id === 'mail' ? 'Mail' : 'Calendar'} connections</button>${id === 'mail' ? '<button class="small quiet" data-connect="macos-mail">Check that Zetlyn may read Mail</button>' : ''}</p>` : '';
   const uses = t.uses.length ? `<table><thead><tr><th>Who</th><th>Area</th><th>When</th><th>Next</th></tr></thead><tbody>${t.uses.map(u => `<tr><td>${u.mandate ? `<a href="/mandates/${esc(u.mandate)}" data-go="/mandates/${esc(u.mandate)}">${esc(u.name)}</a>` : esc(u.name)}${u.paused ? ' <span class="k">(paused)</span>' : ''}</td><td class="k">${esc(u.area)}</td><td class="k">${esc(u.when)}</td><td>${t.off ? '<span class="k">off</span>' : u.next ? esc(at(u.next)) : '<span class="k">when it happens</span>'}</td></tr>`).join('')}</tbody></table>` : '<p class="k">No mandate uses it yet.</p>';
   const names = {};
   try { Object.entries((await get('/api/overview')).mandates || {}).forEach(([k, m]) => names[k] = m.name); } catch {}

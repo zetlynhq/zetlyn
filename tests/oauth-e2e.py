@@ -10,7 +10,7 @@ the account; a state counts once and a made-up one is refused; saying no at Goog
 words; the lasting token is never in the folder in plain; a Google account's calendars become a
 connection whose appointments Zetlyn knows; an ended access is renewed, a withdrawn one is said;
 removing the connection withdraws the access at Google; only signing in and reading reach Google."""
-import json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import base64, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakegoogle import FakeGoogle, ACCOUNT, CLIENT  # noqa: E402
@@ -27,6 +27,34 @@ def call(m, p, b=None):
         return json.loads(urllib.request.urlopen(r, timeout=60).read() or b"null")
     except urllib.error.HTTPError as e:
         return {"error": e.code, "text": e.read().decode()[:300]}
+
+
+def make_pdf():
+    text = "BT /F1 12 Tf 50 750 Td (Rechnung Nr. 4712 - Musterladen GmbH) Tj 0 -20 Td (Gesamtbetrag: 42,00 EUR) Tj ET"
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            "<< /Length %d >>\nstream\n%s\nendstream" % (len(text), text), "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offs = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += ("%d 0 obj\n%s\nendobj\n" % (i, o)).encode()
+    x = len(out)
+    out += ("xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)).encode() + b"".join(("%010d 00000 n \n" % o).encode() for o in offs)
+    return out + ("trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, x)).encode()
+
+
+def a_mail(n, frm, subj, pdf, when):
+    """A made-up message as Gmail's raw gives it."""
+    m = "From: Sender <%s>\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <g%d@fake>\r\nMIME-Version: 1.0\r\n" % (
+        frm, ACCOUNT, subj, time.strftime("%a, %d %b %Y %H:%M:%S +0000", time.gmtime(when)), n)
+    if pdf:
+        p = base64.b64encode(make_pdf()).decode()
+        m += ('Content-Type: multipart/mixed; boundary="b"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nYour invoice is attached.\r\n'
+              '--b\r\nContent-Type: application/pdf; name="invoice-%d.pdf"\r\nContent-Disposition: attachment; filename="invoice-%d.pdf"\r\n'
+              'Content-Transfer-Encoding: base64\r\n\r\n%s\r\n--b--\r\n') % (n, n, p)
+    else:
+        m += "Content-Type: text/plain\r\n\r\nHello, just a note.\r\n"
+    return m.encode()
 
 
 def browser(url):
@@ -202,8 +230,62 @@ try:
     call("POST", "/api/connections/" + b + "/remove")
     check("removing the last one withdraws the access at Google", len(g.revoked) == n_revoked + 1, g.revoked)
 
-    allowed = {("GET", "/auth"), ("POST", "/token"), ("GET", "/userinfo"), ("POST", "/revoke"), ("GET", "/calendar/v3/users/me/calendarList")}
-    check("only signing in and reading reached Google", all(r in allowed or (r[0] == "GET" and r[1].startswith("/calendar/v3/calendars/") and r[1].endswith("/events")) for r in g.requests), g.requests)
+    # Gmail through the Google account (2026-12-24): reading only, its own sign-in.
+    m = call("POST", "/api/oauth/start", {"provider": "google", "purpose": "mail"})
+    mq = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(m.get("url", "")).query))
+    check("signing in for mail asks for reading mail only (gmail.readonly), never the scope that sends and deletes",
+          mq.get("scope", "").split() == ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"], mq.get("scope"))
+    browser(m["url"])
+    t = int(time.time())
+    g.mails = [
+        {"id": "g1", "labels": ["INBOX", "UNREAD"], "date": t - 3600, "raw": a_mail(1, "billing@shop.example", "Made-up invoice 4712", True, t - 3600)},
+        {"id": "g2", "labels": ["INBOX"], "date": t - 1800, "raw": a_mail(2, "anna@example.org", "Made-up hello", False, t - 1800)},
+        {"id": "g3", "labels": ["SENT"], "date": t - 900, "raw": a_mail(3, ACCOUNT, "Made-up sent one", False, t - 900)},
+        {"id": "g4", "labels": ["SPAM"], "date": t - 600, "raw": a_mail(4, "spam@example.net", "Made-up spam", True, t - 600)},
+    ]
+    gm = {"kind": "mail", "type": "gmail", "name": ACCOUNT, "area": "default", "on": True, "every_minutes": 1, "look_back_months": 3, "mailboxes": "all", "accounts": [], "calendars": []}
+    wrong = call("POST", "/api/connections/new", {**gm, "sign_in": sign_in()})
+    check("a sign-in for calendars cannot become a Gmail connection", wrong.get("error") == 400 and "not your mail" in wrong.get("text", ""), wrong)
+    check("without signing in, no Gmail connection", call("POST", "/api/connections/new", gm).get("error") == 400)
+    made = call("POST", "/api/connections/new", {**gm, "sign_in": m["id"]})
+    gid = made.get("id", "")
+    check("the Gmail connection is added", made.get("ok") is True and gid, made)
+    m2 = call("POST", "/api/oauth/start", {"provider": "google", "purpose": "mail"}); browser(m2["url"])
+    twice = call("POST", "/api/connections/new", {**gm, "name": "Twice", "sign_in": m2["id"]})
+    check("one Google account, one Gmail connection", twice.get("error") == 409 and "already read" in twice.get("text", ""), twice)
+    mid = call("POST", "/api/mandates", {"name": "gmail test", "kind": "ongoing", "goal": "Invoices from Gmail", "needs": []})["id"]
+    call("POST", "/api/mandates/%s/flow/set" % mid, {"segments": [
+        {"id": "mail", "input": "mail", "all_mail": True, "weekdays_only": False, "connections": [gid], "blocks": [{"id": "att", "type": "attachments", "settings": {}}]},
+        {"id": "files", "input": "file", "blocks": [{"id": "keep", "type": "keep", "settings": {}}]}]})
+    call("POST", "/api/mandates/%s/run" % mid)
+    for _ in range(60):
+        it = call("GET", "/api/mandates/%s/items" % mid)
+        if isinstance(it, list) and len(it) >= 3 and all(i["status"] not in ("running", "waiting") for i in it):
+            break
+        time.sleep(1)
+    docs = [d.get("name") for d in call("GET", "/api/mandates/%s/documents" % mid)]
+    subjects = sorted(i["data"].get("subject", "") for i in it if i["kind"] == "mail")
+    check("Gmail's invoice PDF becomes a document; sent mail and spam are never read", docs == ["invoice-1.pdf"] and subjects == ["Made-up hello", "Made-up invoice 4712"], (docs, subjects))
+    n_get = sum(1 for r in g.requests if r[1].startswith("/gmail/v1/users/me/messages/"))
+    call("POST", "/api/mandates/%s/run" % mid); time.sleep(4)
+    check("a second look enters nothing twice and fetches nothing again",
+          len(call("GET", "/api/mandates/%s/items" % mid)) == len(it) and sum(1 for r in g.requests if r[1].startswith("/gmail/v1/users/me/messages/")) == n_get, g.requests[-4:])
+    check("every Gmail search leaves out sent, drafts, spam and trash", g.queries and all(all(x in q for x in ("-in:sent", "-in:drafts", "-in:spam", "-in:trash")) for q in g.queries), g.queries)
+    pg = call("GET", "/api/connections/" + gid + "/activity")
+    whats = [e["what"] for e in pg["log"]["entries"]]
+    check("its page logs the sign-in, the mail found and the PDF taken, and counts the requests to Google",
+          any("may read your mail, read only (gmail.readonly)" in w for w in whats) and any("found new mail" in w for w in whats) and any("took a mail's PDFs" in w for w in whats)
+          and pg["live"]["today"]["requests"] >= 3 and "gmail.googleapis.com" in pg["outside"] and any("not encrypted" in w for w in pg["where"]), (whats, pg["live"]))
+    cal_with_mail = call("GET", "/api/google/calendars?connection=" + gid)
+    check("the Gmail access cannot read calendars", cal_with_mail.get("error") == 502, cal_with_mail)
+    mail_tool = next((t for t in call("GET", "/api/tools") if t.get("id") == "mail"), {})
+    check("the mail tool is called Mail and reads from outside with a Google account", mail_tool.get("name") == "Mail" and mail_tool.get("reach") == "outside", mail_tool)
+    n_revoked = len(g.revoked)
+    call("POST", "/api/connections/" + gid + "/remove")
+    check("removing it withdraws the access at Google", len(g.revoked) == n_revoked + 1, g.revoked)
+
+    allowed = {("GET", "/auth"), ("POST", "/token"), ("GET", "/userinfo"), ("POST", "/revoke"), ("GET", "/calendar/v3/users/me/calendarList"), ("GET", "/gmail/v1/users/me/messages")}
+    check("only signing in and reading reached Google", all(r in allowed or (r[0] == "GET" and (r[1].startswith("/calendar/v3/calendars/") and r[1].endswith("/events") or r[1].startswith("/gmail/v1/users/me/messages/"))) for r in g.requests), g.requests)
     check("an unknown provider is refused", call("POST", "/api/oauth/start", {"provider": "nobody"}).get("error") == 400)
 finally:
     os.killpg(inst.pid, 15)

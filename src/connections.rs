@@ -28,7 +28,7 @@ pub struct Type {
     pub available: bool,
 }
 
-pub const TYPES: [Type; 6] = [
+pub const TYPES: [Type; 7] = [
     Type {
         kind: "mail",
         id: MACOS_MAIL,
@@ -41,6 +41,13 @@ pub const TYPES: [Type; 6] = [
         id: IMAP,
         name: "Mail account (IMAP)",
         description: "Reads straight from the mail server with an app password (Gmail, iCloud, Outlook, GMX, web.de, …), read-only: Zetlyn's IMAP client knows no command that changes a mailbox, and never marks mail as read.",
+        available: true,
+    },
+    Type {
+        kind: "mail",
+        id: GMAIL,
+        name: "Google account (Gmail)",
+        description: "Signs in with your Google account in the browser and reads your Gmail, read-only: Google gives Zetlyn only the right to read (gmail.readonly), never to send, change or delete. No password is kept; you can withdraw it at any time.",
         available: true,
     },
     Type {
@@ -77,6 +84,8 @@ pub const MACOS_MAIL: &str = "macos-mail";
 pub const MACOS_CALENDAR: &str = "macos-calendar";
 pub const GOOGLE_CALENDAR: &str = "google-calendar";
 pub const IMAP: &str = "imap";
+/// Gmail through a Google account (2026-12-24, founder): the Gmail API with `gmail.readonly`.
+pub const GMAIL: &str = "gmail";
 pub const ICS: &str = "ics";
 
 /// Where an IMAP connection reads: the server and the login name. Its password is not here but

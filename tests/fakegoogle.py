@@ -3,6 +3,8 @@ Zetlyn is pointed at it with ZETLYN_OAUTH_GOOGLE_BASE. It checks what Google che
 return address, the PKCE proof, one use per code) and records every request, so a test can say
 that Zetlyn only signed in and read. Withdrawing one token ends the account's whole access to
 the app, as at Google; `rotate` makes renewals hand out new lasting tokens, as Microsoft does.
+Each token carries the scopes it was signed in with: calendars answer only a calendar token, Gmail
+(`mails`: made-up messages with labels and a date) only a `gmail.readonly` one.
 
     from fakegoogle import FakeGoogle
     g = FakeGoogle(7343).start()   # g.base, g.requests, g.revoked
@@ -30,6 +32,9 @@ class FakeGoogle:
         self.events = {}        # calendar id -> [event]
         self.gone = set()       # calendar ids that are no longer there (404)
         self.rotate = False     # a renewal hands out a new lasting token and ends the old one
+        self.scopes = {}        # access or refresh token -> scopes it was signed in with
+        self.mails = []         # Gmail: {"id", "labels", "date" (unix), "raw" (bytes)}
+        self.queries = []       # Gmail searches Zetlyn sent
 
     def start(self):
         fake = self
@@ -53,8 +58,9 @@ class FakeGoogle:
                 n = int(self.headers.get("Content-Length") or 0)
                 return {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(n).decode()).items()}
 
-            def bearer_ok(self):
-                return self.headers.get("Authorization", "").removeprefix("Bearer ") in fake.access
+            def bearer_ok(self, scope=None):
+                t = self.headers.get("Authorization", "").removeprefix("Bearer ")
+                return t in fake.access and (scope is None or any(s.endswith(scope) for s in fake.scopes.get(t, [])))
 
             def do_GET(self):
                 u = urllib.parse.urlparse(self.path)
@@ -70,12 +76,36 @@ class FakeGoogle:
                     else:
                         code = secrets.token_urlsafe(12)
                         fake.codes[code] = (q["code_challenge"], back, False)
+                        fake.scopes[code] = q.get("scope", "").split()
                         to = back + "?" + urllib.parse.urlencode({"code": code, "state": q["state"]})
                     return self.send(302, headers=[("Location", to)])
                 if u.path == "/userinfo":
                     return self.send(200, {"email": ACCOUNT}) if self.bearer_ok() else self.send(401, {"error": "invalid_token"})
+                if u.path.startswith("/calendar/") and self.bearer_ok() and not self.bearer_ok("calendar.events.readonly"):
+                    return self.send(403, {"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}]}})
                 if u.path == "/calendar/v3/users/me/calendarList":
                     return self.send(200, {"items": CALENDARS}) if self.bearer_ok() else self.send(401, {"error": {"code": 401}})
+                if u.path.startswith("/gmail/"):
+                    if not self.bearer_ok():
+                        return self.send(401, {"error": {"code": 401}})
+                    if not self.bearer_ok("gmail.readonly"):
+                        return self.send(403, {"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}]}})
+                    if u.path == "/gmail/v1/users/me/messages":
+                        fake.queries.append(q.get("q", ""))
+                        terms = q.get("q", "").split()
+                        after = next((int(t[6:]) for t in terms if t.startswith("after:")), 0)
+                        def fits(m):
+                            if m["date"] < after: return False
+                            if "in:inbox" in terms and "INBOX" not in m["labels"]: return False
+                            return not any(t.startswith("-in:") and t[4:].upper() in m["labels"] for t in terms)
+                        hits = sorted([m for m in fake.mails if fits(m)], key=lambda m: -m["date"])
+                        return self.send(200, {"messages": [{"id": m["id"], "threadId": m["id"]} for m in hits], "resultSizeEstimate": len(hits)})
+                    if u.path.startswith("/gmail/v1/users/me/messages/"):
+                        m = next((m for m in fake.mails if m["id"] == u.path.rsplit("/", 1)[1]), None)
+                        if not m or q.get("format") != "raw":
+                            return self.send(404, {"error": {"code": 404}})
+                        return self.send(200, {"id": m["id"], "labelIds": m["labels"], "raw": base64.urlsafe_b64encode(m["raw"]).decode()})
+                    return self.send(404, {"error": {"code": 404}})
                 if u.path.startswith("/calendar/v3/calendars/") and u.path.endswith("/events"):
                     if not self.bearer_ok():
                         return self.send(401, {"error": {"code": 401}})
@@ -101,6 +131,7 @@ class FakeGoogle:
                         r, a = secrets.token_urlsafe(24), secrets.token_urlsafe(16)
                         fake.refresh[r] = False
                         fake.access.add(a)
+                        fake.scopes[r] = fake.scopes[a] = fake.scopes.get(f["code"], [])
                         return self.send(200, {"access_token": a, "expires_in": 3599, "refresh_token": r, "token_type": "Bearer"})
                     if f.get("grant_type") == "refresh_token":
                         r = f.get("refresh_token", "")
@@ -108,11 +139,13 @@ class FakeGoogle:
                             return self.send(400, {"error": "invalid_grant"})
                         a = secrets.token_urlsafe(16)
                         fake.access.add(a)
+                        fake.scopes[a] = fake.scopes.get(r, [])
                         out = {"access_token": a, "expires_in": 3599, "token_type": "Bearer"}
                         if fake.rotate:
                             fake.refresh[r] = True
                             out["refresh_token"] = secrets.token_urlsafe(24)
                             fake.refresh[out["refresh_token"]] = False
+                            fake.scopes[out["refresh_token"]] = fake.scopes.get(r, [])
                         return self.send(200, out)
                     return self.send(400, {"error": "unsupported_grant_type"})
                 if u.path == "/revoke":

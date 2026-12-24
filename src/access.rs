@@ -467,12 +467,14 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
     };
 
     let conns: Vec<_> = crate::intake::of_kind(z, "mail").await.unwrap_or_default().into_iter().filter(|c| c.set.on).collect();
+    // Mail accounts (IMAP) and Google accounts (Gmail) are read from outside; the Mail app on this Mac.
+    let mail_outside = conns.iter().any(|c| c.set.type_ != crate::connections::MACOS_MAIL);
     push(
         MAIL.into(),
-        "Mail app on this Mac".into(),
-        "mac",
+        "Mail".into(),
+        if mail_outside { "outside" } else { "mac" },
         format!(
-            "Reads incoming mail from the Mail app's own files: senders, subjects and, where a task asks, a mail's text. Never sends, moves, marks or deletes. {}",
+            "Reads incoming mail of the mail connections: from the Mail app's own files on this Mac, from a mail account (IMAP) or from a Google account (Gmail): senders, subjects and, where a task asks, a mail's text and PDFs. Never sends, moves, marks or deletes. {}",
             if conns.is_empty() { "No mail connection is on.".to_string() } else { format!("{} mail connection(s) on.", conns.len()) }
         ),
         "each mail connection on its own cycle, while a task works from it".into(),

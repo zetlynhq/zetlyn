@@ -206,7 +206,7 @@ pub fn appointment_line(title: &str, start: i64, all_day: bool) -> String {
 /// Everything a connection's page says about what Zetlyn does with it: live state, what it holds,
 /// where that sits, whom it asks outside, and the log.
 pub async fn page(z: &Zetlyn, c: &crate::connections::ConnectionView) -> Result<serde_json::Value, kernable::BoxError> {
-    use crate::connections::{GOOGLE_CALENDAR, ICS, IMAP, MACOS_CALENDAR, MACOS_MAIL};
+    use crate::connections::{GMAIL, GOOGLE_CALENDAR, ICS, IMAP, MACOS_CALENDAR, MACOS_MAIL};
     let mut holds: Vec<String> = vec![];
     let (where_, outside): (Vec<&str>, &str) = match c.set.type_.as_str() {
         GOOGLE_CALENDAR => {
@@ -249,7 +249,7 @@ pub async fn page(z: &Zetlyn, c: &crate::connections::ConnectionView) -> Result<
                 "None: the Calendar app's data is read on this Mac. The Calendar app itself syncs with its accounts, as always.",
             )
         }
-        kind @ (IMAP | MACOS_MAIL) => {
+        kind @ (IMAP | MACOS_MAIL | GMAIL) => {
             let mut seen = std::collections::HashSet::new();
             for i in crate::flows::items(z, serde_json::json!({ "kind": "mail" })).await.unwrap_or_default() {
                 if i.data["connection"].as_str() == Some(c.id.as_str()) {
@@ -265,7 +265,18 @@ pub async fn page(z: &Zetlyn, c: &crate::connections::ConnectionView) -> Result<
                     m => format!("{m} months before it was connected"),
                 }
             ));
-            if kind == MACOS_MAIL {
+            if kind == GMAIL {
+                holds.push(format!("account: {}", crate::oauth::account(&c.id).unwrap_or_else(|| "not signed in".into())));
+                (
+                    vec![
+                        "Each new mail a task needs: kept whole (text and attachments) in Zetlyn's folder (data/files), not encrypted, as a mail app keeps its mails.",
+                        "Subject, sender and mailbox: in Zetlyn's log (data/events.db), not encrypted.",
+                        "The lasting access Google gave Zetlyn: sealed in data/secrets.sealed; the short-lived access it renews: in memory only.",
+                        "What each use read (the lines below): in Zetlyn's log, sealed; Settings → Tools → Mail forgets it.",
+                    ],
+                    "Google's Gmail interface (gmail.googleapis.com), read only (gmail.readonly: Google refuses anything else): one request per look to list new mail, one per new mail it fetches; Google's sign-in service (oauth2.googleapis.com) about once an hour for a fresh short-lived access. Nothing of yours is sent, only which mail to list.",
+                )
+            } else if kind == MACOS_MAIL {
                 holds.push(format!("account: {}", c.set.accounts.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")));
                 (
                     vec![

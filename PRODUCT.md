@@ -977,6 +977,22 @@ name, as Google names a main calendar after its address). The tool that reads ca
 "Calendars" (was "Calendar app on this Mac"): the Calendar app, calendar links and Google accounts,
 one switch; it reads from outside as soon as a link or a Google account is on.
 
+**Gmail through a Google account** (2026-12-24, founder: "Gmail mit gmail.readonly bauen, Microsoft
+später"): a mail connection of its own type, "Google account (Gmail)". You sign in at Google (the
+same sign-in as for calendars, with its own scopes: `openid`, `email`,
+`https://www.googleapis.com/auth/gmail.readonly`; never `https://mail.google.com/`, which would allow
+sending and deleting); a sign-in for calendars cannot become a mail connection, nor the other way
+round. Zetlyn lists new mail with the Gmail API (the inbox, or all incoming mail: never sent,
+drafts, spam, trash or chats) and fetches each new mail whole (`format=raw`), once; from there it is
+handled as an IMAP account's mail (kept whole in the data store, its text and PDFs read from
+there). One Google account, one Gmail connection; removing it withdraws the access at Google unless
+another connection (Gmail or calendars) reads the same account. The Mail tool is called "Mail" and
+reads from outside once an IMAP or Gmail connection is on. `gmail.readonly` is a restricted scope:
+unverified, at most 100 users and a warning at Google; beyond that a restricted-scope verification
+(an annual security assessment applies to data on servers; whether a device-only app is exempt is
+to be asked at Google). Needs in the Google Cloud project: the Gmail API switched on and the scope
+added under Data Access. Microsoft (Outlook, Microsoft 365, `Mail.Read`) later.
+
 **What Zetlyn does with a connection** (2026-12-23, founder: "Der Nutzer muss exakt wissen was
 passiert"): every connection's page has "What Zetlyn does with it". **Live:** the last read and
 what came of it, the next read (or why none: no task works from it, access off), today in numbers.

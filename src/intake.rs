@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::{
-    connections::{self, ConnectionSet, ConnectionView, IMAP, MACOS_MAIL, SenderRuleSet},
+    connections::{self, ConnectionSet, ConnectionView, GMAIL, IMAP, MACOS_MAIL, SenderRuleSet},
     domain::{self, WORK, TOOLS, Zetlyn},
     flows::{self, Flow, ItemAnswered, ItemEntered},
     mail::{self, Problem},
@@ -284,6 +284,7 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
         }
     }
     own.extend(conns.iter().filter_map(|c| c.set.server.as_ref()).map(|s| s.user.to_lowercase()));
+    own.extend(conns.iter().filter(|c| c.set.type_ == GMAIL).filter_map(|c| crate::oauth::account(&c.id)).map(|a| a.to_lowercase()));
     if due.is_empty() {
         return Ok(0);
     }
@@ -295,7 +296,8 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
         let mut found_here: HashSet<i64> = HashSet::new();
         let mut names: HashMap<String, String> = c.set.accounts.iter().map(|a| (a.id.clone(), a.name.clone())).collect();
         let accounts: HashSet<String> = names.keys().cloned().collect();
-        let imap = c.set.type_ == IMAP;
+        // Read straight from the provider: an IMAP account or a Google account (Gmail).
+        let imap = matches!(c.set.type_.as_str(), IMAP | GMAIL);
         if accounts.is_empty() && !imap {
             continue;
         }
@@ -322,15 +324,21 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
             let known: HashSet<i64> = seen.into_iter().filter(|(_, k)| *k >= ids.len()).map(|(m, _)| m).collect();
             let all_wanted = mandates.iter().any(|(_, _, a)| *a);
             let from = if mandates.iter().all(|(_, _, a)| *a) { since_all } else { since };
-            crate::activity::requests(&c.id, 1);
-            match imap_read(z, c, from, &known, &own, all_wanted).await {
+            let read = if c.set.type_ == GMAIL {
+                gmail_read(z, c, from, &known, &own).await
+            } else {
+                crate::activity::requests(&c.id, 1);
+                imap_read(z, c, from, &known, &own, all_wanted).await
+            };
+            match read {
                 Ok(f) => {
-                    names.insert(c.id.clone(), c.set.server.as_ref().map(|s| s.user.clone()).unwrap_or_default());
+                    let who = if c.set.type_ == GMAIL { crate::oauth::account(&c.id) } else { c.set.server.as_ref().map(|s| s.user.clone()) };
+                    names.insert(c.id.clone(), who.unwrap_or_default());
                     from_imap = Some(f);
                 }
                 Err(e) => {
                     crate::activity::read(z, crate::access::MAIL, &c.id, Err(e.clone()), "", next_read).await;
-                    let p = Problem::new("imap", e);
+                    let p = Problem::new(if c.set.type_ == GMAIL { "gmail" } else { "imap" }, e);
                     let _ = z.submit(Submit::new(TOOLS, "connection", &c.id, "RecordCheck").data(json!({ "ok": false, "problems": [p], "at": t }))).await;
                     continue;
                 }
@@ -412,6 +420,19 @@ async fn imap_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<i
     let login = imap_login(c)?;
     let (id, inbox_only, known, own) = (c.id.clone(), c.set.mailboxes == "inbox", known.clone(), own.clone());
     let found = tokio::task::spawn_blocking(move || crate::imap::find(&id, &login, since, inbox_only, &known, &own, 200)).await.map_err(|e| e.to_string())??;
+    let mut out = vec![];
+    for f in found {
+        z.kernable.data().put(WORK, &format!("imapmail/{}", f.message), f.raw, "message/rfc822").await.map_err(|e| e.to_string())?;
+        out.push(mail::MailInfo { message: f.message, account_id: c.id.clone(), mailbox: f.mailbox, sender: f.sender, sender_name: f.sender_name, subject: f.subject, received: f.received, pdf_names: f.pdf_names, bulk: f.bulk });
+    }
+    out.sort_by_key(|m| m.received);
+    Ok(out)
+}
+
+/// New mail of a Gmail connection, each message kept whole in the data store under
+/// `imapmail/<id>`, as an IMAP account's. At most 200 a look; the rest come next time.
+async fn gmail_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<i64>, own: &HashSet<String>) -> Result<Vec<mail::MailInfo>, String> {
+    let found = crate::gmail::find(&c.id, since, c.set.mailboxes == "inbox", known, own, 200).await?;
     let mut out = vec![];
     for f in found {
         z.kernable.data().put(WORK, &format!("imapmail/{}", f.message), f.raw, "message/rfc822").await.map_err(|e| e.to_string())?;

@@ -26,6 +26,7 @@ mod flows;
 mod folders;
 mod ical;
 mod llm;
+mod gmail;
 mod imap;
 mod install;
 mod cloud;

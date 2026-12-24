@@ -52,7 +52,6 @@ pub struct Provider {
     token: String,
     revoke: String,
     userinfo: String,
-    scopes: &'static [&'static str],
     client_id: String,
     client_secret: String,
 }
@@ -65,6 +64,19 @@ const GOOGLE_SCOPES: &[&str] = &[
     "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
     "https://www.googleapis.com/auth/calendar.events.readonly",
 ];
+
+/// Gmail (2026-12-24, founder): reading only, the narrowest scope that reads whole messages; never
+/// `https://mail.google.com/`, which would allow sending and deleting.
+const GOOGLE_MAIL_SCOPES: &[&str] = &["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"];
+
+/// What a sign-in is for: `calendar` or `mail`; its scopes.
+pub fn scopes(provider: &str, purpose: &str) -> Option<&'static [&'static str]> {
+    match (provider, purpose) {
+        ("google", "calendar") => Some(GOOGLE_SCOPES),
+        ("google", "mail") => Some(GOOGLE_MAIL_SCOPES),
+        _ => None,
+    }
+}
 
 pub fn provider(id: &str) -> Option<Provider> {
     let env = |k: &str| std::env::var(format!("ZETLYN_{}_{k}", id.to_uppercase())).ok().filter(|v| !v.is_empty());
@@ -79,7 +91,6 @@ pub fn provider(id: &str) -> Option<Provider> {
             token: at("https://oauth2.googleapis.com/token", "/token"),
             revoke: at("https://oauth2.googleapis.com/revoke", "/revoke"),
             userinfo: at("https://openidconnect.googleapis.com/v1/userinfo", "/userinfo"),
-            scopes: GOOGLE_SCOPES,
             client_id: client("client_id"),
             client_secret: client("client_secret"),
         }),
@@ -132,6 +143,8 @@ pub enum Status {
 
 struct SignIn {
     provider: String,
+    /// `calendar` or `mail`: a connection of the other kind cannot take it.
+    purpose: String,
     state: String,
     verifier: String,
     started: i64,
@@ -159,8 +172,9 @@ fn prune(m: &mut HashMap<String, SignIn>, t: i64) {
 
 /// Starts a sign-in: its id (for the page to ask after it) and the provider's address to open.
 /// `hint`: the account to sign in again with, if known.
-pub fn start(provider_id: &str, hint: Option<&str>) -> Result<(String, String), String> {
+pub fn start(provider_id: &str, purpose: &str, hint: Option<&str>) -> Result<(String, String), String> {
     let p = provider(provider_id).ok_or("no such provider")?;
+    let scopes = scopes(provider_id, purpose).ok_or("a sign-in is for calendars or mail")?;
     if p.client_id.is_empty() {
         return Err(format!("Zetlyn has no {} app yet: it was built without its client id (oauth-clients.local.env).", p.name));
     }
@@ -171,7 +185,7 @@ pub fn start(provider_id: &str, hint: Option<&str>) -> Result<(String, String), 
         q.append_pair("client_id", &p.client_id)
             .append_pair("redirect_uri", &redirect_uri())
             .append_pair("response_type", "code")
-            .append_pair("scope", &p.scopes.join(" "))
+            .append_pair("scope", &scopes.join(" "))
             .append_pair("state", &state)
             .append_pair("code_challenge", &challenge(&verifier))
             .append_pair("code_challenge_method", "S256")
@@ -185,7 +199,7 @@ pub fn start(provider_id: &str, hint: Option<&str>) -> Result<(String, String), 
     let t = now();
     let mut m = sign_ins().lock().unwrap();
     prune(&mut m, t);
-    m.insert(id.clone(), SignIn { provider: p.id.into(), state, verifier, started: t, used: false, status: Status::Waiting, finished: 0, refresh: None, access: None });
+    m.insert(id.clone(), SignIn { provider: p.id.into(), purpose: purpose.into(), state, verifier, started: t, used: false, status: Status::Waiting, finished: 0, refresh: None, access: None });
     Ok((id, url.into()))
 }
 
@@ -305,13 +319,17 @@ struct Kept {
 
 /// A connection takes a finished sign-in: its refresh token goes into the connection's sealed
 /// secret. Returns the provider and the account.
-pub fn claim(id: &str, connection: &str) -> Result<(String, String), String> {
+pub fn claim(id: &str, connection: &str, purpose: &str) -> Result<(String, String), String> {
     let s = {
         let mut m = sign_ins().lock().unwrap();
         prune(&mut m, now());
         match m.get(id) {
             None => return Err("This sign-in has expired: sign in again.".into()),
             Some(s) if !matches!(s.status, Status::Done { .. }) => return Err("The sign-in is not finished.".into()),
+            Some(s) if s.purpose != purpose => {
+                let what = |p: &str| if p == "mail" { "mail" } else { "calendars" };
+                return Err(format!("This sign-in allowed reading your {}, not your {}: sign in again here.", what(&s.purpose), what(purpose)));
+            }
             Some(_) => m.remove(id).unwrap(),
         }
     };
@@ -430,7 +448,7 @@ mod tests {
             std::env::set_var("ZETLYN_GOOGLE_CLIENT_ID", "test-client");
             std::env::set_var("ZETLYN_OAUTH_GOOGLE_BASE", "http://127.0.0.1:9/fake");
         }
-        let (id, url) = start("google", Some("me@example.com")).unwrap();
+        let (id, url) = start("google", "calendar", Some("me@example.com")).unwrap();
         let u = reqwest::Url::parse(&url).unwrap();
         let q: HashMap<String, String> = u.query_pairs().into_owned().collect();
         assert!(url.starts_with("http://127.0.0.1:9/fake/auth?"));
@@ -447,8 +465,15 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let wrong: HashMap<String, String> = [("state".into(), "made-up".into()), ("code".into(), "x".into())].into();
         assert!(rt.block_on(callback(&wrong)).is_err());
-        assert!(claim(&id, "c1").is_err());
+        assert!(claim(&id, "c1", "calendar").is_err());
         assert!(matches!(status(&id), Some(Status::Waiting)), "asking does not end it");
-        assert!(start("nobody", None).is_err());
+        assert!(start("nobody", "calendar", None).is_err());
+        assert!(start("google", "contacts", None).is_err(), "only calendars or mail");
+        // Mail: reading only, never the scope that may send and delete.
+        let (_, url) = start("google", "mail", None).unwrap();
+        let q: HashMap<String, String> = reqwest::Url::parse(&url).unwrap().query_pairs().into_owned().collect();
+        let scopes: Vec<&str> = q["scope"].split(' ').collect();
+        assert_eq!(scopes, ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"]);
+        assert!(!url.contains("mail.google.com"));
     }
 }

@@ -301,11 +301,26 @@ try:
           mq.get("client_id") == CLIENT and wqs.get("client_id") == WRITE_CLIENT, (mq.get("client_id"), wqs.get("client_id")))
     check("read and write asks for drafts (gmail.compose), never gmail.modify or the whole mailbox",
           "https://www.googleapis.com/auth/gmail.compose" in wq and "https://www.googleapis.com/auth/gmail.readonly" in wq and not any(x.endswith("gmail.modify") or "mail.google.com" in x for x in wq), wq)
-    check("writing is not switched on without signing in for it", call("POST", "/api/connections/" + gid, {**gm, "access": "write"}).get("error") == 400)
     browser(w["url"])
-    up = call("POST", "/api/connections/" + gid, {**gm, "access": "write", "sign_in": w["id"]})
-    gc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == gid), {})
-    check("allowing writing: signed in again, the connection reads and writes", up.get("ok") and gc.get("access") == "write" and gc.get("google", {}).get("level") == "write", (up, gc))
+    kept_level = call("POST", "/api/connections/" + gid, {**gm, "access": "write", "sign_in": w["id"]})
+    check("a connection keeps its level: read only never becomes read and write", kept_level.get("error") in (400, 409) and "add a new connection" in kept_level.get("text", ""), kept_level)
+    # Read and write is a connection of its own (one Google account, one Gmail connection: the read one goes).
+    keeper = call("POST", "/api/connections/new", {**conn, "name": "Keeper", "sign_in": sign_in()}).get("id", "")
+    call("POST", "/api/connections/" + gid + "/remove")
+    made_w = call("POST", "/api/connections/new", {**gm, "name": "Gmail write", "access": "write", "sign_in": w["id"]})
+    gwid = made_w.get("id", "")
+    gc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == gwid), {})
+    check("a read and write Gmail connection, signed in through the write app", made_w.get("ok") and gc.get("access") == "write" and gc.get("google", {}).get("level") == "write", (made_w, gc))
+    wid = call("POST", "/api/mandates", {"name": "gmail write results", "kind": "ongoing", "goal": "Keep mail", "needs": []})["id"]
+    call("POST", "/api/mandates/%s/flow/set" % wid, {"segments": [{"id": "mail", "input": "mail", "all_mail": True, "weekdays_only": False, "connections": [gwid], "blocks": [{"id": "keep", "type": "keep", "settings": {}}]}]})
+    call("POST", "/api/mandates/%s/run" % wid)
+    res = []
+    for _ in range(40):
+        res = call("GET", "/api/mandates/%s/results" % wid)
+        if isinstance(res, list) and len(res) >= 2: break
+        time.sleep(1)
+    anna = next((r for r in res if r["data"].get("sender") == "anna@example.org"), {})
+    reply = {"result": anna.get("id", ""), "text": "Hallo Anna, gern am Freitag. (made up)"}
     n_drafts_req = sum(1 for r in g.requests if r == ("POST", "/gmail/v1/users/me/drafts"))
     made_draft = call("POST", "/api/google/draft", reply)
     raw = base64.urlsafe_b64decode(g.drafts[-1]["message"]["raw"] + "==").decode() if g.drafts else ""
@@ -313,21 +328,21 @@ try:
     check("the reply draft goes into Gmail's drafts, in the mail's thread, to the sender, nothing sent",
           made_draft.get("ok") and len(g.drafts) == 1 and "To: anna@example.org" in head and "Subject: Re: Made-up hello" in head and "In-Reply-To: <g2@fake>" in head
           and g.drafts[-1]["message"].get("threadId") == "t-g2" and sum(1 for r in g.requests if r == ("POST", "/gmail/v1/users/me/drafts")) == n_drafts_req + 1, (made_draft, head, g.drafts[-1:]))
-    pg = call("GET", "/api/connections/" + gid + "/activity")
-    check("its page says it may write and logs the draft", any("put a reply draft into your Gmail drafts (not sent)" in e["what"] for e in pg["log"]["entries"]) and any("read and write" in h for h in pg["holds"]), pg["holds"])
-    keeper = call("POST", "/api/connections/new", {**conn, "name": "Keeper", "sign_in": sign_in()}).get("id", "")
+    pg = call("GET", "/api/connections/" + gwid + "/activity")
+    prog = pg["live"].get("progress") or {}
+    check("its page says it may write, logs the draft, and shows how much it has read", any("put a reply draft into your Gmail drafts (not sent)" in e["what"] for e in pg["log"]["entries"])
+          and any("read and write" in h for h in pg["holds"]) and prog.get("total") and prog.get("done") == prog.get("total") and "since" in prog.get("what", ""), (pg["holds"], prog))
     n_revoked = len(g.revoked)
-    back = call("POST", "/api/connections/" + gid + "/read-only")
-    gc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == gid), {})
-    check("back to read only: the access is withdrawn at Google, no draft is possible, sign in again to read",
-          back.get("ok") and back.get("sign_in") is True and len(g.revoked) == n_revoked + 1 and not gc.get("access") and call("POST", "/api/google/draft", reply).get("error") == 403, (back, gc))
+    call("POST", "/api/connections/" + gwid + "/remove")
+    check("removing it withdraws the write app's access at Google", len(g.revoked) == n_revoked + 1, g.revoked)
     g.access.clear()   # the next read needs a fresh access: only the read app's lasting one still works
     call("POST", "/api/connections/" + keeper, {**conn, "name": "Keeper"})
     kc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == keeper), {})
+    kp = (call("GET", "/api/connections/" + keeper + "/activity")["live"].get("progress") or {})
     check("withdrawing the write app's access leaves a reading connection of the same account reading", kc.get("ok") is True and kc.get("google", {}).get("events") is not None, kc)
+    check("a calendar's page shows the calendars read, as a share", kp.get("done") == 1 and kp.get("total") == 1 and "appointment" in kp.get("what", ""), kp)
     call("POST", "/api/connections/" + keeper + "/remove")
-    call("POST", "/api/connections/" + gid + "/remove")
-    check("removed means gone", not any(c["id"] == gid for c in call("GET", "/api/connections")["connections"]))
+    check("removed means gone", not any(c["id"] in (gid, gwid) for c in call("GET", "/api/connections")["connections"]))
 
     # Read and write for calendars: an appointment, only on your press, only into a calendar you picked.
     cw = call("POST", "/api/oauth/start", {"provider": "google", "purpose": "calendar", "level": "write"}); browser(cw["url"])
@@ -350,12 +365,10 @@ try:
     g.untick = True
     cu = call("POST", "/api/oauth/start", {"provider": "google", "purpose": "calendar", "level": "write"}); browser(cu["url"])
     fam_w = call("POST", "/api/connections/new", {**fam, "name": "Family write", "access": "write", "sign_in": cu["id"]})
-    fc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == fam_w.get("id")), {})
-    check("writing unticked at Google: the connection reads only, and says so",
-          "granted reading only" in (fam_w.get("note") or "") and not fc.get("access") and fc.get("ok") is True
-          and call("POST", "/api/google/event", {**ev, "connection": fam_w.get("id", ""), "calendar": "family-made-up@group.calendar.google.com"}).get("error") == 403, (fam_w, fc))
+    check("writing unticked at Google: no read and write connection is made, and it says why",
+          fam_w.get("error") == 400 and "granted reading only" in fam_w.get("text", "") and not any(c["name"] == "Family write" for c in call("GET", "/api/connections")["connections"]), fam_w)
     g.untick = False
-    for x in (cid2, fam_w.get("id", "")):
+    for x in (cid2,):
         call("POST", "/api/connections/" + x + "/remove")
 
     allowed = {("GET", "/auth"), ("POST", "/token"), ("GET", "/userinfo"), ("POST", "/revoke"), ("GET", "/calendar/v3/users/me/calendarList"), ("GET", "/gmail/v1/users/me/messages"),

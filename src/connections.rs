@@ -173,8 +173,19 @@ struct Connection {
     added: bool,
     removed: bool,
     kind: String,
+    /// Read only or read and write, fixed at its first setting (2026-12-24, founder: the separation
+    /// is on purpose; another level is another connection).
+    #[serde(default)]
+    level: String,
+    #[serde(default)]
+    type_: String,
     connected_at: i64,
     problems: Option<Vec<Problem>>,
+}
+
+/// A connection's level as kept: `write`, else `read`.
+fn level_of(c: &ConnectionSet) -> &'static str {
+    if c.writes() { "write" } else { "read" }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -296,6 +307,8 @@ pub fn register(d: &Domain) {
             c.connected_at = data.connected_at;
         }
         c.added = true;
+        c.level = level_of(&data).into();
+        c.type_ = data.type_.clone();
         c.kind = data.kind;
     });
     connection.apply("ConnectionRemoved", |c, _data: ConnectionRemoved, _evt, _ctx| c.removed = true);
@@ -306,6 +319,9 @@ pub fn register(d: &Domain) {
         }
         if c.added && c.kind != data.kind {
             return Err(Rejected::new("a connection keeps its kind: add a new one"));
+        }
+        if c.added && !c.type_.is_empty() && (c.type_ != data.type_ || c.level != level_of(&data)) {
+            return Err(Rejected::new("a connection keeps how it reads and whether it may write: add a new connection for the other"));
         }
         validate(&data).map_err(Rejected::new)?;
         if c.added {

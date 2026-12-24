@@ -406,6 +406,9 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
                 }
             }
         }
+        if !imap {
+            crate::activity::progress(&c.id, 1, 1, "read from the Mail app on this Mac".into());
+        }
         let k = found_here.len();
         let note = if k == 0 { "nothing new".to_string() } else { format!("{k} new mail{}", if k == 1 { "" } else { "s" }) };
         crate::activity::read(z, crate::access::MAIL, &c.id, Ok(k > 0), &note, next_read).await;
@@ -419,7 +422,8 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
 async fn imap_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<i64>, own: &HashSet<String>, _all: bool) -> Result<Vec<mail::MailInfo>, String> {
     let login = imap_login(c)?;
     let (id, inbox_only, known, own) = (c.id.clone(), c.set.mailboxes == "inbox", known.clone(), own.clone());
-    let found = tokio::task::spawn_blocking(move || crate::imap::find(&id, &login, since, inbox_only, &known, &own, 200)).await.map_err(|e| e.to_string())??;
+    let (found, counts) = tokio::task::spawn_blocking(move || crate::imap::find(&id, &login, since, inbox_only, &known, &own, 200)).await.map_err(|e| e.to_string())??;
+    synced(&c.id, counts, since);
     let mut out = vec![];
     for f in found {
         z.kernable.data().put(WORK, &format!("imapmail/{}", f.message), f.raw, "message/rfc822").await.map_err(|e| e.to_string())?;
@@ -432,7 +436,8 @@ async fn imap_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<i
 /// New mail of a Gmail connection, each message kept whole in the data store under
 /// `imapmail/<id>`, as an IMAP account's. At most 200 a look; the rest come next time.
 async fn gmail_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<i64>, own: &HashSet<String>) -> Result<Vec<mail::MailInfo>, String> {
-    let found = crate::gmail::find(&c.id, since, c.set.mailboxes == "inbox", known, own, 200).await?;
+    let (found, counts) = crate::gmail::find(&c.id, since, c.set.mailboxes == "inbox", known, own, 200).await?;
+    synced(&c.id, counts, since);
     let mut out = vec![];
     for (f, thread) in found {
         z.kernable.data().put(WORK, &format!("imapmail/{}", f.message), f.raw, "message/rfc822").await.map_err(|e| e.to_string())?;
@@ -442,6 +447,17 @@ async fn gmail_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<
     }
     out.sort_by_key(|m| m.received);
     Ok(out)
+}
+
+/// "Synchronised" for a mail account: the mails of the look-back time, and how many it has.
+fn synced(connection: &str, c: crate::imap::Counts, since: i64) {
+    let done = c.total.saturating_sub(c.left);
+    let day = crate::conversations::day(since + crate::briefing::utc_offset());
+    let what = if c.left > 0 { format!("{done} of {} mails since {day}; the rest in the next looks", c.total) } else { format!("{} mail{} since {day}", c.total, if c.total == 1 { "" } else { "s" }) };
+    crate::activity::progress(connection, done as u64, c.total.max(1) as u64, what);
+    if c.total == 0 {
+        crate::activity::progress(connection, 1, 1, format!("no mail since {day}"));
+    }
 }
 
 /// How an IMAP connection logs in: its server and its sealed app password.

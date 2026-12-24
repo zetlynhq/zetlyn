@@ -32,9 +32,22 @@ pub struct Live {
     pub idle: Option<String>,
     /// Today so far (since Zetlyn started, if it started today).
     pub today: DaySum,
+    /// How much of what there is to read the last read has (calendars read, mails fetched).
+    pub progress: Option<Progress>,
+    /// When its data was last used (the Calendar app is read only when needed).
+    pub used: Option<i64>,
     /// The tool the day's sums go under (`mail`, `calendar`).
     #[serde(skip)]
     tool: String,
+}
+
+/// "Synchronised": `done` of `total` (calendars read of those picked, mails fetched of those in the
+/// look-back time), and what it holds, in words.
+#[derive(Clone, Debug, Serialize)]
+pub struct Progress {
+    pub done: u64,
+    pub total: u64,
+    pub what: String,
 }
 
 fn live() -> &'static Mutex<HashMap<String, Live>> {
@@ -119,6 +132,17 @@ pub async fn read(z: &Zetlyn, tool: &str, connection: &str, result: Result<bool,
 /// Requests to the outside (the provider's interface, the mail server, a calendar link).
 pub fn requests(connection: &str, n: u32) {
     with(connection, "", |l| l.today.requests += n);
+}
+
+/// How far the last read got (see `Progress`).
+pub fn progress(connection: &str, done: u64, total: u64, what: String) {
+    with(connection, "", |l| l.progress = Some(Progress { done: done.min(total), total, what }));
+}
+
+/// Its data was used (a briefing, an answer, Ahead, free times).
+pub fn used(connection: &str) {
+    let t = now();
+    with(connection, "", |l| l.used = Some(t));
 }
 
 /// A fresh short-lived access asked of the provider.

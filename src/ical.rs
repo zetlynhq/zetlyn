@@ -359,8 +359,13 @@ pub async fn refresh(z: &crate::domain::Zetlyn) {
                 let after = cache().lock().unwrap().get(&c.id).map(|(_, _, e)| e.clone()).unwrap_or_default();
                 let changed = log_changes(z, &c.id, before.as_deref(), &after).await;
                 crate::activity::read(z, crate::access::CALENDAR, &c.id, Ok(changed), &format!("{n} event{}", if *n == 1 { "" } else { "s" }), next).await;
+                let title = about(&c.id).map(|a| a.0).unwrap_or_default();
+                crate::activity::progress(&c.id, 1, 1, format!("{n} event{} · “{title}”", if *n == 1 { "" } else { "s" }));
             }
-            Err(e) => crate::activity::read(z, crate::access::CALENDAR, &c.id, Err(e.clone()), "", next).await,
+            Err(e) => {
+                crate::activity::read(z, crate::access::CALENDAR, &c.id, Err(e.clone()), "", next).await;
+                crate::activity::progress(&c.id, 0, 1, String::new());
+            }
         }
         let problems = match &r {
             Ok(_) => vec![],

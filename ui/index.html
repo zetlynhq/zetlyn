@@ -495,6 +495,11 @@ header{transition:opacity .5s}
 .cw-nested .gd-n{width:26px;height:26px;font-size:13px;margin-top:2px}.cw-nested .gd-head{grid-template-columns:28px minmax(0,1fr) auto}.cw-nested .gd-body{margin-left:42px}.cw-nested .gd-head h3{font-size:16px}
 .cw-nested .gd-steps{margin-top:0;gap:4px}.cw-nested .gd-step{border:0;box-shadow:none;background:none;padding:10px 0}
 .cw-part{padding:16px 20px;margin-top:14px;max-width:900px}
+.cn-top{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}.cn-top h2{margin:2px 0 2px}.cn-badge{font:12px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:4px 9px;border:1.5px solid var(--ink);white-space:nowrap;margin-left:auto}.cn-badge.w{background:var(--signal);border-color:var(--signal);color:#fff}
+.cn-lv{max-width:900px;margin:10px 0 0;font-size:14px}.cn-status{padding:16px 20px;margin-top:14px;max-width:900px}.cn-srow{display:grid;grid-template-columns:130px 1fr;gap:6px 14px;align-items:baseline;font-size:15px}.cn-srow .k{font-size:13px}
+.cn-bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:6px 0 4px;max-width:520px}.cn-bar i{display:block;height:100%;background:var(--ok,#2e7d4f)}.cn-bar.bad i{background:var(--bad,#b3261e)}
+.cn-set{padding:6px 20px 10px;margin-top:14px;max-width:900px}.cn-set h3{margin:10px 0 4px;font-size:16px}.cn-row{display:grid;grid-template-columns:130px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.cn-row:first-of-type{border-top:0}.cn-row .k{font-size:13px}.cn-edit{grid-column:1/-1;padding:4px 0 6px}
+.cn-more{max-width:900px;margin-top:12px}.cn-more summary{cursor:pointer;font-size:14px}.cn-more ul{font-size:14px;margin:6px 0;padding-left:18px}
 .ca-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:4px 0 12px}.ca-tile{border:1px solid var(--line,#e5e5e5);border-radius:8px;padding:10px 12px}.ca-tile .k{display:block;font-size:12px;margin-bottom:2px}.ca-tile b{font-size:15px}.ca-tile p{margin:2px 0 0;font-size:13px}
 .ca-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 24px}.ca-cols ul{margin:4px 0 8px;padding-left:18px;font-size:14px}.ca-cols h4{margin:6px 0 0;font-size:14px}
 .ca-log{margin-top:4px}.ca-e{padding:6px 0;border-top:1px solid var(--line,#eee);font-size:14px}.ca-e.sum{color:var(--muted,#666)}.ca-e details{margin-top:2px}.ca-e details div{font-size:13px}.cw-ph{display:flex;align-items:center;gap:12px;margin-bottom:8px}.cw-ph h3{margin:0;font-size:16px;flex:1}
@@ -4258,7 +4263,7 @@ async function connList() {
   const card = c => {
     const bad = c.on && c.ok === false;
     return `<section class="ab-card tl-card cn-card${c.on ? '' : ' off'}" data-conn="${esc(c.id)}" tabindex="0" role="button">
-      <div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${CONN_ICON[c.kind] || CONN_ICON.mail}</svg><div><b class="ar-name">${esc(c.name)}</b><span class="k">${esc(kindName(c))}</span></div><span class="chev" aria-hidden="true">›</span></div>
+      <div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${CONN_ICON[c.kind] || CONN_ICON.mail}</svg><div><b class="ar-name">${esc(c.name)}</b><span class="k">${esc(kindName(c))}${c.type === 'gmail' || c.type === 'google-calendar' ? ` <span class="cn-badge${c.access === 'write' ? ' w' : ''}" style="font-size:10.5px;padding:1px 6px;margin-left:4px">${c.access === 'write' ? 'read and write' : 'read only'}</span>` : ''}</span></div><span class="chev" aria-hidden="true">›</span></div>
       <p class="cn-fact">${esc(connFact(c))}</p>
       <div class="cn-foot"><span class="tl-state"><span class="dot ${!c.on ? '' : bad ? 'you' : 'ok'}"></span>${!c.on ? 'off: reads nothing' : bad ? 'cannot read: open it' : 'on: reads'}</span>
         <button class="small quiet" type="button" data-connon="${esc(c.id)}" data-on="${c.on ? '0' : '1'}">${c.on ? 'Switch off' : 'Switch on'}</button></div></section>`;
@@ -4382,7 +4387,6 @@ function connRead() {
   if (v('cevery')) c.every_minutes = +v('cevery').value;
   const b = box.querySelector('[name=cbox]:checked'); if (b) c.mailboxes = b.value;
   if (v('clook')) c.look_back_months = +v('clook').value;
-  const lv = box.querySelector('[name=caccess]:checked'); if (lv) c.access = lv.value === 'write' ? 'write' : '';
   if (v('carea') && v('carea').value !== '+') c.area = v('carea').value;
 }
 const connSel = (id, opts, val) => `<select id="${id}" style="width:auto">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -4390,7 +4394,16 @@ const connWhat = () => CONN.kind === 'mail' ? 'mail' : 'appointments';
 function connTypeBody() {
   const {c, types, old} = CONN;
   if (old) { const t = types.find(x => x.type === c.type); return `<p class="k" style="margin:0">${esc(t ? t.name : c.type)}. To read another way, add a new connection.</p>`; }
-  return types.map(t => `<label class="opt cw-type" style="margin:4px 0"><input type="radio" name="ctype" value="${esc(t.type)}" ${t.type === c.type ? 'checked' : ''} ${t.available ? '' : 'disabled'}><span><b>${esc(t.name)}</b>${t.available ? '' : ' <span class="k">· coming</span>'}<div class="k">${esc(t.description)}</div></span></label>`).join('');
+  // Google: read only and read and write are two entries (2026-12-24, founder: the separation is on
+  // purpose; each a connection of its own, through its own Google app).
+  const entry = (value, name, desc, on, avail, extra) => `<label class="opt cw-type${avail ? '' : ' off'}" style="margin:4px 0"><input type="radio" name="ctype" value="${esc(value)}" ${on ? 'checked' : ''} ${avail ? '' : 'disabled'}><span><b>${esc(name)}</b>${extra || ''}<div class="k">${desc}</div></span></label>`;
+  const google = t => t.type === 'gmail' || t.type === 'google-calendar';
+  const mail = t => t.type === 'gmail';
+  const rows = types.flatMap(t => !google(t) ? [entry(t.type, t.name, esc(t.description), t.type === c.type, t.available, t.available ? '' : ' <span class="k">· coming</span>')] : [
+    entry(t.type, t.name + ' · read only', mail(t) ? 'Signs in with your Google account and reads your Gmail. No password is kept; you can withdraw it at any time.' : 'Signs in with your Google account and reads the calendars you pick. No password is kept; you can withdraw it at any time.', t.type === c.type && c.access !== 'write', t.available, ' <span class="cn-badge" style="margin-left:6px">read only</span>'),
+    entry(t.type + '|write', t.name + ' · read and write', mail(t) ? 'Also lets you put a reply draft into your Gmail drafts, each time with one press of “Save as draft in Gmail”. Zetlyn never sends, changes or deletes a mail.' : 'Also lets you add an appointment to a calendar you picked, each time with one press of “Add to calendar”. Zetlyn never changes or deletes one.', t.type === c.type && c.access === 'write', t.available && CONN.gwrite, ` <span class="cn-badge w" style="margin-left:6px">read and write</span>${CONN.gwrite ? '' : ' <span class="k">· not offered by this build</span>'}`)]);
+  const why = types.some(google) ? `<div class="box" style="max-width:none;margin-top:10px"><b>Read only means read only, enforced by Google.</b> <span class="k">Zetlyn has two separate apps at Google: one with only reading permissions, one that may also write. A read-only connection signs in through the first. Even if Zetlyn, a fault in it, or anyone who got hold of this computer tried to create, change, send or delete something through it, Google refuses it: that app was never given the permission. Read and write is another connection with its own sign-in; one cannot become the other.</span></div>` : '';
+  return rows.join('') + why;
 }
 function connAccBody() {
   const {c, src, others, old} = CONN;
@@ -4406,13 +4419,9 @@ function connAccBody() {
   if (c.type === 'google-calendar' || c.type === 'gmail') {
     const who = CONN.gsign ? CONN.gsign.account : old && old.google && old.google.account;
     const mail = c.type === 'gmail';
-    // Two levels (2026-12-24, founder): read only, or read and write; every write waits for your OK.
-    const levels = `<div class="cn-levels" role="radiogroup" aria-label="What Zetlyn may do">
-      <label class="opt" style="margin:4px 0"><input type="radio" name="caccess" value="read" ${c.access !== 'write' ? 'checked' : ''}><span><b>Read only</b> <span class="k">· recommended</span><div class="k">${mail ? 'Zetlyn reads your mail. It cannot write, send, change or delete anything.' : 'Zetlyn reads the calendars you pick. It cannot add, change or delete appointments.'}</div></span></label>
-      <label class="opt${CONN.gwrite ? '' : ' off'}" style="margin:4px 0"><input type="radio" name="caccess" value="write" ${c.access === 'write' ? 'checked' : ''} ${CONN.gwrite ? '' : 'disabled'}><span><b>Read and write</b>${CONN.gwrite ? '' : ' <span class="k">· not offered by this build</span>'}<div class="k">${mail ? 'Also: Zetlyn may put a reply draft into your Gmail drafts, each time only when you press “Save as draft in Gmail”. It never sends; Google’s permission for drafts also covers sending, which Zetlyn does not do.' : 'Also: Zetlyn may add an appointment to a calendar you picked, each time only when you press “Add to calendar”. It never changes or deletes one.'}</div></span></label></div>`;
-    const btn = `<p class="acts" style="margin-top:8px"><button class="small${who ? ' quiet' : ''}" type="button" id="cgsign">${who ? 'Sign in again' : 'Sign in with Google'}</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}${CONN.glink ? ` <a href="${esc(CONN.glink)}" target="_blank" rel="noopener">No tab? Open Google’s page</a>` : ''}</span></p>`;
     const writes = c.access === 'write';
-    if (!who) return levels + `<p class="k" style="margin-top:8px">Google opens in a new tab: sign in there and allow Zetlyn to <b>${mail ? (writes ? 'read your email and manage drafts' : 'read your email messages') : (writes ? 'view and edit events on your calendars' : 'view your calendars')}</b>. No password is kept, and you can withdraw it at any time in your Google account. Then come back to this page.</p>` + btn;
+    const btn = `<p class="acts" style="margin-top:8px"><button class="small${who ? ' quiet' : ''}" type="button" id="cgsign">${who ? 'Sign in again' : 'Sign in with Google'}</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}${CONN.glink ? ` <a href="${esc(CONN.glink)}" target="_blank" rel="noopener">No tab? Open Google’s page</a>` : ''}</span></p>`;
+    if (!who) return `<p class="k" style="margin-top:0">Google opens in a new tab: sign in there and allow Zetlyn to <b>${mail ? (writes ? 'read your email and manage drafts' : 'read your email messages') : (writes ? 'view and edit events on your calendars' : 'view your calendars')}</b>. No password is kept, and you can withdraw it at any time in your Google account. Then come back to this page.</p>` + btn;
     if (mail) return `<p style="margin:0">Signed in as <b>${esc(who)}</b> <span class="k">· Gmail, ${writes ? 'read and write (drafts only after your OK)' : 'read only'}</span></p>` + btn;
     if (!src) return `<p style="margin:0">Signed in as <b>${esc(who)}</b></p>` + btn;
   }
@@ -4453,18 +4462,12 @@ function connDetailBody() {
     <p style="margin-top:12px"><label class="k" for="clook">Mail from before ${old ? 'it was set up (' + esc(day(old.connected_at)) + ')' : 'today'}</label>${connSel('clook', [[0, 'none: only new mail'], [3, 'the last 3 months'], [12, 'the last 12 months']], c.look_back_months)}</p>
     <p class="k" style="margin-top:12px">For every mail connection: <a href="/start/mail" data-go="/start/mail">which mail it may read, and senders it never looks at</a>.</p>`;
 }
-/// A Google connection's level (2026-12-24, founder): read only, or read and write; switched either way.
-function connLevelBody() {
-  const {old, c} = CONN, mail = c.type === 'gmail';
-  const signed = old.google && old.google.account;
-  const writes = old.access === 'write' && old.google && old.google.level === 'write';
-  const what = mail ? 'put a reply draft into your Gmail drafts (never send)' : 'add an appointment to a calendar you picked (never change or delete one)';
-  if (!signed) return `<p style="margin:0"><b>Not signed in.</b> <span class="k">Sign in again under ${mail ? 'Account' : 'Calendars'} → Change: read only, or read and write.</span></p>`;
-  if (CONN.wantWrite) return `<p style="margin:0">To allow writing, sign in at Google again and allow Zetlyn to ${mail ? '<b>manage drafts</b>' : '<b>edit events</b>'}; then press Save. ${CONN.gsign ? `<b>✓ Signed in as ${esc(CONN.gsign.account)}</b>: press Save.` : ''}</p>
-    <p class="acts" style="margin-top:8px"><button class="small" type="button" id="cgsign">Sign in at Google, allowing writing</button><button class="small quiet" type="button" id="clvcancel">Cancel</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}</span></p>`;
-  return writes
-    ? `<p style="margin:0"><b>Read and write.</b> <span class="k">Zetlyn may ${what}, each time only when you press the button for it. Every write is listed under “What Zetlyn does with it”.</span></p><p class="acts" style="margin-top:8px"><button class="small quiet" type="button" id="clvread">Back to read only</button></p>`
-    : `<p style="margin:0"><b>Read only.</b> <span class="k">Zetlyn reads; it cannot write anything${old.access === 'write' ? ' (you allowed writing, but Google granted reading only)' : ''}.</span></p>${CONN.gwrite ? '<p class="acts" style="margin-top:8px"><button class="small quiet" type="button" id="clvwrite">Allow writing…</button></p>' : ''}`;
+/// A mail connection's details: how often, which mailboxes, how far back.
+function connMailFields() {
+  const {c, old} = CONN;
+  return `<p style="margin-top:0"><label class="k" for="cevery">How often it looks</label>${connSel('cevery', CONN.every.map(m => [m, EVERY_LABEL(m)]), c.every_minutes)}</p>
+    <p><label class="k">Mailboxes</label></p><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="inbox" ${c.mailboxes === 'inbox' ? 'checked' : ''}><span>Only the inbox</span></label><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="all" ${c.mailboxes !== 'inbox' ? 'checked' : ''}><span>Every mailbox of incoming mail <span class="k">(never sent, drafts, spam or trash)</span></span></label>
+    <p style="margin-top:12px"><label class="k" for="clook">Mail from before ${old ? 'it was set up (' + esc(day(old.connected_at)) + ')' : 'today'}</label>${connSel('clook', [[0, 'none: only new mail'], [3, 'the last 3 months'], [12, 'the last 12 months']], c.look_back_months)}</p>`;
 }
 /// The account part of a connection that exists, in short.
 function connAccSum() {
@@ -4484,24 +4487,49 @@ async function connDraw() {
   const accTitle = kind === 'mail' ? (c.type === 'imap' ? 'Mail account' : 'Which account') : (c.type === 'ics' ? 'The calendar link' : 'Which calendars');
   const acts = `<p class="acts" style="margin-top:18px"><button type="button" id="csave" ${old || connAccDone() ? '' : 'disabled'}>${old ? 'Save' : 'Add connection'}</button>${CONN.inline ? '' : `<button class="quiet" type="button" data-go="${connTab(kind)}">Cancel</button>`}${old ? '<span style="flex:1"></span><button class="quiet" type="button" id="cremove">Remove</button>' : ''}<span class="err" id="cmsg"></span></p>`;
   let html;
-  if (old) {
+  if (old && !CONN.inline) {
+    // One connection (2026-12-24, founder: clearer): name and level on top, then how far it read,
+    // then its settings as rows; where the data sits folded away.
+    const google = c.type === 'gmail' || c.type === 'google-calendar';
+    const writes = old.access === 'write';
+    const t = CONN.types.find(x => x.type === c.type);
+    const badge = google ? `<span class="cn-badge${writes ? ' w' : ''}">${writes ? 'read and write' : 'read only'}</span>` : '';
+    const lvNote = !google ? '' : writes
+      ? `<p class="k cn-lv">Signed in through Zetlyn’s second Google app, the one that may also write. Zetlyn ${c.type === 'gmail' ? 'puts a reply draft into your Gmail drafts' : 'adds an appointment to a calendar you picked'} only when you press the button for it; it never sends, changes or deletes. A read-only connection is another connection.</p>`
+      : `<p class="k cn-lv">Signed in through Zetlyn’s Google app that has only reading permissions: even if Zetlyn, a fault in it or anyone else tried to create, change, send or delete something through it, Google refuses it. Writing would be another connection, with its own sign-in.</p>`;
+    // `edit` is a function: a row's form is only built when the row is open.
+    const row = (key, label, value, edit, btn) => `<div class="cn-row"><span class="k">${label}</span><span>${value}</span>${btn !== undefined ? btn : CONN.open[key] ? '<span></span>' : `<button class="small quiet" type="button" data-cwopen="${key}">Change</button>`}${CONN.open[key] && edit ? `<div class="cn-edit">${edit()}</div>` : ''}</div>`;
+    const accLabel = kind === 'mail' ? 'Account' : c.type === 'ics' ? 'Calendar link' : 'Calendars';
+    const tryBtn = c.type === 'imap' || c.type === 'ics' ? ` <button class="small quiet" type="button" id="ccheck">${c.type === 'imap' ? 'Try the login' : 'Read it now'}</button> <span class="k" id="cchecknote"></span>` : '';
+    const mailSum = `${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'only the inbox' : 'all incoming mail'} · ${c.look_back_months ? `mail from the last ${c.look_back_months} months` : 'only new mail'}`;
+    const editing = ['acc', 'area', 'name', 'det'].some(k => CONN.open[k]) || CONN.gsign;
+    html = `<div class="cn-top"><div><h2>${esc(old.name)}</h2><div class="k"><span class="dot ${!old.on ? '' : old.ok === false ? 'you' : 'ok'}"></span>${esc(t ? t.name : c.type)} · area ${esc(areaName(old.area))} · ${old.on ? 'on' : 'off'}</div></div>${badge}</div>${lvNote}
+      <section class="ab-card cn-status" id="cactivity"><p class="k" style="margin:0">Loading…</p></section>
+      <section class="ab-card cn-set"><h3>Settings</h3>
+        ${row('acc', accLabel, esc(connAccSum()) + tryBtn, connAccBody)}
+        ${row('area', 'Area', esc(areaName(c.area)), connAreaBody)}
+        ${row('name', 'Name', esc(c.name), () => `<input class="field" id="cname" value="${esc(c.name)}" style="max-width:360px">`)}
+        ${kind === 'mail' ? row('det', 'How it looks', esc(mailSum), connMailFields) : ''}
+        ${row('on', 'Reads', old.on ? `on · ${kind === 'mail' ? EVERY_LABEL(c.every_minutes) : connApp(c.type) ? 'when needed' : 'every 15 minutes'}` : 'off: reads nothing', null, `<button class="small quiet" type="button" id="conoff">${old.on ? 'Switch off' : 'Switch on'}</button>`)}
+      </section>
+      <details class="cn-more"><summary>Where the data sits and whom Zetlyn asks</summary><div id="cdetails"><p class="k">…</p></div></details>
+      <p class="acts" style="margin-top:18px">${editing ? '<button type="button" id="csave">Save</button><button class="quiet" type="button" id="ccancel">Cancel</button>' : ''}<span style="flex:1"></span><button class="quiet" type="button" id="cremove">Remove</button><span class="err" id="cmsg"></span></p>`;
+  } else if (old) {
     const part = (title, right, body) => `<section class="ab-card cw-part"><div class="cw-ph"><h3>${title}</h3>${right || ''}</div>${body}</section>`;
     const t = CONN.types.find(x => x.type === c.type);
     html = `<div class="k"${CONN.inline ? ' hidden' : ''}><span class="dot ${!old.on ? '' : old.ok === false ? 'you' : 'ok'}"></span>${esc(connFact(old))}</div>
       ${CONN.inline ? '' : `<h2 style="margin:4px 0 4px">${esc(old.name)}</h2>`}
       ${part(accTitle.replace('Which ', '').replace(/^./, x => x.toUpperCase()), CONN.open.acc ? '' : '<button class="small quiet" type="button" data-cwopen="acc">Change</button>',
         `<p class="k" style="margin:0 0 6px">${esc(t ? t.name : c.type)}</p>` + (CONN.open.acc ? connAccBody() : `<p style="margin:0">${esc(connAccSum())}</p>${c.type === 'imap' || c.type === 'ics' ? `<p class="acts" style="margin-top:6px"><button class="small quiet" type="button" id="ccheck">${c.type === 'imap' ? 'Try the login now' : 'Read it now'}</button><span class="k" id="cchecknote"></span></p>` : ''}`))}
-      ${c.type === 'gmail' || c.type === 'google-calendar' ? part('What Zetlyn may do', '', connLevelBody()) : ''}
       ${part('Area', '', connAreaBody())}
       ${part(kind === 'mail' ? 'Name and details' : 'Name', '', connDetailBody())}
-      ${CONN.inline ? '' : part('What Zetlyn does with it', '<button class="small quiet" type="button" id="careload">Refresh</button>', '<div id="cactivity"><p class="k">Loading…</p></div>')}
       ${acts}`;
   } else {
     const done = connAccDone();
     // A step done folds into one line with Change; picking calendars stays open (several at once).
     const st = (n, title, lead, state, body, sum) => { const fold = state === 'done' && sum && CONN.step !== n;
       return `<section class="ab-card gd-step ${state}"><div class="gd-head"><span class="gd-n">${state === 'done' ? '✓' : CONN.inline ? 'abcd'[n - 1] : n}</span><div><h3>${title}</h3><p>${fold ? `<b class="cw-done">${esc(sum)}</b>` : lead}</p></div>${fold ? `<button class="small quiet" type="button" data-cwstep="${n}">Change</button>` : ''}</div>${state === 'later' || fold ? '' : `<div class="gd-body">${body}</div>`}</section>`; };
-    const tname = (CONN.types.find(x => x.type === c.type) || {}).name || '';
+    const tname = ((CONN.types.find(x => x.type === c.type) || {}).name || '') + (c.type === 'gmail' || c.type === 'google-calendar' ? (c.access === 'write' ? ' · read and write' : ' · read only') : '');
     const sum2 = c.type === 'macos-mail' && c.accounts[0] ? `${c.accounts[0].name} · ${c.accounts[0].addresses.join(', ')}` : c.type === 'imap' ? `${c.server ? c.server.user : ''} · ${CONN.tried}` : c.type === 'ics' ? CONN.tried : '';
     const lead2 = c.type === 'imap' ? 'Your address and an app password; the login is tried right away.' : c.type === 'ics' ? 'Paste the link; Zetlyn reads it right away.' : c.type === 'macos-calendar' ? 'Pick the calendars; each belongs to one connection only.' : c.type === 'google-calendar' ? 'Sign in at Google, then pick the calendars.' : c.type === 'gmail' ? 'Sign in at Google; Zetlyn may then read your mail, nothing else.' : 'One account per connection: its mail belongs to one area.';
     html = `${CONN.inline ? '' : `<h2 style="margin:4px 0 0">New ${kind} connection</h2>`}
@@ -4516,42 +4544,31 @@ async function connDraw() {
   if ($('csecret') && CONN.secret) $('csecret').value = CONN.secret;
   if ($('cactivity')) connActivity(old);
 }
-/// What Zetlyn does with a connection (2026-12-23, founder: "maximum transparency"): its last and
-/// next read, today in numbers, what it holds and where that sits, whom it asks outside, and every
-/// read that changed something, every use, every sign-in; reads that changed nothing summed per day.
-/// Refreshed every 30 seconds while shown.
+/// How a connection is doing (2026-12-24, founder: only when it last read and how much it has, as a
+/// percentage with a bar; no log): last access, next read, synchronised. Where its data sits and
+/// whom Zetlyn asks are in the folded details. Refreshed every 30 seconds while shown.
 async function connActivity(c) {
   const box = $('cactivity');
   if (!box) return;
   clearTimeout(connActivity.t);
-  let a, names = {};
-  try { [a, names] = await Promise.all([get('/api/connections/' + encodeURIComponent(c.id) + '/activity'), get('/api/overview').then(o => Object.fromEntries(Object.entries(o.mandates || {}).map(([k, m]) => [k, m.name]))).catch(() => ({}))]); }
-  catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  let a;
+  try { a = await get('/api/connections/' + encodeURIComponent(c.id) + '/activity'); }
+  catch (e) { box.innerHTML = '<p class="err" style="margin:0">' + esc(e.message) + '</p>'; return; }
   if (!document.body.contains(box)) return;
-  const L = a.live, t = L.today || {};
-  const ask = c.type === 'google-calendar' || c.type === 'gmail' ? ['request to Google', 'requests to Google'] : c.type === 'ics' ? ['fetch of the link', 'fetches of the link'] : c.type === 'imap' ? ['login to the mail server', 'logins to the mail server'] : null;
-  const n = (k, w) => `${k} ${k === 1 ? w[0] : w[1]}`;
-  const sum = d => [d.unchanged ? `read ${n(d.unchanged, ['time', 'times'])}, nothing changed` : '', d.failed ? n(d.failed, ['read failed', 'reads failed']) : '',
-    d.requests && ask ? n(d.requests, ask) : '', d.renewals ? `${n(d.renewals, ['fresh access', 'fresh accesses'])} from Google` : ''].filter(Boolean).join(' · ') || 'nothing yet';
-  const who = b => b === 'read' || b === 'mail check' ? '' : ` <span class="k">· for ${names[b] ? `<a href="/mandates/${esc(b)}" data-go="/mandates/${esc(b)}">${esc(names[b])}</a>` : esc(b === 'you' ? 'you' : b)}</span>`;
-  const since = a.started > Date.now() / 1000 - 86400 && new Date(a.started * 1000).toDateString() === new Date().toDateString() ? ` <span class="k">(since Zetlyn started, ${esc(at(a.started))})</span>` : '';
-  const last = L.last ? `<b><span class="dot ${L.last.ok ? 'ok' : 'you'}"></span>${esc(ago(L.last.at))}</b><p>${esc(L.last.note)}</p>` : '<b>not yet</b><p>' + (c.type === 'macos-calendar' ? 'read when needed' : 'since Zetlyn started') + '</p>';
-  const next = !c.on ? '<b>never</b><p>the connection is off</p>' : L.idle ? `<b>not now</b><p>${esc(L.idle)}</p>` : L.next ? `<b>${esc(at(L.next))}</b><p>${c.kind === 'mail' ? EVERY_LABEL(c.every_minutes) : 'every 15 minutes'}</p>` : c.type === 'macos-calendar' ? '<b>when needed</b><p>the briefing, an answer, Ahead, free times</p>' : '<b>—</b>';
-  const tile = (k, body) => `<div class="ca-tile"><span class="k">${k}</span>${body}</div>`;
-  const entry = e => e.day
-    ? `<div class="ca-e sum"><b>${esc(e.day.day === (t.day || '') ? 'today so far' : new Date(e.day.day + 'T12:00').toLocaleDateString(undefined, {weekday:'short', day:'numeric', month:'short'}))}</b> · ${esc(sum(e.day))}</div>`
-    : `<div class="ca-e"><b>${esc(at(e.at))}</b> · ${esc(e.what)}${e.count && !e.items.length ? ` <span class="k">· ${e.count}</span>` : ''}${who(e.by)}
-       ${e.items.length ? `<details ${e.items.length <= 3 ? 'open' : ''}><summary class="k">${e.items.length}${e.count > e.items.length ? ' of ' + e.count : ''} shown</summary><div>${e.items.map(i => esc(i)).join('<br>')}</div></details>` : ''}</div>`;
-  const today = (t.unchanged || t.failed || t.requests || t.renewals) ? [{day: t, at: Date.now() / 1000}] : [];
-  const log = today.concat(a.log.entries);
-  const tool = c.kind === 'mail' ? 'mail' : 'calendar';
-  box.innerHTML = `<div class="ca-grid">${tile('Last read', last)}${tile('Next read', next)}${tile('Today' + since, `<p>${esc(sum(t))}</p>`)}</div>
-    <div class="ca-cols"><div><h4>What it holds</h4><ul>${a.holds.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>
-      <div><h4>Where it sits</h4><ul>${a.where.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div></div>
-    <h4 style="margin:6px 0 0;font-size:14px">Contact with the outside</h4><p style="margin:4px 0 10px;font-size:14px">${esc(a.outside)}${ask ? ` <span class="k">Today: ${n(t.requests || 0, ask)}${t.renewals ? ', ' + n(t.renewals, ['fresh access', 'fresh accesses']) + ' from Google' : ''}.</span>` : ''}</p>
-    <h4 style="margin:6px 0 0;font-size:14px">Log <span class="k" style="font-weight:400">· newest first: each read that changed something, each use, each sign-in; reads that changed nothing summed per day${a.log.total > a.log.entries.length ? ` · the last ${a.log.entries.length} of ${a.log.total}` : ''}</span></h4>
-    <div class="ca-log">${log.length ? log.map(entry).join('') : '<p class="k">Nothing yet.</p>'}</div>
-    <p class="k" style="margin-top:10px">What was read is kept sealed. <a href="/settings/tools/${tool}" data-go="/settings/tools/${tool}">Settings → Tools → ${tool === 'mail' ? 'Mail' : 'Calendars'}</a> forgets it or takes the access away.</p>`;
+  const L = a.live, last = L.last, lastAt = Math.max(last ? last.at : 0, L.used || 0);
+  const failed = last && !last.ok;
+  const access = lastAt ? `<b>${esc(ago(lastAt))}</b> <span class="k">(${esc(at(lastAt))})${last && last.at === lastAt && last.ok && last.note ? ' · ' + esc(last.note) : L.used === lastAt ? ' · used for the briefing, an answer or Ahead' : ''}</span>`
+    : `<span class="k">${c.type === 'macos-calendar' ? 'not used yet since Zetlyn started: it reads when needed' : 'not yet since Zetlyn started'}</span>`;
+  const next = !c.on ? '<span class="k">never: the connection is off</span>' : L.idle ? `<span class="k">not now: ${esc(L.idle.replace(/^not read: /, ''))}</span>` : L.next ? `${esc(at(L.next))} <span class="k">· ${c.kind === 'mail' ? EVERY_LABEL(c.every_minutes) : 'every 15 minutes'}</span>` : connApp(c.type) && c.kind === 'calendar' ? '<span class="k">when needed: the briefing, an answer, Ahead</span>' : '<span class="k">—</span>';
+  const p = L.progress, pct = p && p.total ? Math.round(100 * p.done / p.total) : null;
+  const sync = failed ? `<span class="err">${esc(last.note)}</span><div class="cn-bar bad"><i style="width:${pct || 0}%"></i></div>`
+    : pct === null ? '<span class="k">nothing read yet since Zetlyn started</span>'
+    : `<b>${pct} %</b>${p.what ? ` <span class="k">· ${esc(p.what)}</span>` : ''}<div class="cn-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>`;
+  box.innerHTML = `<div class="cn-srow"><span class="k">Last access</span><span>${access}</span><span class="k">Next read</span><span>${next}</span><span class="k">Synchronised</span><span>${sync}</span></div>`;
+  const det = $('cdetails');
+  if (det) det.innerHTML = `<p style="margin:8px 0 2px"><b>What it holds</b></p><ul>${a.holds.map(h => `<li>${esc(h)}</li>`).join('')}</ul>
+    <p style="margin:8px 0 2px"><b>Where it sits</b></p><ul>${a.where.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
+    <p style="margin:8px 0 2px"><b>Whom Zetlyn asks</b></p><p style="margin:0;font-size:14px">${esc(a.outside)}</p>`;
   connActivity.t = setTimeout(() => connActivity(c), 30000);
 }
 /// The name follows the account, calendars or address until you type your own.
@@ -4597,7 +4614,7 @@ async function connGoogle() {
 }
 function connChange(e) {
   const t = e.target, {c} = CONN;
-  if (t.name === 'ctype') { connRead(); CONN.step = 0; c.type = t.value; c.accounts = []; c.calendars = []; CONN.tried = ''; CONN.secret = ''; if (!CONN.named) c.name = ''; return connDraw(); }
+  if (t.name === 'ctype') { connRead(); CONN.step = 0; const [ty, lv] = t.value.split('|'); c.type = ty; c.access = lv === 'write' ? 'write' : ''; CONN.gsign = null; CONN.src = null; c.accounts = []; c.calendars = []; CONN.tried = ''; CONN.secret = ''; if (!CONN.named) c.name = ''; return connDraw(); }
   if (t.name === 'cacc') { connRead(); CONN.step = 0; const a = CONN.src.list.find(x => x.id === t.value); c.accounts = a ? [{id: a.id, name: a.name, addresses: a.addresses}] : []; connAutoName(); return connDraw(); }
   if (t.dataset.ccal !== undefined) { connRead(); c.calendars = CONN.src.list.filter(x => CONN.box.querySelector(`[data-ccal="${CSS.escape(x.id)}"]`)?.checked).map(x => ({id: x.id, title: x.title})); connAutoName(); return connDraw(); }
   if (t.id === 'csecret' || t.id === 'cuser' || t.id === 'chost' || t.id === 'cport') {
@@ -4616,12 +4633,10 @@ async function connBlur(e) {
   try { const r = await post('/api/connections/imap-server', {address: a}); if (r.known) { $('chost').value = r.host; $('cport').value = r.port; $('chostnote').textContent = 'known server'; } else $('chostnote').textContent = 'give your provider\'s IMAP server'; } catch {}
 }
 async function connClick(e) {
-  if (e.target.closest('#careload')) { connActivity(CONN.old); return; }
-  if (e.target.id === 'clvwrite') { connRead(); CONN.wantWrite = true; CONN.c.access = 'write'; return connDraw(); }
-  if (e.target.id === 'clvcancel') { CONN.wantWrite = false; CONN.gsign = null; CONN.c.access = CONN.old.access || ''; return connDraw(); }
-  if (e.target.id === 'clvread') {
-    if (!confirm('Back to read only? Zetlyn writes nothing more from now on. Google’s access is withdrawn and you sign in again, read only (if another connection reads the same Google account, it stays signed in).')) return;
-    try { const r = await post('/api/connections/' + encodeURIComponent(CONN.id) + '/read-only'); say(r.sign_in ? 'Read only now. Sign in again so Zetlyn can read.' : 'Read only now.'); } catch (err) { say(err.message); }
+  if (e.target.id === 'ccancel') return connPage(CONN.id);
+  if (e.target.id === 'conoff') {
+    e.target.disabled = true;
+    try { await post('/api/connections/' + encodeURIComponent(CONN.id), connBody({...CONN.old, on: !CONN.old.on})); say(CONN.old.on ? `${CONN.old.name} is off: it reads nothing until you switch it on.` : `${CONN.old.name} is on.`); } catch (err) { say(err.message); }
     return connPage(CONN.id);
   }
   const t = e.target, {c, id, old} = CONN;
@@ -4663,7 +4678,7 @@ async function connClick(e) {
 async function connSave() {
   const {id, c} = CONN;
   connRead();
-  if ($('carea').value === '+') { $('cmsg').textContent = 'Add the new area first, or pick one.'; return; }
+  if ($('carea') && $('carea').value === '+') { $('cmsg').textContent = 'Add the new area first, or pick one.'; return; }
   if (!connAccDone() && (c.on || !id)) { $('cmsg').textContent = c.type === 'macos-mail' ? 'Pick the account it reads.' : c.type === 'macos-calendar' ? 'Pick a calendar.' : 'Try it first.'; return; }
   if (!c.name) connAutoName();
   if (!c.name) { $('cmsg').textContent = 'Give it a name.'; return; }
@@ -4674,6 +4689,8 @@ async function connSave() {
     CONN.secret = '';
     say(r.note || (id ? 'Saved.' : `Added: ${c.name}.`));
     if (CONN.done) return CONN.done(r);
+    // A connection that exists stays on its page; a new one leads to its kind's tab.
+    if (id && !CONN.inline) return connPage(id);
     go(connTab(CONN.kind));
   } catch (err) { $('cmsg').textContent = err.message; $('csave').disabled = false; }
 }

@@ -299,10 +299,14 @@ pub async fn refresh(z: &Zetlyn) {
                 let note = format!("{} appointment{}{}", evs.len(), if evs.len() == 1 { "" } else { "s" }, notes.iter().map(|n| format!("; {n}")).collect::<String>());
                 let changed = log_changes(z, &c.id, before.as_ref(), &evs, from).await;
                 crate::activity::read(z, crate::access::CALENDAR, &c.id, Ok(changed), &note, next).await;
+                let k = c.set.calendars.len() as u64;
+                let day = |t: i64| crate::conversations::day(t + crate::briefing::utc_offset());
+                crate::activity::progress(&c.id, k - notes.len() as u64, k, format!("{} appointment{} · {k} calendar{} · {} – {}", evs.len(), if evs.len() == 1 { "" } else { "s" }, if k == 1 { "" } else { "s" }, day(from), day(to)));
                 notes.into_iter().map(|n| Problem::new("google", n)).collect()
             }
             Err(e) => {
                 crate::activity::read(z, crate::access::CALENDAR, &c.id, Err(e.clone()), "", next).await;
+                crate::activity::progress(&c.id, 0, c.set.calendars.len() as u64, String::new());
                 vec![Problem::new("google", e)]
             }
         };

@@ -978,6 +978,20 @@ name, as Google names a main calendar after its address). The tool that reads ca
 "Calendars" (was "Calendar app on this Mac"): the Calendar app, calendar links and Google accounts,
 one switch; it reads from outside as soon as a link or a Google account is on.
 
+**A connection's page, and fixed levels** (2026-12-24, founder: "die Trennung ist Absicht und das
+muss auch ersichtlich sein"; "Log weg"). Read only and read and write are separate entries when you
+add a Google connection, with the explanation that read only is enforced by Google (the read app was
+never given a permission that writes, so whatever tries to write through it, Google refuses); a
+connection keeps its level for good (the kernel refuses a change: another level is another
+connection). Its page: name with a badge (READ ONLY / READ AND WRITE) and one sentence on what that
+means; **last access** (its last read, or for the Calendar app its last use), **next read**, and
+**synchronised** as a percentage with a bar (Google Calendar: calendars read of those picked; a
+calendar link: read or not; Gmail and IMAP: mails fetched of those in the look-back time, at most 200
+a look; the Mail app: 100 % once read), red with the reason when a read failed; then the settings as
+rows (each changed on its own), what it holds, where it sits and whom Zetlyn asks folded away. The
+log is no longer on the page (it stays in the record: Settings → Tools). Read and write that Google
+granted only for reading is not added. The list cards carry the badge too.
+
 **Google accounts: read only, or read and write** (2026-12-24, founder: "beide Stufen bauen, erst
 Entwürfe und Termine"; replaces "Mail stays read-only, no drafts" for the connections where you pick
 it). A Gmail or Google Calendar connection reads only (the default, "recommended") or reads and

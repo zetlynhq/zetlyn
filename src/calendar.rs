@@ -199,6 +199,7 @@ pub async fn record_use(z: &Zetlyn, ids: &[String], events: &[Event], what: &str
         }
     }
     for (c, evs) in per {
+        crate::activity::used(c);
         let items = if list { evs.iter().map(|e| crate::activity::appointment_line(&e.title, e.start, e.all_day)).collect() } else { vec![] };
         crate::access::record_for(z, crate::access::CALENDAR, c, what, Some(evs.len()), items, by).await;
     }

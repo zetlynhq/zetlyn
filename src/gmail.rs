@@ -98,7 +98,7 @@ fn query(since: i64, inbox_only: bool) -> String {
 /// New messages of a Gmail connection since a moment, newest first, at most `limit` a time;
 /// `skip`: ids known already (not fetched again); mail from `own` addresses left out. Each with
 /// its Gmail thread (a reply draft goes into it).
-pub async fn find(connection: &str, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<Vec<(Found, String)>, String> {
+pub async fn find(connection: &str, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<(Vec<(Found, String)>, crate::imap::Counts), String> {
     match find_with(connection, since, inbox_only, skip, own, limit).await {
         // An access Google ended early is renewed once before it counts as withdrawn.
         Err(e) if e.contains("sign in again") && !e.contains("allow reading") => {
@@ -109,10 +109,12 @@ pub async fn find(connection: &str, since: i64, inbox_only: bool, skip: &HashSet
     }
 }
 
-async fn find_with(connection: &str, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<Vec<(Found, String)>, String> {
+async fn find_with(connection: &str, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<(Vec<(Found, String)>, crate::imap::Counts), String> {
     let token = crate::oauth::access_token(connection).await?;
     let mut ids: Vec<String> = vec![];
     let mut page = String::new();
+    // How many there are in the look-back time (Google's estimate, then what was listed).
+    let (mut listed, mut estimate, mut more) = (0usize, 0usize, false);
     // The list: ids only, newest first, until enough new ones are found.
     for _ in 0..20 {
         let mut url = reqwest::Url::parse(&format!("{}/messages", api())).map_err(|e| e.to_string())?;
@@ -121,7 +123,11 @@ async fn find_with(connection: &str, since: i64, inbox_only: bool, skip: &HashSe
             url.query_pairs_mut().append_pair("pageToken", &page);
         }
         let v = get(connection, &token, url.as_str()).await?;
+        if page.is_empty() {
+            estimate = v["resultSizeEstimate"].as_u64().unwrap_or(0) as usize;
+        }
         for m in v["messages"].as_array().into_iter().flatten() {
+            listed += 1;
             if let Some(id) = m["id"].as_str() {
                 if !skip.contains(&message_id(connection, id)) {
                     ids.push(id.to_string());
@@ -130,9 +136,16 @@ async fn find_with(connection: &str, since: i64, inbox_only: bool, skip: &HashSe
         }
         match v["nextPageToken"].as_str() {
             Some(p) if !p.is_empty() && ids.len() < limit => page = p.into(),
+            Some(p) if !p.is_empty() => {
+                more = true;
+                break;
+            }
             _ => break,
         }
     }
+    // Not listed (listing stopped with enough new ones): counted as still to read.
+    let unlisted = if more { estimate.saturating_sub(listed) } else { 0 };
+    let unseen = ids.len();
     let mut out = vec![];
     for id in ids.into_iter().take(limit) {
         let v = get(connection, &token, &format!("{}/messages/{}?format=raw", api(), id)).await?;
@@ -146,7 +159,8 @@ async fn find_with(connection: &str, since: i64, inbox_only: bool, skip: &HashSe
         let thread = v["threadId"].as_str().unwrap_or("").to_string();
         out.push((Found { message: message_id(connection, id.as_str()), mailbox, sender, sender_name, subject, received, pdf_names, bulk, raw }, thread));
     }
-    Ok(out)
+    let total = listed + unlisted;
+    Ok((out, crate::imap::Counts { total, left: unseen.saturating_sub(limit) + unlisted }))
 }
 
 /// Base64 (standard alphabet, padded).

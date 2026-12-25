@@ -62,6 +62,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/ahead", get(ahead_get))
         .route("/api/review", get(review_get))
         .route("/api/presence", post(presence_set))
+        .route("/api/looked", post(looked))
         .route("/api/matter/{id}", get(matter_get))
         .route("/api/did", get(did_get))
         .route("/api/activity", get(activity_get))
@@ -477,6 +478,10 @@ async fn briefing_get(State(z): State<Zetlyn>, axum::extract::Query(q): axum::ex
     let o = domain::overview(&z).await.map_err(fail)?;
     let mut v = serde_json::to_value(b).map_err(fail)?;
     v["mandate_time"] = json!(crate::briefing::mandate_time(&o));
+    // "What does next week bring?" on any day, not only on Sundays.
+    if q.get("week").is_some_and(|w| w == "1") {
+        v["week"] = json!(crate::briefing::week_ahead(&z).await);
+    }
     Ok(Json(v))
 }
 
@@ -507,6 +512,12 @@ async fn needs_list(State(z): State<Zetlyn>) -> ApiResult {
 }
 
 /// Today, as the attention layer projects it (PRODUCT.md §7.1).
+/// You looked at Today: "since you last looked" counts from now (USE-CASES X05).
+async fn looked() -> ApiResult {
+    crate::situation::looked();
+    Ok(Json(json!({ "ok": true })))
+}
+
 async fn situation_get(State(z): State<Zetlyn>) -> ApiResult {
     Ok(Json(crate::situation::situation(&z).await.map_err(fail)?))
 }

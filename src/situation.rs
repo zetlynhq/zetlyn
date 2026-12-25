@@ -491,6 +491,9 @@ pub struct AheadItem {
     pub kind: &'static str,
     pub note: String,
     pub go: String,
+    /// Another appointment it overlaps with (its title), if any.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub clash: String,
 }
 
 pub async fn ahead(z: &Zetlyn) -> Result<Vec<AheadItem>, kernable::BoxError> {
@@ -503,7 +506,12 @@ pub async fn ahead(z: &Zetlyn) -> Result<Vec<AheadItem>, kernable::BoxError> {
     let ids: Vec<String> = crate::calendar::by_area(z).await.into_values().flatten().collect();
     if !ids.is_empty() && crate::access::allowed(crate::access::CALENDAR) {
         if let Some(events) = week_of(z, &ids, start).await {
-            for e in events.into_iter().filter(|e| !e.reminder || e.start < start + 86_400) {
+            let mut clash: std::collections::HashMap<usize, String> = Default::default();
+            for (i, j) in crate::calendar::clashes(&events) {
+                clash.entry(i).or_insert_with(|| events[j].title.trim().to_string());
+                clash.entry(j).or_insert_with(|| events[i].title.trim().to_string());
+            }
+            for (k, e) in events.into_iter().enumerate().filter(|(_, e)| !e.reminder || e.start < start + 86_400) {
                 let d = (e.start + off).div_euclid(86_400);
                 out.push(AheadItem {
                     when: bucket(d),
@@ -512,6 +520,7 @@ pub async fn ahead(z: &Zetlyn) -> Result<Vec<AheadItem>, kernable::BoxError> {
                     kind: if e.reminder { "reminder" } else { "appointment" },
                     note: if e.all_day { "all day".into() } else { crate::briefing::clock(e.start) },
                     go: String::new(),
+                    clash: clash.get(&k).cloned().unwrap_or_default(),
                 });
             }
         }
@@ -521,7 +530,7 @@ pub async fn ahead(z: &Zetlyn) -> Result<Vec<AheadItem>, kernable::BoxError> {
     for l in world::open_loops(&w, today) {
         let Some(t) = w.things.get(&l.id) else { continue };
         match world::key_date(t) {
-            Some((d, why)) => out.push(AheadItem { when: bucket(d), at: d * 86_400 - off, title: l.name.clone(), kind: "date", note: why, go: format!("/world/{}", l.id) }),
+            Some((d, why)) => out.push(AheadItem { when: bucket(d), at: d * 86_400 - off, title: l.name.clone(), kind: "date", note: why, go: format!("/world/{}", l.id), clash: String::new() }),
             None => out.push(AheadItem {
                 when: "undated",
                 at: 0,
@@ -529,6 +538,7 @@ pub async fn ahead(z: &Zetlyn) -> Result<Vec<AheadItem>, kernable::BoxError> {
                 kind: "waiting",
                 note: if t.condition.is_empty() { kind_word(&t.kind).to_lowercase() } else { t.condition.clone() },
                 go: format!("/world/{}", l.id),
+                clash: String::new(),
             }),
         }
     }
@@ -544,7 +554,7 @@ pub async fn ahead(z: &Zetlyn) -> Result<Vec<AheadItem>, kernable::BoxError> {
         let n = crate::blocks::next_run(seg, last_runs.get(id).copied());
         let d = (n + off).div_euclid(86_400);
         if d <= today + 7 {
-            out.push(AheadItem { when: bucket(d), at: n, title: m["name"].as_str().unwrap_or(id).to_string(), kind: "result", note: format!("expected result, {}", crate::briefing::clock(n)), go: format!("/mandates/{id}") });
+            out.push(AheadItem { when: bucket(d), at: n, title: m["name"].as_str().unwrap_or(id).to_string(), kind: "result", note: format!("expected result, {}", crate::briefing::clock(n)), go: format!("/mandates/{id}"), clash: String::new() });
         }
     }
     out.sort_by_key(|i| (i.at == 0, i.at));
@@ -759,6 +769,8 @@ pub async fn situation(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
     };
     let loops = care.iter().filter(|m| m.kind == "loop").count();
     let mandates = care.iter().filter(|m| m.kind == "mandate").count();
+    let while_away = if mode == "away" { while_away(z, &until).await } else { Value::Null };
+    let since = since_look(z).await;
     Ok(json!({
         "presence": { "mode": mode, "until": until, "away_since": away_since },
         "counts": { "interrupt": interrupt, "needs_you": needs, "next_briefing": briefing.iter().map(|r| if r.need.kind == "results" { r.need.refs["count"].as_u64().unwrap_or(1) as usize } else { 1 }).sum::<usize>(), "held_back": held, "appointments_today": today_appointments },
@@ -768,6 +780,8 @@ pub async fn situation(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
         "ahead": when,
         "coverage": coverage(z).await?,
         "away": away,
+        "while_away": while_away,
+        "since": since,
         "review_day": weekday() == 6,
     }))
 }
@@ -807,7 +821,7 @@ fn now() -> i64 {
 }
 
 /// 0 Monday … 6 Sunday, here.
-fn weekday() -> i64 {
+pub fn weekday() -> i64 {
     (world::today_days() + 3).rem_euclid(7)
 }
 
@@ -959,4 +973,52 @@ mod tests {
         assert!(shown_in("normal", &n("approve", "needs_you")));
         assert!(!shown_in("normal", &n("results", "next_briefing")));
     }
+}
+
+/* ---------- away and since you last looked (USE-CASES X01, X05) ---------- */
+
+/// What falls into an absence until `until` (YYYY-MM-DD): dated things and appointments of the
+/// coming days up to then, and the mandates that will wait for your answer meanwhile.
+async fn while_away(z: &Zetlyn, until: &str) -> Value {
+    let Some(end) = world::parse_day(until) else { return Value::Null };
+    let off = crate::briefing::utc_offset();
+    let last = (end + 1) * 86_400 - off;
+    let items: Vec<Value> = ahead(z).await.unwrap_or_default().into_iter().filter(|a| a.at > 0 && a.at < last && matches!(a.kind, "appointment" | "date")).map(|a| json!({ "at": a.at, "title": a.title, "kind": a.kind, "note": a.note })).collect();
+    let o = domain::overview(z).await.unwrap_or(Value::Null);
+    let asking: Vec<String> = o["mandates"].as_object().into_iter().flatten()
+        .filter(|(_, m)| m["paused"].as_bool() != Some(true) && m["flow"]["segments"].as_array().is_some_and(|s| s.iter().any(|g| g["blocks"].as_array().is_some_and(|b| b.iter().any(|x| x["type"] == "ask_you")))))
+        .map(|(_, m)| m["name"].as_str().unwrap_or("").to_string()).collect();
+    json!({ "until": until, "items": items, "will_ask": asking })
+}
+
+static LOOK_FILE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Where the moment you last looked at Today is kept (a plain number in the data folder).
+pub fn set_dir(dir: &std::path::Path) {
+    let _ = LOOK_FILE.set(dir.join("looked"));
+}
+
+fn last_look() -> i64 {
+    LOOK_FILE.get().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| s.trim().parse().ok()).unwrap_or(0)
+}
+
+/// You looked at Today now: what is new counts from here.
+pub fn looked() {
+    if let Some(p) = LOOK_FILE.get() {
+        let _ = std::fs::write(p, now().to_string());
+    }
+}
+
+/// What changed since you last looked: new results, problems, finished runs, answers of other agents.
+async fn since_look(z: &Zetlyn) -> Value {
+    let at = last_look();
+    if at == 0 {
+        return json!({ "at": 0 });
+    }
+    let results = crate::results::list(z, None, None).await.unwrap_or_default().into_iter().filter(|r| r.kept.at > at).count();
+    let problems = crate::problems::list(z, None).await.unwrap_or_default().into_iter().filter(|p| p.opened.at > at).count();
+    let runs = flows::items(z, json!({})).await.unwrap_or_default().into_iter().filter(|i| i.at > at && i.parent.is_none() && matches!(i.status.as_str(), "done" | "split")).count();
+    let agents = crate::a2a::overview(z).await.ok().and_then(|v| v["exchanges"].as_array().cloned()).unwrap_or_default().into_iter()
+        .filter(|x| x["updated"].as_i64().unwrap_or(0) > at && x["direction"] == "out" && x["state"] == "answered").count();
+    json!({ "at": at, "results": results, "problems": problems, "runs": runs, "agents": agents })
 }

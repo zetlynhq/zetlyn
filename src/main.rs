@@ -137,6 +137,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     llm::init(&ws.models_dir());
     search::open(&ws.data_dir(), &ws.models_dir())?;
     normalize::set_log(&ws.data_dir());
+    situation::set_dir(&ws.data_dir());
     let started = domain::first_start(&zetlyn).await?;
     access::load(&zetlyn, started).await?;
     if let Err(e) = blockapps::start_all(&zetlyn, started).await {

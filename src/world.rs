@@ -188,6 +188,37 @@ fn same_thing(a: &str, a_due: &str, b: &str, b_due: &str) -> bool {
     !a_due.is_empty() && a_due == b_due && wa.intersection(&wb).any(|w| w.chars().count() >= 5 && !GENERAL.contains(&w.as_str()))
 }
 
+/// The date of the one sentence of `text` that names `what` (by its words) and holds exactly one
+/// date ahead; empty if none or several fit.
+fn date_in_its_sentence(text: &str, what: &str) -> String {
+    let stems = stems_of(what);
+    let today = today_days();
+    // Sentences: split at a full stop that ends a sentence, not inside a date ("30.12.2026").
+    let mut sentences = vec![];
+    let mut cur = String::new();
+    let chars: Vec<char> = text.chars().collect();
+    for (i, c) in chars.iter().enumerate() {
+        cur.push(*c);
+        let end = matches!(c, '!' | '?' | ';' | '\n') || (*c == '.' && chars.get(i + 1).is_none_or(|n| n.is_whitespace()) && !(i > 0 && chars[i - 1].is_ascii_digit()));
+        if end {
+            sentences.push(std::mem::take(&mut cur));
+        }
+    }
+    sentences.push(cur);
+    let hits: Vec<i64> = sentences
+        .iter()
+        .filter(|s| !stems_of(s).is_disjoint(&stems))
+        .filter_map(|s| match dates_in(s, today).0.as_slice() {
+            [d] if *d >= today => Some(*d),
+            _ => None,
+        })
+        .collect();
+    match hits.as_slice() {
+        [d] => day_string(*d),
+        _ => String::new(),
+    }
+}
+
 /// What your words say happened to something: `moved`, `cancelled`, `done`, or none.
 fn change_word(lower: &str) -> Option<&'static str> {
     use std::sync::OnceLock;
@@ -639,8 +670,8 @@ due = when it expires or its next date; every = how often it needs service.\n\
 - opportunity: a chance the owner may take (a grant, a job, an offer) with its deadline (due).\n\
 - resource: something the owner has to work with (a budget, time, a skill).\n\
 - state: the owner's current situation (on holiday, ill, very busy) with its end date (due) if known.\n\
-A project that is a big change in life (moving house, a birth, a wedding, a new job, retirement, emigrating, \
-founding a company, building a house, a relative needing care, a death in the family) always has life_event true.\n\
+A project that is a big change in life (moving house, a birth, a wedding, a new job, retirement, emigrating) \
+always has life_event true.\n\
 Every thing with a date the message gives (an end, a deadline, an appointment, an expiry, an expected arrival) \
 has it in due as YYYY-MM-DD (a weekday means the next such day from the list of coming days), never in the note. \
 Only a date the message gives: without one, due stays empty.\n\
@@ -729,7 +760,13 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
             continue;
         }
         // Dates are read by code from your words: never one the message does not give.
-        let due = checked_due(t["due"].as_str().unwrap_or("").trim(), kind, &said, dated_things);
+        let mut due = checked_due(t["due"].as_str().unwrap_or("").trim(), kind, &said, dated_things);
+        // Several dates in one message: a sentence with one date gives it to the thing named in it
+        // (use case X1, 2026-12-25: "bis zum 30.12. die Steuererklärung … Die Wartung ist am 3.2."
+        // lost both dates).
+        if due.is_empty() && matches!(kind, "commitment" | "waiting" | "agreement" | "asset" | "routine" | "opportunity" | "decision" | "project") {
+            due = date_in_its_sentence(text, &format!("{name} {note}"));
+        }
         // The same thing said again in other words is not a second one (C7, use cases 2026-12-25:
         // "Angebot senden" and "Angebot für die Dachsanierung senden", both by Friday).
         let open_same = w.things.values().filter(|o| o.kind == kind && !FINISHED.contains(&o.state.as_str())).map(|o| (o.name.clone(), o.due.clone()));
@@ -1326,6 +1363,10 @@ mod tests {
     fn the_same_thing_in_other_words_is_one() {
         assert!(super::life_event_words("Mein Vater ist letzte Woche gestorben.") && super::life_event_words("Ich gründe im März eine GmbH."));
         assert!(!super::life_event_words("Ich muss die Steuererklärung abgeben."));
+        let t = "Ich muss bis zum 30.12.2099 die Steuererklärung abgeben. Die Wartung der Heizung ist am 3.2.2100.";
+        assert_eq!(super::date_in_its_sentence(t, "Steuererklärung abgeben"), "2099-12-30");
+        assert_eq!(super::date_in_its_sentence(t, "Heizung warten"), "2100-02-03");
+        assert_eq!(super::date_in_its_sentence("Bis zum 30.12. die Steuererklärung abgeben. Am 3.2. die Heizung.", "Steuererklärung"), super::day_string(super::dates_in("30.12.", super::today_days()).0[0]));
         assert_eq!(super::change_word("die frist für die förderanträge wurde auf den 7.2.2027 verschoben."), Some("moved"));
         assert_eq!(super::change_word("der termin beim steuerbüro kaiser am 30.12. ist abgesagt."), Some("cancelled"));
         assert_eq!(super::change_word("das angebot an herrn müller habe ich heute verschickt."), Some("done"));

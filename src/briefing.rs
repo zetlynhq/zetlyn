@@ -38,6 +38,12 @@ pub struct Briefing {
     pub needs: HashMap<String, usize>,
     /// Goal areas: name, goal, days left.
     pub goals: Vec<Value>,
+    /// Appointments today that overlap, in words ("09:00 Dentist overlaps 09:30 Call").
+    #[serde(default)]
+    pub clashes: Vec<String>,
+    /// On Sundays (or when asked): what the coming week brings (USE-CASES X09).
+    #[serde(default)]
+    pub week: Vec<Value>,
     /// Why the calendar is missing, if it is.
     #[serde(default)]
     pub calendar_note: String,
@@ -132,8 +138,18 @@ async fn make(z: &Zetlyn, area: &str, start: i64, day: &str) -> Result<Briefing,
         })
         .collect();
     let (reminders, today): (Vec<Event>, Vec<Event>) = today.into_iter().partition(|e| e.reminder);
-    let summary = summarize(z, &o, &today, &reminders, tomorrow.as_ref(), &counts, &goals, day).await;
-    Ok(Briefing { day: day.into(), area: area.into(), summary, today, reminders, tomorrow, needs: counts, goals, calendar_note: note, made_at: calendar::unix_now() })
+    let clashes: Vec<String> = calendar::clashes(&today).into_iter().map(|(i, j)| format!("{} {} overlaps {} {}", clock(today[i].start), today[i].title.trim(), clock(today[j].start), today[j].title.trim())).collect();
+    // Sunday: the coming week too.
+    let week = if crate::situation::weekday() == 6 { week_ahead(z).await } else { vec![] };
+    let summary = summarize(z, &o, &today, &reminders, tomorrow.as_ref(), &counts, &goals, day, &clashes, &week).await;
+    Ok(Briefing { day: day.into(), area: area.into(), summary, today, reminders, tomorrow, needs: counts, goals, clashes, week, calendar_note: note, made_at: calendar::unix_now() })
+}
+
+/// What the coming seven days bring: appointments and your world's dates, in order (USE-CASES X09).
+pub async fn week_ahead(z: &Zetlyn) -> Vec<Value> {
+    let mut items: Vec<Value> = crate::situation::ahead(z).await.unwrap_or_default().into_iter().filter(|a| a.when == "week").map(|a| json!({ "at": a.at, "title": a.title, "kind": a.kind, "note": a.note, "clash": a.clash })).collect();
+    items.sort_by_key(|v| v["at"].as_i64().unwrap_or(0));
+    items
 }
 
 fn days_until(until: &str, today: &str) -> Option<i64> {
@@ -159,7 +175,8 @@ pub fn clock(t: i64) -> String {
 }
 
 /// Two or three sentences from the model on what matters today. Facts only from the list.
-async fn summarize(z: &Zetlyn, o: &Value, today: &[Event], reminders: &[Event], tomorrow: Option<&Event>, counts: &HashMap<String, usize>, goals: &[Value], day: &str) -> String {
+#[allow(clippy::too_many_arguments)]
+async fn summarize(z: &Zetlyn, o: &Value, today: &[Event], reminders: &[Event], tomorrow: Option<&Event>, counts: &HashMap<String, usize>, goals: &[Value], day: &str, clashes: &[String], week: &[Value]) -> String {
     let Some(m) = o["spaces"]["default"]["model"]["model"].as_str() else { return String::new() };
     let mut facts = format!("Today is {day}.\n");
     if today.is_empty() {
@@ -173,6 +190,15 @@ async fn summarize(z: &Zetlyn, o: &Value, today: &[Event], reminders: &[Event], 
     }
     if let Some(e) = tomorrow {
         facts.push_str(&format!("- first appointment tomorrow: {} {}\n", clock(e.start), e.title));
+    }
+    for c in clashes {
+        facts.push_str(&format!("- two appointments clash: {c}\n"));
+    }
+    if !week.is_empty() {
+        facts.push_str("- the coming week (mention its most important points in one sentence):\n");
+        for w in week.iter().take(12) {
+            facts.push_str(&format!("  - {} {}\n", w["title"].as_str().unwrap_or(""), w["note"].as_str().unwrap_or("")));
+        }
     }
     for (k, label) in [("problem", "problems"), ("answer", "things wait for the owner's answer"), ("proposal", "changes Zetlyn proposed"), ("approve", "approvals"), ("learned", "things Zetlyn learned about the owner to confirm"), ("results", "tasks have new results")] {
         if let Some(n) = counts.get(k) {

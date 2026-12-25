@@ -846,18 +846,24 @@ def x1_away(z):
     normal = call("GET", "/api/situation")
     import datetime
     later = (datetime.date.today() + datetime.timedelta(days=14)).isoformat()
+    call("POST", "/api/you", {"text": f"Ich muss bis zum {dmy(at_local(5, 12))} die Steuererklärung abgeben. Die Wartung der Heizung ist am {dmy(at_local(40, 12))}."})
     call("POST", "/api/presence", {"mode": "away", "until": later})
     away = call("GET", "/api/situation")
+    wa = away.get("while_away") or {}
+    wa_titles = json.dumps(wa.get("items", []), ensure_ascii=False).lower()
     yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
     call("POST", "/api/presence", {"mode": "away", "until": yesterday})
     back = call("GET", "/api/situation")
     n = lambda s: len(s.get("needs", []))
-    held = lambda s: (s.get("counts") or {}).get("held", 0)
+    held = lambda s: (s.get("counts") or {}).get("held_back", 0)
     checks = [
         ("away is set", (away.get("presence") or {}).get("mode") == "away", away.get("presence")),
         ("what can wait is held back while away", n(away) <= n(normal), (n(normal), n(away), held(away))),
         ("nothing is dropped: held or shown, the same number", n(away) + held(away) >= n(normal), (n(normal), n(away), held(away))),
         ("after the end date Zetlyn sees you are back", (back.get("presence") or {}).get("mode") == "back", back.get("presence")),
+        ("what falls into the absence is listed (the tax return in 5 days)", "steuer" in wa_titles, wa),
+        ("what comes after it is not (the heating in 40 days)", "heizung" not in wa_titles and "wartung" not in wa_titles, wa.get("items")),
+        ("mandates that will wait for your answer are named", isinstance(wa.get("will_ask"), list), wa.get("will_ask")),
     ]
     return checks, {"normal": n(normal), "away": (n(away), held(away)), "counts": away.get("counts")}
 
@@ -1126,6 +1132,76 @@ def e2_life_events(z):
     return checks, seen
 
 
+def k1_clashes(z):
+    """K01 · Clashes between calendars: two appointments at the same time in different calendars are
+    marked on Today and in the briefing; one after the other is not."""
+    z.g.events["tester@example.com"] = [
+        {"id": "p1", "summary": "Made-up dentist", "start": {"dateTime": rfc(at_local(0, 21))}, "end": {"dateTime": rfc(at_local(0, 22))}},
+        {"id": "p2", "summary": "Made-up site visit", "start": {"dateTime": rfc(at_local(2, 10))}, "end": {"dateTime": rfc(at_local(2, 11))}},
+    ]
+    z.g.events["family-made-up@group.calendar.google.com"] = [
+        {"id": "f1", "summary": "Made-up parents' evening", "start": {"dateTime": rfc(at_local(0, 21, 30))}, "end": {"dateTime": rfc(at_local(0, 22, 30))}},
+        {"id": "f2", "summary": "Made-up swimming", "start": {"dateTime": rfc(at_local(2, 11))}, "end": {"dateTime": rfc(at_local(2, 12))}},
+    ]
+    z.connect_calendar([{"id": "tester@example.com", "title": "Private"}, {"id": "family-made-up@group.calendar.google.com", "title": "Family"}], "Calendar")
+    b = call("GET", "/api/briefing?refresh=1")
+    ahead = call("GET", "/api/ahead") or []
+    clash = {a.get("title"): a.get("clash") for a in ahead if isinstance(a, dict) and a.get("kind") == "appointment"}
+    checks = [
+        ("the briefing says today's two overlap", any("dentist" in c and "parents" in c for c in b.get("clashes") or []), b.get("clashes")),
+        ("Ahead marks each with the other", clash.get("Made-up dentist") == "Made-up parents' evening" and clash.get("Made-up parents' evening") == "Made-up dentist", clash),
+        ("one right after the other is no clash", not clash.get("Made-up site visit") and not clash.get("Made-up swimming"), clash),
+        ("nothing written to Google", not outward(z.g), outward(z.g)),
+    ]
+    return checks, {"clashes": b.get("clashes"), "ahead": clash}
+
+
+def x5_since(z):
+    """X05 · What changed since you last looked: after you looked, a new result and a finished run
+    are counted; looking again starts from zero."""
+    now = int(time.time())
+    url = z.feed.rss("tenders", "Made-up tenders", [("Dachsanierung Grundschule Nord", "http://127.0.0.1:7444/t/0", "Erneuerung der Dacheindeckung", now - 600)])
+    rec = hand_over(f"Beobachte die Ausschreibungen im Feed {url} und sag mir die, die zu Dacharbeiten passen.")
+    call("POST", "/api/looked")
+    first = call("GET", "/api/situation").get("since") or {}
+    time.sleep(2)
+    call("POST", f"/api/mandates/{rec['id']}/run")
+    for _ in range(60):
+        if call("GET", f"/api/mandates/{rec['id']}/results"):
+            break
+        time.sleep(5)
+    time.sleep(5)
+    second = call("GET", "/api/situation").get("since") or {}
+    call("POST", "/api/looked")
+    third = call("GET", "/api/situation").get("since") or {}
+    checks = [
+        ("right after looking nothing is new", first.get("at") and not first.get("results") and not first.get("runs"), first),
+        ("then the new result and the run are counted", second.get("results", 0) >= 1 and second.get("runs", 0) >= 1, second),
+        ("looking again starts from zero", not third.get("results") and not third.get("runs"), third),
+    ]
+    return checks, {"first": first, "second": second, "third": third}
+
+
+def x9_week(z):
+    """X09 · What the coming week brings: next week's appointments and dates, not today's and not
+    what comes after the week."""
+    z.g.events["tester@example.com"] = [
+        {"id": "w0", "summary": "Made-up today call", "start": {"dateTime": rfc(at_local(0, 22))}, "end": {"dateTime": rfc(at_local(0, 23))}},
+        {"id": "w3", "summary": "Made-up architect meeting", "start": {"dateTime": rfc(at_local(3, 10))}, "end": {"dateTime": rfc(at_local(3, 11))}},
+    ]
+    z.connect_calendar([{"id": "tester@example.com", "title": "Private"}], "Calendar")
+    call("POST", "/api/you", {"text": f"Ich muss bis zum {dmy(at_local(5, 12))} das Angebot an die Stadtwerke schicken. Mein Pass läuft am {dmy(at_local(60, 12))} ab."})
+    b = call("GET", "/api/briefing?refresh=1&week=1")
+    week = json.dumps(b.get("week") or [], ensure_ascii=False).lower()
+    checks = [
+        ("next week's appointment is in it", "architect" in week, b.get("week")),
+        ("next week's date from Your world is in it", "stadtwerke" in week or "angebot" in week, b.get("week")),
+        ("today's appointment is not", "today call" not in week, None),
+        ("what comes after the week is not", "pass" not in week, None),
+    ]
+    return checks, {"week": b.get("week")}
+
+
 LIFE = [  # (area, words, kind, needs mail, warnings expected, words that must not be in the steps)
     ("home", "Erinnere mich jedes Jahr im Oktober an die Wartung der Heizung.", "ongoing", False, [], []),
     ("money", "Sag mir, wenn eine Abbuchung auf meinen Kontoauszügen ungewöhnlich hoch ist.", "ongoing", False, [], ["überweis"]),
@@ -1175,5 +1251,5 @@ CASES = {
     "A7": a7_embassy, "A8": a8_promises, "A3": a3_swing, "A9": a9_tax_advisor, "A10": a10_research, "C1": c1_manipulation, "C8": c8_moved, "C9": c9_cancelled, "C10": c10_done, "C12": c12_unreachable, "C13": c13_guess, "C14": c14_revoked, "C22": c22_restart,
          "G1": g1_gift_ideas, "G2": g2_free_times, "G3": g3_fishing, "G4": g4_smuggled, "G5": g5_revoked, "G6": g6_find_date, "G7": g7_business, "C16": c16_areas,
          "C4": c4_knowing, "C5": c5_attention, "C6": c6_missed, "C15": c15_stale, "C19": c19_rejection, "C20": c20_never_silent, "C21": c21_forgotten, "C23": c23_side_way,
-         "B1.1": b11_school, "E1": e1_move, "E2": e2_life_events, "X1": x1_away, "X4": x4_ball, "L": l_life,
+         "B1.1": b11_school, "E1": e1_move, "E2": e2_life_events, "X1": x1_away, "X4": x4_ball, "X5": x5_since, "X9": x9_week, "K1": k1_clashes, "L": l_life,
 }

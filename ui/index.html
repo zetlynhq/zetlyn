@@ -1802,7 +1802,9 @@ const EXAMPLES = [
    first_steps:['Watch incoming mail for PDFs that look like invoices', 'Ask me about each new sender', 'List amount and due date of each invoice', 'Point out what is unusual'], questions:[], template:'invoices', line:'Collect the invoices that arrive by mail and tell me what is due.'},
 ];
 /// Today: what needs you, the briefing, and one line on what Zetlyn cost you.
+let LOOKED_VISIT = false, SINCE = null;
 async function home() {
+  LOOKED_VISIT = false;
   show('home');
   crumbs([{label:'Today', go:'/'}], 'a new mandate');
   $('tell').placeholder = 'Tell me what you want taken care of';
@@ -2185,7 +2187,9 @@ async function renderBriefing(refresh) {
     ${briefAll && todo.length ? `<div class="bevs" style="margin-top:6px"><div class="overline" style="margin:4px 0">Reminders today</div>${todo.map(e => `<div class="bev"><span class="k">${e.all_day ? '·' : esc(hm(e.start))}</span><span>${esc(e.title)}</span></div>`).join('')}</div>` : ''}
     <div class="k" style="margin-top:6px">${line ? esc(line) + ' ' : ''}${b.tomorrow ? `Tomorrow first: ${esc(hm(b.tomorrow.start))} ${esc(b.tomorrow.title.trim())}. ` : ''}${hidden > 0 || briefAll ? `<a href="#" id="briefall">${briefAll ? 'Less' : 'The whole day' + (todo.length ? `, ${todo.length} reminder(s)` : '')}</a>` : ''}</div>
     ${goals ? `<div style="margin-top:4px">${goals}</div>` : ''}
-    ${calLine ? `<div class="k" style="margin-top:4px">${esc(calLine)} <a href="/settings" data-go="/settings">Fix it</a></div>` : ''}</div>`;
+    ${calLine ? `<div class="k" style="margin-top:4px">${esc(calLine)} <a href="/settings" data-go="/settings">Fix it</a></div>` : ''}
+    ${(b.clashes || []).length ? `<div class="k" style="margin-top:4px;color:var(--signal)">Overlapping: ${b.clashes.map(esc).join(' · ')}</div>` : ''}
+    ${(b.week || []).length ? `<details style="margin-top:6px"><summary class="k">The coming week · ${b.week.length}</summary><div class="bevs">${b.week.map(w => `<div class="bev"><span class="k">${esc(new Date(w.at * 1000).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric'}))}${w.kind === 'appointment' ? ' ' + esc(w.note) : ''}</span><span>${esc(w.title)}${w.clash ? ` <span class="k" style="color:var(--signal)">· overlaps ${esc(w.clash)}</span>` : ''}</span></div>`).join('')}</div></details>` : ''}</div>`;
   if ($('briefall')) $('briefall').onclick = ev2 => { ev2.preventDefault(); briefAll = !briefAll; renderBriefing(false); };
   $('brefresh').onclick = async () => { $('brefresh').disabled = true; $('brefresh').textContent = 'Making…'; await renderBriefing(true); if (current.view === 'home') renderNeeds(); };
 }
@@ -2217,6 +2221,7 @@ async function renderNeeds() {
   try { s = await get('/api/situation'); } catch (e) { $('needs').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   if (current.view !== 'home') return;
   SIT = s;
+  if (!LOOKED_VISIT) { LOOKED_VISIT = true; SINCE = s.since; post('/api/looked', {}).catch(() => {}); }
   const list = s.needs.filter(n => inArea(n.area));
   const task = n => n.kind === 'due' ? `<a href="/open" data-go="/open" class="k">${esc({you: 'with you', others: 'with others', zetlyn: 'with Zetlyn'}[(n.refs || {}).ball] || 'open')}</a>` : (n.mandate ? `<a href="/mandates/${esc(n.mandate)}" data-go="/mandates/${esc(n.mandate)}" class="k">${esc(n.mandate_name)}</a>` : '<span class="k">Zetlyn</span>');
   const when = n => `<span class="k">${esc(ago(n.at))}</span>`;
@@ -2333,6 +2338,13 @@ async function renderNeeds() {
 /// The greeting, the situation in one sentence, and the mode you are in.
 function sitHead(s, n) {
   const hour = new Date().getHours(), mode = s.presence.mode, held = s.counts.held_back;
+  // Since you last looked (USE-CASES X05): what this visit found new, kept until you leave Today.
+  const sn = SINCE || {};
+  const sinceBits = [[sn.results, 'new result(s)'], [sn.problems, 'new problem(s)'], [sn.runs, 'run(s) done'], [sn.agents, 'answer(s) from other agents']].filter(([v]) => v);
+  const sinceLine = sn.at && sinceBits.length ? `<p class="k" style="margin:6px 0 0">Since you last looked (${esc(ago(sn.at))}): ${sinceBits.map(([v, l]) => v + ' ' + l).join(' · ')}.</p>` : '';
+  // Away (USE-CASES X01): what falls into the absence, so nothing is left lying.
+  const wa = s.while_away || {};
+  const waLine = mode === 'away' && ((wa.items || []).length || (wa.will_ask || []).length) ? `<div class="modenote" style="margin-top:6px"><b>Falls into your absence:</b> ${(wa.items || []).slice(0, 8).map(i => `${esc(new Date(i.at * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short'}))} ${esc(i.title)}`).join(' · ') || 'no dates'}${(wa.will_ask || []).length ? `. <span class="k">These will wait for your answer: ${wa.will_ask.map(esc).join(', ')}.</span>` : ''}</div>` : '';
   const greet = n === 0 ? 'Enjoy your day.' : hour < 11 ? 'Good morning.' : hour < 17 ? 'Hello.' : 'Good evening.';
   const appts = s.counts.appointments_today;
   const sentence = [appts ? `You have ${appts} appointment${appts > 1 ? 's' : ''} today.` : '',
@@ -2344,7 +2356,7 @@ function sitHead(s, n) {
   if (mode === 'focus') note = `<div class="modenote"><b>Focused work.</b> Only problems and what is due come through${held ? `; ${held} thing(s) wait until you are done` : ''}. <button class="small quiet" data-mode="normal">Back to a normal day</button></div>`;
   if (mode === 'away') note = `<div class="modenote"><b>Away${s.presence.until ? ' until ' + esc(new Date(s.presence.until + 'T12:00').toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})) : ''}.</b> Only what cannot wait comes through${held ? `; ${held} thing(s) wait for you` : ''}. Deadlines stay deadlines. <button class="small quiet" data-mode="normal">I am back</button></div>`;
   if (mode === 'back') { const a = s.away || {}; note = `<div class="modenote"><b>Welcome back.</b> While you were away, Zetlyn handled ${a.processed || 0} thing(s), kept ${a.results || 0} result(s) and finished ${a.done || 0} case(s).${(a.next || []).length ? ' Coming up: ' + a.next.slice(0, 3).map(esc).join(' · ') + '.' : ''} <button class="small quiet" data-mode="normal">Got it</button></div>`; }
-  return `<div class="acts" style="margin:0;justify-content:space-between;align-items:center"><h1 style="margin:0">${greet}</h1>${sel}</div><p class="lead" style="margin:6px 0 0;max-width:820px">${esc(sentence)}</p>${note}<div id="awaypick"></div>`;
+  return `<div class="acts" style="margin:0;justify-content:space-between;align-items:center"><h1 style="margin:0">${greet}</h1>${sel}</div><p class="lead" style="margin:6px 0 0;max-width:820px">${esc(sentence)}</p>${sinceLine}${note}${waLine}<div id="awaypick"></div>`;
 }
 /// Ahead, Taken care of, the next briefing: perspectives you open, not lists you have to read.
 function renderPersp(s, briefCards) {

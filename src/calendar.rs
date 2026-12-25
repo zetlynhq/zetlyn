@@ -236,3 +236,36 @@ pub async fn overview(z: &Zetlyn) -> Value {
         Err(e) => json!({ "ok": false, "problem": e.to_string() }),
     }
 }
+
+/// Appointments that overlap in time (timed ones, not reminders, not the same entry twice): pairs
+/// of indexes into `events` (use case, 2026-12-25: clashes between your calendars).
+pub fn clashes(events: &[Event]) -> Vec<(usize, usize)> {
+    let mut out = vec![];
+    for (i, a) in events.iter().enumerate() {
+        if a.all_day || a.reminder {
+            continue;
+        }
+        for (j, b) in events.iter().enumerate().skip(i + 1) {
+            if b.all_day || b.reminder || (a.uid == b.uid && !a.uid.is_empty() && a.calendar == b.calendar) {
+                continue;
+            }
+            if a.start < b.end && b.start < a.end {
+                out.push((i, j));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod clash_tests {
+    use super::*;
+    fn ev(uid: &str, s: i64, e: i64) -> Event {
+        Event { title: uid.into(), start: s, end: e, all_day: false, location: String::new(), calendar: "c".into(), calendar_title: String::new(), reminder: false, uid: uid.into() }
+    }
+    #[test]
+    fn overlapping_appointments_clash() {
+        let e = vec![ev("a", 0, 3600), ev("b", 1800, 5400), ev("c", 5400, 7200)];
+        assert_eq!(clashes(&e), vec![(0, 1)]);
+    }
+}

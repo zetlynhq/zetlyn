@@ -87,6 +87,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The version's own notes (docs/releases/0.0.4.md for v0.0.4), else the short default.
+          notes="docs/releases/${GITHUB_REF_NAME#v}.md"
+          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --notes "Pre-alpha: it runs and is tested, but formats still change without migration. For Macs with Apple Silicon. Install: curl -fsSL https://zetlyn.com/install.sh | sh"; fi
           gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS dist/install.sh \
-            --title "Zetlyn $GITHUB_REF_NAME (pre-alpha)" --latest \
-            --notes "Pre-alpha: it runs and is tested, but formats still change without migration. For Macs with Apple Silicon. Install: curl -fsSL https://zetlyn.com/install.sh | sh"
+            --title "Zetlyn $GITHUB_REF_NAME (pre-alpha)" --latest "$@"

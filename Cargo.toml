@@ -1,6 +1,6 @@
 [package]
 name = "zetlyn"
-version = "0.0.4"
+version = "0.1.0"
 edition = "2024"
 publish = false
 description = "Zetlyn: the open-source personal agent that manages your tasks, automates your routines and represents you."

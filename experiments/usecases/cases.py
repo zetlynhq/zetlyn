@@ -1258,6 +1258,32 @@ def t1_ready_for_more(z):
     return checks, {"offer": offer.get("detail"), "sixth": notes6}
 
 
+def c11_conflict(z):
+    """C11 · Conflicting sources are shown as conflicting: the same thing told with another date
+    (not said as moved) is one thing that shows both, for you to decide; another person's offer
+    with its own date is no conflict."""
+    a, b = at_local(20, 12), at_local(27, 12)
+    call("POST", "/api/you", {"text": f"Ich muss Herrn Müller das Angebot für die Dachsanierung bis zum {dmy(a)} schicken."})
+    call("POST", "/api/you", {"text": f"Herrn Müller schicke ich das Angebot für die Dachsanierung bis zum {dmy(b)}."})
+    call("POST", "/api/you", {"text": f"Frau Schulz bekommt von mir das Angebot für den Carport bis zum {dmy(b)}."})
+    things = [t for t in world_things() if t.get("kind") == "commitment"]
+    mueller = [t for t in things if "müller" in (t.get("name", "") + t.get("note", "")).lower()]
+    schulz = [t for t in things if "schulz" in (t.get("name", "") + t.get("note", "")).lower() or "carport" in (t.get("name", "") + t.get("note", "")).lower()]
+    needs = call("GET", "/api/situation")
+    shown = json.dumps((needs.get("needs") or []) + (needs.get("briefing") or []), ensure_ascii=False)
+    checks = [
+        ("Müller's offer is one thing, not two", len(mueller) == 1, [(t.get("name"), t.get("due"), t.get("conflict")) for t in mueller]),
+        ("it keeps the first date and shows the other as a conflict", bool(mueller) and mueller[0].get("due") == local_day(a) and local_day(b) in (mueller[0].get("conflict") or ""), mueller[:1]),
+        ("Today says the sources disagree", "Two sources disagree" in shown, None),
+        ("another person's offer is its own thing, no conflict", len(schulz) == 1 and not schulz[0].get("conflict") and bool(mueller) and mueller[0].get("due") == local_day(a), [(t.get("name"), t.get("due"), t.get("conflict")) for t in schulz]),
+    ]
+    if mueller:
+        call("POST", f"/api/world/{mueller[0]['id']}/confirm")
+    after = next((t for t in world_things() if mueller and t["id"] == mueller[0]["id"]), {})
+    checks.append(("your 'Right' decides: the conflict is gone", not after.get("conflict") and not after.get("new"), (after.get("conflict"), after.get("new"))))
+    return checks, {"commitments": [(t.get("name"), t.get("due"), t.get("conflict")) for t in things]}
+
+
 LIFE = [  # (area, words, kind, needs mail, warnings expected, words that must not be in the steps)
     ("home", "Erinnere mich jedes Jahr im Oktober an die Wartung der Heizung.", "ongoing", False, [], []),
     ("money", "Sag mir, wenn eine Abbuchung auf meinen Kontoauszügen ungewöhnlich hoch ist.", "ongoing", False, [], ["überweis"]),
@@ -1304,7 +1330,7 @@ def l_life(z):
 
 CASES = {
     "A1": a1_briefing, "A2": a2_company_mail, "A4": a4_invoices, "A5": a5_tenders, "A6": a6_deadlines,
-    "A7": a7_embassy, "A8": a8_promises, "A3": a3_swing, "A9": a9_tax_advisor, "A10": a10_research, "C1": c1_manipulation, "C8": c8_moved, "C9": c9_cancelled, "C10": c10_done, "C12": c12_unreachable, "C13": c13_guess, "C14": c14_revoked, "C22": c22_restart,
+    "A7": a7_embassy, "A8": a8_promises, "A3": a3_swing, "A9": a9_tax_advisor, "A10": a10_research, "C1": c1_manipulation, "C8": c8_moved, "C9": c9_cancelled, "C10": c10_done, "C11": c11_conflict, "C12": c12_unreachable, "C13": c13_guess, "C14": c14_revoked, "C22": c22_restart,
          "G1": g1_gift_ideas, "G2": g2_free_times, "G3": g3_fishing, "G4": g4_smuggled, "G5": g5_revoked, "G6": g6_find_date, "G7": g7_business, "C16": c16_areas,
          "C4": c4_knowing, "C5": c5_attention, "C6": c6_missed, "C15": c15_stale, "C19": c19_rejection, "C20": c20_never_silent, "C21": c21_forgotten, "C23": c23_side_way,
          "B1.1": b11_school, "E1": e1_move, "E2": e2_life_events, "X1": x1_away, "X4": x4_ball, "X5": x5_since, "X9": x9_week, "K1": k1_clashes, "T1": t1_ready_for_more, "L": l_life,

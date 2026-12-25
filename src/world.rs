@@ -114,6 +114,9 @@ pub struct ThingCorrected {
     /// for you to look at.
     #[serde(default)]
     pub learned: bool,
+    /// What another source says otherwise; empty clears it (your own correction decides).
+    #[serde(default)]
+    pub conflict: String,
     pub at: i64,
 }
 
@@ -150,6 +153,9 @@ pub struct ThingView {
     pub at: i64,
     /// Health or feelings: stays in Personal.
     pub sensitive: bool,
+    /// Another source says otherwise (another date, in your words), until you decide (C11).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub conflict: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -186,6 +192,32 @@ fn same_thing(a: &str, a_due: &str, b: &str, b_due: &str) -> bool {
     const GENERAL: [&str; 24] = ["senden", "schicken", "machen", "erledigen", "abgeben", "prüfen", "bezahlen", "kaufen", "erstellen", "vorbereiten", "anrufen", "schreiben",
         "send", "check", "finish", "prepare", "write", "submit", "deliver", "bringen", "liefern", "zurückgeben", "beantragen", "fertigstellen"];
     !a_due.is_empty() && a_due == b_due && wa.intersection(&wb).any(|w| w.chars().count() >= 5 && !GENERAL.contains(&w.as_str()))
+}
+
+/// How well two things' words fit: the shared words, if two or more or all of the shorter one;
+/// else 0 ("Angebot an Müller" is not "Angebot an Schulz").
+fn fit(a: &std::collections::BTreeSet<String>, b: &std::collections::BTreeSet<String>) -> usize {
+    let n = a.intersection(b).count();
+    if n >= 2 || (n >= 1 && n == a.len().min(b.len())) { n } else { 0 }
+}
+
+/// An open thing of the same kind about the same (by its words, the one best fit) whose date differs
+/// from `due`.
+fn conflicting<'a>(w: &'a World, kind: &str, name: &str, note: &str, due: &str) -> Option<&'a ThingView> {
+    if due.is_empty() {
+        return None;
+    }
+    let said = stems_of(&format!("{name} {note}"));
+    let mut scored: Vec<(usize, &ThingView)> = w.things.values()
+        .filter(|t| t.kind == kind && !FINISHED.contains(&t.state.as_str()) && !t.due.is_empty())
+        .map(|t| (fit(&stems_of(&format!("{} {}", t.name, t.note)), &said), t))
+        .filter(|(n, _)| *n >= 1)
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0));
+    match scored.as_slice() {
+        [(n, t), rest @ ..] if rest.first().is_none_or(|(m, _)| m < n) && t.due != due => Some(*t),
+        _ => None,
+    }
 }
 
 /// The date of the one sentence of `text` that names `what` (by its words) and holds exactly one
@@ -256,7 +288,7 @@ async fn change_said(z: &Zetlyn, w: &World, text: &str) -> Result<Option<(String
     let Some(change) = change_word(&lower) else { return Ok(None) };
     let said = stems_of(text);
     let open = w.things.values().filter(|t| matches!(t.kind.as_str(), "commitment" | "waiting" | "agreement" | "project" | "opportunity" | "decision") && !FINISHED.contains(&t.state.as_str()));
-    let mut scored: Vec<(usize, &ThingView)> = open.map(|t| (stems_of(&format!("{} {}", t.name, t.note)).intersection(&said).count(), t)).filter(|(n, _)| *n > 0).collect();
+    let mut scored: Vec<(usize, &ThingView)> = open.map(|t| (fit(&stems_of(&format!("{} {}", t.name, t.note)), &said), t)).filter(|(n, _)| *n > 0).collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0));
     let Some((best, t)) = scored.first().copied() else { return Ok(None) };
     if scored.get(1).is_some_and(|(n, _)| *n == best) {
@@ -274,7 +306,7 @@ async fn change_said(z: &Zetlyn, w: &World, text: &str) -> Result<Option<(String
             let german = ["ä", "ö", "ü", "ß", " die ", " der ", " wurde "].iter().any(|x| lower.contains(x));
             let was = if t.due.is_empty() { String::new() } else if german { format!("Verschoben, vorher {}.", t.due) } else { format!("Moved, was {}.", t.due) };
             let note = [t.note.trim(), was.as_str()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
-            let e = ThingCorrected { name: Some(t.name.clone()), note: Some(note.chars().take(400).collect()), condition: Some(t.condition.clone()), due, notice: t.notice.clone(), every: t.every.clone(), learned: true, at };
+            let e = ThingCorrected { name: Some(t.name.clone()), note: Some(note.chars().take(400).collect()), condition: Some(t.condition.clone()), due, notice: t.notice.clone(), every: t.every.clone(), learned: true, conflict: String::new(), at };
             command(z, "thing", &t.id, "CorrectThing", serde_json::to_value(e)?).await?;
         }
         change => {
@@ -430,6 +462,7 @@ pub fn register(d: &Domain) {
                     links: vec![],
                     from: e.from,
                     at: e.at,
+                    conflict: String::new(),
                 },
             );
         }
@@ -452,12 +485,17 @@ pub fn register(d: &Domain) {
             t.notice = e.notice.clone();
             t.every = e.every.clone();
             t.new = e.learned;
+            t.conflict = e.conflict.clone();
         });
         async { Ok(()) }
     });
     let x = Arc::clone(&w);
     rm.on("ThingConfirmed", move |_e: Value, evt, _ctx| {
-        edit(&x, &evt.aggregate_id, &|t| t.new = false);
+        edit(&x, &evt.aggregate_id, &|t| {
+            // "Right": as it is; another source's word no longer stands against it.
+            t.new = false;
+            t.conflict.clear();
+        });
         async { Ok(()) }
     });
     let x = Arc::clone(&w);
@@ -614,6 +652,7 @@ pub async fn act(z: &Zetlyn, id: &str, act: &str, body: &Value) -> Result<(), ke
                 notice: body["notice"].as_str().unwrap_or("").trim().chars().take(40).collect(),
                 every: body["every"].as_str().unwrap_or("").trim().chars().take(40).collect(),
                 learned: false,
+                conflict: String::new(),
                 at,
             };
             command(z, "thing", id, "CorrectThing", serde_json::to_value(e)?).await
@@ -753,12 +792,13 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
         let note = t["note"].as_str().unwrap_or("").trim().to_string();
         let kind = fixed_kind(kind, name, t["due"].as_str().unwrap_or("").trim(), &said);
         let id = thing_id(kind, name);
-        if w.things.contains_key(&id) || learned.iter().any(|(i, _)| i == &id) {
+        if learned.iter().any(|(i, _)| i == &id) {
             continue;
         }
         if changed.as_ref().is_some_and(|(_, stems)| !stems_of(&format!("{name} {note}")).is_disjoint(stems)) {
             continue;
         }
+
         // Dates are read by code from your words: never one the message does not give.
         let mut due = checked_due(t["due"].as_str().unwrap_or("").trim(), kind, &said, dated_things);
         // Several dates in one message: a sentence with one date gives it to the thing named in it
@@ -769,9 +809,41 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
         }
         // The same thing said again in other words is not a second one (C7, use cases 2026-12-25:
         // "Angebot senden" and "Angebot für die Dachsanierung senden", both by Friday).
-        let open_same = w.things.values().filter(|o| o.kind == kind && !FINISHED.contains(&o.state.as_str())).map(|o| (o.name.clone(), o.due.clone()));
+        let mut open_same = w.things.values().filter(|o| o.kind == kind && !FINISHED.contains(&o.state.as_str()));
+        let mut same_other: Option<&ThingView> = None;
         let this_round = learned.iter().filter_map(|(i, n)| (thing_id(kind, n) == *i).then(|| (n.clone(), due.clone())));
-        if open_same.chain(this_round).any(|(n, d)| same_thing(name, &due, &n, &d)) {
+        // Known already by this very name: nothing new, unless another date is said for it (below).
+        if let Some(known) = w.things.get(&id) {
+            if due.is_empty() || known.due.is_empty() || known.due == due || FINISHED.contains(&known.state.as_str()) {
+                continue;
+            }
+        } else if this_round.into_iter().any(|(n, d)| same_thing(name, &due, &n, &d)) {
+            continue;
+        } else if let Some(same) = open_same.find(|o| same_thing(name, &due, &o.name, &o.due)) {
+            // Said again: the same date (or none on either side) is nothing new; another date is a
+            // conflict on that very thing (below).
+            if due.is_empty() || same.due.is_empty() || same.due == due {
+                continue;
+            }
+            same_other = Some(same);
+        }
+        // The same thing with another date, without your words saying it moved: one thing that
+        // shows both for you to decide, not a silent second (C11, 2026-12-25).
+        if let Some(other) = w.things.get(&id).or(same_other).or_else(|| conflicting(&w, kind, name, &note, &due)) {
+            let e = ThingCorrected {
+                name: Some(other.name.clone()),
+                note: Some(other.note.clone()),
+                condition: Some(other.condition.clone()),
+                due: other.due.clone(),
+                notice: other.notice.clone(),
+                every: other.every.clone(),
+                learned: true,
+                conflict: format!("{due} · “{}”", text.chars().take(160).collect::<String>()),
+                at: now(),
+            };
+            if command(z, "thing", &other.id, "CorrectThing", serde_json::to_value(e)?).await.is_ok() {
+                learned.push((other.id.clone(), String::new()));
+            }
             continue;
         }
         // People are shared across areas, unless they come up with health or feelings: Personal.
@@ -1363,6 +1435,10 @@ mod tests {
     fn the_same_thing_in_other_words_is_one() {
         assert!(super::life_event_words("Mein Vater ist letzte Woche gestorben.") && super::life_event_words("Ich gründe im März eine GmbH."));
         assert!(!super::life_event_words("Ich muss die Steuererklärung abgeben."));
+        let st = super::stems_of;
+        assert_eq!(super::fit(&st("Angebot an Herrn Müller schicken"), &st("Das Angebot an Herrn Schulz habe ich verschickt")), 0);
+        assert!(super::fit(&st("Angebot an Herrn Müller schicken"), &st("Das Angebot an Herrn Müller habe ich verschickt")) >= 2);
+        assert_eq!(super::fit(&st("Steuerbüro Kaiser"), &st("Der Termin beim Steuerbüro Kaiser ist abgesagt")), 2);
         let t = "Ich muss bis zum 30.12.2099 die Steuererklärung abgeben. Die Wartung der Heizung ist am 3.2.2100.";
         assert_eq!(super::date_in_its_sentence(t, "Steuererklärung abgeben"), "2099-12-30");
         assert_eq!(super::date_in_its_sentence(t, "Heizung warten"), "2100-02-03");

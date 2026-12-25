@@ -896,6 +896,7 @@ mod tests {
             from: serde_json::from_value(json!({ "kind": "you" })).unwrap(),
             at: at_day * 86_400,
             sensitive: false,
+            conflict: String::new(),
         }
     }
 

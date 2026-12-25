@@ -210,8 +210,12 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
                 kind: "learned",
                 mandate: t.from.mandate.clone(),
                 mandate_name: name(&t.from.mandate),
-                title: format!("{}{}", t.name, if t.note.is_empty() { String::new() } else { format!(": {}", t.note) }),
-                detail: format!("In your world, {kind}{}", if t.due.is_empty() { String::new() } else { format!(", by {}", t.due) }),
+                title: if t.conflict.is_empty() { format!("{}{}", t.name, if t.note.is_empty() { String::new() } else { format!(": {}", t.note) }) } else { format!("Two sources disagree: {}", t.name) },
+                detail: if t.conflict.is_empty() {
+                    format!("In your world, {kind}{}", if t.due.is_empty() { String::new() } else { format!(", by {}", t.due) })
+                } else {
+                    format!("In your world by {}; another word says {}. Say “Right” if {} stands, or correct it.", t.due, t.conflict, t.due)
+                },
                 at: t.at,
                 refs: json!({ "thing": t.id, "kind": t.kind }),
             });

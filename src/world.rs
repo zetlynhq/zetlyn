@@ -639,8 +639,8 @@ due = when it expires or its next date; every = how often it needs service.\n\
 - opportunity: a chance the owner may take (a grant, a job, an offer) with its deadline (due).\n\
 - resource: something the owner has to work with (a budget, time, a skill).\n\
 - state: the owner's current situation (on holiday, ill, very busy) with its end date (due) if known.\n\
-A project that is a big change in life (moving house, a birth, a wedding, a new job, retirement, emigrating) \
-always has life_event true.\n\
+A project that is a big change in life (moving house, a birth, a wedding, a new job, retirement, emigrating, \
+founding a company, building a house, a relative needing care, a death in the family) always has life_event true.\n\
 Every thing with a date the message gives (an end, a deadline, an appointment, an expiry, an expected arrival) \
 has it in due as YYYY-MM-DD (a weekday means the next such day from the list of coming days), never in the note. \
 Only a date the message gives: without one, due stays empty.\n\
@@ -702,8 +702,19 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
     let sensitive_msg = crate::you::is_sensitive("other", text);
     let said = dates_in(text, today_days());
     let dated_things = v["things"].as_array().map(|a| a.iter().filter(|t| matches!(t["kind"].as_str().unwrap_or(""), "commitment" | "waiting" | "agreement" | "asset" | "routine" | "opportunity" | "decision" | "project")).count()).unwrap_or(0);
+    // A life event your words describe is one project (use case E2, 2026-12-25: a death became only
+    // a state and a responsibility): without a project from the model, its first state or
+    // responsibility of this message is the event.
+    let event_said = life_event_words(text);
+    let has_project = v["things"].as_array().is_some_and(|a| a.iter().any(|t| t["kind"] == "project"));
+    let mut event_made = false;
+    let mut event_given = false;
     for t in v["things"].as_array().into_iter().flatten() {
-        let kind = t["kind"].as_str().unwrap_or("");
+        let mut kind = t["kind"].as_str().unwrap_or("");
+        if event_said && !has_project && !event_made && matches!(kind, "state" | "responsibility") {
+            kind = "project";
+            event_made = true;
+        }
         let name = t["name"].as_str().unwrap_or("").trim();
         if !KINDS.contains(&kind) || name.chars().count() < 2 || name.chars().count() > 120 {
             continue;
@@ -744,11 +755,12 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
                 .or_else(|| (kind == "agreement").then(|| notice_in(text)).flatten())
                 .unwrap_or_default(),
             every: t["every"].as_str().unwrap_or("").trim().chars().take(40).collect(),
-            life_event: kind == "project" && (t["life_event"] == true || life_event_words(&format!("{name} {note}"))),
+            life_event: kind == "project" && (t["life_event"] == true || life_event_words(&format!("{name} {note}")) || (event_said && !event_given)),
             from: from.clone(),
             at: now(),
         };
         let event = e.life_event;
+        event_given |= event;
         match z.submit(Submit::new(WORLD, "thing", &id, "LearnThing").data(&e)).await? {
             Outcome::Committed(_) => learned.push((id.clone(), name.to_string())),
             Outcome::Rejected(r) if r.code == "exists" => {}
@@ -877,10 +889,16 @@ pub fn plausible_due(due: &str, today: i64) -> bool {
 /// it often): moving, a birth, a wedding, retirement, emigrating, a new job.
 fn life_event_words(text: &str) -> bool {
     let t = text.to_lowercase();
-    const WORDS: [&str; 22] = [
+    // USE-CASES §6.1: a move, a birth, a long illness, a job change, founding a company, building or
+    // renovating, a family member needing care, a death in the family, retirement, emigrating.
+    const WORDS: [&str; 44] = [
         "moving", "move to", "move house", "relocat", "umzug", "umziehen", "ziehen nach", "birth", "baby", "geburt",
         "wedding", "heirat", "hochzeit", "retire", "rente", "ruhestand", "emigrat", "auswander", "new job", "neuer job",
-        "jobwechsel", "neue stelle",
+        "jobwechsel", "neue stelle", "zur welt", "schwanger", "expecting a baby",
+        "gestorben", "verstorben", "todesfall", "beerdigung", "passed away", "died", "funeral",
+        "gründe", "gründung", "selbstständig", "found a company", "start a company",
+        "hausbau", "bauen ein haus", "renovier", "sanierung unseres hauses",
+        "pflegebedürftig", "pflegefall", "needs care",
     ];
     WORDS.iter().any(|w| t.contains(w))
 }
@@ -1306,6 +1324,8 @@ pub async fn for_context(z: &Zetlyn, area: &str, max: usize, question: &str) -> 
 mod tests {
     #[test]
     fn the_same_thing_in_other_words_is_one() {
+        assert!(super::life_event_words("Mein Vater ist letzte Woche gestorben.") && super::life_event_words("Ich gründe im März eine GmbH."));
+        assert!(!super::life_event_words("Ich muss die Steuererklärung abgeben."));
         assert_eq!(super::change_word("die frist für die förderanträge wurde auf den 7.2.2027 verschoben."), Some("moved"));
         assert_eq!(super::change_word("der termin beim steuerbüro kaiser am 30.12. ist abgesagt."), Some("cancelled"));
         assert_eq!(super::change_word("das angebot an herrn müller habe ich heute verschickt."), Some("done"));

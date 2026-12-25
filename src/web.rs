@@ -292,7 +292,7 @@ async fn mandate_alone(State(z): State<Zetlyn>, Path(id): Path<String>, Json(a):
         answer: a.answer.clone(),
         flow_at: m["flow_at"].as_i64().unwrap_or(0),
         model: o["spaces"][space]["model"]["model"].as_str().unwrap_or("").to_string(),
-        at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0),
+        at: crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0),
     };
     domain::set_step_alone(&z, &id, &e).await.map_err(conflict)?;
     let att = spent(&z, "proposal", if a.answer == "take" { "let a step do it alone" } else { "kept a step asking" }, &id, if a.answer == "take" { "confirmed" } else { "changed" }).await;
@@ -1730,7 +1730,7 @@ async fn model_use(State(z): State<Zetlyn>, Json(m): Json<ModelName>) -> ApiResu
             model: m.model.clone(),
             data_rule: if cloud.is_some() { "leaves-this-computer".into() } else { "local-only".into() },
             tokens_per_second: t.tokens_per_second,
-            tested_at: std::time::SystemTime::now()
+            tested_at: crate::clock::system_now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs() as i64)
                 .unwrap_or(0),
@@ -2245,7 +2245,7 @@ pub static KERNEL_UI: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 /// When this Zetlyn started (seconds), for "Running since".
 static STARTED: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
 fn started() -> i64 {
-    *STARTED.get_or_init(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0))
+    *STARTED.get_or_init(|| crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0))
 }
 
 /// Bytes in a folder and below, links not followed (a model linked from Ollama counts as a link).
@@ -2329,7 +2329,7 @@ async fn stop() -> ApiResult {
 fn build() -> &'static str {
     static BUILD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     BUILD.get_or_init(|| {
-        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let t = crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
         format!("{}-{t}", crate::VERSION)
     })
 }

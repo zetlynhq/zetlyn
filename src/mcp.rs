@@ -217,7 +217,7 @@ fn committed(o: Outcome) -> Result<(), kernable::BoxError> {
 }
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 /// Starts the server once to list its tools, and records it as waiting for your approval.

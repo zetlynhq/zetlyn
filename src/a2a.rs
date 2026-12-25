@@ -1088,7 +1088,7 @@ pub async fn deliver_relayed(z: &Zetlyn) -> usize {
 }
 
 fn now_nanos() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() as i64 / 1_000_000).unwrap_or(0)
+    crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() as i64 / 1_000_000).unwrap_or(0)
 }
 
 /// Every half minute: the answers to what you asked, for up to two days; and the answers to
@@ -1380,7 +1380,7 @@ fn now() -> i64 {
 
 fn short_id() -> String {
     static N: AtomicU64 = AtomicU64::new(0);
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let t = crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     hex::encode(&Sha256::digest(format!("{t}-{}-{}", N.fetch_add(1, Ordering::Relaxed), public_key()).as_bytes())[..8])
 }
 

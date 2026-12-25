@@ -1247,7 +1247,7 @@ pub async fn allow_once(z: &Zetlyn, id: &str) -> Result<String, kernable::BoxErr
     if held["can_allow"].as_bool() != Some(true) {
         return Err(held["why"].as_str().unwrap_or("this cannot be allowed").to_string().into());
     }
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let now = crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let a = crate::effects::StepApproval { block: held["block"].as_str().unwrap_or("").into(), fingerprint: held["fingerprint"].as_str().unwrap_or("").into(), at: now };
     retry_with(z, id, vec![a]).await
 }
@@ -1280,7 +1280,7 @@ async fn retry_with(z: &Zetlyn, id: &str, approved: Vec<crate::effects::StepAppr
         }
         o.insert("attempt".into(), json!(n));
     }
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let now = crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let e = ItemEntered { mandate: i.mandate.clone(), segment: seg.id.clone(), part, kind: i.kind.clone(), data, parent: i.parent.clone(), at: now, from, retry_of: Some(id.into()), approved };
     enter(z, &attempt, &e).await?;
     let mark = ItemRetried { attempt: attempt.clone(), at: now };
@@ -1427,7 +1427,7 @@ pub fn finished_runs(all: &[ItemView], mandate: &str, before: Option<i64>) -> Ve
 pub async fn clean_up(z: &Zetlyn, day_seconds: i64) -> Result<usize, kernable::BoxError> {
     let o = crate::domain::overview(z).await?;
     let all = items(z, json!({})).await?;
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let now = crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let mut n = 0;
     for (id, m) in o["mandates"].as_object().into_iter().flatten() {
         let days = m["keep_runs_days"].as_i64().unwrap_or(i64::from(crate::domain::KEEP_RUNS_DAYS));

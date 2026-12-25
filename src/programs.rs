@@ -277,7 +277,7 @@ fn committed(o: Outcome) -> Result<(), kernable::BoxError> {
 }
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 /// Records a program with its fingerprint, waiting for your approval. Adding it again (a changed

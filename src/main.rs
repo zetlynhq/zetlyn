@@ -16,6 +16,7 @@ mod blocks;
 mod briefing;
 mod builder;
 mod calendar;
+mod clock;
 mod connections;
 mod conversations;
 mod domain;

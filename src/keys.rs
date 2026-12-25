@@ -87,7 +87,7 @@ pub fn permissions(args: &[String]) -> Vec<Permission> {
 
 /// Writes `<name>.grant` in `dir`: the permissions for `key`, signed by the root key.
 pub fn write_grant(dir: &Path, name: &str, root: &SigningKey, key: &SigningKey, perms: &[String]) -> Result<(), String> {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    let now = crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
     let grant = signing::grant(root, &key_id(key), permissions(perms), "", now);
     fs::write(dir.join(format!("{name}.grant")), format!("{}\n", hex::encode(grant.encode_to_vec()))).map_err(|e| e.to_string())
 }

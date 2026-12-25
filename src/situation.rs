@@ -661,7 +661,11 @@ pub async fn did(z: &Zetlyn, days: i64) -> Result<Value, kernable::BoxError> {
     let name = |m: &str| o["mandates"][m]["name"].as_str().unwrap_or(m).to_string();
     // (day, mandate) → counts and a few titles
     let mut by: BTreeMap<(i64, String), (usize, usize, usize, usize, usize, Vec<String>)> = BTreeMap::new();
+    let mut late: BTreeMap<(i64, String), String> = BTreeMap::new();
     for i in flows::items(z, json!({})).await?.into_iter().filter(|i| i.at >= since) {
+        if let Some(d) = i.data["late_since"].as_str() {
+            late.insert(((i.at + off).div_euclid(86_400), i.mandate.clone()), d.to_string());
+        }
         let e = by.entry(((i.at + off).div_euclid(86_400), i.mandate.clone())).or_default();
         match (i.kind.as_str(), i.status.as_str()) {
             ("tick", _) => e.0 += 1,
@@ -682,6 +686,7 @@ pub async fn did(z: &Zetlyn, days: i64) -> Result<Value, kernable::BoxError> {
     for ((day, m), (runs, done, failed, sorted, kept, titles)) in by {
         let mut parts = vec![];
         if runs > 0 { parts.push(format!("ran {runs} time(s)")); }
+        if let Some(d) = late.get(&(day, m.clone())) { parts.push(format!("ran late: missed since {d} while this computer was off")); }
         if kept > 0 { parts.push(format!("kept {kept} result(s)")); }
         if done > 0 { parts.push(format!("finished {done} case(s)")); }
         if sorted > 0 { parts.push(format!("set {sorted} aside as not relevant")); }

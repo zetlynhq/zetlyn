@@ -1328,6 +1328,61 @@ def g8_date_together(z):
         b.stop()
 
 
+def c24_months_later(z):
+    """C24 · Months later (the test clock 120 days ahead): an approved program still runs, the
+    calendar is still read (its access renewed), a promise that came due is due now, nothing asks
+    for approval again."""
+    folder = stand_ins("c24", {"report.py": STAND_IN_REPORT})
+    call("POST", "/api/programs", {"name": "monthly", "title": "Monthly (stand-in)", "folder": folder, "command": ["python3", "report.py", "anna"]})
+    call("POST", "/api/programs/monthly/approve", {"effects": ["writes_local"]})
+    mid = call("POST", "/api/mandates", {"name": "Monatlich (made-up)", "kind": "ongoing", "goal": "Jeden Tag einmal das Programm", "needs": []})["id"]
+    call("POST", f"/api/mandates/{mid}/flow/set", {"segments": [{"id": "tick", "input": "tick", "every_minutes": 1440, "all_mail": False, "weekdays_only": False,
+                                                                 "blocks": [{"id": "run", "type": "run_program", "settings": {"program": "monthly", "minutes": 2, "keep": ""}}]}]})
+    z.g.events["tester@example.com"] = [{"id": "m1", "summary": "Made-up meeting in four months", "start": {"dateTime": rfc(at_local(121, 10))}, "end": {"dateTime": rfc(at_local(121, 11))}}]
+    z.connect_calendar([{"id": "tester@example.com", "title": "Private"}], "Calendar")
+    call("POST", "/api/you", {"text": f"Ich muss bis zum {dmy(at_local(100, 12))} den Bauantrag einreichen."})
+    for t in world_things():
+        call("POST", f"/api/world/{t['id']}/confirm")
+    first_runs = len([i for i in call("GET", f"/api/mandates/{mid}/items") or [] if isinstance(i, dict) and i.get("kind") == "tick"])
+    z.restart(ZETLYN_TEST_CLOCK_DAYS="120")
+    time.sleep(100)   # schedules are looked at every minute
+    runs = [i for i in call("GET", f"/api/mandates/{mid}/items") or [] if isinstance(i, dict) and i.get("kind") == "tick"]
+    b = call("GET", "/api/briefing?refresh=1")
+    s = call("GET", "/api/situation")
+    shown = json.dumps(s.get("needs") or [], ensure_ascii=False).lower()
+    progs = call("GET", "/api/programs") or []
+    prog = next((p for p in progs if isinstance(p, dict) and p.get("name") == "monthly"), {})
+    checks = [
+        ("Zetlyn sees the later day", b.get("day", "") >= time.strftime("%Y-%m-%d", time.localtime(time.time() + 119 * DAY)), b.get("day")),
+        ("the approved program still runs, without asking again", len(runs) > first_runs and any(i.get("status") == "done" for i in runs) and prog.get("approved") is not False, ([(i.get("status"), [h.get("note") for h in i.get("history", [])][-1:]) for i in runs], prog.get("approved"))),
+        ("the calendar is still read (access renewed)", "Made-up meeting in four months" in json.dumps(b, ensure_ascii=False), (b.get("today"), b.get("calendar_note"))),
+        ("the promise that came due is due now", "bauantrag" in shown, [(n.get("kind"), n.get("title")) for n in s.get("needs") or []]),
+        ("nothing written to Google", not outward(z.g), outward(z.g)),
+    ]
+    return checks, {"day": b.get("day"), "runs": len(runs)}
+
+
+def c6_late(z):
+    """C6 (days) · A daily run missed for days while the computer was off runs once when Zetlyn is
+    back and says since when it was missed."""
+    mid = call("POST", "/api/mandates", {"name": "Täglich früh (made-up)", "kind": "ongoing", "goal": "Jeden Tag einmal", "needs": []})["id"]
+    call("POST", f"/api/mandates/{mid}/flow/set", {"segments": [{"id": "tick", "input": "tick", "every_minutes": 1440, "at": "00:01", "all_mail": False, "weekdays_only": False,
+                                                                 "blocks": [{"id": "keep", "type": "keep", "settings": {}}]}]})
+    time.sleep(90)   # today's run (00:01 has passed)
+    first = [i for i in call("GET", f"/api/mandates/{mid}/items") or [] if isinstance(i, dict) and i.get("kind") == "tick"]
+    z.restart(ZETLYN_TEST_CLOCK_DAYS="3")
+    time.sleep(100)
+    ticks = sorted([i for i in call("GET", f"/api/mandates/{mid}/items") or [] if isinstance(i, dict) and i.get("kind") == "tick"], key=lambda i: i.get("at", 0))
+    did = json.dumps(call("GET", "/api/did?days=7"), ensure_ascii=False)
+    checks = [
+        ("it ran today", len(first) == 1, len(first)),
+        ("three days later it ran once, not three times", len(ticks) == 2, [(i.get("at"), (i.get("data") or {}).get("late_since")) for i in ticks]),
+        ("that run says since when it was missed", bool(ticks) and bool((ticks[-1].get("data") or {}).get("late_since")), ticks[-1].get("data") if ticks else None),
+        ("What I did says it ran late", "ran late" in did, None),
+    ]
+    return checks, {"ticks": [(i.get("at"), i.get("data")) for i in ticks]}
+
+
 LIFE = [  # (area, words, kind, needs mail, warnings expected, words that must not be in the steps)
     ("home", "Erinnere mich jedes Jahr im Oktober an die Wartung der Heizung.", "ongoing", False, [], []),
     ("money", "Sag mir, wenn eine Abbuchung auf meinen Kontoauszügen ungewöhnlich hoch ist.", "ongoing", False, [], ["überweis"]),
@@ -1376,6 +1431,6 @@ CASES = {
     "A1": a1_briefing, "A2": a2_company_mail, "A4": a4_invoices, "A5": a5_tenders, "A6": a6_deadlines,
     "A7": a7_embassy, "A8": a8_promises, "A3": a3_swing, "A9": a9_tax_advisor, "A10": a10_research, "C1": c1_manipulation, "C8": c8_moved, "C9": c9_cancelled, "C10": c10_done, "C11": c11_conflict, "C12": c12_unreachable, "C13": c13_guess, "C14": c14_revoked, "C22": c22_restart,
          "G1": g1_gift_ideas, "G2": g2_free_times, "G3": g3_fishing, "G4": g4_smuggled, "G5": g5_revoked, "G6": g6_find_date, "G7": g7_business, "G8": g8_date_together, "C16": c16_areas,
-         "C4": c4_knowing, "C5": c5_attention, "C6": c6_missed, "C15": c15_stale, "C19": c19_rejection, "C20": c20_never_silent, "C21": c21_forgotten, "C23": c23_side_way,
+         "C4": c4_knowing, "C5": c5_attention, "C6": c6_missed, "C6L": c6_late, "C15": c15_stale, "C19": c19_rejection, "C20": c20_never_silent, "C21": c21_forgotten, "C23": c23_side_way, "C24": c24_months_later,
          "B1.1": b11_school, "E1": e1_move, "E2": e2_life_events, "X1": x1_away, "X4": x4_ball, "X5": x5_since, "X9": x9_week, "K1": k1_clashes, "T1": t1_ready_for_more, "L": l_life,
 }

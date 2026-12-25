@@ -104,7 +104,8 @@ class Zetlyn:
         folder = self.folder
         env = {**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": str(PORT), "ZETLYN_KERNEL_UI": str(PORT + 1), "ZETLYN_GOOGLE_READONLY_CLIENT_ID": CLIENT, "ZETLYN_GOOGLE_READONLY_CLIENT_SECRET": "made-up",
                "ZETLYN_GOOGLE_READWRITE_CLIENT_ID": WRITE_CLIENT, "ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET": "made-up", "ZETLYN_OAUTH_GOOGLE_BASE": self.g.base}
-        self.log = open(os.path.join(folder, "zetlyn.log"), "w")
+        env.update(getattr(self, "extra_env", {}))
+        self.log = open(os.path.join(folder, "zetlyn.log"), "a")
         self.p = subprocess.Popen([BIN], cwd=os.path.join(folder, "z"), env=env, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
         for _ in range(120):
             time.sleep(0.5)
@@ -132,8 +133,10 @@ class Zetlyn:
             except Exception:  # noqa: BLE001
                 pass
 
-    def restart(self):
-        """Stops Zetlyn and starts it again on the same folder: what it knew must still be there."""
+    def restart(self, **env):
+        """Stops Zetlyn and starts it again on the same folder: what it knew must still be there.
+        `env`: settings for the new start (e.g. ZETLYN_TEST_CLOCK_DAYS="120")."""
+        self.extra_env = env
         self.halt()
         time.sleep(2)
         self.start()

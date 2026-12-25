@@ -595,7 +595,7 @@ pub async fn get(z: &Zetlyn) -> Result<World, kernable::BoxError> {
 }
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 async fn command(z: &Zetlyn, agg: &str, id: &str, name: &str, data: Value) -> Result<(), kernable::BoxError> {

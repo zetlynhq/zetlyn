@@ -863,7 +863,7 @@ pub async fn set_flow(z: &Zetlyn, mandate: &str, mut flow: Flow) -> Result<(), k
     // A folder's files are new from when it was first set up: a changed flow keeps that time.
     if let Some(seg) = flow.segments.first_mut().filter(|s| s.input == "folder" && s.since.is_none()) {
         let before = self::flow(z, mandate).await?.and_then(|f| f.segments.into_iter().next()).filter(|s| s.input == "folder" && s.folder == seg.folder).and_then(|s| s.since);
-        seg.since = Some(before.unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)));
+        seg.since = Some(before.unwrap_or_else(|| crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)));
     }
     let f = FlowSet { flow };
     match z.submit(Submit::new(WORK, "mandate", mandate, "SetFlow").data(&f)).await? {
@@ -895,7 +895,7 @@ pub async fn register_flows(z: &Zetlyn, start: u64) -> Result<(), kernable::BoxE
 }
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 async fn mandate_command(z: &Zetlyn, id: &str, command: &str, data: Value) -> Result<(), kernable::BoxError> {

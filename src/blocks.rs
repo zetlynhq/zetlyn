@@ -810,14 +810,13 @@ fn for_each(r: &BlockRequested) -> BlockCompleted {
 /// The files you named must be recent: an old or missing one opens a problem ("Needs you") and is
 /// noted on the item, which goes on.
 async fn check_recent(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<BlockCompleted, Retry> {
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::time::UNIX_EPOCH;
     let b = r.block.as_str();
     let folder = std::path::PathBuf::from(setting(r, "folder"));
     if !folder.is_absolute() || !folder.is_dir() {
         return Ok(done(b, outcome::FAILED, json!({}), "Name the folder (a full path): Flow → this block → folder"));
     }
     let mtime = |f: &std::path::Path| std::fs::metadata(f).and_then(|m| m.modified()).ok().map(|t| t.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0));
-    let _ = SystemTime::now();
     let mut warnings: Vec<String> = r.data["warnings"].as_array().map(|a| a.iter().filter_map(|w| w.as_str().map(String::from)).collect()).unwrap_or_default();
     let mut checked = 0;
     for line in setting(r, "files").lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -1159,7 +1158,7 @@ async fn keep_document(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted,
 }
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 /// Enters a tick into every flow that starts on a schedule, once its rhythm has passed since its
@@ -1184,6 +1183,7 @@ pub async fn ticks(z: &Zetlyn) -> Result<usize, kernable::BoxError> {
         if !flows::missing(&flow).is_empty() {
             continue;
         }
+        let mut late: Option<String> = None;
         if let Some(at) = seg.at.as_deref().and_then(flows::minutes_of_day) {
             // Daily at a local time: due once the time has come today and no run since then
             // (the computer off at 07:30 → it runs when Zetlyn is back the same day).
@@ -1197,6 +1197,12 @@ pub async fn ticks(z: &Zetlyn) -> Result<usize, kernable::BoxError> {
             if now() < due || last.get(id).is_some_and(|t| *t >= due) {
                 continue;
             }
+            // Missed for more than a day (the computer off): it runs once now and says since when
+            // it was missed (USE-CASES C6).
+            if let Some(l) = last.get(id).filter(|l| due - **l > 2 * 86_400) {
+                let first_missed = (((*l + off).div_euclid(86_400)) + 1) * 86_400 + at * 60 - off;
+                late = Some(crate::world::day_string((first_missed + off).div_euclid(86_400)));
+            }
         } else {
             let every = i64::from(seg.every_minutes.unwrap_or(360).max(5)) * 60;
             if last.get(id).is_some_and(|at| now() - at < every) {
@@ -1204,7 +1210,8 @@ pub async fn ticks(z: &Zetlyn) -> Result<usize, kernable::BoxError> {
             }
         }
         // The minute in the id: a tick is entered once even if two checks overlap.
-        let e = ItemEntered { mandate: id.clone(), segment: seg.id.clone(), part: 0, kind: "tick".into(), data: json!({ "at": now() }), parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
+        let data = match &late { Some(d) => json!({ "at": now(), "late_since": d }), None => json!({ "at": now() }) };
+        let e = ItemEntered { mandate: id.clone(), segment: seg.id.clone(), part: 0, kind: "tick".into(), data, parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
         if flows::enter(z, &format!("tick-{id}-{}", now() / 60), &e).await? {
             n += 1;
         }

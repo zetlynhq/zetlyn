@@ -233,7 +233,7 @@ pub async fn connection_log(z: &Zetlyn, connection: &str) -> Result<ConnectionLo
 }
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 /// Whether Zetlyn may use the tool now (you did not switch it off).

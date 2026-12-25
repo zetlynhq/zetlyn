@@ -416,7 +416,7 @@ pub async fn normalize(input: &str, model_name: Option<&str>) -> Normalized {
 fn log(n: &Normalized) {
     let Some(path) = LOG.get() else { return };
     let line = json!({
-        "at": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
+        "at": crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
         "outcome": n.outcome, "note": n.note, "chars": n.original.chars().count(), "protected": n.protected,
         "changes": n.changes, "tokens_in": n.tokens_in, "tokens_out": n.tokens_out, "ms": n.ms,
     });

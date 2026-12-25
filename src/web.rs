@@ -200,6 +200,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/knowledge/{fid}/forget", post(knowledge_forget))
         .route("/api/mandates/{id}/pause", post(mandate_pause))
         .route("/api/mandates/{id}/keep-runs", post(mandate_keep_runs))
+        .route("/api/mandates/{id}/alone", post(mandate_alone))
         .route("/api/mandates/{id}/delete", post(mandate_delete))
         .layer(Extension(model::Pulls::default()))
         .layer(middleware::from_fn(guard))
@@ -270,6 +271,32 @@ async fn attention_page(State(z): State<Zetlyn>, axum::extract::Query(q): axum::
 #[derive(Deserialize)]
 struct KeepRuns {
     days: u32,
+}
+
+#[derive(Deserialize)]
+struct Alone {
+    block: String,
+    /// `take`: do it alone from now on, then tell me; empty: keep asking.
+    #[serde(default)]
+    answer: String,
+}
+
+/// Your answer to "Ready for more": kept with the flow's and the model's moments of now, so a later
+/// change of either asks you again.
+async fn mandate_alone(State(z): State<Zetlyn>, Path(id): Path<String>, Json(a): Json<Alone>) -> ApiResult {
+    let o = domain::overview(&z).await.map_err(fail)?;
+    let m = &o["mandates"][&id];
+    let space = m["space"].as_str().unwrap_or("default");
+    let e = domain::StepAlone {
+        block: a.block.clone(),
+        answer: a.answer.clone(),
+        flow_at: m["flow_at"].as_i64().unwrap_or(0),
+        model: o["spaces"][space]["model"]["model"].as_str().unwrap_or("").to_string(),
+        at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0),
+    };
+    domain::set_step_alone(&z, &id, &e).await.map_err(conflict)?;
+    let att = spent(&z, "proposal", if a.answer == "take" { "let a step do it alone" } else { "kept a step asking" }, &id, if a.answer == "take" { "confirmed" } else { "changed" }).await;
+    Ok(Json(json!({ "ok": true, "attention": att })))
 }
 
 /// How long finished runs stay in the list (days; 0: always).

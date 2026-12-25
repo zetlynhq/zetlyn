@@ -63,6 +63,7 @@ pub fn route(n: &Need, loops: &HashMap<String, Loop>) -> (&'static str, String) 
         // Anyone can leave one (within limits): it waits for the briefing, never interrupts.
         "portrait_message" => ("next_briefing", "A message left on your public profile; answering is yours, when you like.".into()),
         "learned" => ("next_briefing", "To confirm when you have a moment; knowing never makes Zetlyn act.".into()),
+        "ready" => ("next_briefing", "An offer to save your attention; nothing waits on it.".into()),
         _ => ("next_briefing", "New results to look at; nothing waits on them.".into()),
     }
 }

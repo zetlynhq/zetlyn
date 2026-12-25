@@ -257,6 +257,80 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
             o["mandates"][&n.mandate]["space"].as_str().unwrap_or("").to_string()
         };
     }
+    // Ready for more (PRODUCT.md, trust loop): the same question of the same step answered as
+    // suggested five times in a row, under the same conditions → the offer to do it alone.
+    for (mid, step, streak) in ready_for_more(z, &o).await {
+        out.push(Need {
+            area: o["mandates"][&mid]["space"].as_str().unwrap_or("").to_string(),
+            kind: "ready",
+            mandate_name: name(&mid),
+            title: format!("Take it alone from now on, then tell you?"),
+            detail: format!("You answered “Take” {streak} times in a row for this step. Zetlyn can take them itself and tell you each time (about 30 seconds of your attention saved each time). A changed flow or model asks you again; never for paying, signing or deleting."),
+            at: now_secs(),
+            refs: json!({ "block": step, "streak": streak }),
+            mandate: mid,
+        });
+    }
     out.sort_by(|a, b| rank(a.kind).cmp(&rank(b.kind)).then(b.at.cmp(&a.at)));
     Ok(out)
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// How many times in a row you answered as suggested ("taken by you"), the newest last; any other
+/// answer resets it.
+pub fn streak(notes: &[&str]) -> usize {
+    notes.iter().rev().take_while(|n| n.starts_with("taken by you")).count()
+}
+
+/// Steps whose question you answered "Take" five times in a row since their flow and model were set
+/// (and since you last said "keep asking"), not let alone yet; none in a flow that pays, signs or deletes.
+pub async fn ready_for_more(z: &Zetlyn, o: &Value) -> Vec<(String, String, usize)> {
+    let mut out = vec![];
+    for (mid, m) in o["mandates"].as_object().into_iter().flatten() {
+        if m["paused"].as_bool() == Some(true) {
+            continue;
+        }
+        let Ok(Some(flow)) = serde_json::from_value::<Option<flows::Flow>>(m["flow"].clone()) else { continue };
+        let risky = flow.segments.iter().flat_map(|s| &s.blocks).any(|b| crate::effects::of_step(&b.kind, &b.settings).unwrap_or_default().iter().any(|e| crate::effects::NEEDS_YOU.contains(&e.as_str())));
+        if risky {
+            continue;
+        }
+        let model_at = o["spaces"][m["space"].as_str().unwrap_or("default")]["model_at"].as_i64().unwrap_or(0);
+        let since = m["flow_at"].as_i64().unwrap_or(0).max(model_at);
+        let asks: Vec<&str> = flow.segments.iter().flat_map(|s| &s.blocks).filter(|b| b.kind == "ask_you").map(|b| b.id.as_str()).collect();
+        if asks.is_empty() {
+            continue;
+        }
+        let items = flows::items(z, json!({ "mandate": mid })).await.unwrap_or_default();
+        for step in asks {
+            let choice = &m["alone"][step];
+            if choice["answer"] == "take" {
+                continue;
+            }
+            let after = since.max(choice["at"].as_i64().unwrap_or(0));
+            let mut answers: Vec<(i64, &str)> = items.iter().flat_map(|i| i.history.iter()).filter(|h| h.block == step && h.outcome == -1 && h.at > after && h.note.ends_with("by you")).map(|h| (h.at, h.note.as_str())).collect();
+            answers.sort_by_key(|a| a.0);
+            let notes: Vec<&str> = answers.iter().map(|a| a.1).collect();
+            let n = streak(&notes);
+            if n >= 5 {
+                out.push((mid.clone(), step.to_string(), n));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod ready_tests {
+    #[test]
+    fn five_in_a_row_any_other_answer_resets() {
+        let t = "taken by you";
+        let n = "not needed by you";
+        assert_eq!(super::streak(&[t, t, t, t, t]), 5);
+        assert_eq!(super::streak(&[t, t, t, n, t, t]), 2);
+        assert_eq!(super::streak(&[]), 0);
+    }
 }

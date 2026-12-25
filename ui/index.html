@@ -2195,7 +2195,7 @@ async function renderBriefing(refresh) {
 }
 
 /* ---------- needs you: everything that waits for you, from every mandate ---------- */
-const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', results: 'New for you'};
+const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you'};
 /// Today stays calm (decided 2026-12-18): like things become one card, at most three show,
 /// the rest waits behind "Show all". Paths shrink to their last part.
 let needsAll = false;
@@ -2236,6 +2236,7 @@ async function renderNeeds() {
     if (n.kind === 'approve') return `<button class="small" data-go="${esc(r.go || '/settings/tools')}">Look and approve</button>`;
     if (n.kind === 'due') return `${(STATE_MOVES[r.kind] || []).filter(([st]) => FINISHED.includes(st)).slice(0, 1).map(([st, l]) => `<button class="small" data-wact="state" data-state="${st}" data-wid="${esc(r.thing)}">${esc(l)}</button>`).join('')}<button class="small quiet" data-wact="later" data-wid="${esc(r.thing)}">Later</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button>`;
     if (n.kind === 'learned') return r.thing ? `<button class="small" data-wact="confirm" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button><button class="small quiet" data-wact="forget" data-wid="${esc(r.thing)}">Forget</button>` : statementActions(r.statement);
+    if (n.kind === 'ready') return `<button class="small" data-alone="take" data-mandate="${esc(n.mandate)}" data-block="${esc(r.block)}">Yes, alone from now on</button><button class="small quiet" data-alone="" data-mandate="${esc(n.mandate)}" data-block="${esc(r.block)}">Keep asking</button>`;
     if (n.kind === 'proposal') return `<button class="small" data-needapply="${esc(r.conversation)}" data-msg="${r.message}">Apply</button><button class="small quiet" data-go="/mandates/${esc(n.mandate)}/conversations/${esc(r.conversation)}">Look first</button>`;
     return `<button class="small" data-go="/mandates/${esc(n.mandate)}/results">Look at them</button>`;
   };
@@ -2428,6 +2429,12 @@ $('needs').addEventListener('click', async e => {
     let n = 0;
     for (const id of ids) { try { await post('/api/items/' + encodeURIComponent(id) + '/answer', {take: aa.dataset.take === '1', always: false}); n++; } catch (err) { say(err.message); } }
     say(`${aa.dataset.take === '1' ? 'Taken' : 'Not needed'}: ${n} of ${ids.length}.`);
+    renderNeeds(); return;
+  }
+  const al = e.target.closest('[data-alone]');
+  if (al) {
+    al.closest('.need').querySelectorAll('button').forEach(b => b.disabled = true);
+    try { await post('/api/mandates/' + encodeURIComponent(al.dataset.mandate) + '/alone', {block: al.dataset.block, answer: al.dataset.alone}); say(al.dataset.alone ? 'From now on it takes them alone and tells you in What I did.' : 'It keeps asking you.'); } catch (err) { say(err.message); }
     renderNeeds(); return;
   }
   const a = e.target.closest('[data-needanswer]'), ap = e.target.closest('[data-needapply]');

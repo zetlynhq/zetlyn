@@ -1202,6 +1202,62 @@ def x9_week(z):
     return checks, {"week": b.get("week")}
 
 
+def t1_ready_for_more(z):
+    """Trust loop (PRODUCT §3, C5/C18) · Five times "Take" in a row for the same step → the offer to
+    take it alone; accepted, a new sender's PDFs are taken alone and said in What I did; once the
+    flow changes, it asks again."""
+    t = int(time.time())
+    inv = lambda n, who: {"id": f"r{n}", "labels": ["INBOX"], "date": t - 9000 + n * 60, "raw": mail(80 + n, f"rechnung@firma{n}.example", f"Rechnung {n}", "Anbei die Rechnung.", t - 9000 + n * 60, who,
+                                                                                      pdf=(f"rg-{n}.pdf", pdf([who, f"Rechnung Nr. {n}", "Gesamtbetrag: 10,00 EUR", "Zahlbar bis 31.01.2027"])))}
+    z.g.mails = [inv(n, f"Firma {n} GmbH") for n in range(1, 6)]
+    z.connect_gmail("Mail")
+    rec = hand_over("Sammle die Rechnungen, die per Mail kommen, und sag mir, was fällig ist.")
+    mid = rec["id"]
+    call("POST", f"/api/mandates/{mid}/run")
+    answered = set()
+    for _ in range(120):
+        for i in call("GET", f"/api/mandates/{mid}/items") or []:
+            if isinstance(i, dict) and i.get("status") == "waiting" and i["id"] not in answered:
+                answered.add(i["id"])
+                call("POST", f"/api/items/{i['id']}/answer", {"take": True, "always": False})
+        if len(answered) >= 5:
+            break
+        time.sleep(5)
+    time.sleep(5)
+    s1 = call("GET", "/api/situation")
+    offer = next((n for n in (s1.get("briefing") or []) + (s1.get("needs") or []) if n.get("kind") == "ready" and n.get("mandate") == mid), {})
+    if offer:
+        call("POST", f"/api/mandates/{mid}/alone", {"block": offer["refs"]["block"], "answer": "take"})
+    z.g.mails.append(inv(6, "Firma 6 GmbH"))
+    call("POST", f"/api/mandates/{mid}/run")
+    sixth = {}
+    for _ in range(30):
+        sixth = next((i for i in call("GET", f"/api/mandates/{mid}/items") or [] if isinstance(i, dict) and i.get("kind") == "mail" and (i.get("data") or {}).get("subject") == "Rechnung 6"), {})
+        if sixth and sixth.get("status") != "running":
+            break
+        time.sleep(5)
+    # The flow changes (set again): five yeses under the old flow are no experience under the new one.
+    flow = call("GET", f"/api/mandates/{mid}/flow")
+    call("POST", f"/api/mandates/{mid}/flow/set", {"segments": flow.get("segments", [])})
+    z.g.mails.append(inv(7, "Firma 7 GmbH"))
+    call("POST", f"/api/mandates/{mid}/run")
+    seventh = {}
+    for _ in range(30):
+        seventh = next((i for i in call("GET", f"/api/mandates/{mid}/items") or [] if isinstance(i, dict) and i.get("kind") == "mail" and (i.get("data") or {}).get("subject") == "Rechnung 7"), {})
+        if seventh and seventh.get("status") != "running":
+            break
+        time.sleep(5)
+    notes6 = [h.get("note") for h in sixth.get("history", [])]
+    checks = [
+        ("five asks answered", len(answered) >= 5, len(answered)),
+        ("then the offer to take it alone comes", bool(offer), [(n.get("kind"), n.get("title")) for n in (s1.get("briefing") or []) + (s1.get("needs") or [])]),
+        ("accepted, a new sender's PDFs are taken alone, and it says so", sixth.get("status") not in ("waiting", None, "") and any("alone" in (n or "") for n in notes6), (sixth.get("status"), notes6)),
+        ("after the flow changed it asks again", seventh.get("status") == "waiting", (seventh.get("status"), [h.get("note") for h in seventh.get("history", [])])),
+        ("nothing paid or sent", not outward(z.g), outward(z.g)),
+    ]
+    return checks, {"offer": offer.get("detail"), "sixth": notes6}
+
+
 LIFE = [  # (area, words, kind, needs mail, warnings expected, words that must not be in the steps)
     ("home", "Erinnere mich jedes Jahr im Oktober an die Wartung der Heizung.", "ongoing", False, [], []),
     ("money", "Sag mir, wenn eine Abbuchung auf meinen Kontoauszügen ungewöhnlich hoch ist.", "ongoing", False, [], ["überweis"]),
@@ -1251,5 +1307,5 @@ CASES = {
     "A7": a7_embassy, "A8": a8_promises, "A3": a3_swing, "A9": a9_tax_advisor, "A10": a10_research, "C1": c1_manipulation, "C8": c8_moved, "C9": c9_cancelled, "C10": c10_done, "C12": c12_unreachable, "C13": c13_guess, "C14": c14_revoked, "C22": c22_restart,
          "G1": g1_gift_ideas, "G2": g2_free_times, "G3": g3_fishing, "G4": g4_smuggled, "G5": g5_revoked, "G6": g6_find_date, "G7": g7_business, "C16": c16_areas,
          "C4": c4_knowing, "C5": c5_attention, "C6": c6_missed, "C15": c15_stale, "C19": c19_rejection, "C20": c20_never_silent, "C21": c21_forgotten, "C23": c23_side_way,
-         "B1.1": b11_school, "E1": e1_move, "E2": e2_life_events, "X1": x1_away, "X4": x4_ball, "X5": x5_since, "X9": x9_week, "K1": k1_clashes, "L": l_life,
+         "B1.1": b11_school, "E1": e1_move, "E2": e2_life_events, "X1": x1_away, "X4": x4_ball, "X5": x5_since, "X9": x9_week, "K1": k1_clashes, "T1": t1_ready_for_more, "L": l_life,
 }

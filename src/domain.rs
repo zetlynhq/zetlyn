@@ -175,6 +175,8 @@ struct SpaceRow {
     goal: String,
     until: String,
     model: Option<ModelSet>,
+    /// When the model was last set (milliseconds).
+    model_at: i64,
     /// Text normalization before the model (see `normalize`).
     normalize: bool,
     /// The morning briefing: when, and whether a notification tells you.
@@ -192,6 +194,23 @@ struct MandateRow {
     flow: Option<Flow>,
     paused: bool,
     keep_runs_days: u32,
+    /// When its flow was last set (milliseconds): five answers under an older flow are no
+    /// experience under this one (PRODUCT.md "Ready for more").
+    flow_at: i64,
+    /// Steps you let do alone (block id → your choice), from "Ready for more".
+    alone: std::collections::BTreeMap<String, StepAlone>,
+}
+
+/// Your answer to "Ready for more" for one step: `take` (do it alone, then tell me) or empty (keep
+/// asking; counting starts again after `at`), with the conditions it was given under.
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct StepAlone {
+    pub block: String,
+    pub answer: String,
+    /// The flow's and the model's moments when you answered (milliseconds); either newer: asks again.
+    pub flow_at: i64,
+    pub model: String,
+    pub at: i64,
 }
 
 /// A mandate's flow was set or changed.
@@ -317,6 +336,14 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
         }
         Ok(vec![NewEvent::new("KeepRunsSet", e)])
     });
+    mandate.apply("StepAloneSet", |_m, _e: StepAlone, _evt, _ctx| {});
+    mandate.command("SetStepAlone", move |m, e: StepAlone, _cmd, _ctx| {
+        live(m)?;
+        if !matches!(e.answer.as_str(), "take" | "") || e.block.is_empty() {
+            return Err(Rejected::new("a step and take (or empty to keep asking)"));
+        }
+        Ok(vec![NewEvent::new("StepAloneSet", e)])
+    });
     mandate.apply("MandateAreaSet", |_m, _e: Value, _evt, _ctx| {});
     mandate.command("SetMandateArea", move |m, e: Value, _cmd, _ctx| {
         live(m)?;
@@ -415,13 +442,14 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
     });
     let st = Arc::clone(&state);
     overview.on("world.SpaceCreated", move |data: SpaceData, evt, _ctx| {
-        st.lock().unwrap().spaces.insert(evt.aggregate_id.clone(), SpaceRow { name: data.name, kind: data.kind, goal: data.goal, until: data.until, model: None, normalize: false, briefing: Value::Null });
+        st.lock().unwrap().spaces.insert(evt.aggregate_id.clone(), SpaceRow { name: data.name, kind: data.kind, goal: data.goal, until: data.until, model: None, model_at: 0, normalize: false, briefing: Value::Null });
         async { Ok(()) }
     });
     let st = Arc::clone(&state);
     overview.on("world.ModelSet", move |data: ModelSet, evt, _ctx| {
         if let Some(s) = st.lock().unwrap().spaces.get_mut(&evt.aggregate_id) {
             s.model = Some(data);
+            s.model_at = evt.created_at.0;
         }
         async { Ok(()) }
     });
@@ -429,7 +457,7 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
     overview.on("MandateOpened", move |data: MandateData, evt, _ctx| {
         st.lock().unwrap().mandates.insert(
             evt.aggregate_id.clone(),
-            MandateRow { space: data.space, name: data.name, kind: data.kind, goal: data.goal, needs: data.needs, documents: 0, flow: None, paused: false, keep_runs_days: KEEP_RUNS_DAYS },
+            MandateRow { space: data.space, name: data.name, kind: data.kind, goal: data.goal, needs: data.needs, documents: 0, flow: None, paused: false, keep_runs_days: KEEP_RUNS_DAYS, flow_at: 0, alone: Default::default() },
         );
         async { Ok(()) }
     });
@@ -475,6 +503,13 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
         async { Ok(()) }
     });
     let st = Arc::clone(&state);
+    overview.on("StepAloneSet", move |e: StepAlone, evt, _ctx| {
+        if let Some(m) = st.lock().unwrap().mandates.get_mut(&evt.aggregate_id) {
+            m.alone.insert(e.block.clone(), e);
+        }
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
     overview.on("MandateDeleted", move |_e: MandateStateChanged, evt, _ctx| {
         st.lock().unwrap().mandates.remove(&evt.aggregate_id);
         async { Ok(()) }
@@ -483,6 +518,7 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
     overview.on("FlowSet", move |f: FlowSet, evt, _ctx| {
         if let Some(m) = st.lock().unwrap().mandates.get_mut(&evt.aggregate_id) {
             m.flow = Some(f.flow);
+            m.flow_at = evt.created_at.0;
         }
         async { Ok(()) }
     });
@@ -867,6 +903,11 @@ async fn mandate_command(z: &Zetlyn, id: &str, command: &str, data: Value) -> Re
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
+}
+
+/// Your answer to "Ready for more" for one step of a mandate.
+pub async fn set_step_alone(z: &Zetlyn, id: &str, e: &StepAlone) -> Result<(), kernable::BoxError> {
+    mandate_command(z, id, "SetStepAlone", serde_json::to_value(e)?).await
 }
 
 pub async fn set_keep_runs(z: &Zetlyn, id: &str, days: u32) -> Result<(), kernable::BoxError> {

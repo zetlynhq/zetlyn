@@ -411,6 +411,14 @@ async fn ask_you(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Retry
             }
         }
     }
+    // "Ready for more": you let this step take it alone, under the flow and model it has now.
+    let o = domain::overview(z).await.map_err(|e| Retry(e.to_string()))?;
+    let m = &o["mandates"][&r.mandate];
+    let choice = &m["alone"][b];
+    let model = o["spaces"][m["space"].as_str().unwrap_or("default")]["model"]["model"].as_str().unwrap_or("");
+    if choice["answer"] == "take" && choice["flow_at"] == m["flow_at"] && choice["model"].as_str() == Some(model) {
+        return Ok(done(b, outcome::NEXT, json!({ "alone": true }), "Taken alone, as you allowed for this step; you are told in What I did"));
+    }
     Ok(done(b, outcome::ASK, json!({ "question": question }), if question.is_empty() { "Waits for your answer".to_string() } else { format!("Waits for your answer: {question}") }))
 }
 

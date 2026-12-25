@@ -34,6 +34,13 @@ pub fn message_id(connection: &str, gmail_id: &str) -> i64 {
     -(n.max(1))
 }
 
+/// Where a mail opens in Gmail: its thread, in its account (`authuser` picks the account when you
+/// are signed in to several).
+pub fn web_link(account: &str, thread: &str) -> String {
+    let enc = |x: &str| x.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~@".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
+    format!("https://mail.google.com/mail/?authuser={}#all/{}", enc(account), enc(thread))
+}
+
 /// What Google's refusal means, in words.
 fn status_note(status: u16, body: &str) -> String {
     let v: Value = serde_json::from_str(body).unwrap_or_default();
@@ -236,6 +243,12 @@ mod tests {
         assert_eq!(unb64url(&body).unwrap(), "Hallo Anna,\r\ndanke!".as_bytes());
         assert!(String::from_utf8(reply_message("a@b.c", "Re: x", None, "y")).unwrap().contains("Subject: Re: x\r\n"));
         assert_eq!(b64(b"foob"), "Zm9vYg==");
+    }
+
+    #[test]
+    fn a_mail_opens_in_its_account() {
+        assert_eq!(web_link("artur@example.com", "18c2f0a1b"), "https://mail.google.com/mail/?authuser=artur@example.com#all/18c2f0a1b");
+        assert!(!web_link("a@b.c", "x\"><script>").contains('<'), "nothing but the link");
     }
 
     #[test]

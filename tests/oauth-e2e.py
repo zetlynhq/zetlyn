@@ -339,6 +339,7 @@ try:
         time.sleep(1)
     anna = next((r for r in res if r["data"].get("sender") == "anna@example.org"), {})
     reply = {"result": anna.get("id", ""), "text": "Hallo Anna, gern am Freitag. (made up)"}
+    check("a Gmail result opens in Gmail: its thread, in its account", anna.get("data", {}).get("gmail_link") == "https://mail.google.com/mail/?authuser=" + ACCOUNT + "#all/t-g2", anna.get("data", {}).get("gmail_link"))
     n_drafts_req = sum(1 for r in g.requests if r == ("POST", "/gmail/v1/users/me/drafts"))
     made_draft = call("POST", "/api/google/draft", reply)
     raw = base64.urlsafe_b64decode(g.drafts[-1]["message"]["raw"] + "==").decode() if g.drafts else ""

@@ -328,6 +328,8 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
         // An IMAP account: read once for all its mandates, each message whole, kept in the data
         // store (the steps read its text and PDFs from there).
         let mut from_imap: Option<Vec<mail::MailInfo>> = None;
+        // Gmail: where each mail opens in Gmail (its thread, in its account).
+        let mut gmail_links: HashMap<i64, String> = HashMap::new();
         if imap {
             let ids: HashSet<&str> = mandates.iter().map(|(m, _, _)| m.as_str()).collect();
             let mut seen: HashMap<i64, usize> = HashMap::new();
@@ -340,7 +342,10 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
             let all_wanted = mandates.iter().any(|(_, _, a)| *a);
             let from = if mandates.iter().all(|(_, _, a)| *a) { since_all } else { since };
             let read = if c.set.type_ == GMAIL {
-                gmail_read(z, c, from, &known, &own).await
+                gmail_read(z, c, from, &known, &own).await.map(|(found, links)| {
+                    gmail_links = links;
+                    found
+                })
             } else {
                 crate::activity::requests(&c.id, 1);
                 imap_read(z, c, from, &known, &own, all_wanted).await
@@ -407,6 +412,7 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
                             "received": m.received,
                             "pdfs": m.pdf_names,
                             "bulk": m.bulk,
+                            "gmail_link": gmail_links.get(&m.message),
                         }),
                         parent: None,
                         at: m.received,
@@ -450,18 +456,23 @@ async fn imap_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<i
 
 /// New mail of a Gmail connection, each message kept whole in the data store under
 /// `imapmail/<id>`, as an IMAP account's. At most 200 a look; the rest come next time.
-async fn gmail_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<i64>, own: &HashSet<String>) -> Result<Vec<mail::MailInfo>, String> {
+async fn gmail_read(z: &Zetlyn, c: &ConnectionView, since: i64, known: &HashSet<i64>, own: &HashSet<String>) -> Result<(Vec<mail::MailInfo>, HashMap<i64, String>), String> {
     let (found, counts) = crate::gmail::find(&c.id, since, c.set.mailboxes == "inbox", known, own, 200).await?;
     synced(&c.id, counts, since);
+    let account = crate::oauth::account(&c.id).unwrap_or_default();
     let mut out = vec![];
+    let mut links = HashMap::new();
     for (f, thread) in found {
+        if !thread.is_empty() {
+            links.insert(f.message, crate::gmail::web_link(&account, &thread));
+        }
         z.kernable.data().put(WORK, &format!("imapmail/{}", f.message), f.raw, "message/rfc822").await.map_err(|e| e.to_string())?;
         // Its Gmail thread: a reply draft, if you ask for one, goes into it.
         z.kernable.data().put(WORK, &format!("gmailthread/{}", f.message), thread.into_bytes(), "text/plain").await.map_err(|e| e.to_string())?;
         out.push(mail::MailInfo { message: f.message, account_id: c.id.clone(), mailbox: f.mailbox, sender: f.sender, sender_name: f.sender_name, subject: f.subject, received: f.received, pdf_names: f.pdf_names, bulk: f.bulk });
     }
     out.sort_by_key(|m| m.received);
-    Ok(out)
+    Ok((out, links))
 }
 
 /// "Synchronised" for a mail account: the mails of the look-back time, and how many it has.

@@ -2675,18 +2675,20 @@ function showDraft(d) {
     <p><label class="k" for="dg">Goal: what done or well kept looks like</label><textarea id="dg">${esc(d.goal)}</textarea></p>
     <p><label class="k" for="darea">Area: who may see it</label><select id="darea">${Object.entries(AREAS).map(([id, a]) => `<option value="${esc(id)}" ${id === (curArea || 'default') ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></p>
     <p><label class="k" for="dk">Kind</label><select id="dk"><option value="ongoing" ${d.kind === 'ongoing' ? 'selected' : ''}>Keeps running</option><option value="one-off" ${d.kind === 'one-off' ? 'selected' : ''}>Once, until done</option></select></p>
+    ${(d.limits || []).map(l => `<p class="k" style="margin:6px 0;border-left:3px solid var(--line-2);padding-left:8px">${esc(l)}</p>`).join('')}
     ${d.first_steps?.length ? `<div class="k">First steps I would take</div><ol>${d.first_steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
     ${d.questions?.length ? `<div class="k" style="margin-top:10px">I will ask you first</div><ul>${d.questions.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
     ${d.needs?.includes('mail') ? '<p class="k">Works from incoming mail: after handing over, connect the Mail app.</p>' : ''}
     <p class="acts" style="margin-top:14px"><button id="handover">Hand over</button><button class="quiet" id="discard">Discard</button><span class="err" id="derr"></span></p></div>`;
   $('draft').dataset.needs = JSON.stringify(d.needs || []);
   $('draft').dataset.template = d.template || '';
+  $('draft').dataset.feed = d.feed || '';
   say('Here is a draft. Change what is wrong, then hand it over.');
   $('discard').onclick = () => { $('draft').innerHTML = ''; mandatesPage(); };
   $('handover').onclick = async () => {
     $('handover').disabled = true;
     try {
-      const r = await post('/api/mandates', {name: $('dn').value, goal: $('dg').value, kind: $('dk').value, area: $('darea').value, needs: JSON.parse($('draft').dataset.needs), template: $('draft').dataset.template || null});
+      const r = await post('/api/mandates', {name: $('dn').value, goal: $('dg').value, kind: $('dk').value, area: $('darea').value, needs: JSON.parse($('draft').dataset.needs), template: $('draft').dataset.template || null, feed: $('draft').dataset.feed || null});
       $('draft').innerHTML = '';
       const tmpl = $('draft').dataset.template;
       go('/mandates/' + encodeURIComponent(r.id) + (tmpl ? '' : '/conversations'));

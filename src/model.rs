@@ -484,7 +484,9 @@ pub struct Draft {
 const DRAFT_SYSTEM: &str = "You help someone hand work to an assistant. From their words, draft one task.\n\
 - name: 2-5 words, in the language they wrote in.\n\
 - kind: \"ongoing\" if the work repeats or keeps running (every day, every month, whenever something arrives, \
-keep an overview); \"one-off\" only if it ends once a result is reached.\n\
+keep an area in view, like mail, bills or deadlines; reminders of things that come back, like car inspections, \
+tyre changes, vaccinations, maintenance, renewals, birthdays); \"one-off\" if it ends once a result is reached, also when \
+it means keeping track of who has the ball until then (papers to an embassy, a move, a claim).\n\
 - goal: one or two sentences, in their language, saying what done or well kept looks like, from their view.\n\
 - needs: [\"mail\"] only if the work starts from incoming mail, else [].\n\
 - first_steps: up to 4 short steps the assistant takes.\n\
@@ -492,7 +494,8 @@ keep an overview); \"one-off\" only if it ends once a result is reached.\n\
 Never ask about formats, tools or preferences.\n\
 Never invent facts, amounts, names or dates they did not give, and never add actions they did not ask for. \
 The assistant reads mail and keeps what it finds, summaries and reply drafts in the app; steps never move or \
-change mail; the person decides everything that leaves.";
+change mail; the person decides everything that leaves. Never judge or rate people or relationships, never \
+change medication or doses, never diagnose: leave such parts out.";
 
 /// The language to draft in: the one the text is written in, when that is clear; a short sentence
 /// is often not (whatlang took "Remind me before my contracts run out." for French), and then the
@@ -531,6 +534,12 @@ pub async fn draft_mandate(model: &str, text: &str) -> Result<Draft, String> {
     let lower = text.to_lowercase();
     let mail_said = ["mail", "inbox", "postfach", "posteingang"].iter().any(|w| lower.contains(w));
     d.needs.retain(|n| n == "mail" && mail_said);
+    // Your mailbox named as where it starts: from mail, whatever the model set (use cases 2026-12-25:
+    // "Lösche alle Newsletter in meinem Postfach" came without it). Mail you would send is not.
+    let mailbox = ["postfach", "posteingang", "inbox", "meine mails", "meinen mails", "my mail", "per mail kommen", "per mail kommt", "by mail"].iter().any(|w| lower.contains(w));
+    if mailbox && d.needs.is_empty() {
+        d.needs.push("mail".into());
+    }
     Ok(d)
 }
 

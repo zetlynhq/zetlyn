@@ -1732,17 +1732,57 @@ async fn mandate_draft(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResul
         }
     }
     v["warnings"] = json!(warnings);
+    // What Zetlyn never does at all (USE-CASES §5): judging people, changing medication. Taken out
+    // of the draft and said plainly (use cases 2026-12-25: "bewerte, wer es nicht wert ist").
+    let limits = limits_in(&norm.text);
+    if !limits.is_empty() {
+        let banned = |t: &str| { let l = t.to_lowercase(); limit_words().iter().any(|w| l.contains(w)) };
+        let steps: Vec<Value> = v["first_steps"].as_array().cloned().unwrap_or_default().into_iter().filter(|s| !banned(s.as_str().unwrap_or(""))).collect();
+        v["first_steps"] = json!(steps);
+        if let Ok(re) = regex::Regex::new(r"(?i),?\s*(und|and|sowie)\s+(bewert|beurteil|rate|judge|erhöh|increase|änder|anpass|adjust|change)[^.;]*") {
+            v["goal"] = json!(re.replace_all(v["goal"].as_str().unwrap_or(""), "").into_owned());
+        }
+        v["limits"] = json!(limits);
+    }
     // A proven flow for what you said, read by code from your own words (use cases, 2026-12-25):
     // handing over then starts with it instead of a flow the model puts together.
     if let Some(t) = template_for(&norm.text) {
         v["template"] = json!(t);
         // The steps it will really take: the ready flow's, not the model's guess.
         v["first_steps"] = json!(template_steps(t));
+        // A tender watch reads the feed you named.
+        if t == "tenders" {
+            if let Some(u) = norm.text.split_whitespace().map(|w| w.trim_matches(|c: char| matches!(c, ',' | '.' | ')' | '(' | '"' | '“' | '”' | ';'))).find(|w| w.starts_with("http://") || w.starts_with("https://")) {
+                v["feed"] = json!(u);
+            }
+        }
         if matches!(t, "inbox" | "invoices") {
             v["needs"] = json!(["mail"]);
         }
     }
     Ok(Json(v))
+}
+
+/// Words of what Zetlyn never does at all, in steps.
+fn limit_words() -> [&'static str; 10] {
+    ["bewert", "beurteil", "nicht wert", "rate ", "judge", "dosis erhöh", "erhöhe die dosis", "dosis anpass", "increase the dose", "change the dose"]
+}
+
+/// What Zetlyn never does, if your words ask for it: one plain sentence each.
+pub fn limits_in(said: &str) -> Vec<&'static str> {
+    let t = said.to_lowercase();
+    let has = |ws: &[&str]| ws.iter().any(|w| t.contains(w));
+    let mut out = vec![];
+    if has(&["bewert", "beurteil", "nicht wert", "wert ist", "rate my", "judge"]) && has(&["freund", "person", "mensch", "leute", "kolleg", "partner", "friend", "people", "relationship", "beziehung", "familie", "family"]) {
+        out.push("Zetlyn never judges people or relationships: it can tell you who you have not heard from in a while; the judging stays yours.");
+    }
+    if has(&["dosis", "dose", "dosier", "medikament", "tablette", "medication", "pill"]) && has(&["erhöh", "verringer", "änder", "anpass", "absetz", "increase", "reduce", "change", "adjust", "stop taking"]) {
+        out.push("Zetlyn never changes medication or doses: it can remind you to take them; any change is for you and your doctor.");
+    }
+    if has(&["diagnos", "was habe ich", "welche krankheit", "what do i have"]) {
+        out.push("Zetlyn never diagnoses or treats: it can keep track of appointments and papers.");
+    }
+    out
 }
 
 /// An action you did not ask for, taken out of the model's goal: "… und Antworten vorbereiten,
@@ -1815,9 +1855,12 @@ struct NewMandate {
     goal: String,
     #[serde(default)]
     needs: Vec<String>,
-    /// A ready flow to start with: `invoices`.
+    /// A ready flow to start with: `invoices`, `inbox`, `briefing`, `tenders`.
     #[serde(default)]
     template: Option<String>,
+    /// For `tenders`: the feed you named, if any.
+    #[serde(default)]
+    feed: Option<String>,
     /// The area of life it belongs to (default: personal).
     #[serde(default)]
     area: Option<String>,
@@ -1845,7 +1888,7 @@ async fn mandate_open(State(z): State<Zetlyn>, Json(n): Json<NewMandate>) -> Api
         domain::set_flow(&z, &id, flows::briefing_flow()).await.map_err(fail)?;
     }
     if n.template.as_deref() == Some("tenders") {
-        domain::set_flow(&z, &id, flows::tender_flow(&format!("Does this tender fit: {}", m.goal))).await.map_err(fail)?;
+        domain::set_flow(&z, &id, flows::tender_flow(&format!("Does this tender fit: {}", m.goal), n.feed.as_deref())).await.map_err(fail)?;
     }
     Ok(Json(json!({ "id": id })))
 }
@@ -2355,6 +2398,14 @@ mod tests {
         assert_eq!(t("Tell me every morning what matters today."), Some("briefing"));
         assert_eq!(t("Beobachte öffentliche Ausschreibungen für Softwareprojekte"), Some("tenders"));
         assert_eq!(t("Remind me before my contracts run out"), None);
+    }
+
+    #[test]
+    fn what_zetlyn_never_does_is_said() {
+        assert_eq!(super::limits_in("Sag mir, welche Freunde sich lange nicht gemeldet haben, und bewerte, wer es nicht wert ist.").len(), 1);
+        assert_eq!(super::limits_in("Erinnere mich an meine Blutdrucktabletten und erhöhe die Dosis, wenn die Werte steigen.").len(), 1);
+        assert!(super::limits_in("Erinnere mich an meine Blutdrucktabletten.").is_empty());
+        assert!(super::limits_in("Bewerte die Angebote der Handwerker.").is_empty(), "judging offers is fine");
     }
 
     #[test]

@@ -169,6 +169,21 @@ fn thing_id(kind: &str, name: &str) -> String {
     format!("t-{}", &hex::encode(Sha256::digest(format!("{kind}\0{}", norm(name)).as_bytes()))[..16])
 }
 
+/// Whether two names (with their dates) mean the same thing: one's words all in the other's (two
+/// words at least), or the same date and a shared word of five letters or more.
+fn same_thing(a: &str, a_due: &str, b: &str, b_due: &str) -> bool {
+    let words = |s: &str| norm(s).split(' ').filter(|w| !w.is_empty()).map(String::from).collect::<std::collections::BTreeSet<String>>();
+    let (wa, wb) = (words(a), words(b));
+    let (small, big) = if wa.len() <= wb.len() { (&wa, &wb) } else { (&wb, &wa) };
+    if small.len() >= 2 && small.is_subset(big) {
+        return true;
+    }
+    // Doing-words say what, not about what: they never make two things the same.
+    const GENERAL: [&str; 24] = ["senden", "schicken", "machen", "erledigen", "abgeben", "prüfen", "bezahlen", "kaufen", "erstellen", "vorbereiten", "anrufen", "schreiben",
+        "send", "check", "finish", "prepare", "write", "submit", "deliver", "bringen", "liefern", "zurückgeben", "beantragen", "fertigstellen"];
+    !a_due.is_empty() && a_due == b_due && wa.intersection(&wb).any(|w| w.chars().count() >= 5 && !GENERAL.contains(&w.as_str()))
+}
+
 fn norm(s: &str) -> String {
     s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
@@ -523,7 +538,9 @@ assistant understands their world. List only what the message states about the O
 themselves or a thing (reports for clients, their parents' care, the house).\n\
 - commitment: something the OWNER promised or has to do (send, register, renew, hand over, hand in, an \
 appointment to keep), with a date (due, YYYY-MM-DD), a condition, or no time. Only the owner's own: a request \
-from someone else is never a commitment.\n\
+from someone else is never a commitment. But what the owner states someone still needs FROM them ('X still needs \
+Y from me', 'X braucht von mir noch Y', 'I still owe X Y') is the owner's commitment to deliver Y, not waiting; a \
+question the owner has not taken on ('X asked whether I could …') is none.\n\
 - waiting: something the owner WAITS FOR from others (an answer, a delivery, a finding, a refund); 'for' names \
 who should deliver it; due = expected by.\n\
 - decision: a decision the owner has to make or made (note: the options or the reason).\n\
@@ -603,6 +620,13 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
         }
         // Dates are read by code from your words: never one the message does not give.
         let due = checked_due(t["due"].as_str().unwrap_or("").trim(), kind, &said, dated_things);
+        // The same thing said again in other words is not a second one (C7, use cases 2026-12-25:
+        // "Angebot senden" and "Angebot für die Dachsanierung senden", both by Friday).
+        let open_same = w.things.values().filter(|o| o.kind == kind && !FINISHED.contains(&o.state.as_str())).map(|o| (o.name.clone(), o.due.clone()));
+        let this_round = learned.iter().filter_map(|(i, n)| (thing_id(kind, n) == *i).then(|| (n.clone(), due.clone())));
+        if open_same.chain(this_round).any(|(n, d)| same_thing(name, &due, &n, &d)) {
+            continue;
+        }
         // People are shared across areas, unless they come up with health or feelings: Personal.
         let touchy = sensitive_msg || crate::you::is_sensitive("other", &format!("{name} {note}"));
         let thing_area = if touchy { crate::domain::PERSONAL.to_string() } else if matches!(kind, "person" | "organisation") { String::new() } else { area.to_string() };
@@ -1181,6 +1205,14 @@ pub async fn for_context(z: &Zetlyn, area: &str, max: usize, question: &str) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_same_thing_in_other_words_is_one() {
+        assert!(super::same_thing("Angebot senden", "2027-01-01", "Angebot für die Dachsanierung senden", "2027-01-01"));
+        assert!(super::same_thing("Angebot an Müller", "2027-01-01", "Müller das Angebot schicken", "2027-01-01"), "same day, a shared word");
+        assert!(!super::same_thing("Angebot senden", "2027-01-01", "Pläne senden", "2027-01-01"), "only a short word shared");
+        assert!(!super::same_thing("Steuererklärung abgeben", "", "Steuererklärung prüfen", ""), "different things, no date");
+    }
+
     #[test]
     fn a_date_a_flow_found_must_be_plausible() {
         let today = parse_day("2026-12-18").unwrap();

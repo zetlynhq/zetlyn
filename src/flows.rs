@@ -487,7 +487,12 @@ pub fn briefing_flow() -> Flow {
 }
 
 /// "Watch for me": public tenders from service.bund.de's feed, judged against the goal.
-pub fn tender_flow(question: &str) -> Flow {
+/// The bund.de tender feed, when you name none.
+pub const TENDER_FEED: &str = "https://www.service.bund.de/Content/Globals/Functions/RSSFeed/RSSGenerator_Ausschreibungen.xml";
+
+/// A tender watch: the feed you named (else bund.de's), each new tender judged against your goal
+/// by the model (no fixed keyword: "Software" dropped every tender that was not about software).
+pub fn tender_flow(question: &str, feed: Option<&str>) -> Flow {
     Flow {
         segments: vec![
             Segment { folder: None, existing: false, connections: vec![], since: None,
@@ -497,8 +502,8 @@ pub fn tender_flow(question: &str) -> Flow {
                     id: "feed".into(),
                     kind: "fetch_feed".into(),
                     settings: json!({
-                        "url": "https://www.service.bund.de/Content/Globals/Functions/RSSFeed/RSSGenerator_Ausschreibungen.xml",
-                        "words": "Software",
+                        "url": feed.filter(|f| f.starts_with("http")).unwrap_or(TENDER_FEED),
+                        "words": "",
                         "max_items": 500
                     }),
                 }],
@@ -1334,7 +1339,7 @@ mod tests {
         let p = compile("incoming-invoices", &invoice_flow()).unwrap();
         let m = p.model().unwrap();
         assert_eq!(m["name"], "work.flow-incoming-invoices");
-        let t = compile("tender-watch", &tender_flow("Fits?")).unwrap();
+        let t = compile("tender-watch", &tender_flow("Fits?", None)).unwrap();
         assert_eq!(t.model().unwrap()["name"], "work.flow-tender-watch");
     }
 

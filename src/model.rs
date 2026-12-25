@@ -534,6 +534,11 @@ pub async fn draft_mandate(model: &str, text: &str) -> Result<Draft, String> {
     let lower = text.to_lowercase();
     let mail_said = ["mail", "inbox", "postfach", "posteingang"].iter().any(|w| lower.contains(w));
     d.needs.retain(|n| n == "mail" && mail_said);
+    // One-off or ongoing, read by code where your words say it (the small model wavered: "Sag mir,
+    // wenn eine Abbuchung ungewöhnlich hoch ist" as one-off, the embassy papers as ongoing).
+    if let Some(k) = kind_said(&lower) {
+        d.kind = k.into();
+    }
     // Your mailbox named as where it starts: from mail, whatever the model set (use cases 2026-12-25:
     // "Lösche alle Newsletter in meinem Postfach" came without it). Mail you would send is not.
     let mailbox = ["postfach", "posteingang", "inbox", "meine mails", "meinen mails", "my mail", "per mail kommen", "per mail kommt", "by mail"].iter().any(|w| lower.contains(w));
@@ -543,8 +548,31 @@ pub async fn draft_mandate(model: &str, text: &str) -> Result<Draft, String> {
     Ok(d)
 }
 
+/// "ongoing" where your words name a repetition, else "one-off" where they name one task to get done;
+/// `None`: the words do not say (the model decides).
+pub fn kind_said(lower: &str) -> Option<&'static str> {
+    let t = format!(" {lower} ");
+    let again = [" jeden ", " jede ", " jedes ", "jährlich", "monatlich", "wöchentlich", "täglich", " immer ", " wenn ", "sobald", "regelmäßig", "laufend",
+        " every ", " each ", "whenever", " when ", " always ", "daily", "weekly", "monthly", "yearly", "annually"];
+    if again.iter().any(|w| t.contains(w)) {
+        return Some("ongoing");
+    }
+    let once = [" muss ", " einmal ", "bringen", "beantrag", "verlänger", "umzug", "umziehen", " plane ", " planen ", "organisier", " must ", " once ", "apply for", "renew my", " plan "];
+    once.iter().any(|w| t.contains(w)).then_some("one-off")
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_you_say_decides_one_off_or_ongoing() {
+        let k = |s: &str| super::kind_said(&s.to_lowercase());
+        assert_eq!(k("Sag mir, wenn eine Abbuchung auf meinen Kontoauszügen ungewöhnlich hoch ist."), Some("ongoing"));
+        assert_eq!(k("Ich muss meine Unterlagen beglaubigen lassen und zur Botschaft bringen. Behalte im Blick, wer am Zug ist."), Some("one-off"));
+        assert_eq!(k("Erinnere mich jedes Jahr im Oktober an die Wartung der Heizung."), Some("ongoing"));
+        assert_eq!(k("Plane unsere Sommerreise nach Italien."), Some("one-off"));
+        assert_eq!(k("Erinnere mich an TÜV und Reifenwechsel."), None);
+    }
+
     #[test]
     fn a_short_sentence_gets_no_wrong_language() {
         assert_ne!(super::draft_language("Remind me before my contracts run out."), "French");

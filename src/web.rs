@@ -1748,8 +1748,15 @@ async fn mandate_draft(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResul
     // handing over then starts with it instead of a flow the model puts together.
     if let Some(t) = template_for(&norm.text) {
         v["template"] = json!(t);
-        // The steps it will really take: the ready flow's, not the model's guess.
+        // The steps it will really take: the ready flow's, not the model's guess; and for flows that
+        // need no criteria of yours, its goal in your language (the model's added "forwarded or
+        // deleted", use cases 2026-12-25).
         v["first_steps"] = json!(template_steps(t));
+        let german = crate::conversations::language_of(&norm.text) == Some("German") || ["ä", "ö", "ü", "ß", " ich ", " meine ", " und "].iter().any(|w| norm.text.to_lowercase().contains(w));
+        if let Some(g) = template_goal(t, german) {
+            v["goal"] = json!(g);
+            v["warnings"] = json!(never_alone_in(&norm.text));
+        }
         // A tender watch reads the feed you named.
         if t == "tenders" {
             if let Some(u) = norm.text.split_whitespace().map(|w| w.trim_matches(|c: char| matches!(c, ',' | '.' | ')' | '(' | '"' | '“' | '”' | ';'))).find(|w| w.starts_with("http://") || w.starts_with("https://")) {
@@ -1791,16 +1798,29 @@ fn drop_invented(goal: &str, invented: &[&str]) -> String {
     let mut g = goal.to_string();
     for w in invented {
         let verbs = match *w {
-            "deleting" => r"lösch\w*|loesch\w*|delete\w*|entfern\w*|remove\w*",
-            "paying" => r"zahl\w*|bezahl\w*|überweis\w*|pay\w*|transfer\w*",
-            "signing" => r"unterschreib\w*|unterzeichn\w*|sign\w*",
-            _ => r"weiterleit\w*|forward\w*|send\w*|schick\w*|versend\w*|submit\w*|einreich\w*",
+            "deleting" => r"\w*(lösch|loesch|delet|entfern|remov)\w*",
+            "paying" => r"\w*(zahl|überweis|pay|transfer)\w*",
+            "signing" => r"\w*(unterschreib|unterschrieb|unterzeichn|sign)\w*",
+            _ => r"\w*(weiterleit|weitergeleit|forward|send|schick|versend|submit|einreich)\w*",
         };
         if let Ok(re) = regex::Regex::new(&format!(r"(?i)\s*,?\s*(oder|or|und|and|bzw\.?)\s+(zu\s+|to\s+)?({verbs})\b")) {
             g = re.replace_all(&g, "").into_owned();
         }
     }
     g
+}
+
+/// What a ready flow keeps done, as its goal (none for a tender watch: its goal carries your criteria).
+fn template_goal(t: &str, german: bool) -> Option<&'static str> {
+    Some(match (t, german) {
+        ("inbox", true) => "Meine Mails werden sortiert und je in einem Satz zusammengefasst; wo eine Antwort nötig ist, liegt ein Entwurf für mich bereit. Nichts wird gesendet.",
+        ("inbox", false) => "My mail is sorted and each one summed up; where a reply is needed, a draft waits for me. Nothing is sent.",
+        ("invoices", true) => "Die Rechnungen aus meinen Mails werden gesammelt, gelesen und geprüft; ich sehe, was fällig ist. Bezahlt wird nichts.",
+        ("invoices", false) => "The invoices from my mail are collected, read and checked; I see what is due. Nothing is paid.",
+        ("briefing", true) => "Jeden Morgen weiß ich in zwei, drei Sätzen, was heute wichtig ist.",
+        ("briefing", false) => "Every morning I know in two or three sentences what matters today.",
+        _ => return None,
+    })
 }
 
 /// The steps a ready flow takes, as the draft shows them.
@@ -2414,5 +2434,6 @@ mod tests {
         assert_eq!(g, "Meine Firmenmails werden sortiert und ich entscheide, was ich antworten möchte.");
         assert!(super::never_alone_in(&g).is_empty());
         assert_eq!(super::drop_invented("Replies are drafted for me to send or delete.", &["deleting"]), "Replies are drafted for me to send.");
+        assert_eq!(super::drop_invented("damit ich entscheiden kann, was weitergeleitet oder gelöscht wird.", &["deleting"]), "damit ich entscheiden kann, was weitergeleitet wird.");
     }
 }

@@ -20,6 +20,10 @@ MODEL = os.environ.get("ZETLYN_EVAL_MODEL", "builtin/qwen3-8b")
 
 
 def call(m, p, b=None, t=600):
+    if b is None and m == "POST":
+        b = {}
+    # Mandate ids carry the name's letters (ü, ß): encoded as the app does.
+    p = urllib.parse.quote(p, safe="/?=&:%+,")
     r = urllib.request.Request(U + p, data=None if b is None else json.dumps(b).encode(), method=m, headers={"X-Zetlyn": "1", "Content-Type": "application/json"})
     try:
         return json.loads(urllib.request.urlopen(r, timeout=t).read() or b"null")

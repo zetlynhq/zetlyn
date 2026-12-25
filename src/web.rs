@@ -1088,7 +1088,7 @@ async fn connection_new(State(z): State<Zetlyn>, Json(f): Json<ConnectionForm>) 
     let id = intake::set(&z, None, f.set).await.map_err(conflict)?;
     let note: Option<String> = None;
     if let Some(s) = sign_in {
-        match crate::oauth::claim(&s, &id, purpose) {
+        match crate::oauth::claim(&s, &id, purpose, if set.writes() { "write" } else { "read" }) {
             Err(e) => {
                 let _ = intake::remove(&z, &id).await;
                 return Err((StatusCode::BAD_REQUEST, e));
@@ -1221,7 +1221,7 @@ async fn connection_change(State(z): State<Zetlyn>, Path(id): Path<String>, Json
     // Signed in again: the new access replaces the old (not revoked: at Google that would end both).
     if let Some(s) = f.sign_in.as_deref().filter(|s| !s.is_empty()) {
         let purpose = if kind == "mail" { "mail" } else { "calendar" };
-        let (_, account, level) = crate::oauth::claim(s, &id, purpose).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+        let (_, account, level) = crate::oauth::claim(s, &id, purpose, if set.writes() { "write" } else { "read" }).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
         signed_in(&z, &id, &account, purpose, &level, true).await;
         if set.writes() && level != "write" {
             return Ok(Json(json!({ "ok": true, "id": id, "note": "Google granted reading only: this connection cannot write until you sign in again and allow writing." })));
@@ -1276,7 +1276,7 @@ async fn writer(z: &Zetlyn, id: &str, type_: &str) -> Result<crate::connections:
         return Err((StatusCode::BAD_REQUEST, "this connection cannot do that".into()));
     }
     if !c.set.writes() || crate::oauth::level(id).as_deref() != Some("write") {
-        return Err((StatusCode::FORBIDDEN, format!("“{}” only reads: allow it to write on its page first", c.set.name)));
+        return Err((StatusCode::FORBIDDEN, format!("“{}” only reads: only a read-and-write connection can write", c.set.name)));
     }
     let tool = if c.set.kind == "mail" { crate::access::MAIL } else { crate::access::CALENDAR };
     if !crate::access::allowed(tool) {

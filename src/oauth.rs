@@ -395,13 +395,18 @@ fn read_level() -> String {
 /// secret. Returns the provider and the account.
 /// Returns the provider, the account and the level granted: `write` only when writing was asked
 /// for and Google granted its scope.
-pub fn claim(id: &str, connection: &str, purpose: &str) -> Result<(String, String, String), String> {
+/// `level`: the connection's own (`read` or `write`); a sign-in for the other is refused, so a
+/// read-only connection never holds an access of the app that may write, nor the other way round.
+pub fn claim(id: &str, connection: &str, purpose: &str, level: &str) -> Result<(String, String, String), String> {
     let s = {
         let mut m = sign_ins().lock().unwrap();
         prune(&mut m, now());
         match m.get(id) {
             None => return Err("This sign-in has expired: sign in again.".into()),
             Some(s) if !matches!(s.status, Status::Done { .. }) => return Err("The sign-in is not finished.".into()),
+            Some(s) if s.level != level => {
+                return Err(if level == "write" { "This sign-in was for reading only: sign in again here, allowing writing.".into() } else { "This sign-in was for reading and writing; this connection only reads: sign in again here.".into() });
+            }
             Some(s) if s.purpose != purpose => {
                 let what = |p: &str| if p == "mail" { "mail" } else { "calendars" };
                 return Err(format!("This sign-in allowed reading your {}, not your {}: sign in again here.", what(&s.purpose), what(purpose)));
@@ -553,7 +558,7 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let wrong: HashMap<String, String> = [("state".into(), "made-up".into()), ("code".into(), "x".into())].into();
         assert!(rt.block_on(callback(&wrong)).is_err());
-        assert!(claim(&id, "c1", "calendar").is_err());
+        assert!(claim(&id, "c1", "calendar", "read").is_err());
         assert!(matches!(status(&id), Some(Status::Waiting)), "asking does not end it");
         assert!(start("nobody", "calendar", "read", None).is_err());
         assert!(start("google", "contacts", "read", None).is_err(), "only calendars or mail");

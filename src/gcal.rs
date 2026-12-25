@@ -256,8 +256,8 @@ pub async fn add_event(connection: &str, calendar: &str, title: &str, day: &str,
             if b <= a {
                 return Err("the end comes before the start".into());
             }
-            let off = crate::briefing::utc_offset();
-            let at = |secs: i64| json!({ "dateTime": stamp(d * 86_400 + secs - off) });
+            // This computer's time on that day, summer time included (not today's offset).
+            let at = |secs: i64| json!({ "dateTime": stamp(crate::ical::local(d * 86_400 + secs)) });
             (at(a), at(b))
         }
     };

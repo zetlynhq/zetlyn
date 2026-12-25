@@ -219,8 +219,8 @@ pub fn change_words(lines: &[String]) -> String {
 
 /// An appointment as one line of the log: `Tue 2026-12-24 09:00 · Dentist`.
 pub fn appointment_line(title: &str, start: i64, all_day: bool) -> String {
-    // All-day ones start at this computer's midnight too.
-    let l = start + crate::briefing::utc_offset();
+    // All-day ones start at this computer's midnight too; the offset of that moment (summer time).
+    let l = start + crate::briefing::offset_at(start);
     let names = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
     let wd = names[l.div_euclid(86_400).rem_euclid(7) as usize];
     let day = crate::conversations::day(l);

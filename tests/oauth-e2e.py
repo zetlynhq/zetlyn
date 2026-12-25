@@ -57,6 +57,11 @@ def a_mail(n, frm, subj, pdf, when):
     return m.encode()
 
 
+def gc_level(cid):
+    """The level of the access a connection holds at Google (read or write)."""
+    return next((c.get("google", {}).get("level") for c in call("GET", "/api/connections")["connections"] if c["id"] == cid), None)
+
+
 def browser(url):
     """What the person's browser does: open the address, follow the provider back to Zetlyn."""
     try:
@@ -302,6 +307,9 @@ try:
     check("read and write asks for drafts (gmail.compose), never gmail.modify or the whole mailbox",
           "https://www.googleapis.com/auth/gmail.compose" in wq and "https://www.googleapis.com/auth/gmail.readonly" in wq and not any(x.endswith("gmail.modify") or "mail.google.com" in x for x in wq), wq)
     browser(w["url"])
+    sneak = call("POST", "/api/connections/" + gid, {**gm, "sign_in": w["id"]})
+    check("a read-only connection never takes a sign-in of the app that may write", sneak.get("error") == 400 and "only reads" in sneak.get("text", "") and gc_level(gid) == "read", sneak)
+    w = call("POST", "/api/oauth/start", {"provider": "google", "purpose": "mail", "level": "write"}); browser(w["url"])
     kept_level = call("POST", "/api/connections/" + gid, {**gm, "access": "write", "sign_in": w["id"]})
     check("a connection keeps its level: read only never becomes read and write", kept_level.get("error") in (400, 409) and "add a new connection" in kept_level.get("text", ""), kept_level)
     # Read and write is a connection of its own (one Google account, one Gmail connection: the read one goes).
@@ -358,6 +366,12 @@ try:
     cc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == cid2), {})
     check("the appointment is added to the picked calendar, with its time, and Zetlyn reads it back",
           added.get("ok") and len(got) == 1 and "dateTime" in got[0]["start"] and got[0]["location"] == "Made-up street 1" and cc.get("google", {}).get("events") == 3, (added, got, cc.get("google")))
+    # Summer time: 10:00 on a July day is 10:00 there, whatever the offset is today.
+    july = time.strftime("%Y", time.localtime(time.time() + 365 * 86400)) + "-07-15"
+    call("POST", "/api/google/event", {**ev, "title": "Made-up summer visit", "day": july, "start": "10:00", "end": "11:00"})
+    sv = next((e for e in g.events["tester@example.com"] if e.get("summary") == "Made-up summer visit"), {})
+    want = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.mktime(time.strptime(july + " 10:00", "%Y-%m-%d %H:%M"))))
+    check("an appointment in summer gets summer time", sv.get("start", {}).get("dateTime") == want, (sv.get("start"), want))
     whole = call("POST", "/api/google/event", {**ev, "title": "Made-up holiday trip", "start": "", "end": ""})
     check("a whole-day appointment", whole.get("ok") and any(e.get("summary") == "Made-up holiday trip" and "date" in e["start"] for e in g.events["tester@example.com"]), whole)
     check("never into a calendar you did not pick", call("POST", "/api/google/event", {**ev, "calendar": "family-made-up@group.calendar.google.com"}).get("error") == 400)

@@ -4499,7 +4499,9 @@ async function connDraw() {
     const writes = old.access === 'write';
     const t = CONN.types.find(x => x.type === c.type);
     const badge = google ? `<span class="cn-badge${writes ? ' w' : ''}">${writes ? 'read and write' : 'read only'}</span>` : '';
-    const lvNote = !google ? '' : writes
+    const lvNote = !google ? '' : writes && old.google && old.google.level === 'read'
+      ? `<p class="k cn-lv"><b style="color:var(--bad)">Google granted reading only at the last sign-in:</b> this connection cannot write until you sign in again (Calendars or Account → Change) and allow writing.</p>`
+      : writes
       ? `<p class="k cn-lv">Signed in through Zetlyn’s second Google app, the one that may also write. Zetlyn ${c.type === 'gmail' ? 'puts a reply draft into your Gmail drafts' : 'adds an appointment to a calendar you picked'} only when you press the button for it; it never sends, changes or deletes. A read-only connection is another connection.</p>`
       : `<p class="k cn-lv">Signed in through Zetlyn’s Google app that has only reading permissions: even if Zetlyn, a fault in it or anyone else tried to create, change, send or delete something through it, Google refuses it. Writing would be another connection, with its own sign-in.</p>`;
     // `edit` is a function: a row's form is only built when the row is open.

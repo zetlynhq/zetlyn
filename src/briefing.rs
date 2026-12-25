@@ -51,6 +51,17 @@ fn cache() -> &'static Mutex<HashMap<String, Briefing>> {
 }
 
 
+/// This computer's offset from UTC in seconds at a moment (summer time included).
+pub fn offset_at(t: i64) -> i64 {
+    let t = t as libc::time_t;
+    // SAFETY: localtime_r writes into the given struct only.
+    unsafe {
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&t, &mut tm);
+        tm.tm_gmtoff as i64
+    }
+}
+
 /// This computer's offset from UTC in seconds, now.
 pub fn utc_offset() -> i64 {
     let t = calendar::unix_now() as libc::time_t;

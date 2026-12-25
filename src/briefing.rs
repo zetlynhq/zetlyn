@@ -258,6 +258,11 @@ pub fn mandate_time(o: &Value) -> Option<String> {
 
 /// A macOS notification (Notification Center), via osascript.
 pub async fn notify(title: &str, text: &str) {
+    // Test instances (use cases, walkthroughs) never put anything on the screen of the person
+    // whose Mac runs them (2026-12-25: made-up briefings appeared in Notification Center).
+    if std::env::var_os("ZETLYN_NO_NOTIFY").is_some() {
+        return;
+    }
     let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     let script = format!("display notification \"{}\" with title \"{}\"", esc(text), esc(title));
     let _ = tokio::process::Command::new("osascript").args(["-e", &script]).status().await;

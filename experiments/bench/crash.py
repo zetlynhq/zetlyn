@@ -17,7 +17,7 @@ def kernel_pids():
     return [int(l.split()[0]) for l in out.splitlines() if "kernable start" in l and f"--instance-key {key} " in l]
 def start():
     log = open(os.path.join(here, "crash.log"), "a")
-    subprocess.Popen([BIN], cwd=os.path.join(work, "z"), env={**os.environ, "ZETLYN_PORT": "7320"}, stdout=log, stderr=log, start_new_session=True)
+    subprocess.Popen([BIN], cwd=os.path.join(work, "z"), env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": "7320"}, stdout=log, stderr=log, start_new_session=True)
     for _ in range(120):
         time.sleep(0.5)
         if not call("GET", "/api/overview").get("error"): return True

@@ -74,7 +74,7 @@ if not os.access(BIN, os.X_OK):
     sys.exit("build first: cargo build --release")
 g = FakeGoogle(7343).start()
 here = tempfile.mkdtemp(prefix="zetlyn-oauth-e2e-")
-env = {**os.environ, "ZETLYN_PORT": str(PORT), "ZETLYN_KERNEL_UI": "7353", "ZETLYN_GOOGLE_READONLY_CLIENT_ID": CLIENT,
+env = {**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": str(PORT), "ZETLYN_KERNEL_UI": "7353", "ZETLYN_GOOGLE_READONLY_CLIENT_ID": CLIENT,
        "ZETLYN_GOOGLE_READONLY_CLIENT_SECRET": "made-up-secret", "ZETLYN_GOOGLE_READWRITE_CLIENT_ID": WRITE_CLIENT,
        "ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET": "made-up-write-secret", "ZETLYN_OAUTH_GOOGLE_BASE": g.base}
 inst = subprocess.Popen([BIN], cwd=here, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

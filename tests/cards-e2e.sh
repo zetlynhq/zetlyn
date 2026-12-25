@@ -18,7 +18,7 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$tmp/z"
-(cd "$tmp/z" && ZETLYN_PORT=$port ZETLYN_KERNEL_UI=7391 exec "$bin" >"$tmp/z.log" 2>&1) &
+(cd "$tmp/z" && ZETLYN_NO_NOTIFY=1 ZETLYN_PORT=$port ZETLYN_KERNEL_UI=7391 exec "$bin" >"$tmp/z.log" 2>&1) &
 for _ in $(seq 1 60); do
   sleep 1
   [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Zetlyn: 1' "http://127.0.0.1:$port/api/overview")" = 200 ] && break

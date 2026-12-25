@@ -15,7 +15,7 @@ def pid_on(port):
     return [int(p) for p in out]
 def start():
     log = open(os.path.join(here, "dur.log"), "a")
-    subprocess.Popen([BIN], cwd=os.path.join(work, "z"), env={**os.environ, "ZETLYN_PORT": "7320"}, stdout=log, stderr=log, start_new_session=True)
+    subprocess.Popen([BIN], cwd=os.path.join(work, "z"), env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": "7320"}, stdout=log, stderr=log, start_new_session=True)
     for _ in range(80):
         time.sleep(0.5)
         if not call("GET", "/api/overview").get("error"): return True

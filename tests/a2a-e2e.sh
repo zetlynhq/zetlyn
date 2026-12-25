@@ -24,7 +24,7 @@ trap cleanup EXIT
 
 start() { # name port
   mkdir -p "$tmp/$1"
-  (cd "$tmp/$1" && ZETLYN_PORT=$2 exec "$bin" >"$tmp/$1.log" 2>&1) &
+  (cd "$tmp/$1" && ZETLYN_NO_NOTIFY=1 ZETLYN_PORT=$2 exec "$bin" >"$tmp/$1.log" 2>&1) &
   pids="$pids $!"
 }
 up() { for _ in $(seq 1 60); do curl -sf "http://127.0.0.1:$1/api/overview" >/dev/null 2>&1 && return 0; sleep 0.5; done; echo "port $1 did not start" >&2; exit 1; }

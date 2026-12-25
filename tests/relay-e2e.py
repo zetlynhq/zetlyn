@@ -51,7 +51,7 @@ def relay_bytes(tmp):
 
 
 def start(name, port, tmp):
-    return subprocess.Popen([BIN], cwd=os.path.join(tmp, name), env={**os.environ, "ZETLYN_PORT": str(port), "ZETLYN_PORTRAIT_SERVER": SRV}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return subprocess.Popen([BIN], cwd=os.path.join(tmp, name), env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": str(port), "ZETLYN_PORTRAIT_SERVER": SRV}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def stop(p):

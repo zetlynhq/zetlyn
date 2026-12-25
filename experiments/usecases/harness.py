@@ -102,7 +102,7 @@ class Zetlyn:
 
     def start(self):
         folder = self.folder
-        env = {**os.environ, "ZETLYN_PORT": str(PORT), "ZETLYN_KERNEL_UI": str(PORT + 1), "ZETLYN_GOOGLE_READONLY_CLIENT_ID": CLIENT, "ZETLYN_GOOGLE_READONLY_CLIENT_SECRET": "made-up",
+        env = {**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": str(PORT), "ZETLYN_KERNEL_UI": str(PORT + 1), "ZETLYN_GOOGLE_READONLY_CLIENT_ID": CLIENT, "ZETLYN_GOOGLE_READONLY_CLIENT_SECRET": "made-up",
                "ZETLYN_GOOGLE_READWRITE_CLIENT_ID": WRITE_CLIENT, "ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET": "made-up", "ZETLYN_OAUTH_GOOGLE_BASE": self.g.base}
         self.log = open(os.path.join(folder, "zetlyn.log"), "w")
         self.p = subprocess.Popen([BIN], cwd=os.path.join(folder, "z"), env=env, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -229,7 +229,7 @@ class Peer:
         shutil.rmtree(folder, ignore_errors=True)
         os.makedirs(os.path.join(folder, "z"))
         self.log = open(os.path.join(folder, "peer.log"), "w")
-        env = {**os.environ, "ZETLYN_PORT": str(port), "ZETLYN_KERNEL_UI": str(port + 1)}
+        env = {**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": str(port), "ZETLYN_KERNEL_UI": str(port + 1)}
         self.p = subprocess.Popen([BIN], cwd=os.path.join(folder, "z"), env=env, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
         for _ in range(120):
             time.sleep(0.5)

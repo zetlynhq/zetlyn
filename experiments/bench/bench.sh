@@ -21,7 +21,7 @@ stop() { for port in 7300 7310; do for p in $(lsof -nP -iTCP:$port -sTCP:LISTEN 
 up() { for _ in $(seq 1 60); do curl -s -H "X-Zetlyn: 1" "127.0.0.1:$1/api/overview" >/dev/null && return; sleep 1; done; echo "port $1 did not start"; exit 1; }
 start() { # folder port
   mkdir -p "$here/$1"
-  (cd "$here/$1" && ZETLYN_PORT=$2 ZETLYN_KERNEL_UI=$(($2 + 1)) exec "$bin" > "$here/$1.log" 2>&1) &
+  (cd "$here/$1" && ZETLYN_NO_NOTIFY=1 ZETLYN_PORT=$2 ZETLYN_KERNEL_UI=$(($2 + 1)) exec "$bin" > "$here/$1.log" 2>&1) &
 }
 trap stop EXIT
 for m in "$@"; do

@@ -111,7 +111,7 @@ http.server.ThreadingHTTPServer.allow_reuse_address = True
 threading.Thread(target=socketserver.ThreadingTCPServer(("127.0.0.1", 7341), Imap).serve_forever, daemon=True).start()
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 7342), Link).serve_forever, daemon=True).start()
 here = tempfile.mkdtemp(prefix="zetlyn-conn-e2e-")
-inst = subprocess.Popen([BIN], cwd=here, env={**os.environ, "ZETLYN_PORT": "7350"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+inst = subprocess.Popen([BIN], cwd=here, env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": "7350"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 res = {}
 try:
     for _ in range(120):

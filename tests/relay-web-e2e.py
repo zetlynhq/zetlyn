@@ -71,7 +71,7 @@ driver = os.path.join(tmp, "driver.mjs")
 open(driver, "w").write(DRIVER)
 procs = [
     subprocess.Popen([BIN, "relay", "7610", os.path.join(tmp, "relay")], cwd=tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True),
-    subprocess.Popen([BIN], cwd=os.path.join(tmp, "a"), env={**os.environ, "ZETLYN_PORT": "7370", "ZETLYN_PORTRAIT_SERVER": SRV}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True),
+    subprocess.Popen([BIN], cwd=os.path.join(tmp, "a"), env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": "7370", "ZETLYN_PORTRAIT_SERVER": SRV}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True),
     subprocess.Popen([CHROME, "--headless=new", "--remote-debugging-port=9334", "--user-data-dir=" + os.path.join(tmp, "chrome"), "--no-first-run", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True),
 ]
 browser = lambda *a: json.loads(subprocess.run(["node", driver, *a], capture_output=True, text=True, timeout=120).stdout.strip().splitlines()[-1])

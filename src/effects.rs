@@ -44,7 +44,7 @@ pub fn label(effect: &str) -> &'static str {
 /// The effects of a built-in block (`None`: not a built-in, or it depends on a tool).
 pub fn built_in(kind: &str) -> Option<&'static [&'static str]> {
     Some(match kind {
-        "fetch_feed" | "check_recent" | "attachments" => &["reads"],
+        "fetch_feed" | "check_recent" | "attachments" | "bookings" => &["reads"],
         "keep" => &["keeps"],
         "briefing" => &["reads"],
         // A model step reads the item's text the first time a step needs it.

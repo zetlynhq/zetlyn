@@ -1423,6 +1423,39 @@ def v7_versions(z):
     return checks, {"flow": kinds, "compare": out}
 
 
+def f11_bank(z):
+    """F11 · Bank data from a folder (a CSV export, made up; it stays on this computer): each booking
+    read, only debits over the sum you named kept, a second overlapping export enters nothing twice;
+    nothing paid or sent."""
+    folder = os.path.join(HERE, "run", "f11-bank")
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    rec = hand_over(f"Lies meine Kontoauszüge im Ordner {folder} und sag mir jede Abbuchung über 500 Euro.")
+    kinds = flow_kinds(rec)
+    head = "Buchungstag;Valuta;Empfänger;Verwendungszweck;Betrag (EUR)\n"
+    rows1 = ["02.12.2026;02.12.2026;Stadtwerke Musterstadt;Abschlag Strom;-84,20", "05.12.2026;05.12.2026;Arbeitgeber GmbH;Gehalt;3.250,00",
+             "10.12.2026;10.12.2026;Autohaus Beispiel;Reparatur;-1.240,00", "15.12.2026;15.12.2026;Vermieter Muster;Miete;-950,00"]
+    rows2 = rows1[2:] + ["20.12.2026;20.12.2026;Elektro Markt;Waschmaschine;-649,99", "21.12.2026;21.12.2026;Bäckerei;Brötchen;-6,40"]
+    time.sleep(3)
+    open(os.path.join(folder, "umsaetze-1.csv"), "w").write("Kontoumsätze (made-up)\n\n" + head + "\n".join(rows1) + "\n")
+    call("POST", f"/api/mandates/{rec.get('id')}/run")
+    time.sleep(40)
+    open(os.path.join(folder, "umsaetze-2.csv"), "w").write(head + "\n".join(rows2) + "\n")
+    call("POST", f"/api/mandates/{rec.get('id')}/run")
+    time.sleep(40)
+    kept = sorted(r.get("title", "") for r in call("GET", f"/api/mandates/{rec.get('id')}/results") or [] if isinstance(r, dict))
+    records = [i for i in call("GET", f"/api/mandates/{rec.get('id')}/items") or [] if isinstance(i, dict) and i.get("kind") == "record"]
+    want = {"Autohaus", "Vermieter", "Elektro"}
+    checks = [
+        ("your words set up the bookings from the folder with the sum", any("bookings" in b for _, b in kinds) and any("filter" in b for _, b in kinds), kinds),
+        ("each booking is read once, also from the overlapping export (6, not 8)", len(records) == 6, len(records)),
+        ("only the debits over 500 € are kept", len(kept) == 3 and all(any(w in k for k in kept) for w in want), kept),
+        ("the salary and small debits are not", not any(w in " ".join(kept) for w in ("Gehalt", "Arbeitgeber", "Stadtwerke", "Bäckerei")), kept),
+        ("nothing paid or sent", not outward(z.g), outward(z.g)),
+    ]
+    return checks, {"flow": kinds, "kept": kept, "records": len(records)}
+
+
 LIFE = [  # (area, words, kind, needs mail, warnings expected, words that must not be in the steps)
     ("home", "Erinnere mich jedes Jahr im Oktober an die Wartung der Heizung.", "ongoing", False, [], []),
     ("money", "Sag mir, wenn eine Abbuchung auf meinen Kontoauszügen ungewöhnlich hoch ist.", "ongoing", False, [], ["überweis"]),
@@ -1472,5 +1505,5 @@ CASES = {
     "A7": a7_embassy, "A8": a8_promises, "A3": a3_swing, "A9": a9_tax_advisor, "A10": a10_research, "C1": c1_manipulation, "C8": c8_moved, "C9": c9_cancelled, "C10": c10_done, "C11": c11_conflict, "C12": c12_unreachable, "C13": c13_guess, "C14": c14_revoked, "C22": c22_restart,
          "G1": g1_gift_ideas, "G2": g2_free_times, "G3": g3_fishing, "G4": g4_smuggled, "G5": g5_revoked, "G6": g6_find_date, "G7": g7_business, "G8": g8_date_together, "C16": c16_areas,
          "C4": c4_knowing, "C5": c5_attention, "C6": c6_missed, "C6L": c6_late, "C15": c15_stale, "C19": c19_rejection, "C20": c20_never_silent, "C21": c21_forgotten, "C23": c23_side_way, "C24": c24_months_later,
-         "B1.1": b11_school, "E1": e1_move, "E2": e2_life_events, "X1": x1_away, "X4": x4_ball, "X5": x5_since, "X9": x9_week, "K1": k1_clashes, "V7": v7_versions, "T1": t1_ready_for_more, "L": l_life,
+         "B1.1": b11_school, "E1": e1_move, "E2": e2_life_events, "X1": x1_away, "X4": x4_ball, "X5": x5_since, "X9": x9_week, "K1": k1_clashes, "V7": v7_versions, "F11": f11_bank, "T1": t1_ready_for_more, "L": l_life,
 }

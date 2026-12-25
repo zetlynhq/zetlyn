@@ -1198,6 +1198,19 @@ fn spec(kind: &str, settings: Value) -> flows::BlockDraft {
 }
 
 /// Builds the flow a change describes, from the current one; checked against the catalogue.
+/// Whether the words are about a bank's exports (statements, bookings, debits).
+pub fn wants_bookings(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["kontoauszug", "kontoauszüge", "umsätze", "umsatzliste", "buchungen", "abbuchung", "lastschrift", "bank export", "bank statement", "transactions", "debits"].iter().any(|w| t.contains(w))
+}
+
+/// A sum named as a threshold ("über 500 Euro", "more than 1.000"), as a number.
+pub fn threshold_in(text: &str) -> Option<f64> {
+    let re = regex::Regex::new(r"(?i)(über|mehr als|ab|größer als|over|more than|above)\s+(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?)").ok()?;
+    let n = re.captures(text)?.get(2)?.as_str().replace('.', "").replace(',', ".");
+    n.parse().ok()
+}
+
 /// Whether the words ask what changed between versions of a document.
 pub fn wants_compare(text: &str) -> bool {
     let t = text.to_lowercase();
@@ -1243,19 +1256,29 @@ fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[cr
                     blocks.clear();
                     blocks.push(spec("compare", json!({})));
                 }
-                blocks.push(spec("keep", json!({})));
-                flows::FlowDraft {
-                    segments: vec![flows::SegmentDraft {
-                        folder: s("folder"),
-                        existing: c["existing"].as_bool().unwrap_or(false),
-                        connections: vec![],
-                        all_mail: false,
-                        at: None,
-                        weekdays_only: false,
-                        input: "folder".into(),
-                        every_minutes: None,
-                        blocks,
-                    }],
+                let folder_seg = |blocks: Vec<flows::BlockDraft>| flows::SegmentDraft {
+                    folder: s("folder"),
+                    existing: c["existing"].as_bool().unwrap_or(false),
+                    connections: vec![],
+                    all_mail: false,
+                    at: None,
+                    weekdays_only: false,
+                    input: "folder".into(),
+                    every_minutes: None,
+                    blocks,
+                };
+                // A bank's exports: each booking on its own; with a sum you named, only debits above it.
+                if wants_bookings(goal) {
+                    let mut rec = vec![];
+                    if let Some(n) = threshold_in(goal) {
+                        rec.push(spec("filter", json!({ "field": "fields.debit", "test": "more than", "value": n.to_string() })));
+                    }
+                    rec.push(spec("keep", json!({})));
+                    let part = flows::SegmentDraft { folder: None, existing: false, connections: vec![], all_mail: false, at: None, weekdays_only: false, input: "record".into(), every_minutes: None, blocks: rec };
+                    flows::FlowDraft { segments: vec![folder_seg(vec![spec("bookings", json!({}))]), part] }
+                } else {
+                    blocks.push(spec("keep", json!({})));
+                    flows::FlowDraft { segments: vec![folder_seg(blocks)] }
                 }
             } else if s("source").as_deref() == Some("mail") && c["replies"] == json!(true) && c["invoices"] != json!(true) {
                 // Mail to answer: sorted, summed up, a reply drafted for what needs one (never sent).
@@ -1674,10 +1697,11 @@ async fn answer_with_proposal(
             change["source"] = json!(if from_mail { "mail" } else { "schedule" });
             // A folder you name (not a program's): its new files, read by code.
             // Also the folder named when it was handed over (the goal keeps it; use case V07).
+            let from_goal = folder_in(&said).is_none() && folder_in(goal).is_some_and(|f| std::path::Path::new(&f).is_dir());
             let named = folder_in(&said).or_else(|| folder_in(goal).filter(|f| std::path::Path::new(f).is_dir()));
             if let (Some(f), None) = (named, command_in(&said)) {
                 let l = format!("{said} {goal}").to_lowercase();
-                if ["ordner", "folder", "verzeichnis", "directory"].iter().any(|w| l.contains(w)) {
+                if from_goal || ["ordner", "folder", "verzeichnis", "directory"].iter().any(|w| l.contains(w)) {
                     change["source"] = json!("folder");
                     change["folder"] = json!(f);
                     change["existing"] = json!(["vorhanden", "bestehend", "schon da", "schon drin", "bisherig", "alle dateien", "existing", "already there", "all files"].iter().any(|w| l.contains(w)));
@@ -1914,6 +1938,9 @@ mod tests {
         assert!(describe(&inv).contains("Model sorts → Model reads out → Keep"), "{}", describe(&inv));
         // A feed needs its address; the model never makes one up.
         assert!(super::url_given("https://www.dtvp.de/feed.xml/", "Lies den Feed dtvp.de/feed.xml jeden Tag"));
+        assert_eq!(super::threshold_in("Sag mir jede Abbuchung über 500 Euro"), Some(500.0));
+        assert_eq!(super::threshold_in("more than 1.000 €"), Some(1000.0));
+        assert!(super::wants_bookings("Lies meine Kontoauszüge im Ordner"));
         assert!(!super::url_given("https://example.com/heating-maintenance", "Erinnere mich jedes Jahr im Oktober an die Heizung."));
         let no_url = assemble(&json!({ "type": "setup", "source": "schedule", "fetch": "fetch_feed", "url": "" }), None, "", &[]).unwrap();
         assert!(no_url.is_err());

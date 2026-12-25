@@ -243,6 +243,19 @@ pub fn built_ins() -> Vec<BlockType> {
         ),
         group(
             bt(
+                "bookings",
+                "Bookings from a bank export",
+                "Reads a bank's CSV export (from a folder you name; it stays on this computer): each booking goes on alone with its date, amount, debit or credit, payee and purpose; a booking seen in an earlier export is not entered again",
+                "file",
+                "record",
+                false,
+                "10m",
+                json!({}),
+            ),
+            "Get",
+        ),
+        group(
+            bt(
                 "compare",
                 "Compare with the last version",
                 "Finds the last version of the same document in this mandate (same name, without dates and version numbers) and says what changed: the changed lines found by code, put in plain words by the model only from them",

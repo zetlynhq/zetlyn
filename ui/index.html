@@ -681,6 +681,8 @@ header{transition:opacity .5s}
 .lv.no svg{stroke:var(--good)}.lv.no .when{border-color:var(--good);color:var(--good)}
 .lv.warn svg{stroke:var(--signal)}.lv.warn .when{border-color:var(--signal);color:var(--signal)}.lv.warn b{color:var(--signal)}
 @media (prefers-reduced-motion:reduce){.fr *,.fr *::before,.fr *::after,#frlogo,header{animation-duration:.001s!important;animation-iteration-count:1!important;animation-delay:0s!important;transition:none!important}}
+/* A draft on screen: the empty state's own "tell me" field would be a third one (first-hour walkthrough). */
+#draft:not(:empty) + #mlist .mn-empty { display: none; }
 </style>
 </head>
 <body>

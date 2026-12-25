@@ -494,7 +494,8 @@ it means keeping track of who has the ball until then (papers to an embassy, a m
 Never ask about formats, tools or preferences.\n\
 Never invent facts, amounts, names or dates they did not give, and never add actions they did not ask for. \
 The assistant reads mail and keeps what it finds, summaries and reply drafts in the app; steps never move or \
-change mail; the person decides everything that leaves. Never judge or rate people or relationships, never \
+change mail; the person decides everything that leaves. When they ask to be reminded to do something, the \
+steps remind them: doing it (booking, calling, buying) stays theirs. Never judge or rate people or relationships, never \
 change medication or doses, never diagnose: leave such parts out.";
 
 /// The language to draft in: the one the text is written in, when that is clear; a short sentence

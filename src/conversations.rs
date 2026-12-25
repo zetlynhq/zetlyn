@@ -1198,6 +1198,13 @@ fn spec(kind: &str, settings: Value) -> flows::BlockDraft {
 }
 
 /// Builds the flow a change describes, from the current one; checked against the catalogue.
+/// Whether an address is in what you wrote (without "https://", "www." or a trailing slash).
+fn url_given(url: &str, given: &str) -> bool {
+    let bare = |u: &str| u.trim().trim_end_matches('/').trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.").to_lowercase();
+    let u = bare(url);
+    u.len() >= 4 && given.to_lowercase().replace("https://", "").replace("http://", "").replace("www.", "").contains(&u)
+}
+
 fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[crate::programs::ProgramAdded]) -> Result<Result<flows::Flow, String>, ()> {
     let s = |k: &str| c[k].as_str().map(str::trim).filter(|x| !x.is_empty()).map(String::from);
     // A placeholder instead of a question ("What is the question …?") becomes one from the goal.
@@ -1680,6 +1687,16 @@ async fn answer_with_proposal(
                 change["inputs"] = json!(fix_inputs(&raw, std::path::Path::new(&p.folder), &said, &avoid));
             }
         }
+        // An address to read from the web only if you gave it (here, in the goal, or the flow has it
+        // already): the model made up "https://example.com/heating-maintenance" for a yearly
+        // reminder (first-hour walkthrough 2026-12-25).
+        if let Some(url) = change["url"].as_str().map(str::trim).filter(|u| !u.is_empty()).map(String::from) {
+            let given = turns.iter().filter(|t| t.role == "user").map(|t| t.text.as_str()).chain([goal]).collect::<Vec<_>>().join(" ")
+                + &current.map(|f| serde_json::to_string(f).unwrap_or_default()).unwrap_or_default();
+            if !url_given(&url, &given) {
+                change["url"] = json!("");
+            }
+        }
         let c = &change;
         let kind = c["type"].as_str().unwrap_or("none");
         let summary = c["summary"].as_str().unwrap_or("").trim().to_string();
@@ -1882,6 +1899,8 @@ mod tests {
         let inv = assemble(&json!({ "type": "setup", "source": "mail", "question": "" }), None, "", &[]).unwrap().unwrap();
         assert!(describe(&inv).contains("Model sorts → Model reads out → Keep"), "{}", describe(&inv));
         // A feed needs its address; the model never makes one up.
+        assert!(super::url_given("https://www.dtvp.de/feed.xml/", "Lies den Feed dtvp.de/feed.xml jeden Tag"));
+        assert!(!super::url_given("https://example.com/heating-maintenance", "Erinnere mich jedes Jahr im Oktober an die Heizung."));
         let no_url = assemble(&json!({ "type": "setup", "source": "schedule", "fetch": "fetch_feed", "url": "" }), None, "", &[]).unwrap();
         assert!(no_url.is_err());
         let feed = assemble(&json!({ "type": "setup", "source": "schedule", "fetch": "fetch_feed", "url": "https://x.de/rss", "words": "Software", "every_minutes": 60 }), None, "Fits?", &[]).unwrap().unwrap();

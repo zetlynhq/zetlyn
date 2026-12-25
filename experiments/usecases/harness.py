@@ -218,3 +218,58 @@ def run_and_wait(mandate, kind=None, n=1, timeout=900):
 def outward(g, feed=None):
     """Everything that left for Google that is not reading: must stay empty for read-only connections."""
     return [r for r in g.requests if r[0] != "GET" and r[1] not in ("/token", "/revoke")]
+
+
+class Peer:
+    """Another person's Zetlyn, for the agent-to-agent cases: a fresh one on 7410 (kernel 7411),
+    without a model (it only asks and answers by hand). Stopped by `stop()`."""
+
+    def __init__(self, folder, port=7410):
+        self.base = f"http://127.0.0.1:{port}"
+        shutil.rmtree(folder, ignore_errors=True)
+        os.makedirs(os.path.join(folder, "z"))
+        self.log = open(os.path.join(folder, "peer.log"), "w")
+        env = {**os.environ, "ZETLYN_PORT": str(port), "ZETLYN_KERNEL_UI": str(port + 1)}
+        self.p = subprocess.Popen([BIN], cwd=os.path.join(folder, "z"), env=env, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
+        for _ in range(120):
+            time.sleep(0.5)
+            o = self.call("GET", "/api/overview")
+            if isinstance(o, dict) and not o.get("error"):
+                break
+
+    def call(self, m, p, b=None, t=120):
+        if b is None and m == "POST":
+            b = {}
+        r = urllib.request.Request(self.base + urllib.parse.quote(p, safe="/?=&:%+,"), data=None if b is None else json.dumps(b).encode(), method=m,
+                                   headers={"X-Zetlyn": "1", "Content-Type": "application/json"})
+        try:
+            return json.loads(urllib.request.urlopen(r, timeout=t).read() or b"null")
+        except urllib.error.HTTPError as e:
+            return {"error": e.code, "text": e.read().decode()[:500]}
+        except Exception as e:  # noqa: BLE001
+            return {"error": "unreachable", "text": str(e)[:300]}
+
+    def stop(self):
+        try:
+            self.call("POST", "/api/stop")
+            self.p.wait(timeout=60)
+        except Exception:  # noqa: BLE001
+            try:
+                os.killpg(self.p.pid, 15)
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def befriend(peer, mine="Anna (made-up)", theirs="Ben (made-up)"):
+    """Both agents named and connected as friends; returns (peer's id on my side, my id on theirs)."""
+    call("POST", "/api/agents/name", {"name": mine})
+    peer.call("POST", "/api/agents/name", {"name": theirs})
+    pid = call("POST", "/api/agents/connect", {"url": peer.base, "relationship": "friend"}).get("id")
+    mid = peer.call("POST", "/api/agents/connect", {"url": U, "relationship": "friend"}).get("id")
+    return pid, mid
+
+
+def exchanges(get=call, purpose=None, direction=None):
+    a = get("GET", "/api/agents")
+    xs = a.get("exchanges", []) if isinstance(a, dict) else []
+    return [x for x in xs if (purpose is None or x.get("purpose") == purpose) and (direction is None or x.get("direction") == direction)]

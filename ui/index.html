@@ -2187,7 +2187,7 @@ async function renderBriefing(refresh) {
     ${goals ? `<div style="margin-top:4px">${goals}</div>` : ''}
     ${calLine ? `<div class="k" style="margin-top:4px">${esc(calLine)} <a href="/settings" data-go="/settings">Fix it</a></div>` : ''}</div>`;
   if ($('briefall')) $('briefall').onclick = ev2 => { ev2.preventDefault(); briefAll = !briefAll; renderBriefing(false); };
-  $('brefresh').onclick = async () => { $('brefresh').disabled = true; $('brefresh').textContent = 'Making…'; await renderBriefing(true); };
+  $('brefresh').onclick = async () => { $('brefresh').disabled = true; $('brefresh').textContent = 'Making…'; await renderBriefing(true); if (current.view === 'home') renderNeeds(); };
 }
 
 /* ---------- needs you: everything that waits for you, from every mandate ---------- */

@@ -465,7 +465,15 @@ async fn you_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, String)
 /// The morning briefing for an area (`?area=`, empty: all); `?refresh=1` makes it again.
 async fn briefing_get(State(z): State<Zetlyn>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> ApiResult {
     let area = q.get("area").cloned().unwrap_or_default();
-    let b = crate::briefing::get(&z, &area, q.get("refresh").is_some_and(|r| r == "1")).await.map_err(fail)?;
+    let again = q.get("refresh").is_some_and(|r| r == "1");
+    // "Refresh" reads the calendars again first: an appointment cancelled at Google a minute ago is
+    // gone now, not at the next read in up to 15 minutes (use case C9, 2026-12-25). Reading only.
+    if again {
+        crate::gcal::refresh(&z).await;
+        crate::ical::refresh(&z).await;
+        crate::situation::forget_week();
+    }
+    let b = crate::briefing::get(&z, &area, again).await.map_err(fail)?;
     let o = domain::overview(&z).await.map_err(fail)?;
     let mut v = serde_json::to_value(b).map_err(fail)?;
     v["mandate_time"] = json!(crate::briefing::mandate_time(&o));

@@ -110,6 +110,10 @@ pub struct ThingCorrected {
     pub notice: String,
     #[serde(default)]
     pub every: String,
+    /// Read from your words by Zetlyn ("moved to the 7th"), not typed by you: it shows as new again,
+    /// for you to look at.
+    #[serde(default)]
+    pub learned: bool,
     pub at: i64,
 }
 
@@ -182,6 +186,87 @@ fn same_thing(a: &str, a_due: &str, b: &str, b_due: &str) -> bool {
     const GENERAL: [&str; 24] = ["senden", "schicken", "machen", "erledigen", "abgeben", "prüfen", "bezahlen", "kaufen", "erstellen", "vorbereiten", "anrufen", "schreiben",
         "send", "check", "finish", "prepare", "write", "submit", "deliver", "bringen", "liefern", "zurückgeben", "beantragen", "fertigstellen"];
     !a_due.is_empty() && a_due == b_due && wa.intersection(&wb).any(|w| w.chars().count() >= 5 && !GENERAL.contains(&w.as_str()))
+}
+
+/// What your words say happened to something: `moved`, `cancelled`, `done`, or none.
+fn change_word(lower: &str) -> Option<&'static str> {
+    use std::sync::OnceLock;
+    static RES: OnceLock<[regex::Regex; 4]> = OnceLock::new();
+    let [moved, cancelled, done, past] = RES.get_or_init(|| {
+        [
+            regex::Regex::new(r"\b(verschoben|verlegt|vertagt|neuer termin|neue frist|moved|postponed|rescheduled|pushed back|brought forward)\b").unwrap(),
+            regex::Regex::new(r"\b(abgesagt|storniert|fällt aus|entfällt|gecancelt|cancell?ed|called off)\b").unwrap(),
+            regex::Regex::new(r"\b(erledigt|verschickt|geschickt|gesendet|abgeschickt|abgegeben|eingereicht|bezahlt|überwiesen|zurückgegeben|done|finished|sent|submitted|paid|handed in)\b").unwrap(),
+            regex::Regex::new(r"\b(habe|hab|hat|haben|ist|sind|wurde|wurden|schon|bereits|have|has|had|was|were|already)\b").unwrap(),
+        ]
+    });
+    if moved.is_match(lower) {
+        Some("moved")
+    } else if cancelled.is_match(lower) {
+        Some("cancelled")
+    } else if done.is_match(lower) && past.is_match(lower) && !lower.contains("werde") && !lower.contains(" will ") {
+        Some("done")
+    } else {
+        None
+    }
+}
+
+/// The meaningful words of a text, by their first six letters (so "Förderanträge" meets "Förderantrag").
+fn stems_of(s: &str) -> std::collections::BTreeSet<String> {
+    const SKIP: [&str; 22] = ["herrn", "frau", "termin", "frist", "wurde", "wurden", "heute", "morgen", "abgesagt", "verschoben", "erledigt", "verschickt", "geschickt", "today",
+        "meeting", "deadline", "appointment", "cancelled", "moved", "einreichen", "schicken", "senden"];
+    norm(s).split(' ').filter(|w| w.chars().count() >= 5 && !SKIP.contains(w)).map(|w| w.chars().take(6).collect()).collect()
+}
+
+/// A change your words say of one open thing (moved to a date, cancelled, done): applied, and that
+/// thing's id with its words. Only when exactly one open thing fits best; never a guess between two.
+async fn change_said(z: &Zetlyn, w: &World, text: &str) -> Result<Option<(String, std::collections::BTreeSet<String>)>, kernable::BoxError> {
+    let lower = text.to_lowercase();
+    let Some(change) = change_word(&lower) else { return Ok(None) };
+    let said = stems_of(text);
+    let open = w.things.values().filter(|t| matches!(t.kind.as_str(), "commitment" | "waiting" | "agreement" | "project" | "opportunity" | "decision") && !FINISHED.contains(&t.state.as_str()));
+    let mut scored: Vec<(usize, &ThingView)> = open.map(|t| (stems_of(&format!("{} {}", t.name, t.note)).intersection(&said).count(), t)).filter(|(n, _)| *n > 0).collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0));
+    let Some((best, t)) = scored.first().copied() else { return Ok(None) };
+    if scored.get(1).is_some_and(|(n, _)| *n == best) {
+        return Ok(None);
+    }
+    let at = now();
+    match change {
+        "moved" => {
+            let days = dates_in(text, today_days()).0;
+            let [day] = days.as_slice() else { return Ok(None) };
+            let due = day_string(*day);
+            if due == t.due {
+                return Ok(None);
+            }
+            let german = ["ä", "ö", "ü", "ß", " die ", " der ", " wurde "].iter().any(|x| lower.contains(x));
+            let was = if t.due.is_empty() { String::new() } else if german { format!("Verschoben, vorher {}.", t.due) } else { format!("Moved, was {}.", t.due) };
+            let note = [t.note.trim(), was.as_str()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
+            let e = ThingCorrected { name: Some(t.name.clone()), note: Some(note.chars().take(400).collect()), condition: Some(t.condition.clone()), due, notice: t.notice.clone(), every: t.every.clone(), learned: true, at };
+            command(z, "thing", &t.id, "CorrectThing", serde_json::to_value(e)?).await?;
+        }
+        change => {
+            // Each kind ends in its own words: a promise kept is fulfilled, an appointment called off dropped.
+            let state = match (change, t.kind.as_str()) {
+                ("done", "project") => "completed",
+                ("done", "commitment") => "fulfilled",
+                ("done", "waiting") => "arrived",
+                ("done", "decision") => "made",
+                ("done", "agreement") => "ended",
+                ("done", _) => "taken",
+                (_, "waiting") => "given up",
+                (_, "agreement") => "cancelled",
+                (_, "opportunity") => "passed",
+                _ => "dropped",
+            };
+            if !states(&t.kind).contains(&state) {
+                return Ok(None);
+            }
+            command(z, "thing", &t.id, "SetThingState", json!({ "state": state, "at": at })).await?;
+        }
+    }
+    Ok(Some((t.id.clone(), stems_of(&format!("{} {}", t.name, t.note)))))
 }
 
 fn norm(s: &str) -> String {
@@ -335,7 +420,7 @@ pub fn register(d: &Domain) {
             t.due = e.due.clone();
             t.notice = e.notice.clone();
             t.every = e.every.clone();
-            t.new = false;
+            t.new = e.learned;
         });
         async { Ok(()) }
     });
@@ -497,6 +582,7 @@ pub async fn act(z: &Zetlyn, id: &str, act: &str, body: &Value) -> Result<(), ke
                 due: body["due"].as_str().unwrap_or("").trim().to_string(),
                 notice: body["notice"].as_str().unwrap_or("").trim().chars().take(40).collect(),
                 every: body["every"].as_str().unwrap_or("").trim().chars().take(40).collect(),
+                learned: false,
                 at,
             };
             command(z, "thing", id, "CorrectThing", serde_json::to_value(e)?).await
@@ -603,6 +689,16 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
     }
     let v = r?;
     let mut learned: Vec<(String, String)> = vec![];
+    // Moved, cancelled or done, said of something already here: that thing changes, no second one
+    // comes (use cases C8, C9, C10, 2026-12-25).
+    // A change that does not go through never stops what else the message says.
+    let changed = change_said(z, &w, text).await.unwrap_or_else(|e| {
+        eprintln!("world: a change from your words did not go through: {e}");
+        None
+    });
+    if let Some((id, _)) = &changed {
+        learned.push((id.clone(), String::new()));
+    }
     let sensitive_msg = crate::you::is_sensitive("other", text);
     let said = dates_in(text, today_days());
     let dated_things = v["things"].as_array().map(|a| a.iter().filter(|t| matches!(t["kind"].as_str().unwrap_or(""), "commitment" | "waiting" | "agreement" | "asset" | "routine" | "opportunity" | "decision" | "project")).count()).unwrap_or(0);
@@ -616,6 +712,9 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
         let kind = fixed_kind(kind, name, t["due"].as_str().unwrap_or("").trim(), &said);
         let id = thing_id(kind, name);
         if w.things.contains_key(&id) || learned.iter().any(|(i, _)| i == &id) {
+            continue;
+        }
+        if changed.as_ref().is_some_and(|(_, stems)| !stems_of(&format!("{name} {note}")).is_disjoint(stems)) {
             continue;
         }
         // Dates are read by code from your words: never one the message does not give.
@@ -1207,6 +1306,12 @@ pub async fn for_context(z: &Zetlyn, area: &str, max: usize, question: &str) -> 
 mod tests {
     #[test]
     fn the_same_thing_in_other_words_is_one() {
+        assert_eq!(super::change_word("die frist für die förderanträge wurde auf den 7.2.2027 verschoben."), Some("moved"));
+        assert_eq!(super::change_word("der termin beim steuerbüro kaiser am 30.12. ist abgesagt."), Some("cancelled"));
+        assert_eq!(super::change_word("das angebot an herrn müller habe ich heute verschickt."), Some("done"));
+        assert_eq!(super::change_word("ich schicke herrn müller das angebot bis freitag."), None);
+        assert_eq!(super::change_word("ich werde das angebot morgen abschicken, wenn es erledigt ist."), None);
+        assert!(super::stems_of("Förderanträge einreichen").contains("förder") && super::stems_of("die Frist für die Förderanträge").contains("förder"));
         assert!(super::same_thing("Angebot senden", "2027-01-01", "Angebot für die Dachsanierung senden", "2027-01-01"));
         assert!(super::same_thing("Angebot an Müller", "2027-01-01", "Müller das Angebot schicken", "2027-01-01"), "same day, a shared word");
         assert!(!super::same_thing("Angebot senden", "2027-01-01", "Pläne senden", "2027-01-01"), "only a short word shared");

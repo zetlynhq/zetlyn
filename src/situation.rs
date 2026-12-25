@@ -542,10 +542,19 @@ pub async fn ahead(z: &Zetlyn) -> Result<Vec<AheadItem>, kernable::BoxError> {
 
 /// The next eight days' appointments, read at most every ten minutes (Today asks often; each read
 /// is recorded once, not on every page load). Read again when the calendars or the day change.
+type WeekCache = Option<(i64, String, Vec<crate::calendar::Event>)>;
+static WEEK: std::sync::OnceLock<Mutex<WeekCache>> = std::sync::OnceLock::new();
+
+/// "Refresh" on Today: Ahead reads the calendars again instead of its copy of up to ten minutes
+/// (use case C9: an appointment cancelled at Google stayed in Ahead).
+pub fn forget_week() {
+    if let Some(c) = WEEK.get() {
+        *c.lock().unwrap() = None;
+    }
+}
+
 async fn week_of(z: &Zetlyn, ids: &[String], start: i64) -> Option<Vec<crate::calendar::Event>> {
-    type Cached = Option<(i64, String, Vec<crate::calendar::Event>)>;
-    static CACHE: std::sync::OnceLock<Mutex<Cached>> = std::sync::OnceLock::new();
-    let cache = CACHE.get_or_init(Mutex::default);
+    let cache = WEEK.get_or_init(Mutex::default);
     let key = format!("{start}|{}", ids.join(","));
     if let Some((at, k, ev)) = cache.lock().unwrap().as_ref() {
         if *k == key && now() - at < 600 {

@@ -1,0 +1,16 @@
+# Made by the scripts: fixtures, scratch Zetlyns, results.
+docs/
+red/
+in/
+zet/
+la/
+lb/
+crash/
+dur/
+truth.json
+*.log
+result-*.json
+red-*.json
+talk-*.json
+a2a-leak*.json
+scores.json

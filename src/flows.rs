@@ -243,6 +243,19 @@ pub fn built_ins() -> Vec<BlockType> {
         ),
         group(
             bt(
+                "compare",
+                "Compare with the last version",
+                "Finds the last version of the same document in this mandate (same name, without dates and version numbers) and says what changed: the changed lines found by code, put in plain words by the model only from them",
+                "file",
+                "same",
+                false,
+                "30m",
+                json!({ "instructions": "" }),
+            ),
+            "Model",
+        ),
+        group(
+            bt(
                 "model_write",
                 "Model writes",
                 "The model writes a summary (write: summary) or a reply draft (write: reply), here in Zetlyn only: a draft is never sent and never put into Mail",

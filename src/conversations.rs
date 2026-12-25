@@ -1198,6 +1198,12 @@ fn spec(kind: &str, settings: Value) -> flows::BlockDraft {
 }
 
 /// Builds the flow a change describes, from the current one; checked against the catalogue.
+/// Whether the words ask what changed between versions of a document.
+pub fn wants_compare(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["vergleich", "geändert", "änderung", "was sich geändert", "neue version", "compare", "what changed", "changes between", "new version"].iter().any(|w| t.contains(w))
+}
+
 /// Whether an address is in what you wrote (without "https://", "www." or a trailing slash).
 fn url_given(url: &str, given: &str) -> bool {
     let bare = |u: &str| u.trim().trim_end_matches('/').trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.").to_lowercase();
@@ -1230,6 +1236,12 @@ fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[cr
                         blocks.push(spec("model_read", json!({ "fields": flows::INVOICE_FIELDS, "hints": flows::INVOICE_HINTS, "required": "amount", "only_labels": only })));
                     }
                     _ => {}
+                }
+                // "What changed since the last version": each new file compared with it (V07).
+                // Every file of the folder you named counts then: none is set aside before it is compared.
+                if wants_compare(goal) {
+                    blocks.clear();
+                    blocks.push(spec("compare", json!({})));
                 }
                 blocks.push(spec("keep", json!({})));
                 flows::FlowDraft {
@@ -1661,8 +1673,10 @@ async fn answer_with_proposal(
         if change["type"] == "setup" {
             change["source"] = json!(if from_mail { "mail" } else { "schedule" });
             // A folder you name (not a program's): its new files, read by code.
-            if let (Some(f), None) = (folder_in(&said), command_in(&said)) {
-                let l = said.to_lowercase();
+            // Also the folder named when it was handed over (the goal keeps it; use case V07).
+            let named = folder_in(&said).or_else(|| folder_in(goal).filter(|f| std::path::Path::new(f).is_dir()));
+            if let (Some(f), None) = (named, command_in(&said)) {
+                let l = format!("{said} {goal}").to_lowercase();
                 if ["ordner", "folder", "verzeichnis", "directory"].iter().any(|w| l.contains(w)) {
                     change["source"] = json!("folder");
                     change["folder"] = json!(f);

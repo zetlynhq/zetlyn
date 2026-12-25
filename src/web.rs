@@ -1820,6 +1820,12 @@ async fn mandate_draft(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResul
     // the model's goal had dropped it (use case A10, 2026-12-25: "I need the address" for a feed you named).
     let urls: Vec<&str> = norm.text.split_whitespace().map(|w| w.trim_matches(|c: char| matches!(c, ',' | '.' | ')' | '(' | '"' | '“' | '”' | ';'))).filter(|w| w.starts_with("http://") || w.starts_with("https://")).collect();
     let goal = v["goal"].as_str().unwrap_or("").to_string();
+    // A folder you named, too (use case V07: "Behalte den Ordner /… im Blick").
+    let folder = crate::conversations::folder_in(&norm.text);
+    let mut urls = urls;
+    if let Some(f) = folder.as_deref() {
+        urls.push(f);
+    }
     let missing: Vec<&str> = urls.into_iter().filter(|u| !goal.contains(u)).collect();
     if !missing.is_empty() && v["template"] != json!("tenders") {
         v["goal"] = json!(format!("{} ({})", goal.trim_end(), missing.join(", ")));

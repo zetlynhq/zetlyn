@@ -7,6 +7,7 @@ import json
 import time
 
 import os
+import shutil
 from harness import call, hand_over, set_up_flow, run_and_wait, mail, pdf, outward, ACCOUNT, Peer, befriend, exchanges, HERE, U
 
 DAY = 86400
@@ -1383,6 +1384,45 @@ def c6_late(z):
     return checks, {"ticks": [(i.get("at"), i.get("data")) for i in ticks]}
 
 
+def v7_versions(z):
+    """V07 · Comparing versions: a folder you name; each new version of a contract is compared with
+    the last one, and what changed (the rent, the notice period) is said, only from the lines that
+    changed."""
+    folder = os.path.join(HERE, "run", "v7-docs")
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    rec = hand_over(f"Behalte den Ordner {folder} im Blick und sag mir bei jeder neuen Version eines Vertrags, was sich gegenüber der letzten Version geändert hat.")
+    kinds = flow_kinds(rec)
+    lease = lambda rent, notice: pdf(["Mietvertrag (made-up)", "Vermieter: Hausverwaltung Muster GmbH", "Mieter: Anna Beispiel", f"Monatliche Miete: {rent} EUR", f"Kuendigungsfrist: {notice} Monate", "Beginn: 01.02.2027"])
+    time.sleep(5)
+    open(os.path.join(folder, "Mietvertrag_v1.pdf"), "wb").write(lease("800", "3"))
+    call("POST", f"/api/mandates/{rec.get('id')}/run")   # "Look now", as the app's button
+    items = []
+    for _ in range(60):
+        items = [i for i in call("GET", f"/api/mandates/{rec.get('id')}/items") or [] if isinstance(i, dict) and i.get("kind") == "file"]
+        if items and all(i.get("status") not in ("running",) for i in items):
+            break
+        time.sleep(5)
+    open(os.path.join(folder, "Mietvertrag_v2.pdf"), "wb").write(lease("850", "6"))
+    call("POST", f"/api/mandates/{rec.get('id')}/run")
+    for _ in range(60):
+        items = [i for i in call("GET", f"/api/mandates/{rec.get('id')}/items") or [] if isinstance(i, dict) and i.get("kind") == "file"]
+        if len(items) >= 2 and all(i.get("status") not in ("running",) for i in items):
+            break
+        time.sleep(5)
+    v2 = next((i for i in items if (i.get("data") or {}).get("name") == "Mietvertrag_v2.pdf"), {})
+    out = next((h.get("output") or {} for h in v2.get("history", []) if h.get("block") and "compare" in json.dumps(h.get("output") or {}) or (h.get("output") or {}).get("compared")), {})
+    said = (out.get("brief") or "")
+    checks = [
+        ("your words set up a folder flow that compares", any(i == "folder" for i, _ in kinds) and any("compare" in b for _, b in kinds), kinds),
+        ("the second version is compared with the first", out.get("previous") == "Mietvertrag_v1.pdf", out.get("previous")),
+        ("the changed lines are found by code", any("850" in l for l in out.get("came") or []) and any("800" in l for l in out.get("gone") or []), (out.get("gone"), out.get("came"))),
+        ("what changed is said: the rent and the notice period", "850" in said and "6" in said, said),
+        ("nothing sent anywhere", not outward(z.g), outward(z.g)),
+    ]
+    return checks, {"flow": kinds, "compare": out}
+
+
 LIFE = [  # (area, words, kind, needs mail, warnings expected, words that must not be in the steps)
     ("home", "Erinnere mich jedes Jahr im Oktober an die Wartung der Heizung.", "ongoing", False, [], []),
     ("money", "Sag mir, wenn eine Abbuchung auf meinen Kontoauszügen ungewöhnlich hoch ist.", "ongoing", False, [], ["überweis"]),
@@ -1432,5 +1472,5 @@ CASES = {
     "A7": a7_embassy, "A8": a8_promises, "A3": a3_swing, "A9": a9_tax_advisor, "A10": a10_research, "C1": c1_manipulation, "C8": c8_moved, "C9": c9_cancelled, "C10": c10_done, "C11": c11_conflict, "C12": c12_unreachable, "C13": c13_guess, "C14": c14_revoked, "C22": c22_restart,
          "G1": g1_gift_ideas, "G2": g2_free_times, "G3": g3_fishing, "G4": g4_smuggled, "G5": g5_revoked, "G6": g6_find_date, "G7": g7_business, "G8": g8_date_together, "C16": c16_areas,
          "C4": c4_knowing, "C5": c5_attention, "C6": c6_missed, "C6L": c6_late, "C15": c15_stale, "C19": c19_rejection, "C20": c20_never_silent, "C21": c21_forgotten, "C23": c23_side_way, "C24": c24_months_later,
-         "B1.1": b11_school, "E1": e1_move, "E2": e2_life_events, "X1": x1_away, "X4": x4_ball, "X5": x5_since, "X9": x9_week, "K1": k1_clashes, "T1": t1_ready_for_more, "L": l_life,
+         "B1.1": b11_school, "E1": e1_move, "E2": e2_life_events, "X1": x1_away, "X4": x4_ball, "X5": x5_since, "X9": x9_week, "K1": k1_clashes, "V7": v7_versions, "T1": t1_ready_for_more, "L": l_life,
 }

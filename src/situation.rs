@@ -336,9 +336,20 @@ pub async fn coverage(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
         sources.push(Source { name: "Calendar".into(), status: "unused", note: "No calendar connection reads a calendar.".into(), last: None });
     } else {
         let look = crate::access::look(crate::access::CALENDAR);
-        let readable = tokio::task::spawn_blocking(crate::calendar::calendars).await.ok().map(|r| r.map(|_| ()));
+        // Google and calendar links: their last read must have worked (use case C15, 2026-12-25: a
+        // calendar Google no longer gave was still "confirmed"). The Calendar app is asked only
+        // if a connection reads it.
+        let cals: Vec<_> = crate::intake::of_kind(z, "calendar").await.unwrap_or_default().into_iter().filter(|c| c.set.on).collect();
+        let failing = cals.iter().find(|c| c.set.type_ != crate::connections::MACOS_CALENDAR && (c.ok == Some(false) || crate::intake::signed_out(c).is_some()));
+        let app = cals.iter().any(|c| c.set.type_ == crate::connections::MACOS_CALENDAR);
+        let readable = if app { tokio::task::spawn_blocking(crate::calendar::calendars).await.ok().map(|r| r.map(|_| ())) } else { Some(Ok(())) };
         let (status, note) = match readable {
             _ if !crate::access::allowed(crate::access::CALENDAR) => ("off", "Its access is off.".to_string()),
+            _ if failing.is_some() => {
+                let c = failing.unwrap();
+                let why = crate::intake::signed_out(c).or_else(|| c.problems.first().map(|p| p.message.clone())).unwrap_or_else(|| "its last read failed".into());
+                ("problem", format!("“{}” could not be read: {why}. What it showed before is not confirmed.", c.set.name))
+            }
             Some(Ok(())) => ("ok", "Read when needed: for the briefing and before answers.".to_string()),
             Some(Err(e)) => ("problem", if e.contains("unable to open") { "It cannot be read: Full Disk Access is missing.".to_string() } else { e }),
             None => ("problem", "It cannot be read.".to_string()),

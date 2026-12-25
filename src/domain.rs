@@ -624,8 +624,10 @@ pub fn grants(name: &str) -> Vec<String> {
                 "data_read=work.*".into(),
             ];
             if name == WORK {
-                // Steps record what they read (a mail's text, a feed, the calendar for a briefing).
-                g.extend(v(&["process=work.*", "data_write=work.*", "submit=tools.RecordAccess"]));
+                // Steps record what they read (a mail's text, a feed, the calendar for a briefing),
+                // and the briefing's notification as an interruption on the Attention page (it was
+                // refused: "key may not submit attention.RecordAttention", found 2026-12-25).
+                g.extend(v(&["process=work.*", "data_write=work.*", "submit=tools.RecordAccess,attention.RecordAttention"]));
             }
             g
         }

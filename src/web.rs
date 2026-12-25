@@ -1775,6 +1775,14 @@ async fn mandate_draft(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResul
             v["needs"] = json!(["mail"]);
         }
     }
+    // An address you named stays in the goal: setting up the flow reads only addresses you gave, and
+    // the model's goal had dropped it (use case A10, 2026-12-25: "I need the address" for a feed you named).
+    let urls: Vec<&str> = norm.text.split_whitespace().map(|w| w.trim_matches(|c: char| matches!(c, ',' | '.' | ')' | '(' | '"' | '“' | '”' | ';'))).filter(|w| w.starts_with("http://") || w.starts_with("https://")).collect();
+    let goal = v["goal"].as_str().unwrap_or("").to_string();
+    let missing: Vec<&str> = urls.into_iter().filter(|u| !goal.contains(u)).collect();
+    if !missing.is_empty() && v["template"] != json!("tenders") {
+        v["goal"] = json!(format!("{} ({})", goal.trim_end(), missing.join(", ")));
+    }
     Ok(Json(v))
 }
 
@@ -1857,7 +1865,10 @@ fn template_for(said: &str) -> Option<&'static str> {
     if has(&["ausschreibung", "tender", "vergabe"]) {
         return Some("tenders");
     }
-    if has(&["jeden morgen", "every morning", "each morning", "briefing", "was heute wichtig", "what matters today", "tagesüberblick", "morgens kurz"]) {
+    // "Jeden Morgen" names a time: with a feed, a web address, mail or a folder named as the source it
+    // is that source read each morning, not the briefing (use case A10, 2026-12-25).
+    let other_source = mail || has(&["http", "feed", "rss", "ordner", "folder", "webseite", "website"]);
+    if !other_source && has(&["jeden morgen", "every morning", "each morning", "briefing", "was heute wichtig", "what matters today", "tagesüberblick", "morgens kurz"]) {
         return Some("briefing");
     }
     None
@@ -2426,6 +2437,8 @@ mod tests {
         assert_eq!(t("Tell me every morning what matters today."), Some("briefing"));
         assert_eq!(t("Beobachte öffentliche Ausschreibungen für Softwareprojekte"), Some("tenders"));
         assert_eq!(t("Remind me before my contracts run out"), None);
+        assert_eq!(t("Lies jeden Morgen die Nachrichten im Feed http://x.de/news.xml und behalte nur die zu meinen Aktien."), None);
+        assert_eq!(t("Sag mir jeden Morgen, was heute wichtig ist."), Some("briefing"));
     }
 
     #[test]

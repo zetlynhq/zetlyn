@@ -242,6 +242,27 @@ pub async fn check(z: &Zetlyn) -> Result<(), kernable::BoxError> {
         });
         set(z, "signin", &c.id, bad, &open_ids).await?;
     }
+    // A mandate that works from mail while no mail connection of its area is on: it does nothing,
+    // and says so (use case C20, 2026-12-25: its connection removed, nothing said a word).
+    if let Some(ms) = o["mandates"].as_object() {
+        for (mid, m) in ms {
+            let seg: Option<crate::flows::Segment> = serde_json::from_value(m["flow"]["segments"][0].clone()).ok();
+            let from_mail = seg.as_ref().is_some_and(|g| g.input == "mail");
+            let mail_on: Vec<_> = conns.iter().filter(|c| c.set.kind == "mail" && c.set.on).cloned().collect();
+            // One of the connections it reads is a mail connection that is on.
+            let has = seg.as_ref().is_some_and(|g| crate::intake::reads(g, m["space"].as_str().unwrap_or("default"), &mail_on).iter().any(|id| mail_on.iter().any(|c| &c.id == id)));
+            let id = problem_id("mail", mid, "connection");
+            let name = m["name"].as_str().unwrap_or(mid);
+            if from_mail && !m["paused"].as_bool().unwrap_or(false) && !has {
+                if !open_ids.contains(&id) {
+                    open(z, "mail", mid, "connection", &format!("“{name}” has no mail to read"),
+                        "No mail connection of its area is on, so it does nothing. Add or switch on one in Settings → Connections → Mail, or pause it.", None).await?;
+                }
+            } else if open_ids.contains(&id) {
+                resolve(z, &id, "itself").await?;
+            }
+        }
+    }
     // A removed connection's problem goes with it.
     for id in open_ids.iter().filter(|i| i.starts_with("signin:space:")) {
         if !conns.iter().any(|c| format!("signin:space:{}", c.id) == **id) {

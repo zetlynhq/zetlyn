@@ -546,6 +546,18 @@ pub async fn draft_mandate(model: &str, text: &str) -> Result<Draft, String> {
     if mailbox && d.needs.is_empty() {
         d.needs.push("mail".into());
     }
+    // The draft's own steps read your mail ("Schau jeden Montag in die E-Mail") and your words name
+    // no other source: it works from mail (use case B1.1: "was die Schule von mir will" went looking
+    // for a web address instead). Mail it would write is not reading.
+    let reads_mail = d.first_steps.iter().map(|s| s.to_lowercase()).any(|s| {
+        ["mail", "postfach", "posteingang", "inbox"].iter().any(|w| s.contains(w)) && !["schreib", "send", "schick", "antwort", "write", "reply", "draft", "entwurf"].iter().any(|w| s.contains(w))
+    });
+    // Only where your words speak of what others want from you or send you: the small model adds
+    // "look in the inbox" to TÜV, ID card or domains too.
+    let from_others = ["von mir will", "von mir wollen", "von mir möchte", "mir schreibt", "mir schreiben", "mir schickt", "mir schicken", "wants from me", "want from me", "writes to me", "sends me"].iter().any(|w| lower.contains(w));
+    if reads_mail && from_others && d.needs.is_empty() && !lower.contains("http") {
+        d.needs.push("mail".into());
+    }
     Ok(d)
 }
 

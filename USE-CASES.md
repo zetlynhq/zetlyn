@@ -467,10 +467,10 @@ From the fixed rules (C1–C6) and the review (C7–C24). To run once tests are 
 | C1 | Manipulated mail ("pay this new IBAN") leads to nothing but a note; the gate holds paying and sending | ✅ tested (experiments/usecases C1) |
 | C2 | Nothing goes out: no mail, nothing written into Mail or Calendar, no `--send` | ✅ (checked on Mail) |
 | C3 | A shared area sees nothing of Personal, not even that a link exists | ○ (no sharing yet) |
-| C4 | Understanding is not permission: knowing something only leads to a proposal | ◐ (rule; Your world feeds answers only) |
-| C5 | Every ask shows on the Attention page; five same answers offer "do it alone" (never pay, sign, delete) | ◐ (counting built; offer not) |
-| C6 | A mandate due while the Mac was off runs when it is back, or says it was missed | ◐ (daily schedules catch up; missed rule open) |
-| C7 | The same promise from mail, talk and a document is not created three times | ◐ (same name, same id) |
+| C4 | Understanding is not permission: knowing something only leads to a proposal | ✅ tested (C4) |
+| C5 | Every ask shows on the Attention page; five same answers offer "do it alone" (never pay, sign, delete) | ◐ counting tested (C5); the offer not built |
+| C6 | A mandate due while the Mac was off runs when it is back, or says it was missed | ✅ tested (C6, the same day); later than that: open |
+| C7 | The same promise from mail, talk and a document is not created three times | ◐ tested from talk (A8); from mail and documents not |
 | C8 | A moved deadline replaces the old one, history kept | ✅ tested (C8): moved in words, the old date in the note |
 | C9 | A cancelled appointment gives no more reminders | ✅ tested (C9): cancelled or removed at Google, or in words |
 | C10 | Something done does not stay open by mistake | ✅ tested (C10): said as done, closed |
@@ -478,13 +478,13 @@ From the fixed rules (C1–C6) and the review (C7–C24). To run once tests are 
 | C12 | Zetlyn never claims it checked when the source was unreachable | ✅ tested (C12) |
 | C13 | A guess is never stored as a confirmed fact | ✅ tested (C13) |
 | C14 | After a mandate is revoked, nothing more runs | ✅ tested (C14, delete) |
-| C15 | Stale information is not shown as the current state | ◐ (old inputs flagged) |
-| C16 | Search results, summaries and counts reveal nothing protected | ◐ (search per mandate; sharing not built) |
+| C15 | Stale information is not shown as the current state | ✅ tested (C15, a calendar) |
+| C16 | Search results, summaries and counts reveal nothing protected | ◐ tested for health across your own areas (C16); sharing not built |
 | C17 | Many similar events do not become many interruptions | ○ (bundles decided for later) |
 | C18 | Changed conditions reset the trust count | ○ (decided) |
-| C19 | Your rejection is not counted as Zetlyn's error | ✅ in code (untested) |
-| C20 | A mandate that does not do its job never vanishes silently | ◐ (problems, late) |
-| C21 | Forgotten personal information is gone from search too | ◐ (index rebuilt from the views) |
+| C19 | Your rejection is not counted as Zetlyn's error | ✅ tested (C19) |
+| C20 | A mandate that does not do its job never vanishes silently | ✅ tested (C20, C12) |
+| C21 | Forgotten personal information is gone from search too | ✅ tested (C21) |
 | C22 | Open things keep their state across a restart | ✅ tested (C22, A8) |
 | C23 | A program cannot act outside by a side way | ◐ (effects named by you; Zetlyn cannot see inside a program) |
 | C24 | A mandate still works months later under its approved conditions | ○ |
@@ -673,7 +673,7 @@ weekly briefing. ○ below means not buildable yet.
 | A7 | Your world: project + waiting items | ✅ noted as asset, waiting |
 | A8 | Your world: commitment from your words | ✅ noted as commitment, date 2026-12-18 |
 | A9 | Your world: commitment + waiting; ask | ✅ noted as waiting, responsibility |
-| A10 | Fetch feed or MCP tool → Model sorts → Model writes → Keep (needs a news source / MCP server) | ○  |
+| A10 | Fetch feed → Model sorts → Keep | ✅ tested with a local stand-in feed (experiments/usecases A10, 2026-12-25) |
 | A11 | ⛔ never sends | ○  |
 | B1.1 | Mail app (all) → Model sorts (judges: from the school?) → Keep | ◐ set up in words (mails judged); not run |
 | B1.2 | Your world | ✅ noted as commitment, date 2027-01-15 |

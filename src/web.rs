@@ -1013,6 +1013,17 @@ async fn connections(State(z): State<Zetlyn>) -> ApiResult {
             c["google"] = json!({ "account": crate::oauth::account(&id), "events": events, "read_at": at, "level": crate::oauth::level(&id) });
         }
     }
+    // A Google connection that must sign in again: no access kept, or Google refuses the one kept
+    // (withdrawn, expired, or from an older Zetlyn app). The page says so loudly.
+    for c in v.as_array_mut().into_iter().flatten() {
+        if c["type"] == crate::connections::GMAIL || c["type"] == crate::connections::GOOGLE_CALENDAR {
+            let refused = c["problems"].as_array().into_iter().flatten().filter_map(|p| p["message"].as_str()).find(|m| m.contains("sign in again") || m.contains("does not know Zetlyn's app")).map(String::from);
+            let signed_in = c["google"]["account"].is_string();
+            if !signed_in || refused.is_some() {
+                c["google"]["signed_out"] = json!(refused.unwrap_or_else(|| "Zetlyn holds no access to this Google account any more".into()));
+            }
+        }
+    }
     Ok(Json(json!({ "types": TYPES, "mail_every": MAIL_EVERY, "connections": v, "google_write": crate::oauth::can_write("google") })))
 }
 

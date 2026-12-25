@@ -187,7 +187,7 @@ try:
     g.withdraw_all()   # you remove Zetlyn in your Google account
     call("POST", "/api/connections/" + cid, conn)
     c = mine()
-    check("a withdrawn access shows, in words", c.get("ok") is False and "sign in again" in json.dumps(c.get("problems")), c)
+    check("a withdrawn access shows, in words, and the connection says it is signed out", c.get("ok") is False and "sign in again" in json.dumps(c.get("problems")) and "sign in again" in (c.get("google", {}).get("signed_out") or ""), c)
     p4 = act()
     check("a failed read is an entry, and its page says it", p4["live"]["last"]["ok"] is False and "sign in again" in p4["log"]["entries"][0]["what"], p4["live"])
 

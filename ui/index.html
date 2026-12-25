@@ -496,6 +496,7 @@ header{transition:opacity .5s}
 .cw-nested .gd-steps{margin-top:0;gap:4px}.cw-nested .gd-step{border:0;box-shadow:none;background:none;padding:10px 0}
 .cw-part{padding:16px 20px;margin-top:14px;max-width:900px}
 .cn-top{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}.cn-top h2{margin:2px 0 2px}.cn-badge{font:12px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:4px 9px;border:1.5px solid var(--ink);white-space:nowrap;margin-left:auto}.cn-badge.w{background:var(--signal);border-color:var(--signal);color:#fff}
+.cn-out{max-width:900px;margin:14px 0 0;padding:16px 20px;border:2px solid var(--bad,#b3261e);background:#fbeceb}.cn-out h3{margin:0 0 4px;color:var(--bad,#b3261e);font-size:17px}.cn-out p{margin:0 0 10px;font-size:14px}
 .cn-lv{max-width:900px;margin:10px 0 0;font-size:14px}.cn-status{padding:16px 20px;margin-top:14px;max-width:900px}.cn-srow{display:grid;grid-template-columns:130px 1fr;gap:6px 14px;align-items:baseline;font-size:15px}.cn-srow .k{font-size:13px}
 .cn-bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:6px 0 4px;max-width:520px}.cn-bar i{display:block;height:100%;background:var(--ok,#2e7d4f)}.cn-bar.bad i{background:var(--bad,#b3261e)}
 .cn-set{padding:6px 20px 10px;margin-top:14px;max-width:900px}.cn-set h3{margin:10px 0 4px;font-size:16px}.cn-row{display:grid;grid-template-columns:130px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.cn-row:first-of-type{border-top:0}.cn-row .k{font-size:13px}.cn-edit{grid-column:1/-1;padding:4px 0 6px}
@@ -4234,7 +4235,7 @@ let CONN = null;
 const EVERY_LABEL = m => m === 60 ? 'every hour' : `every ${m} min`;
 function connFact(c) {
   if (!c.on) return 'off';
-  if (c.ok === false && c.problems && c.problems[0]) return /Full Disk Access|full-disk/i.test(c.problems[0].code + c.problems[0].message) ? 'cannot read: Full Disk Access is missing' : firstSentence(c.problems[0].message);
+  if (c.ok === false && c.problems && c.problems[0]) return /Full Disk Access|full-disk/i.test(c.problems[0].code + c.problems[0].message) ? 'cannot read: Full Disk Access is missing' : firstSentence(c.problems[0].message).replace(/^the provider/i, c.google ? 'Google' : 'the provider');
   const area = areaName(c.area);
   if (c.type === 'imap') return `${c.server ? c.server.user : 'mail account'} · ${area} · ${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'inbox only' : 'all mailboxes'}`;
   if (c.type === 'ics') return `${c.link ? `“${c.link.title || 'calendar'}”, ${c.link.events} event${c.link.events === 1 ? '' : 's'}` : 'calendar link'} · ${area} · read every 15 minutes`;
@@ -4261,11 +4262,12 @@ async function connList() {
   try { [d, tools] = await Promise.all([get('/api/connections'), get('/api/tools').catch(() => [])]); } catch (e) { $('connlist').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const kindName = c => c.type === 'imap' ? 'Mail account (IMAP)' : c.type === 'gmail' ? 'Google account (Gmail)' : c.type === 'ics' ? 'Calendar link' : c.type === 'google-calendar' ? 'Google account' : c.kind === 'mail' ? 'Mail app on this Mac' : 'Calendar app on this Mac';
   const card = c => {
-    const bad = c.on && c.ok === false;
+    const out = c.google && c.google.signed_out;
+    const bad = c.on && (c.ok === false || out);
     return `<section class="ab-card tl-card cn-card${c.on ? '' : ' off'}" data-conn="${esc(c.id)}" tabindex="0" role="button">
       <div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${CONN_ICON[c.kind] || CONN_ICON.mail}</svg><div><b class="ar-name">${esc(c.name)}</b><span class="k">${esc(kindName(c))}${c.type === 'gmail' || c.type === 'google-calendar' ? ` <span class="cn-badge${c.access === 'write' ? ' w' : ''}" style="font-size:10.5px;padding:1px 6px;margin-left:4px">${c.access === 'write' ? 'read and write' : 'read only'}</span>` : ''}</span></div><span class="chev" aria-hidden="true">›</span></div>
       <p class="cn-fact">${esc(connFact(c))}</p>
-      <div class="cn-foot"><span class="tl-state"><span class="dot ${!c.on ? '' : bad ? 'you' : 'ok'}"></span>${!c.on ? 'off: reads nothing' : bad ? 'cannot read: open it' : 'on: reads'}</span>
+      <div class="cn-foot"><span class="tl-state"><span class="dot ${!c.on ? '' : bad ? 'you' : 'ok'}"></span>${!c.on ? 'off: reads nothing' : out ? '<b style="color:var(--bad)">signed out at Google: sign in again</b>' : bad ? 'cannot read: open it' : 'on: reads'}</span>
         <button class="small quiet" type="button" data-connon="${esc(c.id)}" data-on="${c.on ? '0' : '1'}">${c.on ? 'Switch off' : 'Switch on'}</button></div></section>`;
   };
   const group = (kind, add, what) => {
@@ -4503,7 +4505,9 @@ async function connDraw() {
     const tryBtn = c.type === 'imap' || c.type === 'ics' ? ` <button class="small quiet" type="button" id="ccheck">${c.type === 'imap' ? 'Try the login' : 'Read it now'}</button> <span class="k" id="cchecknote"></span>` : '';
     const mailSum = `${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'only the inbox' : 'all incoming mail'} · ${c.look_back_months ? `mail from the last ${c.look_back_months} months` : 'only new mail'}`;
     const editing = ['acc', 'area', 'name', 'det'].some(k => CONN.open[k]) || CONN.gsign;
-    html = `<div class="cn-top"><div><h2>${esc(old.name)}</h2><div class="k"><span class="dot ${!old.on ? '' : old.ok === false ? 'you' : 'ok'}"></span>${esc(t ? t.name : c.type)} · area ${esc(areaName(old.area))} · ${old.on ? 'on' : 'off'}</div></div>${badge}</div>${lvNote}
+    html = `<div class="cn-top"><div><h2>${esc(old.name)}</h2><div class="k"><span class="dot ${!old.on ? '' : old.ok === false || (old.google && old.google.signed_out) ? 'you' : 'ok'}"></span>${esc(t ? t.name : c.type)} · area ${esc(areaName(old.area))} · ${!old.on ? 'off' : old.google && old.google.signed_out ? '<b style="color:var(--bad)">signed out: reads nothing</b>' : 'on'}</div></div>${badge}</div>${lvNote}
+      ${google && old.google && old.google.signed_out ? `<div class="cn-out" role="alert"><h3>Signed out at Google</h3><p>${esc(firstSentence(old.google.signed_out).replace(/: sign in again\.?$/, '').replace(/^the provider/i, 'Google').replace(/^./, x => x.toUpperCase()))}. Zetlyn reads nothing from this connection until you sign in again${writes ? ' (and can write nothing)' : ''}.</p>
+        ${CONN.gsign ? `<p><b>✓ Signed in as ${esc(CONN.gsign.account)}.</b> Press Save below.</p>` : `<p class="acts" style="margin:0"><button type="button" id="cgsign">Sign in with Google again</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}${CONN.glink ? ` <a href="${esc(CONN.glink)}" target="_blank" rel="noopener">No tab? Open Google’s page</a>` : ''}</span></p>`}</div>` : ''}
       <section class="ab-card cn-status" id="cactivity"><p class="k" style="margin:0">Loading…</p></section>
       <section class="ab-card cn-set"><h3>Settings</h3>
         ${row('acc', accLabel, esc(connAccSum()) + tryBtn, connAccBody)}

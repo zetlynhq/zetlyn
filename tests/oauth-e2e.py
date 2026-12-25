@@ -193,6 +193,14 @@ try:
     call("POST", "/api/connections/" + cid, conn)
     c = mine()
     check("a withdrawn access shows, in words, and the connection says it is signed out", c.get("ok") is False and "sign in again" in json.dumps(c.get("problems")) and "sign in again" in (c.get("google", {}).get("signed_out") or ""), c)
+    # The minute's check makes it a problem: on Today and Problems, with "Sign in again".
+    prob = {}
+    for _ in range(40):
+        prob = next((p for p in call("GET", "/api/problems") if p.get("kind") == "signin" and p.get("subject") == cid), {})
+        if prob: break
+        time.sleep(2)
+    need = next((n for n in call("GET", "/api/needs") if (n.get("refs") or {}).get("kind") == "signin"), {}) if prob else {}
+    check("a signed-out Google connection is a problem, on Today too, naming the connection", "signed out at Google" in prob.get("title", "") and (need.get("refs") or {}).get("subject") == cid, (prob, need))
     p4 = act()
     check("a failed read is an entry, and its page says it", p4["live"]["last"]["ok"] is False and "sign in again" in p4["log"]["entries"][0]["what"], p4["live"])
 

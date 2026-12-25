@@ -56,7 +56,7 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
             title: p.opened.title.clone(),
             detail: format!("{}{}", p.opened.detail, if p.times > 1 { format!(" ({} times)", p.times) } else { String::new() }),
             at: p.since,
-            refs: json!({ "problem": p.id, "item": p.opened.item, "items": p.items, "kind": p.opened.kind }),
+            refs: json!({ "problem": p.id, "item": p.opened.item, "items": p.items, "kind": p.opened.kind, "subject": p.opened.subject }),
             mandate: p.opened.mandate,
         });
     }

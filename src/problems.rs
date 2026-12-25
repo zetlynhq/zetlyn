@@ -10,6 +10,7 @@
 //! - `block_app`: a block app was refused or keeps restarting (closed when it runs).
 //! - `model`: the model does not answer (closed when it does).
 //! - `mail`: the Mail app cannot be read any more (closed when it can).
+//! - `signin`: a Google connection that is on is signed out at Google (closed when it reads again).
 
 use std::{
     collections::BTreeMap,
@@ -231,6 +232,21 @@ pub async fn check(z: &Zetlyn) -> Result<(), kernable::BoxError> {
         let readable = tokio::task::spawn_blocking(crate::mail::check_store).await?;
         let bad = readable.err().map(|p| ("The Mail app cannot be read".to_string(), p.message));
         set(z, "mail", "mail", bad, &open_ids).await?;
+    }
+    // Google connections that must sign in again (2026-12-25, founder: plain to see, also on Today).
+    let conns = crate::intake::connections(z).await.unwrap_or_default();
+    for c in &conns {
+        let bad = (c.set.on).then(|| crate::intake::signed_out(c)).flatten().map(|why| {
+            let why = why.replace("the provider", "Google");
+            (format!("“{}” is signed out at Google", c.set.name), format!("{}. Zetlyn reads nothing from it until you sign in again (Settings → Connections → {}).", why.trim_end_matches(": sign in again"), c.set.name))
+        });
+        set(z, "signin", &c.id, bad, &open_ids).await?;
+    }
+    // A removed connection's problem goes with it.
+    for id in open_ids.iter().filter(|i| i.starts_with("signin:space:")) {
+        if !conns.iter().any(|c| format!("signin:space:{}", c.id) == **id) {
+            resolve(z, id, "itself").await?;
+        }
     }
     // Block apps: refused, or restarting again and again.
     for (kind, r) in crate::blockapps::status() {

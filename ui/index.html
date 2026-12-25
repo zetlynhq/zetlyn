@@ -2209,7 +2209,7 @@ async function renderNeeds() {
     if (n.kind === 'agent_answer') return `<button class="small${r.goal === 'find_date' ? ' quiet' : ''}" data-agseen="${esc(r.exchange)}">${r.goal === 'find_date' ? 'Not now' : 'Got it'}</button><button class="small quiet" data-go="/settings/agents/${esc(r.contact)}">Look</button>`;
     if (n.kind === 'agent') return '';
     if (n.kind === 'portrait_message') return `<button class="small" data-pmseen="${esc(r.message)}">Got it</button><button class="small quiet" data-go="/settings/portraits/${esc(r.portrait)}">Look</button>`;
-    if (n.kind === 'problem') return `${needsApproval(n.detail) ? '<button class="small" data-go="/settings/tools">Approve</button>' : r.item && ['failed', 'late'].includes(r.kind) ? `<button class="small" data-retryall="${esc((r.items || [r.item]).join(' '))}">Try again</button>` : r.kind === 'model' ? '<button class="small" data-go="/settings/model">Fix it</button>' : r.kind === 'mail' ? '<button class="small" data-go="/settings/connections/macos-mail">Check Mail</button>' : r.kind === 'stale' ? '' : '<button class="small" data-go="/problems">Look</button>'}<button class="small quiet" data-dismiss="${esc(r.problem)}">Set aside</button>`;
+    if (n.kind === 'problem') return `${needsApproval(n.detail) ? '<button class="small" data-go="/settings/tools">Approve</button>' : r.item && ['failed', 'late'].includes(r.kind) ? `<button class="small" data-retryall="${esc((r.items || [r.item]).join(' '))}">Try again</button>` : r.kind === 'model' ? '<button class="small" data-go="/settings/model">Fix it</button>' : r.kind === 'mail' ? '<button class="small" data-go="/settings/connections/macos-mail">Check Mail</button>' : r.kind === 'signin' ? `<button class="small" data-go="/settings/connections/${esc(encodeURIComponent(r.subject || ''))}">Sign in again</button>` : r.kind === 'stale' ? '' : '<button class="small" data-go="/problems">Look</button>'}<button class="small quiet" data-dismiss="${esc(r.problem)}">Set aside</button>`;
     if (n.kind === 'answer') return `<button class="small" data-needanswer="${esc(r.item)}" data-take="1">Take</button><button class="small quiet" data-needanswer="${esc(r.item)}" data-take="0">Not needed</button>${r.sender ? `<button class="small quiet" data-needanswer="${esc(r.item)}" data-take="0" data-always="1" title="Never ask about this sender again">Never from them</button>` : ''}`;
     if (n.kind === 'approve') return `<button class="small" data-go="${esc(r.go || '/settings/tools')}">Look and approve</button>`;
     if (n.kind === 'due') return `${(STATE_MOVES[r.kind] || []).filter(([st]) => FINISHED.includes(st)).slice(0, 1).map(([st, l]) => `<button class="small" data-wact="state" data-state="${st}" data-wid="${esc(r.thing)}">${esc(l)}</button>`).join('')}<button class="small quiet" data-wact="later" data-wid="${esc(r.thing)}">Later</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button>`;
@@ -3095,12 +3095,13 @@ async function attentionPage() {
 document.addEventListener('click', e => { const d = e.target.closest('[data-attdays]'); if (d) { attDays = +d.dataset.attdays; attentionPage(); } });
 
 /* ---------- problems: what went wrong, across all mandates ---------- */
-const PROBLEM_KIND = {failed: 'Failed', late: 'Late', block_app: 'Block app', model: 'Model', mail: 'Mail', stale: 'Old input'};
+const PROBLEM_KIND = {failed: 'Failed', late: 'Late', block_app: 'Block app', model: 'Model', mail: 'Mail', stale: 'Old input', signin: 'Signed out'};
 function since(t) { return ago(t); }
 function problemRow(p, names, compact) {
   const where = p.mandate ? `<a href="/mandates/${esc(p.mandate)}/runs" data-go="/mandates/${esc(p.mandate)}/runs">${esc(names[p.mandate] || p.mandate)}</a>` : 'the space';
   const fix = p.kind === 'model' ? `<button class="small" data-go="/settings/model">Fix the model</button>`
     : p.kind === 'mail' ? `<button class="small" data-go="/settings/connections/macos-mail">Check Mail</button>`
+    : p.kind === 'signin' ? `<button class="small" data-go="/settings/connections/${esc(encodeURIComponent(p.subject || ''))}">Sign in again</button>`
     : p.kind === 'block_app' ? `<button class="small" data-go="/settings/tools">Open Building blocks</button>`
     : /approve it again|waits for your approval/.test(p.detail || '') ? `<button class="small" data-go="/settings/tools">Open Programs</button>`
     : p.kind === 'stale' ? '<span class="k">Closes by itself at the next run after a new one is there.</span>'

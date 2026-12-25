@@ -4340,7 +4340,10 @@ async function connPage(id, kind, opt = {}) {
   const c = old ? clone(old) : {kind, type: avail.length === 1 ? avail[0].type : '', name: '', area: 'default', on: true, every_minutes: 5, look_back_months: 0, mailboxes: 'all', accounts: [], calendars: [], server: null};
   CONN = {id, old, c, kind, types, every: d.mail_every, gwrite: !!d.google_write, others: d.connections.filter(x => x.kind === kind && x.id !== id), box, done: opt.done, inline: !!opt.box,
     src: null, secret: '', tried: old && (old.type === 'imap' || old.type === 'ics') ? 'kept' : '', open: {acc: !!old && old.accounts.length > 1}, named: !!old};
-  if (!opt.box) crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go: connTab(kind)}, {label: old ? old.name : 'New ' + kind + ' connection', go:''}], 'a new mandate');
+  // The kind as a step of its own and, for Google, the level at the end (2026-12-25, founder): two
+  // connections of the same account never look alike.
+  const lvl = old && (old.type === 'gmail' || old.type === 'google-calendar') ? (old.access === 'write' ? ' · read and write' : ' · read only') : '';
+  if (!opt.box) crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label: kind === 'mail' ? 'Mail' : 'Calendar', go: connTab(kind)}, {label: old ? old.name + lvl : 'New connection', go:''}], 'a new mandate');
   box.onchange = connChange; box.onclick = connClick;
   box.oninput = e => { if (e.target.id === 'cname') CONN.named = true; };
   box.onfocusout = connBlur;
@@ -4871,7 +4874,7 @@ async function myAgent() {
 const LEVEL_LABEL = {no: 'Not shared', ask: 'Ask me each time', alone: 'Answer alone (my standing consent)'};
 async function agentConnect() {
   const box = $('conndetail');
-  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go: connTab('agents')}, {label:'Connect an agent', go:''}], 'a new mandate');
+  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label:'Other people’s agents', go: connTab('agents')}, {label:'Connect an agent', go:''}], 'a new mandate');
   let persons = [];
   try { await loadWorld(); persons = WORLD.things.filter(t => t.kind === 'person'); } catch {}
   let mine = 'Zetlyn';
@@ -4905,7 +4908,7 @@ async function agentPage(id) {
   try { d = await get('/api/agents'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const c = d.contacts.find(x => x.id === id);
   if (!c) { box.innerHTML = '<p>No such agent. <a href="/settings/connections?tab=agents" data-go="/settings/connections?tab=agents">Connections</a></p>'; return; }
-  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go: connTab('agents')}, {label:c.name, go:''}], 'a new mandate');
+  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label:'Other people’s agents', go: connTab('agents')}, {label:c.name, go:''}], 'a new mandate');
   let person = null;
   try { await loadWorld(); person = WORLD.things.find(t => t.id === c.person); } catch {}
   const mine = d.exchanges.filter(x => x.contact === id);

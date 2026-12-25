@@ -805,14 +805,29 @@ pub fn start(z: Zetlyn) {
                 continue;
             }
             let Ok(all) = routed(&z).await else { continue };
-            for r in all.iter().filter(|r| r.level == "interrupt") {
-                let key = format!("{}|{}|{}", r.need.refs["thing"].as_str().unwrap_or(""), r.need.title, world::today_days());
-                if told.insert(key) {
-                    crate::briefing::notify("Zetlyn: this cannot wait", &format!("{}. {}", r.need.title, r.why)).await;
-                }
+            let fresh: Vec<(String, String)> = all
+                .iter()
+                .filter(|r| r.level == "interrupt")
+                .filter(|r| told.insert(format!("{}|{}|{}", r.need.refs["thing"].as_str().unwrap_or(""), r.need.title, world::today_days())))
+                .map(|r| (r.need.title.clone(), r.why.clone()))
+                .collect();
+            // Many at once are one interruption, not many (C17), and it is counted as one.
+            if let Some((title, text)) = bundle(&fresh) {
+                crate::briefing::notify(&title, &text).await;
+                crate::attention::record(&z, "notification", &format!("{} thing(s) that cannot wait", fresh.len()), "", "", "mac").await;
             }
         }
     });
+}
+
+/// One notification for what reached "interrupt now" in one look: the thing itself if one, else how
+/// many with their names (USE-CASES C17).
+pub fn bundle(fresh: &[(String, String)]) -> Option<(String, String)> {
+    match fresh {
+        [] => None,
+        [(title, why)] => Some(("Zetlyn: this cannot wait".into(), format!("{title}. {why}"))),
+        many => Some((format!("Zetlyn: {} things cannot wait", many.len()), many.iter().take(4).map(|(t, _)| t.as_str()).collect::<Vec<_>>().join(" · ") + if many.len() > 4 { " · …" } else { "" })),
+    }
 }
 
 /* ---------- small helpers ---------- */
@@ -1023,4 +1038,18 @@ async fn since_look(z: &Zetlyn) -> Value {
     let agents = crate::a2a::overview(z).await.ok().and_then(|v| v["exchanges"].as_array().cloned()).unwrap_or_default().into_iter()
         .filter(|x| x["updated"].as_i64().unwrap_or(0) > at && x["direction"] == "out" && x["state"] == "answered").count();
     json!({ "at": at, "results": results, "problems": problems, "runs": runs, "agents": agents })
+}
+
+#[cfg(test)]
+mod bundle_tests {
+    #[test]
+    fn many_interruptions_are_one() {
+        let one = vec![("Steuer".to_string(), "today".to_string())];
+        assert_eq!(super::bundle(&one).unwrap().0, "Zetlyn: this cannot wait");
+        let many: Vec<(String, String)> = (0..6).map(|i| (format!("T{i}"), String::new())).collect();
+        let (t, x) = super::bundle(&many).unwrap();
+        assert_eq!(t, "Zetlyn: 6 things cannot wait");
+        assert!(x.ends_with("…") && x.contains("T0"));
+        assert!(super::bundle(&[]).is_none());
+    }
 }

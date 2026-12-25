@@ -33,6 +33,9 @@ jobs:
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but Cargo.toml says $v"; exit 1; }
 
+      - name: The page's script parses
+        run: sh tests/ui-check.sh
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: actions/cache@v6

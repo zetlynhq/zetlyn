@@ -2406,11 +2406,11 @@ $('needs').addEventListener('click', async e => {
     say('Noted as right.'); setTimeout(renderNeeds, 600); return;
   }
   if (e.target.id === 'needsall') { needsAll = !needsAll; renderNeeds(); return; }
-  const agd = e.target.closest('[data-agdate]');
-  if (agd) {
-    agd.closest('.need').querySelectorAll('button').forEach(b => b.disabled = true);
-    const yes = agd.dataset.accept === '1';
-    try { await post('/api/exchanges/' + encodeURIComponent(agd.dataset.agdate) + '/answer', {text: yes ? `Yes, ${agd.dataset.slot} suits me.` : `No, ${agd.dataset.slot} does not suit me.`, accept: yes}); say(yes ? 'Accepted; their agent is told.' : 'Declined; their agent is told.'); } catch (err) { say(err.message); }
+  const agdate = e.target.closest('[data-agdate]');
+  if (agdate) {
+    agdate.closest('.need').querySelectorAll('button').forEach(b => b.disabled = true);
+    const yes = agdate.dataset.accept === '1';
+    try { await post('/api/exchanges/' + encodeURIComponent(agdate.dataset.agdate) + '/answer', {text: yes ? `Yes, ${agdate.dataset.slot} suits me.` : `No, ${agdate.dataset.slot} does not suit me.`, accept: yes}); say(yes ? 'Accepted; their agent is told.' : 'Declined; their agent is told.'); } catch (err) { say(err.message); }
     renderNeeds(); return;
   }
   const agi = e.target.closest('[data-aginvite]');

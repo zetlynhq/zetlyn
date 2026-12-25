@@ -683,6 +683,15 @@ header{transition:opacity .5s}
 @media (prefers-reduced-motion:reduce){.fr *,.fr *::before,.fr *::after,#frlogo,header{animation-duration:.001s!important;animation-iteration-count:1!important;animation-delay:0s!important;transition:none!important}}
 /* A draft on screen: the empty state's own "tell me" field would be a third one (first-hour walkthrough). */
 #draft:not(:empty) + #mlist .mn-empty { display: none; }
+.ov-cols { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); gap: 24px; margin-top: 18px; }
+/* On a phone the mandate's overview is one column (first-hour walkthrough: one word per line). */
+@media (max-width: 820px) { .ov-cols { grid-template-columns: minmax(0,1fr); } }
+/* Settings on a phone: the sections in one row you swipe, not half a screen of list (walkthrough). */
+@media (max-width: 820px) {
+  .setnav { flex-direction: row; overflow-x: auto; position: static; gap: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .setnav a { flex: 0 0 auto; white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; padding: 10px 12px; }
+  .setnav a.on { border-bottom-color: var(--signal); }
+}
 </style>
 </head>
 <body>
@@ -791,7 +800,7 @@ header{transition:opacity .5s}
 <div class="hw-box"><p class="overline" style="color:var(--muted)">Step</p><b>Model reads out</b><p style="margin-top:4px">Amount, due date, IBAN; each checked against the text</p></div><span class="hw-arr" aria-hidden="true">→</span>
 <div class="hw-box"><p class="overline" style="color:var(--muted)">Step</p><b>Keep</b><p style="margin-top:4px">The document, and its due date in Your world</p></div>
 </div>
-<ol style="margin:22px 0 0;padding-left:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:10px 32px;font-size:15px">
+<ol style="margin:22px 0 0;padding-left:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:10px 32px;font-size:15px">
 <li>Zetlyn shows you a <b>draft</b> of the mandate first. Nothing runs yet.</li>
 <li>You <b>hand it over</b>. Only then does it start.</li>
 <li>Every run is listed with what it read and did, on the mandate’s page.</li>
@@ -2571,7 +2580,9 @@ async function calmPage(which) {
     }
     if (which === 'activity') {
       const who = ['zetlyn', 'you', 'agents'].includes(q.get('who')) ? q.get('who') : 'all';
-      const days = await get('/api/activity?days=14' + (who === 'all' ? '' : '&who=' + who));
+      const [days, ov] = await Promise.all([get('/api/activity?days=14' + (who === 'all' ? '' : '&who=' + who)), get('/api/overview').catch(() => ({}))]);
+      // Handed over but not run yet: the empty card says what comes next (first-hour walkthrough).
+      const handed = Object.keys(ov.mandates || {}).length;
       const chip = (k, l) => `<button class="vchip ${who === k ? 'on' : ''}" data-go="/activity${k === 'all' ? '' : '?who=' + k}">${l}</button>`;
       const WHO = {zetlyn: 'Zetlyn', you: 'You', agents: 'Agents'};
       const row = e => `<${e.go ? `a href="${esc(e.go)}" data-go="${esc(e.go)}"` : 'div'} class="setrow line act"><span class="who ${esc(e.who)}">${WHO[e.who] || ''}</span><b>${esc(e.title)}</b><span class="k fact">${e.surprise ? 'a surprise: its content stays out of the briefing · open to see' : esc(e.detail || '')}</span>${e.at ? `<span class="k">${esc(new Date(e.at * 1000).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit'}))}</span>` : ''}</${e.go ? 'a' : 'div'}>`;
@@ -2580,8 +2591,8 @@ async function calmPage(which) {
         ${days.map(d => `<h3 class="tl-h">${esc(new Date(d.day + 'T12:00').toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'}))} <span class="k" style="font-weight:400">· ${d.entries.length}</span></h3><div class="ab-card ag-hist">${d.entries.map(row).join('')}</div>`).join('')
           // Nothing yet (2026-12-22, founder: empty pages say so clearly): a card with where things start.
           || (who === 'all' ? `<section class="ab-card mn-empty"><div class="mn-ehead"><svg viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg><div><h2>Nothing has happened yet</h2>
-              <p>Here you will see, day by day, what Zetlyn did for your mandates, what you decided, and what passed between your agent and other people’s agents. It starts once you hand something over.</p></div></div>
-              <p class="acts" style="margin:18px 0 0"><button data-go="/mandates">Hand something over</button><button class="quiet" data-go="/world">Tell Zetlyn about your world</button></p></section>`
+              <p>Here you will see, day by day, what Zetlyn did for your mandates, what you decided, and what passed between your agent and other people’s agents. ${handed ? 'Your mandates have not run yet: what they do shows here from their first run.' : 'It starts once you hand something over.'}</p></div></div>
+              <p class="acts" style="margin:18px 0 0"><button data-go="/mandates">${handed ? 'Your mandates' : 'Hand something over'}</button><button class="quiet" data-go="/world">Tell Zetlyn about your world</button></p></section>`
             : `<p class="k" style="margin-top:14px">${who === 'agents' ? 'No agent has asked yet, and you have asked none. Connect one under Settings → Connections.' : who === 'you' ? 'You have decided nothing here yet.' : 'Zetlyn has done nothing yet.'}</p>`)}`;
     }
     if (which === 'did') {
@@ -3041,7 +3052,11 @@ async function overviewTab(body) {
   const next = [];
   const waitingBlocks = [...new Set(f.segments.flatMap(s => s.blocks.map(b => b.type)).filter(k => !CATALOGUE[k]))];
   if (waitingBlocks.length) next.push(`<b>It needs a building block that waits for your OK.</b> Nothing happens until you approve it. <div style="margin-top:8px"><button class="small" data-go="/settings/blocks">Look at it</button></div>`);
-  if (!f.segments.length) next.push(`<b>It does not know yet how to do this.</b> Let Zetlyn propose how, then change it by talking. <div class="acts" style="margin-top:8px"><button class="small" data-setup="1">Propose how</button></div>`);
+  // A proposal already waits (Today shows it): this page leads to it instead of asking for another
+  // (first-hour walkthrough 2026-12-25: "Propose how" made a second, same conversation).
+  const waiting = !f.segments.length ? ((await get('/api/situation').catch(() => ({}))).needs || []).find(n => n.kind === 'proposal' && n.mandate === id) : null;
+  if (waiting) next.push(`<b>Zetlyn proposed how to do it.</b> ${esc(waiting.title)} <div class="acts" style="margin-top:8px"><button class="small" data-go="/mandates/${encodeURIComponent(id)}/conversations/${encodeURIComponent(waiting.refs.conversation)}">Look at it</button></div>`);
+  else if (!f.segments.length) next.push(`<b>It does not know yet how to do this.</b> Let Zetlyn propose how, then change it by talking. <div class="acts" style="margin-top:8px"><button class="small" data-setup="1">Propose how</button></div>`);
   const mailFlow = m.needs.includes('mail') || (m.flow && m.flow.segments[0] && m.flow.segments[0].input === 'mail');
   const mailOn = c.connections.some(x => x.kind === 'mail' && x.on);
   if (mailFlow && !mailOn) next.push(`<b>It works from your mail</b>, and no mail connection is on yet. <div style="margin-top:8px"><button class="small" data-go="/settings/connections/new/mail">Add a mail connection</button></div>`);
@@ -3061,7 +3076,7 @@ async function overviewTab(body) {
     : docs.length
       ? `<table><tbody>${docs.slice(0, 5).map(d => `<tr><td>${esc(day(d.source.received))}</td><td>${esc(d.name)}<div class="k">${esc(d.source.sender)}</div></td></tr>`).join('')}</tbody></table><p class="k"><a href="/mandates/${esc(id)}/documents" data-go="/mandates/${esc(id)}/documents">All documents</a></p>`
       : '<p class="k">Nothing yet.</p>';
-  body.innerHTML = firstTip('mandate') + `<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;margin-top:18px">
+  body.innerHTML = firstTip('mandate') + `<div class="ov-cols">
     <div>
       <div class="box" style="margin-top:0;max-width:none"><div class="overline">${works ? 'Works on its own' : 'Not working yet'}</div><h2 style="margin:4px 0 6px">What it does</h2>${lines || '<p class="k">Nothing yet.</p>'}
         ${f.segments.length ? `<div class="acts" style="margin-top:14px"><button class="small" data-runnow="1" ${waitingBlocks.length || m.paused ? 'disabled' : ''} title="${waitingBlocks.length ? 'Approve the building block first' : m.paused ? 'Resume it first' : 'Do it now, not only at its time'}">Do it now</button>${waitingBlocks.length ? '<span class="k">after you approve the building block</span>' : m.paused ? '<span class="k">paused</span>' : ''}</div>` : ''}

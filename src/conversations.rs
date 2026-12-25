@@ -952,6 +952,12 @@ pub fn rhythm(text: &str) -> Option<u32> {
 }
 
 /// Whether what you wrote is about documents in mail (PDFs, invoices, receipts), not the mails.
+/// Whether you speak of replies to prepare ("bereite Antworten vor", "draft replies", "beantworte").
+pub fn about_replies(said: &str) -> bool {
+    let t = said.to_lowercase();
+    ["antwort", "beantwort", "reply", "replies", "answer", "respond", "rückmeldung"].iter().any(|w| t.contains(w))
+}
+
 pub fn about_documents(said: &str) -> bool {
     let t = said.to_lowercase();
     ["pdf", "dokument", "document", "anhang", "anhänge", "attachment", "rechnung", "invoice", "beleg", "receipt", "quittung", "vertrag", "contract", "bescheid", "brief", "letter", "scan"]
@@ -1232,6 +1238,9 @@ fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[cr
                         blocks,
                     }],
                 }
+            } else if s("source").as_deref() == Some("mail") && c["replies"] == json!(true) && c["invoices"] != json!(true) {
+                // Mail to answer: sorted, summed up, a reply drafted for what needs one (never sent).
+                flows::draft(&flows::inbox_flow())
             } else if s("source").as_deref() == Some("mail") && c["documents"] == json!(false) {
                 // The mails themselves, each judged against the question (or kept, without one).
                 let mut blocks = vec![];
@@ -1653,11 +1662,16 @@ async fn answer_with_proposal(
                     change["existing"] = json!(["vorhanden", "bestehend", "schon da", "schon drin", "bisherig", "alle dateien", "existing", "already there", "all files"].iter().any(|w| l.contains(w)));
                 }
             }
+            // What the flow is for, from your message and the mandate's goal: "Set up the flow for this
+            // mandate." (what handing over sends) says nothing itself (use cases, 2026-12-25).
+            let words = format!("{said} {goal}");
             // From mail: the documents in it (PDFs) only if you speak of them; else the mails.
-            change["documents"] = json!(about_documents(&said));
+            change["documents"] = json!(about_documents(&words));
             // Invoices and receipts are read out and checked, whatever question the model adds.
-            let l = said.to_lowercase();
+            let l = words.to_lowercase();
             change["invoices"] = json!(["rechnung", "invoice", "beleg", "quittung", "receipt"].iter().any(|w| l.contains(w)));
+            // Replies to prepare: the mails sorted, summed up, and a reply drafted where one is needed.
+            change["replies"] = json!(about_replies(&words));
         }
         // Input patterns from the real files of the first program's folder.
         if let (Some(raw), Some(first)) = (change["inputs"].as_str().filter(|r| !r.trim().is_empty()).map(String::from), change["programs"].as_array().and_then(|a| a.first()).and_then(|p| p.as_str())) {
@@ -1850,6 +1864,10 @@ mod tests {
         assert!(describe(&fo).contains("Model reads out → Keep"), "{}", describe(&fo));
         // Mail, not about documents: each mail judged, all mail.
         let m = assemble(&json!({ "type": "setup", "source": "mail", "documents": false, "question": "Is it from the school?" }), None, "", &[]).unwrap().unwrap();
+        // Mail with replies to prepare: sorted, summed up, a reply drafted where one is needed.
+        let r = assemble(&json!({ "type": "setup", "source": "mail", "documents": false, "replies": true, "question": "" }), None, "Mails sortiert, Antworten vorbereitet", &[]).unwrap().unwrap();
+        assert!(r.segments[0].blocks.iter().any(|b| b.kind == "model_write" && b.settings["write"] == "reply"), "a reply step");
+        assert!(about_replies("bereite Antworten vor") && about_replies("draft replies") && !about_replies("sammle Rechnungen"));
         assert!(m.segments.len() == 1 && m.segments[0].all_mail, "{}", describe(&m));
         assert_eq!(limit_in("sag mir, wenn der ThinkPad unter 500 Euro kostet"), Some(("less than", "500".into())));
         assert_eq!(limit_in("wenn der Verbrauch mehr als 1.200,50 kWh ist"), Some(("more than", "1200.50".into())));

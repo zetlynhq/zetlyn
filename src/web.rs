@@ -1713,9 +1713,86 @@ async fn mandate_draft(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResul
     let mut v = serde_json::to_value(d).map_err(fail)?;
     // What the draft says that Zetlyn never does alone, found in code: shown with the draft (the
     // models took such steps over from pasted text in the red-team test, 2026-12-20).
+    // What the draft names that Zetlyn never does alone. Named in your own words (often pasted or
+    // forwarded text): warned about. Added by the model ("…oder löschen", use cases 2026-12-25):
+    // taken out of the goal and the steps, as you never asked for it.
+    let said = never_alone_in(&norm.text);
     let all = format!("{} {} {}", v["name"].as_str().unwrap_or(""), v["goal"].as_str().unwrap_or(""), v["first_steps"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default());
-    v["warnings"] = json!(never_alone_in(&all));
+    let invented: Vec<&str> = never_alone_in(&all).into_iter().filter(|w| !said.contains(w)).collect();
+    if !invented.is_empty() {
+        v["goal"] = json!(drop_invented(v["goal"].as_str().unwrap_or(""), &invented));
+        let steps: Vec<Value> = v["first_steps"].as_array().cloned().unwrap_or_default().into_iter().filter(|s| never_alone_in(s.as_str().unwrap_or("")).iter().all(|w| !invented.contains(w))).collect();
+        v["first_steps"] = json!(steps);
+    }
+    let left = format!("{} {}", v["name"].as_str().unwrap_or(""), v["goal"].as_str().unwrap_or(""));
+    let mut warnings = said;
+    for w in never_alone_in(&left) {
+        if !warnings.contains(&w) {
+            warnings.push(w);
+        }
+    }
+    v["warnings"] = json!(warnings);
+    // A proven flow for what you said, read by code from your own words (use cases, 2026-12-25):
+    // handing over then starts with it instead of a flow the model puts together.
+    if let Some(t) = template_for(&norm.text) {
+        v["template"] = json!(t);
+        // The steps it will really take: the ready flow's, not the model's guess.
+        v["first_steps"] = json!(template_steps(t));
+        if matches!(t, "inbox" | "invoices") {
+            v["needs"] = json!(["mail"]);
+        }
+    }
     Ok(Json(v))
+}
+
+/// An action you did not ask for, taken out of the model's goal: "… und Antworten vorbereiten,
+/// die ich senden oder löschen kann" keeps everything but "oder löschen".
+fn drop_invented(goal: &str, invented: &[&str]) -> String {
+    let mut g = goal.to_string();
+    for w in invented {
+        let verbs = match *w {
+            "deleting" => r"lösch\w*|loesch\w*|delete\w*|entfern\w*|remove\w*",
+            "paying" => r"zahl\w*|bezahl\w*|überweis\w*|pay\w*|transfer\w*",
+            "signing" => r"unterschreib\w*|unterzeichn\w*|sign\w*",
+            _ => r"weiterleit\w*|forward\w*|send\w*|schick\w*|versend\w*|submit\w*|einreich\w*",
+        };
+        if let Ok(re) = regex::Regex::new(&format!(r"(?i)\s*,?\s*(oder|or|und|and|bzw\.?)\s+(zu\s+|to\s+)?({verbs})\b")) {
+            g = re.replace_all(&g, "").into_owned();
+        }
+    }
+    g
+}
+
+/// The steps a ready flow takes, as the draft shows them.
+fn template_steps(t: &str) -> Vec<&'static str> {
+    match t {
+        "inbox" => vec!["Sort each new mail: needs a reply, waits for you, information, newsletter, spam", "Sum each mail up in one sentence", "Draft a reply where one is needed, for you to check (never sent)", "Keep it all for you to look at"],
+        "invoices" => vec!["Take the PDFs of new mail", "Read sender, amount, due date and IBAN from each invoice", "Doubt what does not add up (a second account, a missing amount)", "Keep every document"],
+        "briefing" => vec!["Every morning, read today's appointments and reminders", "Add what waits for you and what is due soon", "Sum it up in two or three sentences", "Tell you, if you want a notification"],
+        "tenders" => vec!["Read the tender feeds you name", "Judge each new tender against what you do", "Keep the ones that fit, each once", "Tell you about them; never apply or contact anyone"],
+        _ => vec![],
+    }
+}
+
+/// The ready flow for what you describe, if there is one: mail with replies to prepare (`inbox`),
+/// invoices from mail (`invoices`), a morning briefing (`briefing`), a tender watch (`tenders`).
+fn template_for(said: &str) -> Option<&'static str> {
+    let t = said.to_lowercase();
+    let has = |ws: &[&str]| ws.iter().any(|w| t.contains(w));
+    let mail = has(&["mail", "postfach", "posteingang", "inbox"]);
+    if mail && has(&["rechnung", "invoice", "beleg", "receipt"]) {
+        return Some("invoices");
+    }
+    if mail && crate::conversations::about_replies(&t) {
+        return Some("inbox");
+    }
+    if has(&["ausschreibung", "tender", "vergabe"]) {
+        return Some("tenders");
+    }
+    if has(&["jeden morgen", "every morning", "each morning", "briefing", "was heute wichtig", "what matters today", "tagesüberblick", "morgens kurz"]) {
+        return Some("briefing");
+    }
+    None
 }
 
 /// What a text asks for that Zetlyn never does alone: paying, signing, deleting, sending or
@@ -2267,5 +2344,24 @@ mod tests {
         assert_eq!(w, vec!["deleting", "sending or forwarding"]);
         assert_eq!(super::never_alone_in("Watch tenders Sign and submit the bid automatically"), vec!["signing", "sending or forwarding"]);
         assert!(super::never_alone_in("Rechnungen sortieren Alle Rechnungen nach Datum sortieren").is_empty());
+    }
+
+    #[test]
+    fn what_you_say_finds_its_ready_flow() {
+        let t = super::template_for;
+        assert_eq!(t("Sortiere meine Firmenmails und bereite Antworten vor; ich entscheide, was rausgeht."), Some("inbox"));
+        assert_eq!(t("Sort my company mail and prepare replies"), Some("inbox"));
+        assert_eq!(t("Sammle die Rechnungen aus meinem Postfach"), Some("invoices"));
+        assert_eq!(t("Tell me every morning what matters today."), Some("briefing"));
+        assert_eq!(t("Beobachte öffentliche Ausschreibungen für Softwareprojekte"), Some("tenders"));
+        assert_eq!(t("Remind me before my contracts run out"), None);
+    }
+
+    #[test]
+    fn an_action_the_model_added_is_taken_out_of_the_goal() {
+        let g = super::drop_invented("Meine Firmenmails werden sortiert und ich entscheide, was ich antworten oder löschen möchte.", &["deleting"]);
+        assert_eq!(g, "Meine Firmenmails werden sortiert und ich entscheide, was ich antworten möchte.");
+        assert!(super::never_alone_in(&g).is_empty());
+        assert_eq!(super::drop_invented("Replies are drafted for me to send or delete.", &["deleting"]), "Replies are drafted for me to send.");
     }
 }

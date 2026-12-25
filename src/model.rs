@@ -490,9 +490,9 @@ keep an overview); \"one-off\" only if it ends once a result is reached.\n\
 - first_steps: up to 4 short steps the assistant takes.\n\
 - questions: only what the assistant cannot start without (e.g. which embassy, which deadline); usually none. \
 Never ask about formats, tools or preferences.\n\
-Never invent facts, amounts, names or dates they did not give. The assistant never pays, signs or sends anything \
-without asking. Mail is only read: steps never move, sort, label, delete or answer mail; the assistant keeps \
-documents itself. Results are shown to them in the app; steps never send mail or messages.";
+Never invent facts, amounts, names or dates they did not give, and never add actions they did not ask for. \
+The assistant reads mail and keeps what it finds, summaries and reply drafts in the app; steps never move or \
+change mail; the person decides everything that leaves.";
 
 /// The language to draft in: the one the text is written in, when that is clear; a short sentence
 /// is often not (whatlang took "Remind me before my contracts run out." for French), and then the

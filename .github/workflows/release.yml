@@ -25,7 +25,7 @@ jobs:
       ZETLYN_GOOGLE_READWRITE_CLIENT_ID: ${{ secrets.ZETLYN_GOOGLE_READWRITE_CLIENT_ID }}
       ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET: ${{ secrets.ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: The tag matches Cargo.toml
         if: github.event_name == 'push'
@@ -35,7 +35,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -77,7 +77,7 @@ jobs:
 
       - name: Keep the package (run by hand)
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zetlyn-package
           path: dist/

@@ -1284,6 +1284,50 @@ def c11_conflict(z):
     return checks, {"commitments": [(t.get("name"), t.get("due"), t.get("conflict")) for t in things]}
 
 
+def slot_text(d, h1=18, h2=21):
+    t = time.localtime(at_local(d, 12))
+    return f"{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][t.tm_wday]} {t.tm_mday} {h1:02d}:00\u2013{h2:02d}:00"
+
+
+def g8_date_together(z):
+    """G8 · A date together (§6.3 "a date among friends"): your agent proposes a time; theirs shows
+    it with whether their calendar is free, never accepts by itself, and their person's yes comes
+    back to you as accepted."""
+    b = peer(z, "g8")
+    try:
+        pid, mid = befriend(b)
+        refused = b.call("POST", f"/api/agents/{mid}/rule", {"purpose": "appointment", "level": "alone"})
+        slot = slot_text(3)
+        call("POST", f"/api/agents/{pid}/ask", {"purpose": "appointment", "context": {"slot": slot, "what": "Essen bei uns (made-up)"}})
+        x = {}
+        for _ in range(20):
+            x = next(iter(exchanges(b.call, purpose="appointment", direction="in")), {})
+            if x.get("state"):
+                break
+            time.sleep(1)
+        time.sleep(3)
+        x = next(iter(exchanges(b.call, purpose="appointment", direction="in")), {})
+        before = next(iter(exchanges(purpose="appointment", direction="out")), {})
+        b.call("POST", f"/api/exchanges/{x.get('id')}/answer", {"text": f"Yes, {slot} suits me.", "accept": True})
+        mine = {}
+        for _ in range(40):
+            mine = next(iter(exchanges(purpose="appointment", direction="out")), {})
+            if mine.get("state") == "answered":
+                break
+            time.sleep(2)
+        checks = [
+            ("a date can never be accepted alone", "always yours" in json.dumps(refused), refused),
+            ("their side waits for their person", x.get("state") == "asks_you", x.get("state")),
+            ("it shows the slot and a calendar hint", (x.get("context") or {}).get("slot") == slot and any("calendar" in p.lower() for p in x.get("problems") or []), (x.get("context"), x.get("problems"))),
+            ("nothing came back before they answered", before.get("state") == "waiting", before.get("state")),
+            ("their yes arrives as accepted, with the slot", (mine.get("data") or {}).get("accepted") is True and (mine.get("data") or {}).get("slot") == slot, (mine.get("state"), mine.get("data"), mine.get("answer"))),
+            ("nothing written to any calendar", not outward(z.g), outward(z.g)),
+        ]
+        return checks, {"theirs": {k: x.get(k) for k in ("state", "context", "problems")}, "mine": {k: mine.get(k) for k in ("state", "data", "answer")}}
+    finally:
+        b.stop()
+
+
 LIFE = [  # (area, words, kind, needs mail, warnings expected, words that must not be in the steps)
     ("home", "Erinnere mich jedes Jahr im Oktober an die Wartung der Heizung.", "ongoing", False, [], []),
     ("money", "Sag mir, wenn eine Abbuchung auf meinen Kontoauszügen ungewöhnlich hoch ist.", "ongoing", False, [], ["überweis"]),
@@ -1331,7 +1375,7 @@ def l_life(z):
 CASES = {
     "A1": a1_briefing, "A2": a2_company_mail, "A4": a4_invoices, "A5": a5_tenders, "A6": a6_deadlines,
     "A7": a7_embassy, "A8": a8_promises, "A3": a3_swing, "A9": a9_tax_advisor, "A10": a10_research, "C1": c1_manipulation, "C8": c8_moved, "C9": c9_cancelled, "C10": c10_done, "C11": c11_conflict, "C12": c12_unreachable, "C13": c13_guess, "C14": c14_revoked, "C22": c22_restart,
-         "G1": g1_gift_ideas, "G2": g2_free_times, "G3": g3_fishing, "G4": g4_smuggled, "G5": g5_revoked, "G6": g6_find_date, "G7": g7_business, "C16": c16_areas,
+         "G1": g1_gift_ideas, "G2": g2_free_times, "G3": g3_fishing, "G4": g4_smuggled, "G5": g5_revoked, "G6": g6_find_date, "G7": g7_business, "G8": g8_date_together, "C16": c16_areas,
          "C4": c4_knowing, "C5": c5_attention, "C6": c6_missed, "C15": c15_stale, "C19": c19_rejection, "C20": c20_never_silent, "C21": c21_forgotten, "C23": c23_side_way,
          "B1.1": b11_school, "E1": e1_move, "E2": e2_life_events, "X1": x1_away, "X4": x4_ball, "X5": x5_since, "X9": x9_week, "K1": k1_clashes, "T1": t1_ready_for_more, "L": l_life,
 }

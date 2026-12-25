@@ -2272,6 +2272,13 @@ async function renderNeeds() {
           <div class="acts" style="margin:0;flex-wrap:nowrap">${actionsFor(n)}</div></div>`;
       }
       // Another agent asks: the draft made here, what the check found, and your consent.
+      // A date another agent proposes: only you accept; your calendar's hint beside it.
+      if (n.kind === 'agent' && r.purpose === 'appointment') {
+        return `<div class="need calm" title="${esc(n.why || '')}"><div style="flex:1;min-width:0"><b>${esc(r.who)} proposes a date: ${esc(r.slot || '')}</b>${r.what ? `<div class="k">${esc(r.what)}</div>` : ''}
+          ${(r.problems || []).filter(p => !/Only you/.test(p)).map(p => `<div class="k" style="margin-top:2px">${esc(p)}</div>`).join('')}
+          <p class="acts" style="margin:8px 0 0"><button class="small" data-agdate="${esc(r.exchange)}" data-accept="1" data-slot="${esc(r.slot || '')}">Yes, that suits me</button><button class="small quiet" data-agdate="${esc(r.exchange)}" data-accept="0" data-slot="${esc(r.slot || '')}">No</button></p>
+          <div class="k" style="margin-top:4px">Only you accept a date; nothing is booked by itself.</div></div></div>`;
+      }
       if (n.kind === 'agent') {
         detail = '';
         const always = r.purpose !== 'question' ? `<label class="opt" style="margin:0"><input type="checkbox" data-agalways="${esc(r.exchange)}"><span>From now on, answer ${esc(r.who)} about this alone</span></label>` : '';
@@ -2399,11 +2406,20 @@ $('needs').addEventListener('click', async e => {
     say('Noted as right.'); setTimeout(renderNeeds, 600); return;
   }
   if (e.target.id === 'needsall') { needsAll = !needsAll; renderNeeds(); return; }
+  const agd = e.target.closest('[data-agdate]');
+  if (agd) {
+    agd.closest('.need').querySelectorAll('button').forEach(b => b.disabled = true);
+    const yes = agd.dataset.accept === '1';
+    try { await post('/api/exchanges/' + encodeURIComponent(agd.dataset.agdate) + '/answer', {text: yes ? `Yes, ${agd.dataset.slot} suits me.` : `No, ${agd.dataset.slot} does not suit me.`, accept: yes}); say(yes ? 'Accepted; their agent is told.' : 'Declined; their agent is told.'); } catch (err) { say(err.message); }
+    renderNeeds(); return;
+  }
   const agi = e.target.closest('[data-aginvite]');
   if (agi) {
     agi.disabled = true;
     try {
-      await post('/api/agents/' + encodeURIComponent(agi.dataset.contact) + '/ask', {purpose: 'question', text: `Invitation: ${agi.dataset.slot}. Does this suit you? Nothing is booked yet.`});
+      // A date together; an agent that does not know the purpose yet gets it as a question.
+      try { await post('/api/agents/' + encodeURIComponent(agi.dataset.contact) + '/ask', {purpose: 'appointment', context: {slot: agi.dataset.slot}}); }
+      catch { await post('/api/agents/' + encodeURIComponent(agi.dataset.contact) + '/ask', {purpose: 'question', text: `Invitation: ${agi.dataset.slot}. Does this suit you? Nothing is booked yet.`}); }
       await post('/api/exchanges/' + encodeURIComponent(agi.dataset.aginvite) + '/seen');
       say('Invitation sent. Their answer comes here.');
     } catch (err) { say(err.message); }

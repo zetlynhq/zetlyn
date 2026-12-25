@@ -74,7 +74,11 @@ pub fn card_url() -> String {
 /* ---------- purposes and rules ---------- */
 
 /// What another agent may ask about: fixed in code.
-pub const PURPOSES: [(&str, &str); 3] = [("gift_ideas", "Gift ideas"), ("availability", "When I am free"), ("question", "A question")];
+pub const PURPOSES: [(&str, &str); 4] = [("gift_ideas", "Gift ideas"), ("availability", "When I am free"), ("question", "A question"), ("appointment", "A date together")];
+
+/// Purposes only the person answers, never a standing consent: a free question, and a date (it
+/// commits them).
+pub const ALWAYS_YOURS: [&str; 2] = ["question", "appointment"];
 pub const RELATIONSHIPS: [&str; 5] = ["partner", "family", "friend", "business", "other"];
 /// Someone not connected who asked through your public agent on the relay: may ask a question
 /// only, and every one comes to you.
@@ -95,7 +99,7 @@ fn alone_left(exchanges: &[&Exchange], contact: &str, purpose: &str, now: i64) -
 fn default_rule(relationship: &str, purpose: &str) -> &'static str {
     match (relationship, purpose) {
         ("partner" | "family" | "friend", _) => "ask",
-        ("business", "availability" | "question") => "ask",
+        ("business", "availability" | "question" | "appointment") => "ask",
         ("other" | "stranger", "question") => "ask",
         _ => "no",
     }
@@ -107,6 +111,7 @@ fn about(p: &str, dir: &str) -> &'static str {
         ("gift_ideas", _) => "gift ideas",
         ("availability", "in") => "when you are free",
         ("availability", _) => "when they are free",
+        ("appointment", _) => "a date together",
         _ => "a question",
     }
 }
@@ -315,6 +320,9 @@ pub fn register(d: &Domain) {
         }
         if e.purpose == "question" && e.level == "alone" {
             return Err(Rejected::new("a free question is always yours to answer"));
+        }
+        if e.purpose == "appointment" && e.level == "alone" {
+            return Err(Rejected::new("a date commits you: it is always yours to accept"));
         }
         Ok(vec![NewEvent::new("AgentRuleSet", e)])
     });
@@ -627,7 +635,11 @@ fn task_of(x: &Exchange) -> Value {
         t["status"]["message"] = json!({ "role": "ROLE_AGENT", "messageId": format!("{}-status", x.id), "parts": [{ "text": m }] });
     }
     if x.state == "answered" {
-        t["artifacts"] = json!([{ "artifactId": format!("{}-answer", x.id), "name": "answer", "parts": [{ "text": x.answer }] }]);
+        let mut parts = vec![json!({ "text": x.answer })];
+        if !x.data.is_null() && x.purpose == "appointment" {
+            parts.push(json!({ "data": x.data }));
+        }
+        t["artifacts"] = json!([{ "artifactId": format!("{}-answer", x.id), "name": "answer", "parts": parts }]);
     }
     t
 }
@@ -774,6 +786,9 @@ fn clean_context(c: &Value) -> Value {
         "currency": s("currency", 5),
         "surprise": c["surprise"].as_bool().unwrap_or(false),
         "days": c["days"].as_i64().map(|d| d.clamp(1, 21)),
+        // A date together: the time proposed ("Sat 2 18:00–21:00") and what it is for.
+        "slot": s("slot", 40),
+        "what": s("what", 80),
     })
 }
 
@@ -787,6 +802,17 @@ async fn prepare(z: &Zetlyn, xid: &str, alone: bool, often: bool) -> Result<(), 
         _ => String::new(),
     };
     let mut problems = if draft.is_empty() { vec!["Only you can answer this.".to_string()] } else { check(z, &draft).await };
+    // A date: whether your calendar is free then, as a hint for you (never an answer by itself).
+    if x.purpose == "appointment" {
+        if let Some(asked) = parse_windows(x.context["slot"].as_str().unwrap_or(""), crate::world::today_days()).first().copied() {
+            let free = free_windows(z, 21, "looked whether you are free for a date another agent proposed").await;
+            problems.push(match free {
+                Some(f) if f.contains(&asked) => "Your calendar is free then.".into(),
+                Some(_) => "Your calendar has something then.".into(),
+                None => "Zetlyn cannot see your calendar.".into(),
+            });
+        }
+    }
     if often {
         problems.push(format!("They asked about this {ALONE_PER_WEEK} times this week already; answers add up, so Zetlyn asks you."));
     }
@@ -946,7 +972,7 @@ pub async fn check(z: &Zetlyn, answer: &str) -> Vec<String> {
 
 /// You send the answer (your consent): as written now. `always`: from now on this agent's
 /// requests for this purpose are answered alone (your standing consent; never for questions).
-pub async fn answer(z: &Zetlyn, xid: &str, text: &str, always: bool) -> Result<(), kernable::BoxError> {
+pub async fn answer(z: &Zetlyn, xid: &str, text: &str, always: bool, accept: Option<bool>) -> Result<(), kernable::BoxError> {
     let v = view(z).await?;
     let x = v.exchanges.get(xid).ok_or("no such exchange")?;
     if x.direction != "in" || x.state != "asks_you" {
@@ -956,8 +982,13 @@ pub async fn answer(z: &Zetlyn, xid: &str, text: &str, always: bool) -> Result<(
     if text.is_empty() {
         return Err("an answer, please".into());
     }
-    submit(z, "exchange", xid, "AnswerExchange", ExchangeAnswered { answer: text, data: Value::Null, by: "you".into(), at: now() }).await?;
-    if always && x.purpose != "question" {
+    // A date: your yes or no goes with it as data, so their side knows without reading the words.
+    let data = match (x.purpose.as_str(), accept) {
+        ("appointment", Some(a)) => json!({ "accepted": a, "slot": x.context["slot"] }),
+        _ => Value::Null,
+    };
+    submit(z, "exchange", xid, "AnswerExchange", ExchangeAnswered { answer: text, data, by: "you".into(), at: now() }).await?;
+    if always && !ALWAYS_YOURS.contains(&x.purpose.as_str()) {
         set_rule(z, &x.contact, &x.purpose, "alone").await?;
     }
     Ok(())
@@ -1154,7 +1185,7 @@ pub async fn needs(z: &Zetlyn) -> Vec<(String, String, String, i64, Value)> {
                 format!("{who} asks: {}", about(&x.purpose, "in")),
                 format!("{}{}", ctx.join(" · "), if x.text.is_empty() { String::new() } else { format!(" · “{}”", x.text.chars().take(200).collect::<String>()) }),
                 x.at,
-                json!({ "exchange": x.id, "contact": x.contact, "purpose": x.purpose, "draft": x.draft, "problems": x.problems, "who": who }),
+                json!({ "exchange": x.id, "contact": x.contact, "purpose": x.purpose, "draft": x.draft, "problems": x.problems, "who": who, "slot": x.context["slot"], "what": x.context["what"] }),
             ));
         }
         if x.direction == "out" && x.state != "waiting" && !x.seen {
@@ -1163,7 +1194,7 @@ pub async fn needs(z: &Zetlyn) -> Vec<(String, String, String, i64, Value)> {
                 format!("{who} answered: {}", about(&x.purpose, "out")),
                 if x.state == "answered" { x.answer.chars().take(400).collect() } else { format!("Not answered: {}", x.why) },
                 x.updated,
-                json!({ "exchange": x.id, "contact": x.contact, "goal": x.goal, "common": x.data["common"], "calendar": x.data["calendar"] }),
+                json!({ "exchange": x.id, "contact": x.contact, "goal": x.goal, "common": x.data["common"], "calendar": x.data["calendar"], "purpose": x.purpose, "accepted": x.data["accepted"], "slot": x.data["slot"] }),
             ));
         }
     }

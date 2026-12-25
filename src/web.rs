@@ -726,11 +726,14 @@ struct ExAnswer {
     text: String,
     #[serde(default)]
     always: bool,
+    /// A date together: yes or no.
+    #[serde(default)]
+    accept: Option<bool>,
 }
 
 /// You send the answer: your consent, for exactly this text.
 async fn exchange_answer(State(z): State<Zetlyn>, Path(id): Path<String>, Json(a): Json<ExAnswer>) -> ApiResult {
-    crate::a2a::answer(&z, &id, &a.text, a.always).await.map_err(conflict)?;
+    crate::a2a::answer(&z, &id, &a.text, a.always, a.accept).await.map_err(conflict)?;
     spent(&z, "answer", "answered another agent", "", "").await;
     Ok(Json(json!({ "ok": true })))
 }

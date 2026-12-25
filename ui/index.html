@@ -1117,7 +1117,9 @@ function show(view) {
 }
 
 /* ---------- setup: the model ---------- */
-let setupState = {};
+// What setup found out; whether the model works survives a reload (use cases 2026-12-25: after a
+// reload or when the app opens a new tab, "Check everything" sent you back to the model step).
+let setupState = (() => { try { return {works: JSON.parse(localStorage.getItem('zetlyn-setup-works') || 'null') || undefined}; } catch { return {}; } })();
 
 /* ---------- first run (2026-12-22, founder: a logo animation while Zetlyn checks this computer, then
    little text and many pictures, for people who are not technical). Four moments on the built-in
@@ -1171,7 +1173,7 @@ function cloudNow(d) {
   return CLOUD_NOW;
 }
 function leavesBox(cloud = CLOUD_NOW) {
-  const list = cloud ? [['cloud', 'Everything Zetlyn reads', `Goes to ${cloud} to be read: your language model is in the cloud. Choose a model on this computer in Settings → Model to stop it.`, 'while it is in use', 'warn'], ...LEAVES] : LEAVES;
+  const list = cloud ? [['cloud', 'Everything Zetlyn reads', `Goes to ${cloud} to be read: your language model is in the cloud. Choose a model on this computer in Settings → Models to stop it.`, 'while it is in use', 'warn'], ...LEAVES] : LEAVES;
   const leaves = list.map(([ic, t, d, when, cls]) => `<div class="lv${cls ? ' ' + cls : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${LEAVE_ICON[ic]}</svg><div><b>${esc(t)}</b><span class="when">${esc(when)}</span><p>${esc(d)}</p></div></div>`).join('');
   return `<div class="lvbox"><div class="lvhead"><b>Everything stays on this computer, except:</b><span>Checked against Zetlyn’s code. Nothing else goes out.</span></div><div class="lvgrid">${leaves}</div></div>`;
 }
@@ -1547,6 +1549,7 @@ function frModelPanel(box, d, m, again) {
     let t;
     try { t = await post('/api/model/ping', {model: m.id}); } catch (e) { t = {ok: false, error: e.message}; }
     setupState.works = {...(setupState.works || {}), [m.id]: t};
+    try { localStorage.setItem('zetlyn-setup-works', JSON.stringify(setupState.works)); } catch {}
     setupState.pinging = null;
     if (box.isConnected) again();
   };
@@ -1744,7 +1747,7 @@ async function frDone(d, m, bar) {
     <svg class="fr-donemark" viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg>
     <h1>All set.</h1><p class="sub">Zetlyn is ready, here on this computer.</p>
     <div class="fr-checklist">${items.map(([n, t, ok]) => `<div class="fr-crow ${ok ? 'ok' : 'off'}"><i>${ok ? '✓' : '–'}</i><div><b>${esc(n)}</b><div class="k">${t}</div></div></div>`).join('')}</div>
-    <p class="small">Change any of it in Settings → Model and Settings → Models.</p>
+    <p class="small">Change any of it in Settings → Models.</p>
     <p class="acts" style="justify-content:center;margin-top:22px">${frBack()}<button class="big" type="button" data-go="/">Go to Today</button></p></div>`;
   say('Everything is set up. Next: what should I take care of?');
 }

@@ -124,11 +124,14 @@ pub async fn mail_on(z: &Zetlyn) -> bool {
     of_kind(z, "mail").await.map(|l| l.iter().any(|c| c.set.on)).unwrap_or(false)
 }
 
-/// A new connection's id from its name: letters and digits, unique.
-fn new_id(name: &str, taken: &HashSet<String>) -> String {
-    let base: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-    let base = base.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
-    let base = if base.is_empty() { "connection".to_string() } else { base.chars().take(40).collect() };
+/// A new connection's id: its kind, its name (letters and digits) and, if it may write, `readwrite`
+/// (2026-12-25, founder: the address says what it is: `calendar-artur-example-com`,
+/// `mail-artur-example-com`, `calendar-artur-example-com-readwrite`); unique.
+fn new_id(kind: &str, name: &str, writes: bool, taken: &HashSet<String>) -> String {
+    let slug: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let slug = slug.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
+    let slug: String = if slug.is_empty() { "connection".to_string() } else { slug.chars().take(40).collect::<String>().trim_end_matches('-').to_string() };
+    let base = format!("{kind}-{slug}{}", if writes { "-readwrite" } else { "" });
     let mut id = base.clone();
     let mut n = 2;
     while taken.contains(&id) {
@@ -171,7 +174,7 @@ pub async fn set(z: &Zetlyn, id: Option<&str>, mut c: ConnectionSet) -> Result<S
             // Names in the addresses of the API.
             taken.extend(["new".to_string(), MACOS_MAIL.to_string()]);
             loop {
-                let id = new_id(&c.name, &taken);
+                let id = new_id(&c.kind, &c.name, c.writes(), &taken);
                 let probe = Submit::new(TOOLS, "connection", &id, "Set").data(&c);
                 match z.submit(probe).await? {
                     kernable::Outcome::Committed(_) => {
@@ -522,10 +525,15 @@ mod tests {
 
     #[test]
     fn a_new_id_comes_from_the_name_and_is_unique() {
-        let taken: HashSet<String> = ["company-mail".to_string()].into();
-        assert_eq!(new_id("Private Invoices!", &taken), "private-invoices");
-        assert_eq!(new_id("Company mail", &taken), "company-mail-2");
-        assert_eq!(new_id("—", &taken), "connection");
+        let taken: HashSet<String> = ["mail-company-mail".to_string()].into();
+        assert_eq!(new_id("mail", "Private Invoices!", false, &taken), "mail-private-invoices");
+        assert_eq!(new_id("mail", "Company mail", false, &taken), "mail-company-mail-2");
+        assert_eq!(new_id("calendar", "—", false, &taken), "calendar-connection");
+        // The same account as mail, as a calendar, and as a calendar that may write: never mixed up.
+        let none = HashSet::new();
+        assert_eq!(new_id("mail", "artur@example.com", false, &none), "mail-artur-example-com");
+        assert_eq!(new_id("calendar", "artur@example.com", false, &none), "calendar-artur-example-com");
+        assert_eq!(new_id("calendar", "artur@example.com", true, &none), "calendar-artur-example-com-readwrite");
     }
 
     #[test]

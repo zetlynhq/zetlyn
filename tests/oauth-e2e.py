@@ -310,6 +310,8 @@ try:
     made_w = call("POST", "/api/connections/new", {**gm, "name": "Gmail write", "access": "write", "sign_in": w["id"]})
     gwid = made_w.get("id", "")
     gc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == gwid), {})
+    check("the address says what a connection is: its kind, and readwrite when it may write",
+          cid.startswith("calendar-") and gid.startswith("mail-") and not gid.endswith("-readwrite") and gwid.startswith("mail-") and gwid.endswith("-readwrite"), (cid, gid, gwid))
     check("a read and write Gmail connection, signed in through the write app", made_w.get("ok") and gc.get("access") == "write" and gc.get("google", {}).get("level") == "write", (made_w, gc))
     wid = call("POST", "/api/mandates", {"name": "gmail write results", "kind": "ongoing", "goal": "Keep mail", "needs": []})["id"]
     call("POST", "/api/mandates/%s/flow/set" % wid, {"segments": [{"id": "mail", "input": "mail", "all_mail": True, "weekdays_only": False, "connections": [gwid], "blocks": [{"id": "keep", "type": "keep", "settings": {}}]}]})

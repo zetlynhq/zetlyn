@@ -978,6 +978,11 @@ name, as Google names a main calendar after its address). The tool that reads ca
 "Calendars" (was "Calendar app on this Mac"): the Calendar app, calendar links and Google accounts,
 one switch; it reads from outside as soon as a link or a Google account is on.
 
+**A connection's address says what it is** (2026-12-25, founder): a new connection's id is its
+kind, its name and, if it may write, `readwrite`: `calendar-artur-example-com`,
+`mail-artur-example-com`, `calendar-artur-example-com-readwrite` (then `-2` only for a true twin).
+Connections from before keep their id (it is their key in the log).
+
 **A connection's page, and fixed levels** (2026-12-24, founder: "die Trennung ist Absicht und das
 muss auch ersichtlich sein"; "Log weg"). Read only and read and write are separate entries when you
 add a Google connection, with the explanation that read only is enforced by Google (the read app was

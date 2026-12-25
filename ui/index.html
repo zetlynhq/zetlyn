@@ -4353,8 +4353,8 @@ async function connList() {
   const want = new URLSearchParams(location.search).get('tab');
   const tab = tabs.some(([k]) => k === want) ? want : 'mail';
   const body = {
-    mail: () => group('mail', 'Add a mail connection', 'The Mail app on this Mac, your Google account (Gmail), or an account through IMAP with an app password. Read only.'),
-    calendar: () => group('calendar', 'Add a calendar', 'The Calendar app on this Mac, your Google account, or a calendar’s secret link. Read only.'),
+    mail: () => group('mail', 'Add a mail connection', (d.platform && d.platform !== 'macos' ? 'Your Google account (Gmail)' : 'The Mail app on this Mac, your Google account (Gmail)') + ', or an account through IMAP with an app password. Read only.'),
+    calendar: () => group('calendar', 'Add a calendar', (d.platform && d.platform !== 'macos' ? 'Your Google account' : 'The Calendar app on this Mac, your Google account') + ', or a calendar’s secret link. Read only.'),
     agents: () => agents || '<p class="k">Other people’s agents cannot be shown right now.</p>',
     other: () => `<p class="k" style="margin:0 0 10px">Set per mandate: the folders a mandate starts from and the feeds or pages it reads.</p><div class="ar-grid">${other}</div>`,
   }[tab]();

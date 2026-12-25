@@ -1,5 +1,5 @@
-# Builds Zetlyn for Macs with Apple Silicon and publishes it as a GitHub release, which install.sh
-# downloads. Runs when a version tag (v0.0.1, …) is pushed: pushing the tag is the decision to
+# Builds Zetlyn for Macs with Apple Silicon and for Linux (x86_64 and arm64, glibc 2.39 or later:
+# Ubuntu 24.04, Debian 13, …) and publishes it as one GitHub release, which install.sh downloads. Runs when a version tag (v0.0.1, …) is pushed: pushing the tag is the decision to
 # release. Started by hand (Actions → release → Run workflow), it builds and tests the package and
 # keeps it as a workflow artifact, without releasing anything.
 name: release
@@ -78,12 +78,109 @@ jobs:
           curl -fs -H "X-Zetlyn: 1" http://127.0.0.1:7240/api/about
           ZETLYN_APP="$RUNNER_TEMP/Applications/Zetlyn.app" ZETLYN_FOLDER="$RUNNER_TEMP/Zetlyn" sh install.sh uninstall
 
-      - name: Keep the package (run by hand)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Checksums by platform (merged in the release)
+        run: mv dist/SHA256SUMS dist/SHA256SUMS-macos
+
+      - name: Keep the package
         uses: actions/upload-artifact@v7
         with:
-          name: zetlyn-package
+          name: pkg-macos
           path: dist/
+
+  linux:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    env:
+      ZETLYN_GOOGLE_READONLY_CLIENT_ID: ${{ secrets.ZETLYN_GOOGLE_READONLY_CLIENT_ID }}
+      ZETLYN_GOOGLE_READONLY_CLIENT_SECRET: ${{ secrets.ZETLYN_GOOGLE_READONLY_CLIENT_SECRET }}
+      ZETLYN_GOOGLE_READWRITE_CLIENT_ID: ${{ secrets.ZETLYN_GOOGLE_READWRITE_CLIENT_ID }}
+      ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET: ${{ secrets.ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET }}
+      # GCC 14: onnxruntime's prebuilt part needs its C++ library (linked in statically, with OpenMP).
+      CC: gcc-14
+      CXX: g++-14
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: gcc-14
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: gcc-14
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag matches Cargo.toml
+        if: github.event_name == 'push'
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but Cargo.toml says $v"; exit 1; }
+
+      - name: The page's script parses
+        run: sh tests/ui-check.sh
+
+      - name: Build tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-14 g++-14 cmake clang libclang-dev libssl-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: release-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: kernable next to Zetlyn
+        run: ./get-kernable.sh
+
+      - name: Unit tests
+        run: cargo test --release --locked
+
+      - name: Pack
+        run: sh scripts/package.sh
+
+      - name: The package installs and starts
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          mkdir -p "$RUNNER_TEMP/rel/v$v" && cp dist/*.tar.gz dist/SHA256SUMS "$RUNNER_TEMP/rel/v$v/"
+          (cd "$RUNNER_TEMP/rel" && python3 -m http.server 7259 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 1
+          ZETLYN_VERSION=$v ZETLYN_DOWNLOAD=http://127.0.0.1:7259 ZETLYN_APP="$RUNNER_TEMP/zetlyn-app" \
+            ZETLYN_FOLDER="$RUNNER_TEMP/Zetlyn" ZETLYN_OPEN=0 ZETLYN_MIN_MEMORY_GB=4 sh install.sh
+          curl -fs -H "X-Zetlyn: 1" http://127.0.0.1:7240/api/about
+          ZETLYN_APP="$RUNNER_TEMP/zetlyn-app" ZETLYN_FOLDER="$RUNNER_TEMP/Zetlyn" sh install.sh uninstall
+
+      - name: Checksums by platform (merged in the release)
+        run: mv dist/SHA256SUMS dist/SHA256SUMS-linux-${{ matrix.arch }}
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: pkg-linux-${{ matrix.arch }}
+          path: dist/
+
+  release:
+    if: github.event_name == 'push'
+    needs: [macos-arm64, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: pkg-*
+          merge-multiple: true
+          path: dist
+
+      - name: One list of checksums
+        run: |
+          cat dist/SHA256SUMS-* > dist/SHA256SUMS && rm dist/SHA256SUMS-*
+          cp install.sh dist/install.sh
+          ls -la dist && cat dist/SHA256SUMS
 
       - name: Release
         if: github.event_name == 'push'
@@ -92,6 +189,6 @@ jobs:
         run: |
           # The version's own notes (docs/releases/0.0.4.md for v0.0.4), else the short default.
           notes="docs/releases/${GITHUB_REF_NAME#v}.md"
-          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --notes "Pre-alpha: it runs and is tested, but formats still change without migration. For Macs with Apple Silicon. Install: curl -fsSL https://zetlyn.com/install.sh | sh"; fi
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS dist/install.sh \
+          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --notes "Pre-alpha: it runs and is tested, but formats still change without migration. For Macs with Apple Silicon and Linux. Install: curl -fsSL https://zetlyn.com/install.sh | sh"; fi
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS dist/install.sh --repo "$GITHUB_REPOSITORY" \
             --title "Zetlyn $GITHUB_REF_NAME (pre-alpha)" --latest "$@"

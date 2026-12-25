@@ -1069,7 +1069,9 @@ async fn connections(State(z): State<Zetlyn>) -> ApiResult {
             c["google"]["signed_out"] = json!(why);
         }
     }
-    Ok(Json(json!({ "types": TYPES, "mail_every": MAIL_EVERY, "connections": v, "google_write": crate::oauth::can_write("google") })))
+    // The Mail and Calendar apps are a Mac's: not offered elsewhere (Linux, 2026-12-25).
+    let types: Vec<&crate::connections::Type> = TYPES.iter().filter(|t| cfg!(target_os = "macos") || !t.id.starts_with("macos-")).collect();
+    Ok(Json(json!({ "types": types, "mail_every": MAIL_EVERY, "connections": v, "google_write": crate::oauth::can_write("google"), "platform": std::env::consts::OS })))
 }
 
 async fn check(State(z): State<Zetlyn>) -> ApiResult {

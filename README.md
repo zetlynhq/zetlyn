@@ -4,13 +4,13 @@
 routines and represents you — on your behalf, under your control.
 
 > **Pre-alpha.** It runs and is tested, but it is not ready for everyday use: formats still
-> change without migration, and it runs on Macs with Apple Silicon first.
+> change without migration. It runs on Macs with Apple Silicon and on Linux (x86_64 and arm64).
 > MIT licensed. Website: [zetlyn.com](https://zetlyn.com) · How it fits together:
 > [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Your personal agent: you hand it work as **mandates** (they live in **areas of life**: Personal,
-Family, a company, a goal); it reads through **connections** (Mail and Calendar on this Mac, mail
-accounts over IMAP with an app password, calendar links; as many as you like, read-only), keeps a model of **your world**, shows on **Today** only what needs you,
+Family, a company, a goal); it reads through **connections** (Mail and Calendar on a Mac, Gmail and
+Google Calendar, mail accounts over IMAP with an app password, calendar links; as many as you like, read-only), keeps a model of **your world**, shows on **Today** only what needs you,
 and talks to other people's agents over **A2A**, with your consent first. See [PRODUCT.md](PRODUCT.md): vision, rules, decisions, how it works, where it stands and how it got here, and in its appendix the concept as people see it (the same text as the app's page "How Zetlyn works"); [USE-CASES.md](USE-CASES.md): the real cases, with checks.
 
 Zetlyn runs on [kernable](https://kernable.com) and uses it unchanged.
@@ -37,6 +37,22 @@ After that you need no terminal:
 - **Update**: run the same command again; your data stays.
 - **Remove**: `curl -fsSL https://zetlyn.com/install.sh | sh -s uninstall` removes the app and the
   login item; your data stays in `~/Zetlyn`, the log in `~/Library/Logs/Zetlyn`.
+
+### On Linux
+
+On Linux with glibc 2.39 or later (Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer, …), x86_64
+or arm64, the same command:
+
+```sh
+curl -fsSL https://zetlyn.com/install.sh | sh
+```
+
+It puts Zetlyn and kernable into `~/.local/share/zetlyn-app`, makes the working folder `~/zetlyn`,
+and runs Zetlyn as a systemd user service (`zetlyn`; start at login off until you switch it on in
+Settings → About; without systemd it is started in the background). The log goes to
+`~/.local/state/zetlyn`. Then open http://127.0.0.1:7240 in your browser. The language model runs on
+the processor there: slower than on a Mac; 16 GB memory recommended. The Mail and Calendar apps are a
+Mac's: on Linux, Zetlyn reads mail over IMAP or Gmail and calendars from Google or calendar links.
 
 Releases are built by `.github/workflows/release.yml` when a version tag is pushed
 (`scripts/package.sh` packs them; `install.sh` is in this repository).

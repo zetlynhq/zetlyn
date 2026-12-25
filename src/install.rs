@@ -12,6 +12,9 @@
 //!   Full Disk Access was given.
 //! - Stop (2026-12-24, founder): Zetlyn ends itself as Ctrl+C would, cleanly. The login item has no
 //!   KeepAlive, so it stays stopped until you open the app again.
+//! - On Linux (2026-12-25): a systemd user service (`~/.config/systemd/user/zetlyn.service`) that
+//!   names itself in `ZETLYN_SYSTEMD_UNIT`; start at login is the service enabled; restart is
+//!   `systemctl --user restart`.
 
 use std::{
     path::{Path, PathBuf},
@@ -49,8 +52,21 @@ fn label(file: &Path) -> Option<String> {
     plist_get(file, "Label")
 }
 
+/// The systemd user service Zetlyn runs as on Linux, when installed by the script.
+fn unit() -> Option<String> {
+    std::env::var("ZETLYN_SYSTEMD_UNIT").ok().filter(|u| !u.is_empty())
+}
+
+fn systemctl(args: &[&str]) -> std::io::Result<std::process::Output> {
+    Command::new("systemctl").arg("--user").args(args).output()
+}
+
 /// Start at login: whether Zetlyn runs as installed and whether the switch is on.
 pub fn autostart() -> Value {
+    if let Some(u) = unit() {
+        let on = systemctl(&["is-enabled", &u]).is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "enabled");
+        return json!({ "installed": true, "on": on });
+    }
     match agent() {
         Some(f) => json!({ "installed": true, "on": plist_get(&f, "RunAtLoad").as_deref() == Some("true") }),
         None => json!({ "installed": false, "on": false }),
@@ -59,6 +75,13 @@ pub fn autostart() -> Value {
 
 /// Switches start at login on or off (the login item's `RunAtLoad`; macOS reads it at the next login).
 pub fn set_autostart(on: bool) -> Result<Value, BoxError> {
+    if let Some(u) = unit() {
+        let o = systemctl(&[if on { "enable" } else { "disable" }, &u])?;
+        if !o.status.success() {
+            return Err(format!("systemd did not take it: {}", String::from_utf8_lossy(&o.stderr).trim()).into());
+        }
+        return Ok(autostart());
+    }
     let f = agent().ok_or("Zetlyn was not installed with the install script, so it has no login item to switch")?;
     let ok = Command::new("plutil").args(["-replace", "RunAtLoad", "-bool", if on { "true" } else { "false" }]).arg(&f).status()?;
     if !ok.success() {
@@ -69,6 +92,10 @@ pub fn set_autostart(on: bool) -> Result<Value, BoxError> {
 
 /// Asks macOS to end Zetlyn and start it again, a moment after this answer went out.
 pub fn restart() -> Result<(), BoxError> {
+    if let Some(u) = unit() {
+        Command::new("sh").arg("-c").arg(format!("sleep 1; systemctl --user restart {u}")).spawn()?;
+        return Ok(());
+    }
     let f = agent().ok_or("Zetlyn was not installed with the install script: stop it and start it again yourself")?;
     let label = label(&f).ok_or("the login item has no label")?;
     Command::new("sh").arg("-c").arg(format!("sleep 1; launchctl kickstart -k gui/{}/{label}", uid())).spawn()?;

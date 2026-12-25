@@ -126,6 +126,18 @@ fn installed() -> bool {
             .any(|d| std::path::Path::new(d).join("ollama").exists())
 }
 
+#[cfg(target_os = "linux")]
+fn memory_gb() -> u64 {
+    // "MemTotal:       65859128 kB"
+    std::fs::read_to_string("/proc/meminfo").ok().and_then(|m| m.lines().find(|l| l.starts_with("MemTotal:")).and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())).map_or(0, |kb| (kb + (1 << 19)) >> 20)
+}
+
+#[cfg(target_os = "linux")]
+fn chip() -> String {
+    std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|c| c.lines().find(|l| l.starts_with("model name") || l.starts_with("Model")).and_then(|l| l.split_once(':')).map(|(_, v)| v.trim().to_string())).unwrap_or_default()
+}
+
+#[cfg(target_os = "macos")]
 fn memory_gb() -> u64 {
     let mut size: u64 = 0;
     let mut len = std::mem::size_of::<u64>();
@@ -135,6 +147,7 @@ fn memory_gb() -> u64 {
     if rc == 0 { size >> 30 } else { 0 }
 }
 
+#[cfg(target_os = "macos")]
 fn chip() -> String {
     let mut buf = [0u8; 128];
     let mut len = buf.len();

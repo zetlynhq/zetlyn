@@ -1,6 +1,6 @@
 [package]
 name = "zetlyn"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 publish = false
 description = "Zetlyn: the open-source personal agent that manages your tasks, automates your routines and represents you."
@@ -35,10 +35,17 @@ flate2 = "1"
 curve25519-dalek = "5"
 # The relay and what Zetlyn shares with it (profile form, signatures, sealing): its own repository.
 zetlyn-relay = { git = "https://github.com/zetlynhq/zetlyn-relay", rev = "0ad2d0469070ff942a32af636e6451008e4a038b" }
-# The built-in model: llama.cpp with Metal; its GPU code is compiled when Zetlyn starts.
-llama-cpp-2 = { version = "=0.1.161", features = ["metal"] }
 rustls-platform-verifier = "0.7"
 rten = "0.24"
 rten-tensor = "0.24"
 lopdf = "0.42"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
+
+# The built-in model: llama.cpp; on a Mac with Metal (its GPU code is compiled when Zetlyn starts),
+# on Linux on the processor.
+[target.'cfg(target_os = "macos")'.dependencies]
+llama-cpp-2 = { version = "=0.1.161", features = ["metal"] }
+
+# OpenMP and the C++ library linked in, so a plain Linux needs nothing installed for it.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+llama-cpp-2 = { version = "=0.1.161", features = ["static-openmp", "static-stdcxx"] }

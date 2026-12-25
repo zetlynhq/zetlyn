@@ -93,6 +93,11 @@ async fn run() -> ExitCode {
         ["relay", port, dir] => zetlyn_relay::server::run(Some(port), Some(dir)).await,
         ["block", "pack", src] => blockapps::pack_cli(src, None).await,
         ["block", "pack", src, out] => blockapps::pack_cli(src, Some(out)).await,
+        // The installer runs this to see that the program runs on this computer at all.
+        ["--version"] | ["version"] => {
+            println!("zetlyn {}", crate::VERSION);
+            Ok(())
+        }
         ["help"] | ["--help"] | ["-h"] => {
             println!("{USAGE}");
             Ok(())

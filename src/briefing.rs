@@ -289,6 +289,11 @@ pub async fn notify(title: &str, text: &str) {
     if std::env::var_os("ZETLYN_NO_NOTIFY").is_some() {
         return;
     }
+    // Linux: the desktop's notifications (notify-send), where there is one.
+    if cfg!(target_os = "linux") {
+        let _ = tokio::process::Command::new("notify-send").args(["--app-name=Zetlyn", title, text]).status().await;
+        return;
+    }
     let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     let script = format!("display notification \"{}\" with title \"{}\"", esc(text), esc(title));
     let _ = tokio::process::Command::new("osascript").args(["-e", &script]).status().await;

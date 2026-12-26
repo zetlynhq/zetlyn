@@ -64,11 +64,37 @@ jobs:
           New-Item -ItemType Directory -Force -Path $rel, $dir | Out-Null
           Copy-Item target\release\zetlyn.exe, target\release\zetlynw.exe, target\release\kernable.exe, LICENSE $dir
           Copy-Item ui\licenses.html (Join-Path $dir 'THIRD-PARTY-NOTICES.html')
+          # Microsoft's C++ runtime beside the programs (onnxruntime and llama.cpp need it; not every
+          # Windows has it): the redistributable files of the Visual Studio on this runner.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem -Directory (Join-Path $vs 'VC\Redist\MSVC') | Where-Object { $_.Name -match '^\d' } | Sort-Object { [version]$_.Name } | Select-Object -Last 1
+          $crtDir = Get-ChildItem -Directory (Join-Path $crt.FullName 'x64') -Filter 'Microsoft.VC*.CRT' | Select-Object -First 1
+          foreach ($f in 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item (Join-Path $crtDir.FullName $f) $dir }
+          Write-Host "C++ runtime from $($crtDir.FullName)"
+          Get-ChildItem $dir | ForEach-Object { Write-Host "  $($_.Name)  $($_.Length)" }
           Compress-Archive -Path $dir -DestinationPath (Join-Path $rel "$name.zip") -Force
           $h = (Get-FileHash -Algorithm SHA256 (Join-Path $rel "$name.zip")).Hash.ToLower()
           "$h  $name.zip" | Set-Content -NoNewline -Encoding ascii (Join-Path $rel 'SHA256SUMS')
           "version=$v" >> $env:GITHUB_OUTPUT
           "release=$(Join-Path $env:RUNNER_TEMP 'rel')" >> $env:GITHUB_OUTPUT
+
+      - name: It starts on a bare Windows (Server Core container, no C++ runtime, no DirectML)
+        run: |
+          $pkg = Get-ChildItem -Directory (Join-Path $env:RUNNER_TEMP 'pkg') | Select-Object -First 1
+          docker pull -q mcr.microsoft.com/windows/servercore:ltsc2025
+          $run = { param($cmd) docker run --rm -v "$($pkg.FullName):C:\z" mcr.microsoft.com/windows/servercore:ltsc2025 cmd /c $cmd }
+          $out = & $run 'C:\z\zetlyn.exe --version'
+          Write-Host "zetlyn: $out"
+          if ($LASTEXITCODE -ne 0 -or "$out" -notmatch 'zetlyn') { throw 'zetlyn.exe does not start on a bare Windows' }
+          $out = & $run 'C:\z\kernable.exe --version'
+          Write-Host "kernable: $out"
+          if ($LASTEXITCODE -ne 0) { throw 'kernable.exe does not start on a bare Windows' }
+          # The check itself: without the runtime beside it, it must not start there.
+          $bare = Join-Path $env:RUNNER_TEMP 'bare'
+          New-Item -ItemType Directory -Force -Path $bare | Out-Null
+          Copy-Item (Join-Path $pkg.FullName 'zetlyn.exe') $bare
+          docker run --rm -v "${bare}:C:\z" mcr.microsoft.com/windows/servercore:ltsc2025 cmd /c 'C:\z\zetlyn.exe --version'
+          Write-Host "without the runtime beside it: exit $LASTEXITCODE (not 0 shows the container has no runtime of its own)"
 
       - name: Install, run, restart, stop, update, uninstall
         run: .\tests\windows-e2e.ps1 -Release '${{ steps.pkg.outputs.release }}' -Version '${{ steps.pkg.outputs.version }}'

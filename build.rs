@@ -13,6 +13,15 @@
 //! (drafts, appointments); without the second, "read and write" is not offered.
 
 fn main() {
+    // Windows (2026-12-26): onnxruntime's prebuilt library always comes with DirectML, so Windows
+    // would want DirectML.dll (not on every Windows) as Zetlyn starts. Zetlyn computes on the
+    // processor only: these are loaded only if ever used, which they are not.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        for dll in ["DirectML.dll", "d3d12.dll", "dxgi.dll"] {
+            println!("cargo:rustc-link-arg-bin=zetlyn=/DELAYLOAD:{dll}");
+        }
+        println!("cargo:rustc-link-arg-bin=zetlyn=delayimp.lib");
+    }
     const FILE: &str = "oauth-clients.local.env";
     const KEYS: [&str; 4] = ["ZETLYN_GOOGLE_READONLY_CLIENT_ID", "ZETLYN_GOOGLE_READONLY_CLIENT_SECRET", "ZETLYN_GOOGLE_READWRITE_CLIENT_ID", "ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET"];
     println!("cargo:rerun-if-changed={FILE}");

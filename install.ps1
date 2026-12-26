@@ -111,9 +111,8 @@
       $new = "$AppDir.new"
       Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $new
       New-Item -ItemType Directory -Path $new | Out-Null
-      foreach ($f in 'zetlyn.exe', 'zetlynw.exe', 'kernable.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.html') {
-        if (Test-Path (Join-Path $src $f)) { Copy-Item (Join-Path $src $f) $new }
-      }
+      # The programs, Microsoft's C++ runtime beside them, the licence and the notices.
+      Get-ChildItem -File $src | Copy-Item -Destination $new
       Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $AppDir
       New-Item -ItemType Directory -Force -Path (Split-Path $AppDir) | Out-Null
       Move-Item $new $AppDir

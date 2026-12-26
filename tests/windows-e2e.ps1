@@ -66,8 +66,8 @@ try {
   do { Start-Sleep -Seconds 3; $m = Get-Api '/api/model'; $i++ } while (-not $m.pull.done -and $i -lt 200)
   Check 'the model is downloaded and checked' ([bool]$m.pull.done -and -not $m.pull.error) ($m.pull | ConvertTo-Json -Compress)
   $ping = Invoke-RestMethod -Method Post -Uri "$Base/api/model/ping" -Headers @{ 'X-Zetlyn' = '1' } -ContentType 'application/json' -Body '{"model":"builtin/qwen3-0.6b"}' -TimeoutSec 600
-  Check 'it answers on the processor' ($ping.ok -eq $true -and $ping.tokens_per_second -gt 0) ($ping | ConvertTo-Json -Compress)
-  Write-Host "     $($ping.tokens_per_second) tokens per second"
+  Check 'it answers on the processor, in JSON' ($ping.ok -eq $true -and $ping.answer -match '"ok"\s*:\s*true') ($ping | ConvertTo-Json -Compress)
+  Write-Host "     answered in $([math]::Round($ping.seconds, 1)) s"
 
   Write-Host '== start at login'
   $on = Post '/api/autostart' @{ on = $true }

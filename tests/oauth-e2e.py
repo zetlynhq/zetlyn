@@ -204,7 +204,13 @@ try:
     p4 = act()
     check("a failed read is an entry, and its page says it", p4["live"]["last"]["ok"] is False and "sign in again" in p4["log"]["entries"][0]["what"], p4["live"])
 
-    leaked = [t for t in g.refresh if any(t.encode() in open(os.path.join(dp, f), "rb").read()
+    def readable(path):
+        # Windows locks the files the running kernel holds open; macOS and Linux read them all.
+        try:
+            return open(path, "rb").read()
+        except OSError:
+            return b""
+    leaked = [t for t in g.refresh if any(t.encode() in readable(os.path.join(dp, f))
                                          for dp, _, fs in os.walk(here) for f in fs if os.path.isfile(os.path.join(dp, f)))]
     check("the lasting token is not in the folder in plain", not leaked)
     n_revoked = len(g.revoked)

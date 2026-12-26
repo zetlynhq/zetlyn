@@ -127,7 +127,7 @@ struct Thing {
     kind: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ThingView {
     pub id: String,
     pub kind: String,
@@ -281,6 +281,24 @@ fn stems_of(s: &str) -> std::collections::BTreeSet<String> {
     norm(s).split(' ').filter(|w| w.chars().count() >= 5 && !SKIP.contains(w)).map(|w| w.chars().take(6).collect()).collect()
 }
 
+/// The one open thing a change fits best, or none when two fit equally. Done is said of what you
+/// do: between equals, the one commitment among them wins over an opportunity or a wait (C10, 2026-12-26:
+/// "Angebot an Herrn Müller" was also kept as an opportunity, and "verschickt" closed nothing).
+fn best_fit<'a>(mut scored: Vec<(usize, &'a ThingView)>, change: &str) -> Option<&'a ThingView> {
+    scored.sort_by(|a, b| b.0.cmp(&a.0));
+    let best = scored.first()?.0;
+    let tied: Vec<&ThingView> = scored.iter().filter(|(n, _)| *n == best).map(|(_, t)| *t).collect();
+    if let [one] = tied.as_slice() {
+        return Some(one);
+    }
+    if change == "done" {
+        if let [one] = tied.iter().filter(|t| t.kind == "commitment").collect::<Vec<_>>().as_slice() {
+            return Some(one);
+        }
+    }
+    None
+}
+
 /// A change your words say of one open thing (moved to a date, cancelled, done): applied, and that
 /// thing's id with its words. Only when exactly one open thing fits best; never a guess between two.
 async fn change_said(z: &Zetlyn, w: &World, text: &str) -> Result<Option<(String, std::collections::BTreeSet<String>)>, kernable::BoxError> {
@@ -288,12 +306,8 @@ async fn change_said(z: &Zetlyn, w: &World, text: &str) -> Result<Option<(String
     let Some(change) = change_word(&lower) else { return Ok(None) };
     let said = stems_of(text);
     let open = w.things.values().filter(|t| matches!(t.kind.as_str(), "commitment" | "waiting" | "agreement" | "project" | "opportunity" | "decision") && !FINISHED.contains(&t.state.as_str()));
-    let mut scored: Vec<(usize, &ThingView)> = open.map(|t| (fit(&stems_of(&format!("{} {}", t.name, t.note)), &said), t)).filter(|(n, _)| *n > 0).collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0));
-    let Some((best, t)) = scored.first().copied() else { return Ok(None) };
-    if scored.get(1).is_some_and(|(n, _)| *n == best) {
-        return Ok(None);
-    }
+    let scored: Vec<(usize, &ThingView)> = open.map(|t| (fit(&stems_of(&format!("{} {}", t.name, t.note)), &said), t)).filter(|(n, _)| *n > 0).collect();
+    let Some(t) = best_fit(scored, change) else { return Ok(None) };
     let at = now();
     match change {
         "moved" => {
@@ -1431,6 +1445,18 @@ pub async fn for_context(z: &Zetlyn, area: &str, max: usize, question: &str) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn done_between_equals_closes_the_one_commitment() {
+        let t = |id: &str, kind: &str| super::ThingView { id: id.into(), kind: kind.into(), ..Default::default() };
+        let (promise, chance, wait, other) = (t("a", "commitment"), t("b", "opportunity"), t("c", "waiting"), t("d", "commitment"));
+        let pick = |v: Vec<(usize, &super::ThingView)>, change: &str| super::best_fit(v, change).map(|t| t.id.clone());
+        assert_eq!(pick(vec![(2, &chance), (2, &promise), (1, &wait)], "done").as_deref(), Some("a"));
+        // Not for other changes, and never a guess between two commitments.
+        assert_eq!(pick(vec![(2, &chance), (2, &promise)], "cancelled"), None);
+        assert_eq!(pick(vec![(2, &promise), (2, &other)], "done"), None);
+        assert_eq!(pick(vec![(1, &promise), (3, &chance)], "done").as_deref(), Some("b"));
+    }
+
     #[test]
     fn the_same_thing_in_other_words_is_one() {
         assert!(super::life_event_words("Mein Vater ist letzte Woche gestorben.") && super::life_event_words("Ich gründe im März eine GmbH."));

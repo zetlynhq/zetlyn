@@ -42,6 +42,7 @@ jobs:
       - name: curl -fsSL https://zetlyn.com/install.sh | sh
         run: curl -fsSL https://zetlyn.com/install.sh | sh
       - name: It runs
-        run: curl -fs -H "X-Zetlyn: 1" http://127.0.0.1:7240/api/about
+        run: |
+          curl -fs -H "X-Zetlyn: 1" http://127.0.0.1:7240/api/about
       - name: Removed again
         run: curl -fsSL https://zetlyn.com/install.sh | sh -s uninstall

@@ -94,6 +94,10 @@ jobs:
       - name: It starts on a bare Windows (Server Core container, no C++ runtime, no DirectML)
         run: |
           $pkg = Get-ChildItem -Directory (Join-Path $env:RUNNER_TEMP 'pkg') | Select-Object -First 1
+          # Docker is on GitHub's Windows image but not always started.
+          if ((Get-Service docker -ErrorAction SilentlyContinue).Status -ne 'Running') { Start-Service docker }
+          $i = 0; while ($i -lt 30) { docker version *> $null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 2; $i++ }
+          docker version *> $null; if ($LASTEXITCODE -ne 0) { throw 'Docker did not start on this runner' }
           docker pull -q mcr.microsoft.com/windows/servercore:ltsc2025
           $run = { param($cmd) docker run --rm -v "$($pkg.FullName):C:\z" mcr.microsoft.com/windows/servercore:ltsc2025 cmd /c $cmd }
           $out = & $run 'C:\z\zetlyn.exe --version'

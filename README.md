@@ -60,7 +60,7 @@ Releases are built by `.github/workflows/release.yml` when a version tag is push
 ## Build it yourself: requirements
 
 - **kernable**, next to Zetlyn: `./get-kernable.sh` puts the kernable release Zetlyn is built for
-  (0.6.0, checked against its checksum) into `target/release/`, beside `zetlyn`. No installation
+  (0.7.0, checked against its checksum) into `target/release/`, beside `zetlyn`. No installation
   needed. Zetlyn takes `ZETLYN_KERNEL=/path/to/kernable` if set, else the `kernable` next to its
   own executable, else the one on the PATH.
 - **Rust** (to build Zetlyn).

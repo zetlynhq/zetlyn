@@ -9,7 +9,7 @@ repository = "https://github.com/zetlynhq/zetlyn"
 homepage = "https://zetlyn.com"
 
 [dependencies]
-kernable = { package = "kernable-sdk", version = "=0.6.0" }
+kernable = { package = "kernable-sdk", version = "=0.7.0" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "signal", "time", "net", "fs", "io-util"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -25,7 +25,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "r
 whatlang = "0.18.0"
 pdf-extract = "0.12.1"
 fastembed = "7.8.2"
-kernable-core = "=0.6.0"
+kernable-core = "=0.7.0"
 ed25519-dalek = "3"
 prost = "0.14"
 quick-xml = "0.37"

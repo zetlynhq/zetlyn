@@ -1992,9 +1992,9 @@ dependencies = [
 
 [[package]]
 name = "kernable-core"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8d035f40a6f613d8b44928b4dafae9d1f27e9e47558388a2bbdeb5e485cbeb8"
+checksum = "99dc64476c3cfa1ed30e5c34a868ea37097b255a45b72c0471b5e8747b7534d1"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.3.4",
@@ -2013,9 +2013,9 @@ dependencies = [
 
 [[package]]
 name = "kernable-sdk"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c1252c57affc1fcbd7f7c9d32f1faf91f91215b8a432010f619dac8aaa4cb62f"
+checksum = "65187960ac7cb8359ee1a14be59a21279cd46b8d0500bddafb2f5d0e17c4d38c"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.3.4",
@@ -2034,9 +2034,9 @@ dependencies = [
 
 [[package]]
 name = "kernable-sdk-macros"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09c2dca07f5f7069fe7cdc4b5558a5bb9596c53b3682f6addd3d28ca34975f34"
+checksum = "e6c50e7a0fc039a5981c596e508eae252b25fa0a93161eb791db6f33052da8c4"
 dependencies = [
  "proc-macro2",
  "quote",

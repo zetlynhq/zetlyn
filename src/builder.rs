@@ -142,7 +142,7 @@ item's data: "title", "url", "summary", "date" where they exist.
   publish = false
 
   [dependencies]
-  kernable = { package = "kernable-sdk", version = "=0.6.0" }
+  kernable = { package = "kernable-sdk", version = "=0.7.0" }
   tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
   serde = { version = "1", features = ["derive"] }
   serde_json = "1"

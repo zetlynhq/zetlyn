@@ -8,14 +8,15 @@
 # Does nothing when the right version is there already.
 set -eu
 
-VERSION=0.6.0
-# SHA-256 of the release archives (https://kernable.com/download/0.6.0/SHA256SUMS, 2026-12-18).
+VERSION=0.7.0
+# SHA-256 of the release archives (https://kernable.com/download/0.7.0/SHA256SUMS, 2026-12-26).
 sum_of() {
   case "$1" in
-    kernable-0.6.0-aarch64-apple-darwin.tar.gz) echo 3b0f4816af7f5afcb83c6808c186157d4a8443fa830445baca98200d6d687fc4 ;;
-    kernable-0.6.0-x86_64-apple-darwin.tar.gz) echo 8ce5701da32e88ad2df6b6cf2b3f7b147d688afea76f5c0efeb1869244c7e6c2 ;;
-    kernable-0.6.0-aarch64-unknown-linux-gnu.tar.gz) echo 2d15f20669c4a09ac876da0c912efc0a9d8985f1aa3335f814d83242b076cd95 ;;
-    kernable-0.6.0-x86_64-unknown-linux-gnu.tar.gz) echo 57a1f9ae3f9cf3e8ae1167e56c1ef105f87f77a8d40a2a5e378c40bee8e20c82 ;;
+    kernable-0.7.0-aarch64-apple-darwin.tar.gz) echo 7f9e7f98dc529c61bf824ee4386508c39dfd14537f06afc7feb4e3a7f9b5ca9d ;;
+    kernable-0.7.0-x86_64-apple-darwin.tar.gz) echo 9994ebe4f0fa51dae2b81a77f7d2fa5bbb1bef7b8daea5a7ca72088ae81e3a9b ;;
+    kernable-0.7.0-aarch64-unknown-linux-gnu.tar.gz) echo cab3ad2728b28977542a8854186c848255e1dee23c7036a163990b2f8b90eb07 ;;
+    kernable-0.7.0-x86_64-unknown-linux-gnu.tar.gz) echo 675a033ba64a0bf8197299c808a231e66247f416100ca0fc5fed67887e4b64fb ;;
+    kernable-0.7.0-x86_64-pc-windows-msvc.zip) echo 5a91974f24b497c279a1749fb4a21bc023e96b3964a9fe316cdfbd7dd6c0c9cf ;;
   esac
 }
 

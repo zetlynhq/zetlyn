@@ -14,8 +14,8 @@ permissions:
 
 jobs:
   macos-arm64:
-    # macos-14: macos-15 arm64 runners were not to be had on 2026-12-26 (GitHub capacity); same package.
-    runs-on: macos-14
+    # macos-26: macos-15 arm64 runners were not to be had on 2026-12-26 (GitHub capacity); same package.
+    runs-on: macos-26
     # Zetlyn's Google app, built in (build.rs); for every step, so a later build (the tests) does
     # not build it out again. Empty if the secrets are not set.
     env:

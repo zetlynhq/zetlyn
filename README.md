@@ -4,7 +4,8 @@
 routines and represents you — on your behalf, under your control.
 
 > **Pre-alpha.** It runs and is tested, but it is not ready for everyday use: formats still
-> change without migration. It runs on Macs with Apple Silicon and on Linux (x86_64 and arm64).
+> change without migration. It runs on Macs with Apple Silicon, on Linux (x86_64 and arm64) and on
+> Windows 10 and 11 (x64).
 > MIT licensed. Website: [zetlyn.com](https://zetlyn.com) · How it fits together:
 > [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -53,6 +54,25 @@ Settings → About; without systemd it is started in the background). The log go
 `~/.local/state/zetlyn`. Then open http://127.0.0.1:7240 in your browser. The language model runs on
 the processor there: slower than on a Mac; 16 GB memory recommended. The Mail and Calendar apps are a
 Mac's: on Linux, Zetlyn reads mail over IMAP or Gmail and calendars from Google or calendar links.
+
+### On Windows
+
+On Windows 10 (1809 or later) or 11, x64 (Windows 11 on Arm runs it emulated), in PowerShell:
+
+```powershell
+irm https://zetlyn.com/install.ps1 | iex
+```
+
+It puts Zetlyn and kernable into `%LOCALAPPDATA%\Programs\Zetlyn` (no administrator rights), makes the
+working folder `%USERPROFILE%\zetlyn`, adds Zetlyn to the Start menu and starts it without a window
+(`zetlynw.exe`); start at login stays off until you switch it on in Settings → About. The log goes to
+`%LOCALAPPDATA%\Zetlyn\Logs`. The language model runs on the processor: slower than on a Mac; 16 GB
+memory recommended. As on Linux, Zetlyn reads mail over IMAP or Gmail and calendars from Google or
+calendar links. The programs are not code-signed yet; the install command's copy gets no SmartScreen
+prompt. To remove it: `& ([scriptblock]::Create((irm https://zetlyn.com/install.ps1))) uninstall`.
+
+Windows is built and tested on GitHub's Windows runners (`.github/workflows/windows.yml`,
+`tests/windows-e2e.ps1`).
 
 Releases are built by `.github/workflows/release.yml` when a version tag is pushed
 (`scripts/package.sh` packs them; `install.sh` is in this repository).

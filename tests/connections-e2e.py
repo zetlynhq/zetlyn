@@ -11,7 +11,7 @@ twice; the link's appointments ahead; only reading IMAP commands, every fetch a 
 import base64, http.server, json, os, shutil, socketserver, subprocess, sys, tempfile, threading, time, urllib.request
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-BIN = os.path.join(ROOT, "target", "release", "zetlyn")
+from zproc import BIN, spawn, stop as stop_group, commands
 U = "http://127.0.0.1:7350"
 
 
@@ -104,14 +104,14 @@ def call(m, p, b=None):
         return {"error": e.code, "text": e.read().decode()[:300]}
 
 
-if not os.access(BIN, os.X_OK):
+if not os.path.isfile(BIN):
     sys.exit("build first: cargo build --release")
 socketserver.ThreadingTCPServer.allow_reuse_address = True
 http.server.ThreadingHTTPServer.allow_reuse_address = True
 threading.Thread(target=socketserver.ThreadingTCPServer(("127.0.0.1", 7341), Imap).serve_forever, daemon=True).start()
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 7342), Link).serve_forever, daemon=True).start()
 here = tempfile.mkdtemp(prefix="zetlyn-conn-e2e-")
-inst = subprocess.Popen([BIN], cwd=here, env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": "7350"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+inst = spawn([BIN], cwd=here, env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": "7350"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 res = {}
 try:
     for _ in range(120):
@@ -166,10 +166,9 @@ try:
         res["stopped"] = inst.wait(timeout=60)
     except subprocess.TimeoutExpired:
         res["stopped"] = None
-    res["kernel left"] = here in subprocess.run(["ps", "-A", "-o", "command="], capture_output=True, text=True).stdout
+    res["kernel left"] = here in commands()
 finally:
-    if inst.poll() is None:
-        inst.terminate()
+    stop_group(inst)
     time.sleep(4)
     shutil.rmtree(here, ignore_errors=True)
 

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakegoogle import FakeGoogle, ACCOUNT, CLIENT, WRITE_CLIENT  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-BIN = os.path.join(ROOT, "target", "release", "zetlyn")
+from zproc import BIN, spawn, stop as stop_group, commands
 PORT = 7352
 U = f"http://127.0.0.1:{PORT}"
 
@@ -70,14 +70,14 @@ def browser(url):
         return e.read().decode()
 
 
-if not os.access(BIN, os.X_OK):
+if not os.path.isfile(BIN):
     sys.exit("build first: cargo build --release")
 g = FakeGoogle(7343).start()
 here = tempfile.mkdtemp(prefix="zetlyn-oauth-e2e-")
 env = {**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": str(PORT), "ZETLYN_KERNEL_UI": "7353", "ZETLYN_GOOGLE_READONLY_CLIENT_ID": CLIENT,
        "ZETLYN_GOOGLE_READONLY_CLIENT_SECRET": "made-up-secret", "ZETLYN_GOOGLE_READWRITE_CLIENT_ID": WRITE_CLIENT,
        "ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET": "made-up-write-secret", "ZETLYN_OAUTH_GOOGLE_BASE": g.base}
-inst = subprocess.Popen([BIN], cwd=here, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+inst = spawn([BIN], cwd=here, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 checks = []
 
 
@@ -402,11 +402,7 @@ try:
     check("only signing in, reading, and the draft and appointments you pressed for reached Google", all(r in allowed or (r[0] == "GET" and (r[1].startswith("/calendar/v3/calendars/") and r[1].endswith("/events") or r[1].startswith("/gmail/v1/users/me/messages/"))) for r in g.requests), g.requests)
     check("an unknown provider is refused", call("POST", "/api/oauth/start", {"provider": "nobody"}).get("error") == 400)
 finally:
-    os.killpg(inst.pid, 15)
-    try:
-        inst.wait(timeout=20)
-    except subprocess.TimeoutExpired:
-        os.killpg(inst.pid, 9)
+    stop_group(inst, 20)
     shutil.rmtree(here, ignore_errors=True)
     g.server.shutdown()
 

@@ -47,6 +47,19 @@ jobs:
       - name: Unit tests
         run: cargo test --release --locked
 
+      - name: e2e suites (connections, Google sign-in and access, relay)
+        env:
+          ZETLYN_NO_NOTIFY: "1"
+          PYTHONUTF8: "1"
+        run: |
+          $failed = @()
+          foreach ($t in 'connections', 'oauth', 'relay') {
+            Write-Host "== tests/$t-e2e.py"
+            python "tests/$t-e2e.py"
+            if ($LASTEXITCODE -ne 0) { $failed += $t }
+          }
+          if ($failed) { throw "failed: $($failed -join ', ')" }
+
       - name: The libraries Zetlyn needs from Windows
         run: |
           foreach ($f in 'zetlyn.exe', 'zetlynw.exe') {
@@ -94,7 +107,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path $bare | Out-Null
           Copy-Item (Join-Path $pkg.FullName 'zetlyn.exe') $bare
           docker run --rm -v "${bare}:C:\z" mcr.microsoft.com/windows/servercore:ltsc2025 cmd /c 'C:\z\zetlyn.exe --version'
-          Write-Host "without the runtime beside it: exit $LASTEXITCODE (not 0 shows the container has no runtime of its own)"
+          $code = $LASTEXITCODE
+          Write-Host "without the runtime beside it: exit $code"
+          if ($code -eq 0) { throw 'the container has a C++ runtime of its own: this check proves nothing' }
+          exit 0
 
       - name: Install, run, restart, stop, update, uninstall
         run: .\tests\windows-e2e.ps1 -Release '${{ steps.pkg.outputs.release }}' -Version '${{ steps.pkg.outputs.version }}'

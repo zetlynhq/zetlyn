@@ -13,7 +13,7 @@ withdrawing removes the profile and its tasks."""
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-BIN = os.path.join(ROOT, "target", "release", "zetlyn")
+from zproc import BIN, spawn, stop as stop_group, commands
 SRV, A, B = "http://127.0.0.1:7620", "http://127.0.0.1:7380", "http://127.0.0.1:7384"
 PRIVATE = ["DE89370400440532013000", "DE89 3704", "7.200", "Gehalt", "diabetes", "Metformin"]
 QUESTION = "Would you give a talk about Zetlyn in March?"
@@ -51,22 +51,18 @@ def relay_bytes(tmp):
 
 
 def start(name, port, tmp):
-    return subprocess.Popen([BIN], cwd=os.path.join(tmp, name), env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": str(port), "ZETLYN_PORTRAIT_SERVER": SRV}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return spawn([BIN], cwd=os.path.join(tmp, name), env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": str(port), "ZETLYN_PORTRAIT_SERVER": SRV}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def stop(p):
-    p.terminate()
-    try:
-        p.wait(30)
-    except Exception:
-        p.kill()
+    stop_group(p, 30)
 
 
-if not os.access(BIN, os.X_OK):
+if not os.path.isfile(BIN):
     sys.exit("build first: cargo build --release")
 tmp = tempfile.mkdtemp(prefix="zetlyn-relay-e2e-")
 os.makedirs(os.path.join(tmp, "a")); os.makedirs(os.path.join(tmp, "b"))
-relay = subprocess.Popen([BIN, "relay", "7620", os.path.join(tmp, "relay")], cwd=tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+relay = spawn([BIN, "relay", "7620", os.path.join(tmp, "relay")], cwd=tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 pa, pb = start("a", 7380, tmp), start("b", 7384, tmp)
 res = {}
 try:

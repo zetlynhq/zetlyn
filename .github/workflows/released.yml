@@ -1,0 +1,47 @@
+# After a release (2026-12-27): the install commands exactly as zetlyn.com shows them, on fresh
+# Windows, Linux and Mac machines: Zetlyn installs from the latest release, starts, answers, and is
+# removed again. Started by hand (Actions → released → Run workflow).
+name: released
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: powershell
+    env:
+      ZETLYN_NO_NOTIFY: "1"
+      ZETLYN_OPEN: "0"
+      ZETLYN_MIN_MEMORY_GB: "4"
+    steps:
+      - name: irm https://zetlyn.com/install.ps1 | iex
+        run: irm https://zetlyn.com/install.ps1 | iex
+      - name: It runs
+        run: |
+          $a = Invoke-RestMethod -Uri http://127.0.0.1:7240/api/about -Headers @{ 'X-Zetlyn' = '1' }
+          $a | ConvertTo-Json -Compress
+          if ($a.os -ne 'windows' -or -not $a.installed) { throw 'not running as installed' }
+      - name: Removed again
+        run: |
+          & ([scriptblock]::Create((irm https://zetlyn.com/install.ps1))) uninstall
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Zetlyn") { throw 'still there' }
+
+  unix:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, macos-26]
+    runs-on: ${{ matrix.runner }}
+    env:
+      ZETLYN_NO_NOTIFY: "1"
+      ZETLYN_OPEN: "0"
+      ZETLYN_MIN_MEMORY_GB: "4"
+    steps:
+      - name: curl -fsSL https://zetlyn.com/install.sh | sh
+        run: curl -fsSL https://zetlyn.com/install.sh | sh
+      - name: It runs
+        run: curl -fs -H "X-Zetlyn: 1" http://127.0.0.1:7240/api/about
+      - name: Removed again
+        run: curl -fsSL https://zetlyn.com/install.sh | sh -s uninstall

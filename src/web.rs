@@ -2268,15 +2268,30 @@ fn folder_bytes(p: &std::path::Path) -> u64 {
 
 /// The log of Zetlyn as installed (install.sh writes it there).
 fn log_file() -> Option<std::path::PathBuf> {
-    crate::install::agent()?;
-    let p = std::path::PathBuf::from(std::env::var("HOME").ok()?).join("Library/Logs/Zetlyn/zetlyn.log");
+    let home = std::path::PathBuf::from(std::env::var("HOME").ok()?);
+    let p = if crate::install::unit().is_some() {
+        std::env::var_os("XDG_STATE_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".local/state")).join("zetlyn/zetlyn.log")
+    } else {
+        crate::install::agent()?;
+        home.join("Library/Logs/Zetlyn/zetlyn.log")
+    };
     p.exists().then_some(p)
+}
+
+/// The system's name and version: macOS from `sw_vers`, Linux from /etc/os-release.
+fn system_name() -> String {
+    if cfg!(target_os = "macos") {
+        return std::process::Command::new("sw_vers").arg("-productVersion").output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    }
+    let rel = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let get = |k: &str| rel.lines().find_map(|l| l.strip_prefix(k)).map(|v| v.trim_matches('"').to_string());
+    get("PRETTY_NAME=").or_else(|| get("NAME=")).unwrap_or_else(|| "Linux".into())
 }
 
 async fn about() -> ApiResult {
     let folder = std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default();
     let out = |cmd: &str, args: &[&str]| std::process::Command::new(cmd).args(args).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-    let (kernable, macos) = tokio::task::spawn_blocking(move || (out(&crate::kernel::binary(), &["--version"]), out("sw_vers", &["-productVersion"]))).await.unwrap_or_default();
+    let (kernable, system) = tokio::task::spawn_blocking(move || (out(&crate::kernel::binary(), &["--version"]), system_name())).await.unwrap_or_default();
     let built = std::env::current_exe().ok().and_then(|e| e.metadata().ok()).and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64);
     let base = std::path::PathBuf::from(&folder);
     let (data, models) = tokio::task::spawn_blocking(move || (folder_bytes(&base.join("data")), folder_bytes(&base.join("models")))).await.unwrap_or_default();
@@ -2287,18 +2302,21 @@ async fn about() -> ApiResult {
         "built_at": built,
         "started_at": started(),
         "kernable": kernable.split_whitespace().take(2).collect::<Vec<_>>().join(" "),
-        "macos": macos,
+        "os": std::env::consts::OS,
+        "system": system,
         "bytes": { "data": data, "models": models, "models_linked": linked },
         "log": log_file().map(|p| p.display().to_string()),
         "folder": folder,
         "instance_key": format!("{folder}/.keys/instance.key"),
         "kernel_ui": KERNEL_UI.get().cloned().unwrap_or_default(),
-        "installed": crate::install::agent().is_some(),
+        "installed": crate::install::installed(),
+        "service": crate::install::unit(),
         "autostart": crate::install::autostart()["on"],
     })))
 }
 
-/// Shows the working folder, the key or the log in Finder (`open -R`): it changes nothing.
+/// Shows the working folder, the key or the log in Finder (`open -R`), on Linux its folder in the
+/// file manager (`xdg-open`): it changes nothing.
 async fn about_reveal(Json(b): Json<Value>) -> ApiResult {
     let folder = std::env::current_dir().map_err(fail)?;
     let path = match b["what"].as_str() {
@@ -2308,7 +2326,15 @@ async fn about_reveal(Json(b): Json<Value>) -> ApiResult {
         Some("log") => log_file().ok_or((StatusCode::NOT_FOUND, "no log file here".to_string()))?,
         _ => return Err((StatusCode::BAD_REQUEST, "what: folder, data, key or log".into())),
     };
-    tokio::process::Command::new("open").arg("-R").arg(&path).status().await.map_err(fail)?;
+    if cfg!(target_os = "macos") {
+        tokio::process::Command::new("open").arg("-R").arg(&path).status().await.map_err(fail)?;
+    } else {
+        let dir = if path.is_dir() { path.clone() } else { path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| path.clone()) };
+        let shown = tokio::process::Command::new("xdg-open").arg(&dir).status().await.is_ok_and(|s| s.success());
+        if !shown {
+            return Err((StatusCode::CONFLICT, format!("no file manager to open here: it is {}", path.display())));
+        }
+    }
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -2331,7 +2357,7 @@ async fn restart() -> ApiResult {
 /// Stops Zetlyn until it is opened again.
 async fn stop() -> ApiResult {
     crate::install::stop();
-    Ok(Json(json!({ "ok": true, "installed": crate::install::agent().is_some() })))
+    Ok(Json(json!({ "ok": true, "installed": crate::install::installed(), "service": crate::install::unit() })))
 }
 
 fn build() -> &'static str {

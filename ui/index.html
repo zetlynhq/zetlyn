@@ -4217,7 +4217,8 @@ async function aboutCard() {
   const cloud = sp && CLOUD[sp.provider];
   const mname = sp ? ((s.builtin?.models || []).find(x => x.id === sp.model)?.name || sp.model.replace(/^[a-z]+\//, '')) : 'none yet';
   const row = (ok, name, text, act = '') => `<div class="ab-row"><i class="${ok ? 'ok' : ''}">${ok ? '✓' : '–'}</i><div><b>${name}</b><span>${text}</span></div>${act}</div>`;
-  const reveal = (what, label = 'Show in Finder') => `<button class="small quiet" type="button" data-reveal="${what}">${label}</button>`;
+  const linux = a.os === 'linux';
+  const reveal = (what, label = linux ? 'Show in folder' : 'Show in Finder') => `<button class="small quiet" type="button" data-reveal="${what}">${label}</button>`;
   const copy = (id, text) => `<div class="ab-cmd"><code id="${id}">${esc(text)}</code><button class="small quiet" type="button" data-copy="${id}">Copy</button></div>`;
   const cards = [
     ['Language model and abilities', `
@@ -4227,7 +4228,7 @@ async function aboutCard() {
       ${row(st?.spell.here, 'Spelling helper', st?.spell.here ? 'corrects typos first' : 'off')}
       <p class="ab-more"><a href="/settings/models" data-go="/settings/models">Settings → Models</a></p>`],
     ['This computer', `
-      <div class="ab-figs"><div><b>${esc(s.chip || '–')}</b><span>chip</span></div><div><b>${esc(String(s.memory_gb ?? '–'))} GB</b><span>memory</span></div><div><b>${esc(a.macos || '–')}</b><span>macOS</span></div><div><b>${esc(String(s.free_disk_gb ?? '–'))} GB</b><span>free</span></div></div>
+      <div class="ab-figs"><div><b>${esc(s.chip || '–')}</b><span>chip</span></div><div><b>${esc(String(s.memory_gb ?? '–'))} GB</b><span>memory</span></div><div><b>${esc(a.system || '–')}</b><span>${linux ? 'system' : 'macOS'}</span></div><div><b>${esc(String(s.free_disk_gb ?? '–'))} GB</b><span>free</span></div></div>
       ${s.memory_gb && s.memory_gb < 16 ? '<p class="ab-note">The language model works best with 16 GB of memory; here it may be slow.</p>' : ''}`],
     ['Your data', `
       <div class="ab-line"><div><b>Working folder</b><code>${esc(home(a.folder))}</code></div>${reveal('folder')}</div>
@@ -4237,13 +4238,13 @@ async function aboutCard() {
     ['Running', `
       ${row(true, 'Zetlyn ' + esc(a.version || ''), 'running since ' + esc(since(a.started_at)))}
       ${row(true, 'Kernel', `${esc(a.kernable || 'kernable')}${a.kernel_ui ? ` · <a href="${esc(a.kernel_ui)}" target="_blank" rel="noopener">its dashboard ↗</a>` : ''}`)}
-      ${a.installed ? row(a.autostart, 'Start at login', a.autostart ? 'on: starts when you log in' : 'off: starts when you open Zetlyn', `<button class="small quiet" type="button" id="autosw">${a.autostart ? 'Switch off' : 'Switch on'}</button>`)
-        + row(true, 'Restart', 'for example after you gave it Full Disk Access', '<button class="small quiet" type="button" id="restartz">Restart</button>') : ''}
-      ${row(true, 'Stop', a.installed ? 'ends Zetlyn until you open the Zetlyn app again' : 'ends Zetlyn until you start it again', '<button class="small quiet" type="button" id="stopz">Stop</button>')}
+      ${a.installed ? row(a.autostart, 'Start at login', a.autostart ? 'on: starts when you log in' : (linux ? 'off: starts when you run the install command or systemctl --user start zetlyn' : 'off: starts when you open Zetlyn'), `<button class="small quiet" type="button" id="autosw">${a.autostart ? 'Switch off' : 'Switch on'}</button>`)
+        + row(true, 'Restart', linux ? 'ends Zetlyn and starts it again' : 'for example after you gave it Full Disk Access', '<button class="small quiet" type="button" id="restartz">Restart</button>') : ''}
+      ${row(true, 'Stop', a.installed && !linux ? 'ends Zetlyn until you open the Zetlyn app again' : 'ends Zetlyn until you start it again', '<button class="small quiet" type="button" id="stopz">Stop</button>')}
       ${a.log ? row(true, 'Log', 'what Zetlyn writes while it runs', reveal('log')) : ''}`],
     ['Update and remove', a.installed ? `
-      <p class="ab-note" style="margin-top:0">Get the newest version: run this in Terminal. Your data stays.</p>${copy('abinstall', INSTALL_LINE)}
-      <p class="ab-note">Remove Zetlyn and its login item. Your data stays in the working folder.</p>${copy('abremove', INSTALL_LINE + ' -s uninstall')}` : `
+      <p class="ab-note" style="margin-top:0">Get the newest version: run this in ${linux ? 'a terminal' : 'Terminal'}. Your data stays.</p>${copy('abinstall', INSTALL_LINE)}
+      <p class="ab-note">Remove Zetlyn and its ${linux ? 'service' : 'login item'}. Your data stays in the working folder.</p>${copy('abremove', INSTALL_LINE + ' -s uninstall')}` : `
       <p class="ab-note" style="margin-top:0">This Zetlyn was built from its source. Update it there: <code>git pull</code>, then <code>cargo build --release</code>.</p>
       <p class="ab-note">To install it as an app instead:</p>${copy('abinstall', INSTALL_LINE)}`],
     ['Open source and legal', `
@@ -4263,10 +4264,10 @@ async function aboutCard() {
   });
   if ($('autosw')) $('autosw').onclick = async () => { try { await post('/api/autostart', {on: !a.autostart}); } catch (e) { say(e.message); } aboutCard(); };
   if ($('restartz')) $('restartz').onclick = () => restartZetlyn();
-  if ($('stopz')) $('stopz').onclick = () => stopZetlyn(a.installed);
+  if ($('stopz')) $('stopz').onclick = () => stopZetlyn(a.installed, a.service);
 }
 /// Stops Zetlyn (2026-12-24, founder): asks first; once it is gone the page says how to start it.
-async function stopZetlyn(installed) {
+async function stopZetlyn(installed, service) {
   if (!confirm('Stop Zetlyn? Until you start it again nothing runs: no mail or calendar is read, no mandate works, other people’s agents get no answer.')) return;
   try { await post('/api/stop'); } catch (e) { say(e.message); return; }
   say('Zetlyn stops…');
@@ -4274,7 +4275,7 @@ async function stopZetlyn(installed) {
     await new Promise(r => setTimeout(r, 500));
     try { await get('/api/overview'); } catch {
       document.body.innerHTML = `<main style="max-width:560px;margin:18vh auto;padding:0 24px;font-family:inherit"><h1 style="font-size:24px">Zetlyn is stopped.</h1>
-        <p>${installed ? 'Open the Zetlyn app to start it again (Finder → Applications, or Spotlight).' : 'Start it again where you started it, e.g. <code>zetlyn</code> in its working folder.'} Nothing was lost: your mandates go on where they were.</p></main>`;
+        <p>${service ? `Start it again with <code>systemctl --user start ${esc(service)}</code>, or with the install command.` : installed ? 'Open the Zetlyn app to start it again (Finder → Applications, or Spotlight).' : 'Start it again where you started it, e.g. <code>zetlyn</code> in its working folder.'} Nothing was lost: your mandates go on where they were.</p></main>`;
       return;
     }
   }

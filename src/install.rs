@@ -52,8 +52,14 @@ fn label(file: &Path) -> Option<String> {
     plist_get(file, "Label")
 }
 
+/// Whether Zetlyn runs as installed by the script: the login item on macOS, the systemd user
+/// service on Linux.
+pub fn installed() -> bool {
+    agent().is_some() || unit().is_some()
+}
+
 /// The systemd user service Zetlyn runs as on Linux, when installed by the script.
-fn unit() -> Option<String> {
+pub fn unit() -> Option<String> {
     std::env::var("ZETLYN_SYSTEMD_UNIT").ok().filter(|u| !u.is_empty())
 }
 

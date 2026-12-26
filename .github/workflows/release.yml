@@ -1,5 +1,5 @@
-# Builds Zetlyn for Macs with Apple Silicon and for Linux (x86_64 and arm64, glibc 2.39 or later:
-# Ubuntu 24.04, Debian 13, …) and publishes it as one GitHub release, which install.sh downloads. Runs when a version tag (v0.0.1, …) is pushed: pushing the tag is the decision to
+# Builds Zetlyn for Macs with Apple Silicon, for Linux (x86_64 and arm64, glibc 2.39 or later:
+# Ubuntu 24.04, Debian 13, …) and for x64 Windows (windows.yml) and publishes it as one GitHub release, which install.sh downloads. Runs when a version tag (v0.0.1, …) is pushed: pushing the tag is the decision to
 # release. Started by hand (Actions → release → Run workflow), it builds and tests the package and
 # keeps it as a workflow artifact, without releasing anything.
 name: release
@@ -164,9 +164,13 @@ jobs:
           name: pkg-linux-${{ matrix.arch }}
           path: dist/
 
+  windows:
+    uses: ./.github/workflows/windows.yml
+    secrets: inherit
+
   release:
     if: github.event_name == 'push'
-    needs: [macos-arm64, linux]
+    needs: [macos-arm64, linux, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -181,6 +185,7 @@ jobs:
         run: |
           cat dist/SHA256SUMS-* > dist/SHA256SUMS && rm dist/SHA256SUMS-*
           cp install.sh dist/install.sh
+          cp install.ps1 dist/install.ps1
           ls -la dist && cat dist/SHA256SUMS
 
       - name: Release
@@ -190,6 +195,6 @@ jobs:
         run: |
           # The version's own notes (docs/releases/0.0.4.md for v0.0.4), else the short default.
           notes="docs/releases/${GITHUB_REF_NAME#v}.md"
-          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --notes "Pre-alpha: it runs and is tested, but formats still change without migration. For Macs with Apple Silicon and Linux. Install: curl -fsSL https://zetlyn.com/install.sh | sh"; fi
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS dist/install.sh --repo "$GITHUB_REPOSITORY" \
+          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --notes "Pre-alpha: it runs and is tested, but formats still change without migration. For Macs with Apple Silicon, Linux and Windows. Install: curl -fsSL https://zetlyn.com/install.sh | sh (Mac, Linux), irm https://zetlyn.com/install.ps1 | iex (Windows)"; fi
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip dist/SHA256SUMS dist/install.sh dist/install.ps1 --repo "$GITHUB_REPOSITORY" \
             --title "Zetlyn $GITHUB_REF_NAME (pre-alpha)" --latest "$@"

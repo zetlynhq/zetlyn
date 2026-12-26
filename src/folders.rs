@@ -108,7 +108,7 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
             if !flows::items(z, json!({ "id": item })).await?.is_empty() {
                 continue;
             }
-            let rel = path.strip_prefix(&folder).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+            let rel = rel_name(&path, &folder);
             let name = path.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
             let key = format!("documents/{sha256}");
             let size = bytes.len();
@@ -145,6 +145,13 @@ fn now() -> i64 {
     crate::clock::system_now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
+/// A file's name inside the watched folder, with `/` between folders on every system (Windows
+/// writes `\`), so the same file has the same name everywhere.
+fn rel_name(path: &std::path::Path, folder: &std::path::Path) -> String {
+    let rel = path.strip_prefix(folder).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    if cfg!(windows) { rel.replace('\\', "/") } else { rel }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -156,7 +163,7 @@ mod tests {
         std::fs::write(dir.join("c.exe"), b"x").unwrap();
         std::fs::write(dir.join(".hidden.pdf"), b"x").unwrap();
         std::fs::write(dir.join("empty.txt"), b"").unwrap();
-        let names: Vec<String> = super::files(&dir).into_iter().map(|(p, _)| p.strip_prefix(&dir).unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = super::files(&dir).into_iter().map(|(p, _)| super::rel_name(&p, &dir)).collect();
         assert_eq!(names, vec!["a.pdf", "sub/b.JPG"]);
         assert_eq!(super::content_type("Scan.JPG"), "image/jpeg");
         std::fs::remove_dir_all(dir).unwrap();

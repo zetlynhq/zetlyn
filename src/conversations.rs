@@ -1026,16 +1026,20 @@ pub fn folder_in(text: &str) -> Option<String> {
 /// The command in what you wrote: from a program (a full path to a file, or python3/bash/sh/node/…)
 /// up to and with the script it starts, and options after it.
 pub fn command_in(text: &str) -> Option<Vec<String>> {
-    const RUNNERS: [&str; 9] = ["python3", "python", "bash", "sh", "zsh", "node", "ruby", "perl", "deno"];
+    // `py` is Windows' Python launcher; `python.exe` counts as `python`.
+    const RUNNERS: [&str; 10] = ["python3", "python", "py", "bash", "sh", "zsh", "node", "ruby", "perl", "deno"];
     const SCRIPTS: [&str; 8] = [".py", ".sh", ".rb", ".js", ".ts", ".pl", ".r", ".mjs"];
     let words: Vec<String> = text.split_whitespace().map(|w| w.trim_matches(|c: char| matches!(c, ',' | ';' | '"' | '\'' | '`' | '(' | ')')).to_string()).collect();
-    let start = words.iter().position(|w| RUNNERS.contains(&w.as_str()) || w.starts_with('/') && std::path::Path::new(w).is_file())?;
+    let runner = |w: &str| RUNNERS.contains(&w.to_lowercase().trim_end_matches(".exe"));
+    // A program by its full path: /usr/bin/python3, or C:\Python312\python.exe on Windows.
+    let start = words.iter().position(|w| runner(w) || std::path::Path::new(w).is_absolute() && std::path::Path::new(w).is_file())?;
     let mut out = vec![];
     for w in &words[start..] {
         let w = w.trim_end_matches('.').to_string();
         let script = SCRIPTS.iter().any(|e| w.to_lowercase().ends_with(e));
         let param = w.starts_with('{') && w.ends_with('}') && w.len() > 2;
-        if out.is_empty() || script || (w.starts_with('-') || param) && out.iter().any(|x: &String| SCRIPTS.iter().any(|e| x.to_lowercase().ends_with(e))) {
+        // Options may come before the script too (python -u x.py, py -3 x.py); a command counts only with a script.
+        if out.is_empty() || script || w.starts_with('-') && w.len() > 1 || param && out.iter().any(|x: &String| SCRIPTS.iter().any(|e| x.to_lowercase().ends_with(e))) {
             out.push(w);
         } else {
             break;
@@ -1958,9 +1962,17 @@ mod tests {
         assert_eq!(time_of_day("every weekday at 6pm"), Some("18:00".into()));
         assert_eq!(time_of_day("täglich gegen 8 Uhr"), Some("08:00".into()));
         assert_eq!(time_of_day("alle 30 minuten prüfen, Version 2.10"), None);
+        #[cfg(unix)]
         assert_eq!(command_in("im Ordner /tmp wird es mit /usr/bin/python3 parse_transactions.py gestartet. Nenn es Swing Depots."), Some(vec!["/usr/bin/python3".to_string(), "parse_transactions.py".to_string()]));
+        // A program by its full path that is there on every system: this test's own.
+        let me = std::env::current_exe().unwrap().display().to_string();
+        assert_eq!(command_in(&format!("gestartet mit {me} run.py")), Some(vec![me.clone(), "run.py".to_string()]));
+        assert_eq!(command_in("mit python.exe report.py gestartet."), Some(vec!["python.exe".to_string(), "report.py".to_string()]));
+        assert_eq!(command_in("mit py -3 report.py gestartet."), Some(vec!["py".to_string(), "-3".to_string(), "report.py".to_string()]));
+        assert_eq!(command_in("mit python --version prüfen"), None);
         assert_eq!(name_in("im Ordner /tmp, nenn es Swing Depots."), Some("Swing Depots".into()));
         assert_eq!(fix_inputs("exports/*export*.csv | 7 | Export", std::path::Path::new("/tmp"), "prüfe, dass exports/{person}/*export*.csv nicht älter als 7 Tage ist", ""), "exports/{person}/*export*.csv | 7 | Export");
+        #[cfg(unix)]
         assert_eq!(command_in("mit /usr/bin/python3 report.py {person} gestartet."), Some(vec!["/usr/bin/python3".to_string(), "report.py".to_string(), "{person}".to_string()]));
         assert_eq!(name_in("Name Swing Signale."), Some("Swing Signale".into()));
         assert!(weekdays_only("Mo–Fr um 7:30") && weekdays_only("an Handelstagen") && !weekdays_only("jeden Tag"));

@@ -1,13 +1,15 @@
 # Zetlyn on Windows (2026-12-26): builds it for x64 Windows, runs the unit tests, packages it as a
 # release would (zetlyn.exe, zetlynw.exe, kernable.exe) and installs that package with install.ps1
 # for the end-to-end check (tests/windows-e2e.ps1). There is no Windows PC to test on, so this is
-# where Windows is tested. Runs on pushes to the windows branch and by hand.
+# where Windows is tested. Runs on pushes to the windows branch, by hand, and from the release
+# workflow, which publishes the package it keeps (pkg-windows).
 name: windows
 
 on:
   push:
     branches: [windows]
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   windows-x64:
@@ -18,6 +20,11 @@ jobs:
     env:
       # bindgen (llama.cpp's bindings) finds libclang here on GitHub's Windows images.
       LIBCLANG_PATH: C:\Program Files\LLVM\bin
+      # Zetlyn's Google apps, built in (build.rs); empty where the secrets are not given.
+      ZETLYN_GOOGLE_READONLY_CLIENT_ID: ${{ secrets.ZETLYN_GOOGLE_READONLY_CLIENT_ID }}
+      ZETLYN_GOOGLE_READONLY_CLIENT_SECRET: ${{ secrets.ZETLYN_GOOGLE_READONLY_CLIENT_SECRET }}
+      ZETLYN_GOOGLE_READWRITE_CLIENT_ID: ${{ secrets.ZETLYN_GOOGLE_READWRITE_CLIENT_ID }}
+      ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET: ${{ secrets.ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v7
 
@@ -66,8 +73,15 @@ jobs:
       - name: Install, run, restart, stop, update, uninstall
         run: .\tests\windows-e2e.ps1 -Release '${{ steps.pkg.outputs.release }}' -Version '${{ steps.pkg.outputs.version }}'
 
-      - uses: actions/upload-artifact@v7
-        if: always()
+      - name: Checksums by platform (merged in the release)
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $rel = Join-Path '${{ steps.pkg.outputs.release }}' 'v${{ steps.pkg.outputs.version }}'
+          Copy-Item (Join-Path $rel '*.zip') dist
+          Copy-Item (Join-Path $rel 'SHA256SUMS') dist\SHA256SUMS-windows
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v7
         with:
-          name: zetlyn-windows-x64
-          path: ${{ runner.temp }}/rel
+          name: pkg-windows
+          path: dist/

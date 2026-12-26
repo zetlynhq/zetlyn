@@ -2268,6 +2268,10 @@ fn folder_bytes(p: &std::path::Path) -> u64 {
 
 /// The log of Zetlyn as installed (install.sh writes it there).
 fn log_file() -> Option<std::path::PathBuf> {
+    // Windows: zetlynw writes Zetlyn's output to %LOCALAPPDATA%\Zetlyn\Logs\zetlyn.log.
+    #[cfg(windows)]
+    return crate::install::launcher().and_then(|_| crate::win::app_data()).map(|d| d.join("Logs").join("zetlyn.log")).filter(|p| p.exists());
+    #[allow(unreachable_code)]
     let home = std::path::PathBuf::from(std::env::var("HOME").ok()?);
     let p = if crate::install::unit().is_some() {
         std::env::var_os("XDG_STATE_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".local/state")).join("zetlyn/zetlyn.log")
@@ -2280,6 +2284,9 @@ fn log_file() -> Option<std::path::PathBuf> {
 
 /// The system's name and version: macOS from `sw_vers`, Linux from /etc/os-release.
 fn system_name() -> String {
+    #[cfg(windows)]
+    return crate::win::system_name();
+    #[allow(unreachable_code)]
     if cfg!(target_os = "macos") {
         return std::process::Command::new("sw_vers").arg("-productVersion").output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
     }
@@ -2326,6 +2333,12 @@ async fn about_reveal(Json(b): Json<Value>) -> ApiResult {
         Some("log") => log_file().ok_or((StatusCode::NOT_FOUND, "no log file here".to_string()))?,
         _ => return Err((StatusCode::BAD_REQUEST, "what: folder, data, key or log".into())),
     };
+    #[cfg(windows)]
+    {
+        crate::win::reveal(&path).map_err(fail)?;
+        return Ok(Json(json!({ "ok": true })));
+    }
+    #[allow(unreachable_code)]
     if cfg!(target_os = "macos") {
         tokio::process::Command::new("open").arg("-R").arg(&path).status().await.map_err(fail)?;
     } else {

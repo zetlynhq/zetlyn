@@ -29,7 +29,7 @@ pub fn binary() -> String {
     }
     std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join("kernable")))
+        .and_then(|exe| exe.parent().map(|dir| dir.join(format!("kernable{}", std::env::consts::EXE_SUFFIX))))
         .filter(|beside| beside.is_file())
         .map(|beside| beside.display().to_string())
         .unwrap_or_else(|| "kernable".to_string())
@@ -37,6 +37,7 @@ pub fn binary() -> String {
 
 /// The kernels started for this instance key whose Zetlyn is gone (their parent is launchd, pid 1),
 /// from `ps -A -o pid=,ppid=,command=`. A kernel whose Zetlyn still runs is not among them.
+#[cfg_attr(windows, allow(dead_code))]
 fn left_behind(ps: &str, instance_key: &str) -> Vec<u32> {
     let mark = format!("--instance-key {instance_key} ");
     ps.lines()
@@ -53,6 +54,21 @@ fn left_behind(ps: &str, instance_key: &str) -> Vec<u32> {
 
 /// Ends kernels left behind for this instance key: SIGTERM (requests finish, the store closes),
 /// SIGKILL only if one is still there after 15 s.
+#[cfg(windows)]
+async fn end_left_behind(instance_key: &str) {
+    // Windows: a kernel whose Zetlyn is gone has a parent that no longer runs. It is in another
+    // console, so Ctrl+Break cannot reach it: it is ended (its store was written as it went).
+    let mark = format!("--instance-key {instance_key} ");
+    let kernels = tokio::task::spawn_blocking(crate::win::kernels).await.unwrap_or_default();
+    for (pid, ppid, line) in kernels {
+        if format!("{line} ").contains(&mark) && !crate::win::alive(ppid) {
+            eprintln!("zetlyn: ending a kernel an earlier Zetlyn left behind (pid {pid})");
+            crate::win::kill_tree(pid);
+        }
+    }
+}
+
+#[cfg(unix)]
 async fn end_left_behind(instance_key: &str) {
     let Ok(out) = Command::new("ps").args(["-A", "-o", "pid=,ppid=,command="]).output().await else { return };
     for pid in left_behind(&String::from_utf8_lossy(&out.stdout), instance_key) {
@@ -86,8 +102,14 @@ impl Kernel {
         // A kernel left behind by an earlier Zetlyn that crashed holds the store, and a new one
         // could not start (found by a crash test, 2026-12-20). End it first.
         end_left_behind(&key(crate::keys::INSTANCE)).await;
-        let child = Command::new(&binary)
-            .args(["start", "--root", &key("root.pub"), "--instance-key", &key(crate::keys::INSTANCE), "--durability", "normal"])
+        let mut command = Command::new(&binary);
+        command.arg("start");
+        // Windows: its own process group, so Ctrl+Break reaches it alone; a short drain, as Windows
+        // gives programs about 5 s when you log off.
+        #[cfg(windows)]
+        command.creation_flags(crate::win::CREATE_NEW_PROCESS_GROUP).args(["--drain-timeout-ms", "3000"]);
+        let child = command
+            .args(["--root", &key("root.pub"), "--instance-key", &key(crate::keys::INSTANCE), "--durability", "normal"])
             // Names that say what is inside, all in data/.
             .args(["--store", "sqlite:events.db", "--snapshots", "sqlite:snapshots.db", "--vault-store", "sqlite:vault.db"])
             .args(["--listen", &format!("127.0.0.1:{port}"), "--ui-listen", &format!("127.0.0.1:{ui_port}")])
@@ -109,11 +131,16 @@ impl Kernel {
     /// and kills it only if it has not stopped after 15 s.
     pub async fn stop(mut self) {
         if let Some(pid) = self.child.id() {
+            #[cfg(unix)]
             let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).status().await;
-            if tokio::time::timeout(Duration::from_secs(15), self.child.wait()).await.is_ok() {
+            #[cfg(windows)]
+            crate::win::ctrl_break(pid);
+            if let Ok(status) = tokio::time::timeout(Duration::from_secs(15), self.child.wait()).await {
+                println!("kernel stopped ({})", status.map(|s| s.to_string()).unwrap_or_else(|e| e.to_string()));
                 return;
             }
         }
+        eprintln!("zetlyn: the kernel did not stop within 15 s: ended it");
         let _ = self.child.kill().await;
     }
 

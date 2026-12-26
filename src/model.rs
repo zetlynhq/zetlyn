@@ -118,12 +118,33 @@ pub async fn status() -> Status {
 }
 
 fn installed() -> bool {
+    let exe = format!("ollama{}", std::env::consts::EXE_SUFFIX);
     std::path::Path::new("/Applications/Ollama.app").exists()
-        || std::env::var("PATH")
-            .unwrap_or_default()
-            .split(':')
-            .chain(["/opt/homebrew/bin", "/usr/local/bin"])
-            .any(|d| std::path::Path::new(d).join("ollama").exists())
+        || windows_ollama().is_some()
+        || std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .chain(["/opt/homebrew/bin", "/usr/local/bin"].map(std::path::PathBuf::from))
+            .any(|d| d.join(&exe).exists())
+}
+
+/// Windows: Ollama's own folder (its installer puts it in %LOCALAPPDATA%\Programs\Ollama).
+fn windows_ollama() -> Option<std::path::PathBuf> {
+    let dir = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Programs").join("Ollama");
+    (cfg!(windows) && dir.join("ollama.exe").exists()).then_some(dir)
+}
+
+#[cfg(windows)]
+fn memory_gb() -> u64 {
+    crate::win::memory_gb()
+}
+
+#[cfg(windows)]
+fn chip() -> String {
+    crate::win::chip()
+}
+
+#[cfg(windows)]
+fn free_disk_gb() -> u64 {
+    crate::win::home().map_or(0, |h| crate::win::free_disk_gb(&h))
 }
 
 #[cfg(target_os = "linux")]
@@ -160,6 +181,7 @@ fn chip() -> String {
     String::from_utf8_lossy(&buf[..len]).trim_end_matches('\0').trim().to_string()
 }
 
+#[cfg(unix)]
 fn free_disk_gb() -> u64 {
     let home = std::ffi::CString::new(std::env::var("HOME").unwrap_or_else(|_| "/".into())).unwrap_or_default();
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
@@ -174,6 +196,29 @@ fn free_disk_gb() -> u64 {
 /// Starts Ollama: the app if there is one, else `ollama serve` in the background (it keeps
 /// running after Zetlyn stops, like the app would).
 pub async fn start() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // The tray app if it is there (it starts the server), else `ollama serve` without a window.
+        let dir = windows_ollama();
+        let app = dir.as_ref().map(|d| d.join("ollama app.exe")).filter(|a| a.exists());
+        let r = match app {
+            Some(app) => std::process::Command::new(app).spawn(),
+            None => {
+                let bin = dir.map(|d| d.join("ollama.exe")).unwrap_or_else(|| "ollama".into());
+                let log = crate::win::home().map(|h| h.join(".ollama").join("zetlyn-started.log"));
+                let out = log.and_then(|l| std::fs::OpenOptions::new().create(true).append(true).open(l).ok());
+                let mut c = std::process::Command::new(bin);
+                c.arg("serve").stdin(std::process::Stdio::null()).creation_flags(crate::win::CREATE_NO_WINDOW);
+                if let Some(f) = out {
+                    c.stdout(f.try_clone().map(std::process::Stdio::from).unwrap_or(std::process::Stdio::null())).stderr(f);
+                }
+                c.spawn()
+            }
+        };
+        return r.map(|_| ()).map_err(|e| format!("Ollama could not be started: {e}"));
+    }
+    #[allow(unreachable_code)]
     if std::path::Path::new("/Applications/Ollama.app").exists() {
         let ok = tokio::process::Command::new("open").args(["-a", "Ollama"]).status().await.map_err(|e| e.to_string())?;
         return if ok.success() { Ok(()) } else { Err("Ollama.app did not start".into()) };

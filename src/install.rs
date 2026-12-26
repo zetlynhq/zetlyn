@@ -15,6 +15,10 @@
 //! - On Linux (2026-12-25): a systemd user service (`~/.config/systemd/user/zetlyn.service`) that
 //!   names itself in `ZETLYN_SYSTEMD_UNIT`; start at login is the service enabled; restart is
 //!   `systemctl --user restart`.
+//! - On Windows (2026-12-26): `install.ps1` puts zetlyn.exe, kernable.exe and zetlynw.exe into
+//!   `%LOCALAPPDATA%\Programs\Zetlyn`. zetlynw starts Zetlyn without a window and names itself in
+//!   `ZETLYN_LAUNCHER`; start at login is its value in the registry's Run key; restart is zetlynw
+//!   started to wait for this Zetlyn to end; stop is Zetlyn ending itself.
 
 use std::{
     path::{Path, PathBuf},
@@ -25,6 +29,9 @@ use std::{
 use serde_json::{Value, json};
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+/// Stop in Settings (and restart on Windows): Zetlyn's main loop ends as on Ctrl+C.
+pub static STOP: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 /// Whether this program is the app's program, started by opening the app.
 pub fn opened_as_app(args: &[String]) -> bool {
@@ -44,8 +51,11 @@ fn plist_get(file: &Path, key: &str) -> Option<String> {
 }
 
 fn uid() -> u32 {
+    #[cfg(unix)]
     // SAFETY: getuid has no preconditions and cannot fail.
-    unsafe { libc::getuid() }
+    return unsafe { libc::getuid() };
+    #[cfg(not(unix))]
+    0
 }
 
 fn label(file: &Path) -> Option<String> {
@@ -55,7 +65,20 @@ fn label(file: &Path) -> Option<String> {
 /// Whether Zetlyn runs as installed by the script: the login item on macOS, the systemd user
 /// service on Linux.
 pub fn installed() -> bool {
-    agent().is_some() || unit().is_some()
+    agent().is_some() || unit().is_some() || launcher().is_some()
+}
+
+/// Windows: zetlynw.exe, which started this Zetlyn without a window, when installed by the script.
+pub fn launcher() -> Option<PathBuf> {
+    std::env::var_os("ZETLYN_LAUNCHER").map(PathBuf::from).filter(|p| p.exists())
+}
+
+/// Windows: the arguments zetlynw needs to start this Zetlyn again (its folder and port).
+#[cfg(windows)]
+fn launch_args() -> Vec<String> {
+    let folder = std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default();
+    let port = std::env::var("ZETLYN_PORT").unwrap_or_else(|_| "7240".into());
+    vec!["--folder".into(), folder, "--port".into(), port, "--quiet".into()]
 }
 
 /// The systemd user service Zetlyn runs as on Linux, when installed by the script.
@@ -69,6 +92,10 @@ fn systemctl(args: &[&str]) -> std::io::Result<std::process::Output> {
 
 /// Start at login: whether Zetlyn runs as installed and whether the switch is on.
 pub fn autostart() -> Value {
+    #[cfg(windows)]
+    if launcher().is_some() {
+        return json!({ "installed": true, "on": crate::win::autostart() });
+    }
     if let Some(u) = unit() {
         let on = systemctl(&["is-enabled", &u]).is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "enabled");
         return json!({ "installed": true, "on": on });
@@ -81,6 +108,13 @@ pub fn autostart() -> Value {
 
 /// Switches start at login on or off (the login item's `RunAtLoad`; macOS reads it at the next login).
 pub fn set_autostart(on: bool) -> Result<Value, BoxError> {
+    #[cfg(windows)]
+    if let Some(l) = launcher() {
+        let quote = |a: &str| if a.contains(' ') || a.is_empty() { format!("\"{a}\"") } else { a.to_string() };
+        let command = std::iter::once(format!("\"{}\"", l.display())).chain(launch_args().iter().map(|a| quote(a))).collect::<Vec<_>>().join(" ");
+        crate::win::set_autostart(on, &command).map_err(|e| format!("Windows did not take it: {e}"))?;
+        return Ok(autostart());
+    }
     if let Some(u) = unit() {
         let o = systemctl(&[if on { "enable" } else { "disable" }, &u])?;
         if !o.status.success() {
@@ -98,6 +132,13 @@ pub fn set_autostart(on: bool) -> Result<Value, BoxError> {
 
 /// Asks macOS to end Zetlyn and start it again, a moment after this answer went out.
 pub fn restart() -> Result<(), BoxError> {
+    // Windows: zetlynw waits for this Zetlyn to end, then starts it again in the same folder.
+    #[cfg(windows)]
+    if let Some(l) = launcher() {
+        Command::new(l).arg("--after").arg(std::process::id().to_string()).args(launch_args()).spawn()?;
+        stop();
+        return Ok(());
+    }
     if let Some(u) = unit() {
         Command::new("sh").arg("-c").arg(format!("sleep 1; systemctl --user restart {u}")).spawn()?;
         return Ok(());
@@ -113,10 +154,7 @@ pub fn restart() -> Result<(), BoxError> {
 pub fn stop() {
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_secs(1));
-        // SAFETY: kill with this process's own id and a standard signal has no preconditions.
-        unsafe {
-            libc::kill(libc::getpid(), libc::SIGTERM);
-        }
+        STOP.notify_one();
     });
 }
 

@@ -128,7 +128,7 @@ pub fn present(id: &str) -> bool {
 fn ollama_file(c: &Choice) -> Option<(PathBuf, String)> {
     let home = std::env::var("OLLAMA_MODELS")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".ollama/models"));
+        .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default()).join(".ollama").join("models"));
     let (name, tag) = c.ollama.split_once('/')?;
     let m: Value = serde_json::from_slice(&std::fs::read(home.join("manifests/registry.ollama.ai/library").join(name).join(tag)).ok()?).ok()?;
     let digest = m["layers"].as_array()?.iter().find(|l| l["mediaType"].as_str().is_some_and(|t| t.ends_with(".model")))?["digest"].as_str()?.to_string();
@@ -288,7 +288,11 @@ fn link(state: &Pulls, c: &Choice, file: &Path, hex: &str) -> Result<(), String>
     std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
     let target = dir().join(c.file);
     let _ = std::fs::remove_file(&target);
-    std::os::unix::fs::symlink(file, &target).map_err(|e| e.to_string())
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(file, &target).map_err(|e| e.to_string());
+    // Windows: symlinks need Developer Mode; a hard link (same drive) costs no space either.
+    #[cfg(windows)]
+    return std::fs::hard_link(file, &target).map_err(|e| format!("{e} (Ollama's models and Zetlyn's folder must be on the same drive)"));
 }
 
 /// Downloads the official file into `models/llm/<file>.part`, checks it, then gives it its name.

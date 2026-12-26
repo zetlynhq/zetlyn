@@ -3,6 +3,7 @@ name = "zetlyn"
 version = "0.1.1"
 edition = "2024"
 publish = false
+default-run = "zetlyn"
 description = "Zetlyn: the open-source personal agent that manages your tasks, automates your routines and represents you."
 license = "MIT"
 repository = "https://github.com/zetlynhq/zetlyn"
@@ -10,7 +11,7 @@ homepage = "https://zetlyn.com"
 
 [dependencies]
 kernable = { package = "kernable-sdk", version = "=0.7.0" }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "signal", "time", "net", "fs", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "signal", "time", "net", "fs", "io-util", "sync"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 axum = "0.8"
@@ -47,5 +48,12 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 llama-cpp-2 = { version = "=0.1.161", features = ["metal"] }
 
 # OpenMP and the C++ library linked in, so a plain Linux needs nothing installed for it.
-[target.'cfg(not(target_os = "macos"))'.dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 llama-cpp-2 = { version = "=0.1.161", features = ["static-openmp", "static-stdcxx"] }
+
+# Windows: without OpenMP (it would need Microsoft's vcomp140.dll): llama.cpp's own threads.
+[target.'cfg(windows)'.dependencies]
+llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["common"] }
+# Local time from Windows' zone (macOS and Linux use the C library's localtime).
+jiff = "0.2"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }

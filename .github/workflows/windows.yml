@@ -1,0 +1,73 @@
+# Zetlyn on Windows (2026-12-26): builds it for x64 Windows, runs the unit tests, packages it as a
+# release would (zetlyn.exe, zetlynw.exe, kernable.exe) and installs that package with install.ps1
+# for the end-to-end check (tests/windows-e2e.ps1). There is no Windows PC to test on, so this is
+# where Windows is tested. Runs on pushes to the windows branch and by hand.
+name: windows
+
+on:
+  push:
+    branches: [windows]
+  workflow_dispatch:
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      # bindgen (llama.cpp's bindings) finds libclang here on GitHub's Windows images.
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: kernable next to Zetlyn
+        run: .\get-kernable.ps1
+
+      - name: Unit tests
+        run: cargo test --release --locked
+
+      - name: The libraries Zetlyn needs from Windows
+        run: |
+          foreach ($f in 'zetlyn.exe', 'zetlynw.exe') {
+            Write-Host "== $f"
+            & 'C:\Program Files\LLVM\bin\llvm-objdump.exe' -p "target\release\$f" | Select-String 'DLL Name' | ForEach-Object { $_.Line.Trim() }
+          }
+
+      - name: Package
+        id: pkg
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $name = "zetlyn-$v-x86_64-pc-windows-msvc"
+          $rel = Join-Path $env:RUNNER_TEMP "rel\v$v"
+          $dir = Join-Path $env:RUNNER_TEMP "pkg\$name"
+          New-Item -ItemType Directory -Force -Path $rel, $dir | Out-Null
+          Copy-Item target\release\zetlyn.exe, target\release\zetlynw.exe, target\release\kernable.exe, LICENSE $dir
+          Copy-Item ui\licenses.html (Join-Path $dir 'THIRD-PARTY-NOTICES.html')
+          Compress-Archive -Path $dir -DestinationPath (Join-Path $rel "$name.zip") -Force
+          $h = (Get-FileHash -Algorithm SHA256 (Join-Path $rel "$name.zip")).Hash.ToLower()
+          "$h  $name.zip" | Set-Content -NoNewline -Encoding ascii (Join-Path $rel 'SHA256SUMS')
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "release=$(Join-Path $env:RUNNER_TEMP 'rel')" >> $env:GITHUB_OUTPUT
+
+      - name: Install, run, restart, stop, update, uninstall
+        run: .\tests\windows-e2e.ps1 -Release '${{ steps.pkg.outputs.release }}' -Version '${{ steps.pkg.outputs.version }}'
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: zetlyn-windows-x64
+          path: ${{ runner.temp }}/rel

@@ -10,6 +10,8 @@ pub const VERSION: &str = match option_env!("ZETLYN_BUILD_VERSION") {
 };
 
 mod activity;
+#[cfg(windows)]
+mod win;
 mod banner;
 mod blockapps;
 mod blocks;
@@ -165,11 +167,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     situation::start(zetlyn.clone());
     a2a::start(domain::card("a2a"));
     portrait::start(domain::card("portrait"));
-    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
-    tokio::select! {
-        _ = tokio::signal::ctrl_c() => {}
-        _ = term.recv() => {}
-    }
+    until_stopped().await?;
     println!("\nstopping Zetlyn…");
     // Today's reads of each connection go into its log so far.
     activity::flush(&zetlyn).await;
@@ -178,6 +176,35 @@ async fn serve() -> Result<(), kernable::BoxError> {
     let _ = tokio::task::spawn_blocking(llm::shutdown).await;
     kernel.stop().await;
     println!("stopped.");
+    Ok(())
+}
+
+/// Waits until Zetlyn is asked to stop: Ctrl+C, SIGTERM (macOS, systemd), Stop in Settings; on
+/// Windows also Ctrl+Break, the window closed, logging off and shutting down (Windows gives about
+/// 5 s then: the kernel, in the same console, gets the same and stops itself as well).
+async fn until_stopped() -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+            _ = install::STOP.notified() => {}
+        }
+    }
+    #[cfg(windows)]
+    {
+        use tokio::signal::windows as w;
+        let (mut brk, mut close, mut logoff, mut shutdown) = (w::ctrl_break()?, w::ctrl_close()?, w::ctrl_logoff()?, w::ctrl_shutdown()?);
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = brk.recv() => {}
+            _ = close.recv() => {}
+            _ = logoff.recv() => {}
+            _ = shutdown.recv() => {}
+            _ = install::STOP.notified() => {}
+        }
+    }
     Ok(())
 }
 

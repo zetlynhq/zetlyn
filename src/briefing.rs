@@ -58,6 +58,13 @@ fn cache() -> &'static Mutex<HashMap<String, Briefing>> {
 
 
 /// This computer's offset from UTC in seconds at a moment (summer time included).
+#[cfg(windows)]
+pub fn offset_at(t: i64) -> i64 {
+    jiff::Timestamp::from_second(t).map(|ts| jiff::tz::TimeZone::system().to_offset(ts).seconds() as i64).unwrap_or(0)
+}
+
+/// This computer's offset from UTC in seconds at a moment (summer time included).
+#[cfg(unix)]
 pub fn offset_at(t: i64) -> i64 {
     let t = t as libc::time_t;
     // SAFETY: localtime_r writes into the given struct only.
@@ -70,13 +77,7 @@ pub fn offset_at(t: i64) -> i64 {
 
 /// This computer's offset from UTC in seconds, now.
 pub fn utc_offset() -> i64 {
-    let t = calendar::unix_now() as libc::time_t;
-    // SAFETY: localtime_r writes into the given struct only.
-    unsafe {
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&t, &mut tm);
-        tm.tm_gmtoff as i64
-    }
+    offset_at(calendar::unix_now())
 }
 
 /// The start of today (local midnight) as unix seconds, and today's local date.
@@ -287,6 +288,12 @@ pub async fn notify(title: &str, text: &str) {
     // Test instances (use cases, walkthroughs) never put anything on the screen of the person
     // whose Mac runs them (2026-12-25: made-up briefings appeared in Notification Center).
     if std::env::var_os("ZETLYN_NO_NOTIFY").is_some() {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        let (title, text) = (title.to_string(), text.to_string());
+        let _ = tokio::task::spawn_blocking(move || crate::win::notify(&title, &text)).await;
         return;
     }
     // Linux: the desktop's notifications (notify-send), where there is one.

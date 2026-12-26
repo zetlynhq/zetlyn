@@ -13,9 +13,11 @@
 use std::{
     fs,
     io::Write,
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
 };
+
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 
 use ed25519_dalek::SigningKey;
 use kernable_core::{proto::Permission, signing};
@@ -55,13 +57,12 @@ pub fn key_id(key: &SigningKey) -> String {
 }
 
 fn write_secret(path: &Path, key: &SigningKey) -> Result<(), String> {
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut f = fs::OpenOptions::new();
+    f.write(true).create(true).truncate(true);
+    // Readable by you only; on Windows the user folder's permissions do that (kernable likewise).
+    #[cfg(unix)]
+    f.mode(0o600);
+    let mut f = f.open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     f.write_all(format!("{}\n", hex::encode(key.to_bytes())).as_bytes()).map_err(|e| e.to_string())
 }
 

@@ -671,9 +671,13 @@ pub fn stop_all() {
 
 fn kill_group(pid: u32) {
     // SAFETY: sends SIGTERM to the process group the app leads.
+    #[cfg(unix)]
     unsafe {
         libc::kill(-(pid as i32), libc::SIGTERM);
     }
+    // Windows: Ctrl+Break to the group the app leads (it shares Zetlyn's console).
+    #[cfg(windows)]
+    crate::win::ctrl_break(pid);
 }
 
 /// Runs the app and starts it again after a crash, with a growing pause (5 s to 60 s).
@@ -721,7 +725,13 @@ pub fn supervise(kind: &str, manifest: &Manifest, sha: &str) {
         loop {
             let log = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("block.log"));
             let Ok(log) = log else { return };
-            let child = tokio::process::Command::new(&start[0])
+            let mut command = tokio::process::Command::new(&start[0]);
+            // Its own process group: stopping it reaches what it starts (uv starts python).
+            #[cfg(unix)]
+            command.process_group(0);
+            #[cfg(windows)]
+            command.creation_flags(crate::win::CREATE_NEW_PROCESS_GROUP);
+            let child = command
                 .args(&start[1..])
                 .current_dir(&dir)
                 .env("KERNABLE_URL", &url)
@@ -731,8 +741,6 @@ pub fn supervise(kind: &str, manifest: &Manifest, sha: &str) {
                 .stdin(Stdio::null())
                 .stdout(log.try_clone().map(Stdio::from).unwrap_or(Stdio::null()))
                 .stderr(Stdio::from(log))
-                // Its own process group: stopping it reaches what it starts (uv starts python).
-                .process_group(0)
                 .kill_on_drop(true)
                 .spawn();
             let mut child = match child {

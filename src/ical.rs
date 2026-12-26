@@ -77,7 +77,12 @@ pub(crate) fn local(naive: i64) -> i64 {
     {
         naive - 3600
     }
-    #[cfg(not(test))]
+    #[cfg(all(not(test), windows))]
+    {
+        let wall = jiff::Timestamp::from_second(naive).map(|t| t.to_zoned(jiff::tz::TimeZone::UTC).datetime());
+        wall.ok().and_then(|dt| jiff::tz::TimeZone::system().to_ambiguous_zoned(dt).compatible().ok()).map_or(naive, |z| z.timestamp().as_second())
+    }
+    #[cfg(all(not(test), unix))]
     {
         let mut t: libc::time_t = naive as libc::time_t;
         let mut tm: libc::tm = unsafe { std::mem::zeroed() };

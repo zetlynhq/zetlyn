@@ -361,7 +361,8 @@ pub async fn run(p: &ProgramAdded, values: &BTreeMap<String, String>, minutes: u
     let started = std::time::Instant::now();
     let mut cmd = tokio::process::Command::new(&command[0]);
     cmd.args(&command[1..]).current_dir(&p.folder).env_clear().stdin(std::process::Stdio::null()).kill_on_drop(true);
-    for k in ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "USER"] {
+    // Windows programs need a few more to start at all (SystemRoot for its libraries, the user's folders).
+    for k in ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "USER", "SystemRoot", "SystemDrive", "windir", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "PATHEXT", "COMSPEC"] {
         if let Ok(v) = std::env::var(k) {
             cmd.env(k, v);
         }

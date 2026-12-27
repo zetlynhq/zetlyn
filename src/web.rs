@@ -180,6 +180,10 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/setup/check/search", post(check_search))
         .route("/api/setup/check/ocr", post(check_ocr))
         .route("/api/bills/try", post(bills_try).layer(DefaultBodyLimit::max(BILL_MAX)))
+        .route("/api/archive", get(archive_status))
+        .route("/api/archive/start", post(archive_start))
+        .route("/api/archive/pause", post(archive_pause))
+        .route("/api/archive/documents", post(archive_add).layer(DefaultBodyLimit::max(DOC_MAX)))
         .route("/api/model/use", post(model_use))
         .route("/api/search/model", get(search_model))
         .route("/api/normalize", get(normalize_status).post(normalize_set))
@@ -1658,6 +1662,35 @@ const BILL_MAX: usize = 25 << 20;
 
 /// Start → My bills: one bill you choose (a PDF or a photo), read out the way the invoice flow
 /// reads it, and checked against its own text. Nothing is kept: no document, no record.
+/// The archive: how far the reading is, what it found (counts).
+async fn archive_status() -> ApiResult {
+    Ok(Json(crate::archive::status()))
+}
+
+/// Reads the history of the mail connections and the documents you added, once; only when asked.
+async fn archive_start(State(z): State<Zetlyn>) -> ApiResult {
+    crate::archive::start(z);
+    Ok(Json(crate::archive::status()))
+}
+
+async fn archive_pause() -> ApiResult {
+    crate::archive::pause();
+    Ok(Json(crate::archive::status()))
+}
+
+/// The largest document taken (a scanned contract of many pages).
+const DOC_MAX: usize = 50 * 1024 * 1024;
+
+/// A document you add: the file as the body, its name in `X-Name` (URL-encoded).
+async fn archive_add(State(z): State<Zetlyn>, headers: axum::http::HeaderMap, body: axum::body::Bytes) -> ApiResult {
+    if body.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "choose a PDF or a picture".into()));
+    }
+    let name = headers.get("x-name").and_then(|v| v.to_str().ok()).map(crate::mail::percent_decode).unwrap_or_else(|| "document.pdf".into());
+    let new = crate::archive::add_document(&z, &name, body.to_vec()).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true, "new": new, "name": name })))
+}
+
 async fn bills_try(State(z): State<Zetlyn>, headers: axum::http::HeaderMap, body: axum::body::Bytes) -> ApiResult {
     if body.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "choose a PDF or a photo of a bill".into()));

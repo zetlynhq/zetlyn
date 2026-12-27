@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Reading the archive end to end, made-up data only: a throwaway Zetlyn (port 7400) with the
+built-in model, a fake Gmail with 6 mails, 4 made-up documents added through the page's way;
+everything read once; what was found, nothing read twice, nothing changed at Google.
+
+Needs `cargo build --release` and the built-in model (Qwen3 8B; linked from Ollama if it has it),
+so it runs on this computer, not in CI:   python3 tests/archive-e2e.py"""
+import json, os, shutil, sys, tempfile, time, urllib.parse, urllib.request
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiments", "usecases"))
+from harness import Zetlyn, call, mail, pdf
+
+HERE = tempfile.mkdtemp(prefix="zetlyn-archive-e2e-")
+DOCS = os.path.join(HERE, "docs")
+os.makedirs(DOCS)
+for name, lines in {
+    "policy-2025.pdf": ["Brightline Insurance AG", "Home contents insurance - policy no. HC-88213 (made up)", "Policyholder: Anna Berg, 14 Elm Street", "Insurance period: 01.03.2025 - 01.03.2026",
+                        "The contract renews automatically for one year", "unless cancelled three months before the end of the period.", "Annual premium: 312,00 EUR, due on 01.03. each year."],
+    "mobile-dec.pdf": ["Brightline Mobile", "Invoice 7710 (made up)", "Invoice date: 21.12.2026", "Mobile plan, December 2026, monthly", "Amount due: 39,99 EUR", "Due on 10.01.2027"],
+    "club-news.pdf": ["Riverside Rowing Club - Winter newsletter (made up)", "Our winter training starts in January.", "Photos from the summer regatta are online.", "Happy holidays to all members!"],
+    "letter-landlord.pdf": ["Parkhill Properties (made up)", "Dear Ms Berg,", "please confirm by 15.01.2027 whether we may", "enter your flat on 20.01.2027 to read the heating meters.", "Kind regards, the property management"],
+}.items():
+    open(os.path.join(DOCS, name), "wb").write(pdf(lines))
+checks = []
+def check(name, ok, detail=""):
+    checks.append(bool(ok)); print(("ok  " if ok else "FAIL"), name, "" if ok else detail, flush=True)
+
+z = Zetlyn(os.path.join(HERE, "run"))
+t = int(time.time())
+z.g.mails = [
+    {"id": "a1", "labels": ["INBOX"], "date": t - 90 * 86400, "raw": mail(1, "billing@brightline-mobile.example", "Your invoice 7710", "Please find your December invoice attached.", t - 90 * 86400, "Brightline Mobile",
+        pdf=("invoice-7710.pdf", pdf(["Brightline Mobile", "Invoice 7710", "Mobile plan, December, monthly", "Amount due: 39,99 EUR", "Due on 10.01.2027"])))},
+    {"id": "a2", "labels": ["INBOX"], "date": t - 400 * 86400, "raw": mail(2, "service@brightline-insurance.example", "Your home insurance renews", "Dear customer,\nyour home contents insurance HC-88213 renews on 01.03.2027 for one more year.\nThe annual premium is 312,00 EUR. You can cancel up to three months before the renewal date.\nBrightline Insurance", t - 400 * 86400, "Brightline Insurance")},
+    {"id": "a3", "labels": ["INBOX"], "date": t - 10 * 86400, "raw": mail(3, "lena.park@parkdesign.example", "Quote for the office renovation?", "Hi,\ncould you send me a quote for renovating our office by next week?\nThanks, Lena", t - 10 * 86400, "Lena Park")},
+    {"id": "a4", "labels": ["INBOX"], "date": t - 5 * 86400, "raw": mail(4, "no-reply@news.hardware.example", "This week's deals", "20% off tools. Unsubscribe: click here.", t - 5 * 86400, "Hardware Store", headers="List-Unsubscribe: <mailto:unsub@hardware.example>\r\n")},
+    {"id": "a5", "labels": ["INBOX"], "date": t - 3 * 86400, "raw": mail(5, "tom@friends.example", "Photos", "Hey, great evening yesterday! Talk soon, Tom", t - 3 * 86400, "Tom")},
+    {"id": "a6", "labels": ["INBOX"], "date": t - 60 * 86400, "raw": mail(6, "hello@fithub.example", "Your membership", "Your FitHub membership runs until 07.02.2027 and renews automatically for 12 months unless you cancel with one month's notice. Monthly fee: 34,90 EUR.", t - 60 * 86400, "FitHub")},
+]
+z.connect_gmail("Gmail")
+try:
+
+    # Documents, as the page sends them: the file as the body, its name in X-Name.
+    def add(path, name):
+        r = urllib.request.Request(f"http://127.0.0.1:7400/api/archive/documents", data=open(path, "rb").read(), method="POST", headers={"X-Zetlyn": "1", "X-Name": urllib.parse.quote(name), "Content-Type": "application/octet-stream"})
+        return json.loads(urllib.request.urlopen(r, timeout=60).read())
+    import urllib.parse
+    added = [add(os.path.join(DOCS, f), f) for f in sorted(os.listdir(DOCS))]
+    check("4 documents added", all(a.get("new") for a in added), added)
+    again = add(os.path.join(DOCS, "policy-2025.pdf"), "policy copy.pdf")
+    check("the same document twice is kept once", again.get("new") is False, again)
+    try:
+        r = urllib.request.Request("http://127.0.0.1:7400/api/archive/documents", data=b"hello", method="POST", headers={"X-Zetlyn": "1", "X-Name": "notes.docx"})
+        urllib.request.urlopen(r, timeout=30); refused = False
+    except urllib.error.HTTPError as e:
+        refused = e.code == 400
+    check("a Word file is refused with a reason", refused)
+    check("nothing read before you ask", call("GET", "/api/archive")["findings"] == 0)
+
+    call("POST", "/api/archive/start")
+    for _ in range(300):
+        s = call("GET", "/api/archive")
+        if not s["status"]["running"]: break
+        time.sleep(2)
+    s = call("GET", "/api/archive")
+    print("status:", json.dumps(s["status"]), "· counts:", {k: s[k] for k in ("findings", "obligations", "bills", "requests", "documents", "errors")}, flush=True)
+    check("all 6 mails and 4 documents read", s["findings"] == 10 and s["errors"] == 0, s)
+    f = [json.loads(l) for l in open(os.path.join(HERE, "run", "z", "data", "archive", "findings.jsonl"))]
+    by = {x["title"]: x for x in f}
+    sig = lambda t: by.get(t, {}).get("signal")
+    check("the mobile invoice is a bill with its amount", sig("Your invoice 7710") == "bill" and by["Your invoice 7710"].get("amount") == 39.99, by.get("Your invoice 7710"))
+    check("the insurance renewal is an obligation with its date", sig("Your home insurance renews") == "obligation" and by["Your home insurance renews"].get("end_or_renewal_date") == "2027-03-01", by.get("Your home insurance renews"))
+    check("Lena's quote request is a request", sig("Quote for the office renovation?") == "request", by.get("Quote for the office renovation?"))
+    check("the newsletter and Tom's mail are nothing", sig("This week's deals") == "none" and sig("Photos") == "none", (by.get("This week's deals"), by.get("Photos")))
+    check("the gym is an obligation to watch, ending 7 Feb, a month's notice", sig("Your membership") == "obligation" and by["Your membership"].get("end_or_renewal_date") == "2027-02-07" and by["Your membership"].get("handover") == "watch", by.get("Your membership"))
+    check("no kind of obligation on a bill or a request", all(not x.get("obligation_kind") for x in f if x.get("signal") != "obligation"), [x["title"] for x in f if x.get("signal") != "obligation" and x.get("obligation_kind")])
+    check("the PDF invoice reads 39.99, decimal comma", by.get("mobile-dec.pdf", {}).get("amount") == 39.99, by.get("mobile-dec.pdf"))
+    check("the policy document is an obligation (insurance)", sig("policy-2025.pdf") == "obligation" and by["policy-2025.pdf"].get("obligation_kind") == "insurance", by.get("policy-2025.pdf"))
+    check("the landlord's letter is a request with its deadline", sig("letter-landlord.pdf") == "request" and by["letter-landlord.pdf"].get("due_date") == "2027-01-15", by.get("letter-landlord.pdf"))
+    check("the club newsletter is nothing", sig("club-news.pdf") == "none", by.get("club-news.pdf"))
+    check("the findings file is yours only", oct(os.stat(os.path.join(HERE, "run", "z", "data", "archive", "findings.jsonl")).st_mode & 0o777) == "0o600")
+
+    call("POST", "/api/archive/start")
+    for _ in range(60):
+        if not call("GET", "/api/archive")["status"]["running"]: break
+        time.sleep(1)
+    check("a second run reads nothing twice", call("GET", "/api/archive")["findings"] == 10)
+    writes = [r for r in z.g.requests if r[0] in ("POST", "PUT", "DELETE", "PATCH") and "/token" not in r[1]]
+    check("nothing was changed at Google", not writes, writes)
+
+finally:
+    z.stop()
+    shutil.rmtree(HERE, ignore_errors=True)
+print(f"{sum(checks)}/{len(checks)} passed")
+sys.exit(0 if all(checks) else 1)

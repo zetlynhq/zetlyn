@@ -48,6 +48,7 @@ mod pdftext;
 mod scan;
 mod portrait;
 mod a2a;
+mod archive;
 mod access;
 mod attention;
 mod problems;
@@ -92,6 +93,11 @@ async fn run() -> ExitCode {
         ["mail", "accounts"] => mail::print_accounts().await,
         ["pdf-text", file] => pdf_text(file),
         ["scan-mail", folder] => scan::run(folder, 500).await,
+        ["scan-docs", folder, out] => scan::run_docs(folder, out, usize::MAX).await,
+        ["scan-docs", folder, out, n] => match n.parse() {
+            Ok(n) => scan::run_docs(folder, out, n).await,
+            Err(_) => Err(format!("not a count: {n}").into()),
+        },
         ["scan-mail", folder, n] => match n.parse() {
             Ok(n) => scan::run(folder, n).await,
             Err(_) => Err(format!("not a count: {n}").into()),
@@ -130,6 +136,9 @@ const USAGE: &str = "usage:
                          an experiment: the local model reads COUNT random mails of the Mail
                          app (500) into fixed fields, written to FOLDER/results.jsonl; reads
                          the Mail app only
+  zetlyn scan-docs FOLDER OUT [COUNT]
+                         the same for the PDFs and pictures in FOLDER (text recognition for
+                         scans if its models are downloaded); reads FOLDER only
   zetlyn relay [PORT] [FOLDER]
                          run the relay for public agents (what zetlyn.com runs): profiles,
                          a directory, requests and answers kept sealed; no model, no key of
@@ -156,6 +165,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     search::open(&ws.data_dir(), &ws.models_dir())?;
     normalize::set_log(&ws.data_dir());
     situation::set_dir(&ws.data_dir());
+    archive::set_dir(&ws.data_dir());
     let started = domain::first_start(&zetlyn).await?;
     access::load(&zetlyn, started).await?;
     if let Err(e) = blockapps::start_all(&zetlyn, started).await {

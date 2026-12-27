@@ -1,13 +1,11 @@
 # Zetlyn on Windows (2026-12-26): builds it for x64 Windows, runs the unit tests, packages it as a
 # release would (zetlyn.exe, zetlynw.exe, kernable.exe) and installs that package with install.ps1
 # for the end-to-end check (tests/windows-e2e.ps1). There is no Windows PC to test on, so this is
-# where Windows is tested. Runs on pushes to the windows branch, by hand, and from the release
-# workflow, which publishes the package it keeps (pkg-windows).
+# where Windows is tested. Runs from ci.yml (every push to main, every pull request), by hand, and
+# from the release workflow, which publishes the package it keeps (pkg-windows).
 name: windows
 
 on:
-  push:
-    branches: [windows]
   workflow_dispatch:
   workflow_call:
 

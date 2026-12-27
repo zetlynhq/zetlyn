@@ -1,0 +1,70 @@
+# Mandates and blocks
+
+A task you hand Zetlyn is a **mandate**. It runs as a **flow**: a start, then blocks, run as one
+kernable process. You set it up by telling Zetlyn in words; the flow editor shows it and lets you
+change it.
+
+## Starts
+
+- **New mail:** new received mail (with PDFs, or all mail) from the mail connections the mandate
+  names. Without names, it uses every mail connection of the mandate's area.
+- **Schedule:** on a rhythm or at a time of day, optionally on weekdays only. With **For each**, it
+  runs once per value, for example once per person.
+- **Folder:** each new file in a folder on this computer, subfolders too (PDFs, scans, photos,
+  text), and optionally the files already there. It reads only: nothing is changed, moved or
+  deleted.
+
+## The built-in blocks
+
+There are 11 general steps, each set by its settings:
+
+| Block | What it does |
+|---|---|
+| Fetch from the web | Reads a feed, or a web page's readable text (no login, no cookies). A page goes on only when its text changed |
+| Attachments | Keeps a mail's PDFs; each goes on alone |
+| Run a program | Runs a program you approved (Settings → Tools). Files it writes can go with the result. Never anything that sends |
+| MCP tool | Calls a tool of an MCP server you approved |
+| Check files are recent | Flags files older than their days under Needs you |
+| Model sorts | The local model gives a label (and drops the ones you name), or judges a question |
+| Model reads out | The model copies named fields out of the text. Every value is checked against the text |
+| Model writes | A summary, or a reply draft that stays in Zetlyn |
+| Filter | Tests a field: is new, changed, or a limit like "under 500" compared as a number |
+| Ask you | Waits for your answer under Needs you |
+| Keep | Keeps the document or result; can propose an open thing with its date to Your world |
+
+Text is read when a block needs it: mail text, PDF text, and scans or photos through text
+recognition.
+
+**Example**, the invoice template: New mail → Ask you → Attachments → Model sorts → Model reads
+out (invoice fields) → Keep.
+
+## Block apps
+
+Block apps do what the built-in blocks cannot. They come as **packages**, folders with three
+parts:
+
+- `block.json`: what the block does, what it reaches, and its `start` and `test` commands.
+- `bin/`: the finished program.
+- `source/`: its source, for you to read.
+
+Zetlyn never compiles a block on its own. To turn a block's Rust project into a package:
+
+```sh
+zetlyn block pack examples/blocks/sample_news sample_news-package
+```
+
+This needs [Rust](https://rustup.rs) on the computer where you pack, not where the block runs.
+
+- **Install:** ⚙ Space settings → Building blocks → "Install a block app from a folder". Run its
+  tests there, then approve it.
+- **Build new blocks:** with Claude Code installed and logged in, the same page builds new blocks
+  from a description, and Zetlyn packs Claude Code's project itself.
+- **Python blocks:** a package of scripts with `"language": "python"` and a `start` like
+  `["uv", "run", "block.py"]`.
+
+## Where you see it
+
+- **Today:** what needs you (at most three, grouped), today's appointments, Taken care of, Ahead,
+  the next briefing, and whether Zetlyn has everything in view. Modes: normal, focused, away.
+- **Mandates**, **Your world** (people, promises, contracts, what you wait for) and **Activity**
+  (what Zetlyn did, what you decided, what passed between agents).

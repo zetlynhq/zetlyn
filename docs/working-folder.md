@@ -1,0 +1,27 @@
+# The working folder
+
+Zetlyn works in the folder it is started in. The install command uses `~/zetlyn`
+(`%USERPROFILE%\zetlyn` on Windows).
+
+| Path | What it holds |
+|---|---|
+| `data/` | The data: the kernel's event log (`events.db`), vault (`vault.db`), snapshots (`snapshots.db`), the data store with all documents (`files/`) and the kernel's log (`kernel.log`); Zetlyn's search index (`search.db`, which it rebuilds by itself) |
+| `blocks/` | Installed block apps, their shared Rust build folder, and blocks built with Claude Code |
+| `models/` | Models downloaded on request (search by meaning; text recognition in `models/ocr/`) |
+| `.keys/` | The keys |
+
+The `-wal`, `-shm` and `.lock` files in `data/` belong to SQLite and kernable.
+
+## The one key that matters
+
+**`.keys/instance.key`** is the one key that matters. Zetlyn derives every other key from it:
+
+- the root key that signs grants stays in memory;
+- `root.pub`, `app.key`/`app.grant` and `blocks/…` are written again at every start.
+
+**Back up `data/` and this one file. Never replace the key.**
+
+## Where Zetlyn starts
+
+Zetlyn starts only in an empty folder or in an existing working folder (one that has
+`.keys/instance.key`). Anywhere else it refuses, so it never spreads files into a folder.

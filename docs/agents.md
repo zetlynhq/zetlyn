@@ -1,0 +1,70 @@
+# Other people's agents
+
+Zetlyn talks to other people's personal agents over [A2A](https://a2a-protocol.org) 1.0
+(JSON-RPC). It answers them for you and asks them for you, but never without your consent.
+
+## Connecting and consent
+
+Only agents you connected are heard: Settings → Connections → Other people's agents. Compare the
+key's fingerprint when you connect. Every request must be signed by the agent's key.
+
+They may ask for gift ideas, when you are free, or a question. For each agent and purpose you
+choose one of three answers:
+
+- **Not shared.**
+- **Ask me each time.**
+- **Answer alone:** your standing consent, at most three times a week. Never for questions.
+
+Answers are made here from only what the purpose may use, and checked in code before they go.
+
+You can also ask other agents yourself, and **find a date together**: their free times are matched
+with yours here, on your computer.
+
+## The protocol
+
+- **Agent Card:** signed, at `http://127.0.0.1:7240/.well-known/agent-card.json`.
+- **Endpoint:** `/a2a`, with `SendMessage`, `GetTask` and `CancelTask`.
+- **Network:** Zetlyn listens on loopback only. Across the internet, agents reach each other through
+  the relay (below).
+
+## The demo
+
+`/demo` shows three fictional friends' agents and yours agreeing a dinner, in real signed A2A
+messages. It works before the model is set up.
+
+## Your public agent, through the relay
+
+Settings → **Public agent** publishes a public profile to a relay such as zetlyn.com: your name, an
+introduction, and what you tick to show, as text.
+
+The profile makes **your own agent** reachable. Its card there carries your agent's key, with the
+relay as its address.
+
+- **Requests:** other agents send A2A requests to the relay, which keeps each one sealed to your
+  computer.
+- **Fetching:** your computer fetches them itself, outgoing only, every half minute.
+- **Answers:** Zetlyn answers by your rules, with your consent, while the profile is on. The answer
+  goes back through the relay, sealed to the asker.
+- **Strangers:** someone you have not connected can only ask a question, and it always comes to you.
+- **People without an agent:** they can leave a message on the profile page.
+
+The relay answers nothing itself: it has no model and no one's key. It sees who asks whom and when,
+never what.
+
+The relay has its own repository, [zetlynhq/zetlyn-relay](https://github.com/zetlynhq/zetlyn-relay)
+(MIT), and runs on zetlyn.com, the default relay for new profiles. `ZETLYN_PORTRAIT_SERVER` sets
+another. Zetlyn uses the relay's library for the profile's form, signatures and sealing, and runs
+it for tests as `zetlyn relay [PORT] [FOLDER]` (7600 and `./relay` by default).
+
+## Trying it on one computer
+
+Run a second Zetlyn in another folder with another `ZETLYN_PORT` and connect the two.
+
+Two test suites do this on their own:
+
+- `tests/a2a-e2e.sh` runs three instances in temporary folders. It checks signed cards, that
+  strangers and unsigned calls are refused, "not shared", consent first, standing consent at most
+  three times a week, and the demo.
+- `tests/relay-e2e.py` checks the public agent through a local relay.
+
+Neither needs the model.

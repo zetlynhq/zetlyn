@@ -202,7 +202,9 @@ async fn read(token: &str, connection: &str, cal: &GoogleCalendar, from: i64, to
             Synced { token: next, whole_at: now, events }
         }
     };
-    let out = synced.events.values().filter(|e| e.end > from && e.start < to).cloned().collect();
+    // In time order, as Google gives them (the log lists what changed in this order).
+    let mut out: Vec<Event> = synced.events.values().filter(|e| e.end > from && e.start < to).cloned().collect();
+    out.sort_by(|a, b| (a.start, &a.uid).cmp(&(b.start, &b.uid)));
     syncs().lock().unwrap().insert(key, synced);
     Ok(out)
 }

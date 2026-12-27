@@ -2115,6 +2115,9 @@ async fn flow_set(State(z): State<Zetlyn>, Path(id): Path<String>, Json(f): Json
         if seg.blocks.is_empty() {
             return Err((StatusCode::BAD_REQUEST, format!("the part {} has no block", seg.id)));
         }
+        if ![0, 3, 12].contains(&seg.look_back_months) || (seg.look_back_months > 0 && (seg.input != "mail" || seg.all_mail)) {
+            return Err((StatusCode::BAD_REQUEST, "mail from before: none, 3 or 12 months, and only for mail with PDFs".into()));
+        }
         if seg.input == "folder" && !seg.folder.as_deref().is_some_and(|f| std::path::Path::new(f).is_absolute() && std::path::Path::new(f).is_dir()) {
             return Err((StatusCode::BAD_REQUEST, "the folder must be a full path to a folder on this computer".into()));
         }

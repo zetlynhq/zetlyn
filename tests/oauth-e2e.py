@@ -146,8 +146,8 @@ try:
          "start": {"dateTime": stamp(day + 12 * 3600)}, "end": {"dateTime": stamp(day + 13 * 3600)}},
         {"id": "cancelled", "summary": "Cancelled one", "status": "cancelled", "start": {"dateTime": stamp(day + 10 * 3600)}, "end": {"dateTime": stamp(day + 11 * 3600)}},
     ]
-    conn = {"kind": "calendar", "type": "google-calendar", "name": ACCOUNT, "area": "default", "on": True, "every_minutes": 0, "look_back_months": 0,
-            "mailboxes": "", "accounts": [], "calendars": [{"id": "tester@example.com", "title": "Tester"}]}
+    conn = {"kind": "calendar", "type": "google-calendar", "name": ACCOUNT, "area": "default", "on": True, "every_minutes": 0,
+            "accounts": [], "calendars": [{"id": "tester@example.com", "title": "Tester"}]}
     check("without signing in, no Google connection", call("POST", "/api/connections/new", conn).get("error") == 400)
     made = call("POST", "/api/connections/new", {**conn, "sign_in": sid})
     cid = made.get("id", "")
@@ -273,7 +273,7 @@ try:
         {"id": "g3", "labels": ["SENT"], "date": t - 900, "raw": a_mail(3, ACCOUNT, "Made-up sent one", False, t - 900)},
         {"id": "g4", "labels": ["SPAM"], "date": t - 600, "raw": a_mail(4, "spam@example.net", "Made-up spam", True, t - 600)},
     ]
-    gm = {"kind": "mail", "type": "gmail", "name": ACCOUNT, "area": "default", "on": True, "every_minutes": 1, "look_back_months": 3, "mailboxes": "all", "accounts": [], "calendars": []}
+    gm = {"kind": "mail", "type": "gmail", "name": ACCOUNT, "area": "default", "on": True, "every_minutes": 1, "accounts": [], "calendars": []}
     wrong = call("POST", "/api/connections/new", {**gm, "sign_in": sign_in()})
     check("a sign-in for calendars cannot become a Gmail connection", wrong.get("error") == 400 and "not your mail" in wrong.get("text", ""), wrong)
     check("without signing in, no Gmail connection", call("POST", "/api/connections/new", gm).get("error") == 400)

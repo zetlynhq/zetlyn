@@ -1263,7 +1263,7 @@ fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[cr
                 let folder_seg = |blocks: Vec<flows::BlockDraft>| flows::SegmentDraft {
                     folder: s("folder"),
                     existing: c["existing"].as_bool().unwrap_or(false),
-                    connections: vec![],
+                    connections: vec![], look_back_months: 0, inbox_only: false,
                     all_mail: false,
                     at: None,
                     weekdays_only: false,
@@ -1278,7 +1278,7 @@ fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[cr
                         rec.push(spec("filter", json!({ "field": "fields.debit", "test": "more than", "value": n.to_string() })));
                     }
                     rec.push(spec("keep", json!({})));
-                    let part = flows::SegmentDraft { folder: None, existing: false, connections: vec![], all_mail: false, at: None, weekdays_only: false, input: "record".into(), every_minutes: None, blocks: rec };
+                    let part = flows::SegmentDraft { folder: None, existing: false, connections: vec![], look_back_months: 0, inbox_only: false, all_mail: false, at: None, weekdays_only: false, input: "record".into(), every_minutes: None, blocks: rec };
                     flows::FlowDraft { segments: vec![folder_seg(vec![spec("bookings", json!({}))]), part] }
                 } else {
                     blocks.push(spec("keep", json!({})));
@@ -1294,14 +1294,14 @@ fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[cr
                     blocks.push(spec("model_sort", json!({ "question": q })));
                 }
                 blocks.push(spec("keep", json!({})));
-                flows::FlowDraft { segments: vec![flows::SegmentDraft { folder: None, existing: false, connections: vec![], all_mail: true, at: None, weekdays_only: false, input: "mail".into(), every_minutes: None, blocks }] }
+                flows::FlowDraft { segments: vec![flows::SegmentDraft { folder: None, existing: false, connections: vec![], look_back_months: 0, inbox_only: false, all_mail: true, at: None, weekdays_only: false, input: "mail".into(), every_minutes: None, blocks }] }
             } else if s("source").as_deref() == Some("mail") {
                 match &question {
                     // Without a question: documents from mail, invoices read and checked.
                     None => flows::draft(&flows::invoice_flow()),
                     Some(q) => flows::FlowDraft {
                         segments: vec![
-                            flows::SegmentDraft { folder: None, existing: false, connections: vec![],
+                            flows::SegmentDraft { folder: None, existing: false, connections: vec![], look_back_months: 0, inbox_only: false,
                                 all_mail: false,
                                 at: None,
                                 weekdays_only: false,
@@ -1309,7 +1309,7 @@ fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[cr
                                 every_minutes: None,
                                 blocks: vec![spec("ask_you", json!({ "question": "Take the PDFs of this mail?", "remember": "sender" })), spec("attachments", json!({}))],
                             },
-                            flows::SegmentDraft { folder: None, existing: false, connections: vec![],
+                            flows::SegmentDraft { folder: None, existing: false, connections: vec![], look_back_months: 0, inbox_only: false,
                                 all_mail: false,
                                 at: None,
                                 weekdays_only: false,
@@ -1349,7 +1349,7 @@ fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[cr
                     }
                 }
                 blocks.push(spec("keep", json!({ "title": title })));
-                let start = |blocks: Vec<flows::BlockDraft>| flows::SegmentDraft { folder: None, existing: false, connections: vec![],
+                let start = |blocks: Vec<flows::BlockDraft>| flows::SegmentDraft { folder: None, existing: false, connections: vec![], look_back_months: 0, inbox_only: false,
                     all_mail: false,
                     at: s("at"),
                     weekdays_only: c["weekdays_only"].as_bool().unwrap_or(false),
@@ -1360,7 +1360,7 @@ fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[cr
                 match &each {
                     None => flows::FlowDraft { segments: vec![start(blocks)] },
                     Some((name, values)) => {
-                        let part = |input: &str, blocks: Vec<flows::BlockDraft>| flows::SegmentDraft { folder: None, existing: false, connections: vec![], all_mail: false, at: None, weekdays_only: false, input: input.into(), every_minutes: None, blocks };
+                        let part = |input: &str, blocks: Vec<flows::BlockDraft>| flows::SegmentDraft { folder: None, existing: false, connections: vec![], look_back_months: 0, inbox_only: false, all_mail: false, at: None, weekdays_only: false, input: input.into(), every_minutes: None, blocks };
                         let mut segments = vec![start(vec![spec("for_each", json!({ "name": name, "values": values.join(", ") }))]), part("each", blocks)];
                         let after: Vec<String> = c["after_all"].as_array().map(|a| a.iter().filter_map(|p| p.as_str()).filter(|p| *p != "none").map(String::from).collect()).unwrap_or_default();
                         if !after.is_empty() {
@@ -1406,8 +1406,8 @@ fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[cr
                 record.push(spec("keep", json!({})));
                 flows::FlowDraft {
                     segments: vec![
-                        flows::SegmentDraft { folder: None, existing: false, connections: vec![], all_mail: false, at: None, weekdays_only: false, input: "tick".into(), every_minutes: c["every_minutes"].as_u64().map(|m| m as u32).or(Some(360)), blocks: vec![spec(&fetch, fetch_settings)] },
-                        flows::SegmentDraft { folder: None, existing: false, connections: vec![], all_mail: false, at: None, weekdays_only: false, input: "record".into(), every_minutes: None, blocks: record },
+                        flows::SegmentDraft { folder: None, existing: false, connections: vec![], look_back_months: 0, inbox_only: false, all_mail: false, at: None, weekdays_only: false, input: "tick".into(), every_minutes: c["every_minutes"].as_u64().map(|m| m as u32).or(Some(360)), blocks: vec![spec(&fetch, fetch_settings)] },
+                        flows::SegmentDraft { folder: None, existing: false, connections: vec![], look_back_months: 0, inbox_only: false, all_mail: false, at: None, weekdays_only: false, input: "record".into(), every_minutes: None, blocks: record },
                     ],
                 }
             }
@@ -1483,7 +1483,7 @@ fn assemble(c: &Value, current: Option<&flows::Flow>, goal: &str, programs: &[cr
                             }
                             let old = std::mem::take(&mut d.segments[0].blocks);
                             d.segments[0].blocks = vec![spec("for_each", json!({ "name": name, "values": values.join(", ") }))];
-                            d.segments.push(flows::SegmentDraft { folder: None, existing: false, connections: vec![], all_mail: false, at: None, weekdays_only: false, input: "each".into(), every_minutes: None, blocks: old });
+                            d.segments.push(flows::SegmentDraft { folder: None, existing: false, connections: vec![], look_back_months: 0, inbox_only: false, all_mail: false, at: None, weekdays_only: false, input: "each".into(), every_minutes: None, blocks: old });
                         }
                     }
                 }
@@ -1952,7 +1952,7 @@ mod tests {
         assert_eq!(feed.segments[0].blocks[0].settings["url"], "https://x.de/rss");
         // Every hour, a new question, a block removed.
         let mut flow = f.clone();
-        flow.segments[0] = flows::Segment { folder: None, existing: false, connections: vec![], since: None, all_mail: false, at: None, weekdays_only: false, id: "tick".into(), input: "tick".into(), blocks: vec![flows::BlockSpec { id: "x_1".into(), kind: "keep".into(), settings: json!({}) }], every_minutes: Some(360) };
+        flow.segments[0] = flows::Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, all_mail: false, at: None, weekdays_only: false, id: "tick".into(), input: "tick".into(), blocks: vec![flows::BlockSpec { id: "x_1".into(), kind: "keep".into(), settings: json!({}) }], every_minutes: Some(360) };
         flow.segments.truncate(1);
         assert_eq!(said_words("software development, Rust, Ausschreibung", "Nur Einträge mit den Wörtern Ausschreibung oder Rust"), "Rust, Ausschreibung");
         assert_eq!(said_words("Rust", "Sag mir, wenn eine Ausschreibung zu Rust passt"), "");

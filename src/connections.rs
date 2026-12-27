@@ -127,12 +127,8 @@ pub struct ConnectionSet {
     /// Mail: how often it looks for new mail, in minutes (`MAIL_EVERY`).
     #[serde(default)]
     pub every_minutes: u32,
-    /// Mail: how far back mail counts as new, from `connected_at`: 0, 3 or 12 months.
-    #[serde(default)]
-    pub look_back_months: u32,
-    /// Mail: `inbox` (only the inbox) or `all` (every mailbox of incoming mail).
-    #[serde(default)]
-    pub mailboxes: String,
+    // How far back and which mailboxes are the mandate's (its mail start), not the connection's
+    // (2026-12-27, founder: a connection is only the access; it takes no data by itself).
     #[serde(default)]
     pub accounts: Vec<AccountLink>,
     #[serde(default)]
@@ -250,12 +246,6 @@ pub fn validate(c: &ConnectionSet) -> Result<(), String> {
     if c.kind == "mail" {
         if !MAIL_EVERY.contains(&c.every_minutes) {
             return Err("mail is looked at every 1, 5, 15 or 60 minutes".into());
-        }
-        if ![0, 3, 12].contains(&c.look_back_months) {
-            return Err("look back 0, 3 or 12 months".into());
-        }
-        if !matches!(c.mailboxes.as_str(), "inbox" | "all") {
-            return Err("mailboxes: inbox or all".into());
         }
         if !c.calendars.is_empty() {
             return Err("a mail connection has no calendars".into());
@@ -446,12 +436,12 @@ struct RuleQuery {
 mod tests {
     #[test]
     fn a_mail_account_needs_its_server_and_nothing_else_has_one() {
-        let base = ConnectionSet { kind: "mail".into(), type_: IMAP.into(), name: "Gmail".into(), area: "default".into(), on: true, every_minutes: 5, look_back_months: 0, mailboxes: "inbox".into(), accounts: vec![], calendars: vec![], server: None, connected_at: 0, access: String::new() };
+        let base = ConnectionSet { kind: "mail".into(), type_: IMAP.into(), name: "Gmail".into(), area: "default".into(), on: true, every_minutes: 5, accounts: vec![], calendars: vec![], server: None, connected_at: 0, access: String::new() };
         assert!(validate(&base).is_err());
         let ok = ConnectionSet { server: Some(ServerLink { host: "imap.gmail.com".into(), port: 993, user: "me@gmail.com".into() }), ..base.clone() };
         assert!(validate(&ok).is_ok());
         assert!(validate(&ConnectionSet { type_: MACOS_MAIL.into(), ..ok.clone() }).is_err());
-        let ics = ConnectionSet { kind: "calendar".into(), type_: ICS.into(), every_minutes: 0, mailboxes: String::new(), ..base };
+        let ics = ConnectionSet { kind: "calendar".into(), type_: ICS.into(), every_minutes: 0, ..base };
         assert!(validate(&ics).is_ok());
         // The secret is not part of what is logged.
         assert!(!serde_json::to_string(&ok).unwrap().contains("password"));
@@ -460,7 +450,7 @@ mod tests {
     use super::*;
 
     fn mail() -> ConnectionSet {
-        ConnectionSet { kind: "mail".into(), type_: MACOS_MAIL.into(), name: "Mail".into(), area: "default".into(), on: true, every_minutes: 5, look_back_months: 3, mailboxes: "inbox".into(), accounts: vec![acc("a")], calendars: vec![], server: None, connected_at: 0, access: String::new() }
+        ConnectionSet { kind: "mail".into(), type_: MACOS_MAIL.into(), name: "Mail".into(), area: "default".into(), on: true, every_minutes: 5, accounts: vec![acc("a")], calendars: vec![], server: None, connected_at: 0, access: String::new() }
     }
 
     fn acc(id: &str) -> AccountLink {
@@ -471,7 +461,6 @@ mod tests {
     fn a_connection_is_checked_as_you_set_it() {
         assert!(validate(&mail()).is_ok());
         assert!(validate(&ConnectionSet { every_minutes: 7, ..mail() }).is_err());
-        assert!(validate(&ConnectionSet { mailboxes: "sent".into(), ..mail() }).is_err());
         assert!(validate(&ConnectionSet { name: " ".into(), ..mail() }).is_err());
         // A Mail app connection reads one account; an older one with more can still be switched off.
         assert!(validate(&ConnectionSet { accounts: vec![], ..mail() }).is_err());
@@ -480,7 +469,7 @@ mod tests {
         // Types not there yet, and no type that sends.
         assert!(validate(&ConnectionSet { type_: "imap".into(), ..mail() }).is_err());
         assert!(validate(&ConnectionSet { type_: "smtp".into(), ..mail() }).is_err());
-        let cal = ConnectionSet { kind: "calendar".into(), type_: MACOS_CALENDAR.into(), every_minutes: 0, mailboxes: String::new(), accounts: vec![], ..mail() };
+        let cal = ConnectionSet { kind: "calendar".into(), type_: MACOS_CALENDAR.into(), every_minutes: 0, accounts: vec![], ..mail() };
         assert!(validate(&cal).is_ok());
         assert!(validate(&ConnectionSet { accounts: vec![acc("x")], ..cal.clone() }).is_err());
         // Writing: only a Google account, and only read or write.

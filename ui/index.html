@@ -3809,7 +3809,8 @@ let flowSel = null;   // the block whose panel is open: {si, bi}, {source: true}
 function mailFrom(seg) {
   const chosen = seg.connections || [];
   const reads = chosen.length ? FLOWCONNS.list.filter(c => chosen.includes(c.id)) : FLOWCONNS.list.filter(c => c.area === FLOWCONNS.area);
-  return reads.length ? 'from ' + reads.map(c => c.name).join(', ') : 'no mail connection yet';
+  const extra = [seg.inbox_only ? 'only the inbox' : '', !seg.all_mail && +(seg.look_back_months || 0) ? `${seg.look_back_months} months back` : ''].filter(Boolean).join(' · ');
+  return (reads.length ? 'from ' + reads.map(c => c.name).join(', ') : 'no mail connection yet') + (extra ? ' · ' + extra : '');
 }
 /// A mail start: which mail connections it reads (none chosen: every one of the mandate's area).
 function mailStart(seg, ed) {
@@ -3819,7 +3820,20 @@ function mailStart(seg, ed) {
   const what = seg.all_mail ? 'Each new mail' : 'Each new mail with PDFs';
   if (!list.length) return `<p>${what} starts a case of the flow. There is no mail connection yet: <a href="/settings/connections" data-go="/settings/connections">add one</a>.</p>`;
   const line = c => `${esc(c.name)} <span class="k">· ${esc(areaName(c.area))} · every ${c.every_minutes} min${c.on ? '' : ' · off'}</span>`;
-  if (!ed) return `<p>${what} from these connections starts a case of the flow:</p>${reads.map(c => `<div class="prow"><a href="/settings/connections/${esc(c.id)}" data-go="/settings/connections/${esc(c.id)}">${line(c)}</a></div>`).join('') || '<p class="k">None: no mail connection in this mandate\'s area.</p>'}${chosen.length ? '' : `<p class="k">None chosen: every mail connection of the area ${esc(areaName(FLOWCONNS.area))}.</p>`}`;
+  // Which mail and how far back: the task's, not the connection's (2026-12-27, founder).
+  const months = +(seg.look_back_months || 0);
+  const since = seg.since ? new Date(seg.since * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'}) : 'it is set up';
+  const back = seg.all_mail ? `Mail from before: the last 3 days at most, so no reply is drafted to old mail.` : `Mail from before ${esc(since)}: ${months ? `the last ${months} months` : 'the last 3 days'}.`;
+  const boxes = seg.inbox_only ? 'Only what is in the inbox.' : 'Every mailbox of incoming mail.';
+  if (!ed) return `<p class="k" style="margin:0 0 8px">${back} ${boxes}</p>` + mailStartList(seg, what, reads, chosen, line);
+  const backEd = seg.all_mail ? `<p class="k">${back}</p>` : `<p><label class="k" for="mailback">Mail from before ${esc(since)}</label>${connSel('mailback', [[0, 'the last 3 days'], [3, 'the last 3 months'], [12, 'the last 12 months']], months)}</p>`;
+  const boxEd = `<p style="margin:8px 0 4px"><label class="opt" style="margin:0"><input type="checkbox" id="mailinbox" ${seg.inbox_only ? 'checked' : ''}><span>Only what is in the inbox</span></label></p>`;
+  return backEd + boxEd + mailStartEdit(seg, what, list, chosen, line);
+}
+function mailStartList(seg, what, reads, chosen, line) {
+  return `<p>${what} from these connections starts a case of the flow:</p>${reads.map(c => `<div class="prow"><a href="/settings/connections/${esc(c.id)}" data-go="/settings/connections/${esc(c.id)}">${line(c)}</a></div>`).join('') || '<p class="k">None: no mail connection in this mandate\'s area.</p>'}${chosen.length ? '' : `<p class="k">None chosen: every mail connection of the area ${esc(areaName(FLOWCONNS.area))}.</p>`}`;
+}
+function mailStartEdit(seg, what, list, chosen, line) {
   return `<p>${what} from the connections you tick starts a case of the flow. None ticked: every mail connection of the area ${esc(areaName(FLOWCONNS.area))}.</p>
     ${list.map(c => `<p style="margin:4px 0"><label class="opt" style="margin:0"><input type="checkbox" data-mailconn="${esc(c.id)}" ${chosen.includes(c.id) ? 'checked' : ''}><span>${line(c)}</span></label></p>`).join('')}`;
 }
@@ -3886,7 +3900,7 @@ function flowChanges() {
   if (kept.join() !== kept2.join()) out.push('order of blocks');
   if (a[0] && b[0] && (a[0].every_minutes || 360) !== (b[0].every_minutes || 360) && b[0].input === 'tick') out.push(`schedule: every ${minutes(b[0].every_minutes || 360)}`);
   // The rest of the start: a time of day, a folder, which mail connections.
-  const start = x => JSON.stringify([x.at || null, !!x.weekdays_only, x.folder || '', !!x.existing, !!x.all_mail, [...(x.connections || [])].sort()]);
+  const start = x => JSON.stringify([x.at || null, !!x.weekdays_only, x.folder || '', !!x.existing, !!x.all_mail, [...(x.connections || [])].sort(), +(x.look_back_months || 0), !!x.inbox_only]);
   if (a[0] && b[0] && start(a[0]) !== start(b[0])) out.push(b[0].input === 'mail' ? 'which mail it reads' : 'the start');
   if (b.length > a.length) out.push('a new part');
   return out;
@@ -3980,9 +3994,9 @@ async function flowTab(body) {
   const f = await get('/api/mandates/' + encodeURIComponent(current.mandate) + '/flow');
   const cat = Object.fromEntries(f.catalogue.map(b => [b.kind, b]));
   CATALOGUE = cat;
-  const saved = f.segments.map(s => ({id: s.id, input: s.input, every_minutes: s.every_minutes, at: s.at, weekdays_only: s.weekdays_only, all_mail: s.all_mail, folder: s.folder, existing: s.existing, since: s.since, blocks: s.blocks.map(b => ({id: b.id, type: b.type, settings: b.settings || {}}))}));
+  const saved = f.segments.map(s => ({id: s.id, input: s.input, every_minutes: s.every_minutes, at: s.at, weekdays_only: s.weekdays_only, all_mail: s.all_mail, folder: s.folder, existing: s.existing, since: s.since, look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only, blocks: s.blocks.map(b => ({id: b.id, type: b.type, settings: b.settings || {}}))}));
   const m = ((await get('/api/overview')).mandates || {})[current.mandate] || {};
-  (m.flow ? m.flow.segments : []).forEach((s, k) => { if (saved[k]) Object.assign(saved[k], {every_minutes: s.every_minutes, at: s.at, weekdays_only: !!s.weekdays_only, all_mail: !!s.all_mail, folder: s.folder, existing: !!s.existing, since: s.since, connections: s.connections || []}); });
+  (m.flow ? m.flow.segments : []).forEach((s, k) => { if (saved[k]) Object.assign(saved[k], {every_minutes: s.every_minutes, at: s.at, weekdays_only: !!s.weekdays_only, all_mail: !!s.all_mail, folder: s.folder, existing: !!s.existing, since: s.since, connections: s.connections || [], look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only}); });
   if (saved[0] && saved[0].input === 'mail') { try { FLOWCONNS = {area: m.space || 'default', list: ((await get('/api/connections')).connections || []).filter(c => c.kind === 'mail')}; } catch { FLOWCONNS = {area: m.space || 'default', list: []}; } }
   if (!flowEdit || flowEdit.mandate !== current.mandate) { flowEdit = {mandate: current.mandate, editing: false, original: clone(saved), segments: clone(saved)}; flowSel = null; }
   if (!flowEdit.editing) { flowEdit.original = clone(saved); flowEdit.segments = clone(saved); }
@@ -4106,6 +4120,8 @@ $('tabbody').addEventListener('change', e => {
   if (ev) { flowEdit.segments[+ev.dataset.every].every_minutes = Math.max(5, +ev.value || 360); flowChanged(); }
   const mc = e.target.closest('[data-mailconn]');
   if (mc) { const cur = new Set(flowEdit.segments[0].connections || []); if (mc.checked) cur.add(mc.dataset.mailconn); else cur.delete(mc.dataset.mailconn); flowEdit.segments[0].connections = [...cur]; flowChanged(); }
+  if (e.target.id === 'mailback') { flowEdit.segments[0].look_back_months = +e.target.value; flowChanged(); }
+  if (e.target.id === 'mailinbox') { flowEdit.segments[0].inbox_only = e.target.checked; flowChanged(); }
   const fo = e.target.closest('[data-folder]'), ex = e.target.closest('[data-existing]');
   if (fo) { flowEdit.segments[0].folder = fo.value.trim(); flowChanged(); }
   if (ex) { flowEdit.segments[0].existing = ex.checked; flowChanged(); }
@@ -4159,7 +4175,7 @@ $('tabbody').addEventListener('click', async e => {
     // Every setting of the start goes along (time of day, Monday to Friday, all mail, folder).
     const segments = flowEdit.segments.filter(s => s.blocks.length).map(s => ({id: s.id, input: s.input, blocks: s.blocks,
       ...(s.input === 'tick' ? {every_minutes: s.every_minutes || 360, at: s.at || null, weekdays_only: !!(s.at && s.weekdays_only)} : {}),
-      ...(s.input === 'mail' ? {all_mail: !!s.all_mail, connections: s.connections || []} : {}),
+      ...(s.input === 'mail' ? {all_mail: !!s.all_mail, connections: s.connections || [], look_back_months: s.all_mail ? 0 : +(s.look_back_months || 0), inbox_only: !!s.inbox_only, since: s.since || null} : {}),
       ...(s.input === 'folder' ? {folder: s.folder || '', existing: !!s.existing, since: s.since || null} : {})}));
     try { await post('/api/mandates/' + encodeURIComponent(current.mandate) + '/flow/set', {segments}); flowEdit = null; say('Saved: the flow runs as a new version.'); tab('flow'); }
     catch (err) { $('flowmsg').textContent = err.message; }
@@ -4450,13 +4466,13 @@ function connFact(c) {
   if (!c.on) return 'off';
   if (c.ok === false && c.problems && c.problems[0]) return /Full Disk Access|full-disk/i.test(c.problems[0].code + c.problems[0].message) ? 'cannot read: Full Disk Access is missing' : firstSentence(c.problems[0].message).replace(/^the provider/i, c.google ? 'Google' : 'the provider');
   const area = areaName(c.area);
-  if (c.type === 'imap') return `${c.server ? c.server.user : 'mail account'} · ${area} · ${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'inbox only' : 'all mailboxes'}`;
+  if (c.type === 'imap') return `${c.server ? c.server.user : 'mail account'} · ${area} · ${EVERY_LABEL(c.every_minutes)}`;
   if (c.type === 'ics') return `${c.link ? `“${c.link.title || 'calendar'}”, ${c.link.events} event${c.link.events === 1 ? '' : 's'}` : 'calendar link'} · ${area} · read every 15 minutes`;
-  if (c.type === 'gmail') return `${c.google && c.google.account || 'Google account'} · Gmail · ${area} · ${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'inbox only' : 'all mailboxes'}`;
+  if (c.type === 'gmail') return `${c.google && c.google.account || 'Google account'} · Gmail · ${area} · ${EVERY_LABEL(c.every_minutes)}`;
   if (c.kind === 'mail') {
     const acc = c.accounts.map(a => a.name);
     if (acc.length > 1) return `${acc.length} accounts in one area: keep one, add the others as their own connections`;
-    return `${acc[0] || 'no account'} · ${area} · ${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'inbox only' : 'all mailboxes'}`;
+    return `${acc[0] || 'no account'} · ${area} · ${EVERY_LABEL(c.every_minutes)}`;
   }
   if (c.type === 'google-calendar') return `${c.google && c.google.account || 'Google account'} · ${c.calendars.length} calendar${c.calendars.length === 1 ? '' : 's'} · ${area} · read every 15 minutes`;
   return `${c.calendars.length} calendar${c.calendars.length === 1 ? '' : 's'} · ${area} · when needed`;
@@ -4533,7 +4549,7 @@ document.addEventListener('click', async e => {
   if (r && !e.target.closest('button')) go('/settings/connections/' + encodeURIComponent(r.dataset.conn));
 }, true);
 /// What the server keeps of a connection.
-const connBody = c => ({kind: c.kind, type: c.type, name: c.name, area: c.area, on: !!c.on, every_minutes: c.kind === 'mail' ? c.every_minutes : 0, look_back_months: c.kind === 'mail' ? c.look_back_months : 0, mailboxes: c.kind === 'mail' ? c.mailboxes : '',
+const connBody = c => ({kind: c.kind, type: c.type, name: c.name, area: c.area, on: !!c.on, every_minutes: c.kind === 'mail' ? c.every_minutes : 0,
   accounts: c.kind === 'mail' && c.type !== 'imap' ? c.accounts : [], calendars: c.kind === 'calendar' && c.type !== 'ics' ? c.calendars : [],
   ...(c.type === 'imap' ? {server: c.server} : {}), ...(c.secret ? {secret: c.secret} : {}), ...(c.sign_in ? {sign_in: c.sign_in} : {}),
   ...((c.type === 'gmail' || c.type === 'google-calendar') && c.access === 'write' ? {access: 'write'} : {})});
@@ -4550,7 +4566,7 @@ async function connPage(id, kind, opt = {}) {
   if (id && !old) { box.innerHTML = '<p>This connection no longer exists. <a href="/settings/connections" data-go="/settings/connections">All connections</a></p>'; return; }
   kind = old ? old.kind : kind === 'calendar' ? 'calendar' : 'mail';
   const types = d.types.filter(t => t.kind === kind), avail = types.filter(t => t.available);
-  const c = old ? clone(old) : {kind, type: avail.length === 1 ? avail[0].type : '', name: '', area: 'default', on: true, every_minutes: 5, look_back_months: 0, mailboxes: 'all', accounts: [], calendars: [], server: null};
+  const c = old ? clone(old) : {kind, type: avail.length === 1 ? avail[0].type : '', name: '', area: 'default', on: true, every_minutes: 5, accounts: [], calendars: [], server: null};
   CONN = {id, old, c, kind, types, every: d.mail_every, gwrite: !!d.google_write, others: d.connections.filter(x => x.kind === kind && x.id !== id), box, done: opt.done, inline: !!opt.box,
     src: null, secret: '', tried: old && (old.type === 'imap' || old.type === 'ics') ? 'kept' : '', open: {acc: !!old && old.accounts.length > 1}, named: !!old};
   // The kind as a step of its own and, for Google, the level at the end (2026-12-25, founder): two
@@ -4609,8 +4625,6 @@ function connRead() {
   if (v('csecret')) CONN.secret = v('csecret').value.trim();
   if (v('cuser')) c.server = {host: v('chost').value.trim(), port: +v('cport').value || 993, user: v('cuser').value.trim()};
   if (v('cevery')) c.every_minutes = +v('cevery').value;
-  const b = box.querySelector('[name=cbox]:checked'); if (b) c.mailboxes = b.value;
-  if (v('clook')) c.look_back_months = +v('clook').value;
   if (v('carea') && v('carea').value !== '+') c.area = v('carea').value;
 }
 const connSel = (id, opts, val) => `<select id="${id}" style="width:auto">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -4708,19 +4722,16 @@ function connDetailBody() {
   const name = `<p style="margin-top:0"><label class="k" for="cname">Name</label><input class="field" id="cname" value="${esc(c.name)}" style="max-width:360px" placeholder="${kind === 'mail' ? 'e.g. Company mail, Private invoices' : 'e.g. Family calendars'}"></p>`;
   const on = old ? `<p><label class="opt" style="margin:0"><input type="checkbox" id="con" ${c.on ? 'checked' : ''}><span>On: it reads${kind === 'mail' ? ' new mail' : ' appointments'}</span></label></p>` : '';
   if (kind !== 'mail') return name + on + `<p class="k">${c.type === 'ics' || c.type === 'google-calendar' ? 'Read every 15 minutes while Zetlyn runs; the appointments are kept in memory only.' : 'Read when needed: for the morning briefing, and before Zetlyn answers in its area.'}</p>`;
-  const sum = `${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'only the inbox' : 'all incoming mail'} · ${c.look_back_months ? `mail from the last ${c.look_back_months} months` : 'only new mail'}`;
+  const sum = `${EVERY_LABEL(c.every_minutes)}`;
   if (!CONN.open.det) return name + on + `<p class="cw-sum"><span>${esc(sum)}</span> <button class="small quiet" type="button" id="cdet">Change</button></p>`;
-  return name + on + `<p><label class="k" for="cevery">How often it looks</label>${connSel('cevery', CONN.every.map(m => [m, EVERY_LABEL(m)]), c.every_minutes)}</p>
-    <p><label class="k">Mailboxes</label></p><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="inbox" ${c.mailboxes === 'inbox' ? 'checked' : ''}><span>Only the inbox</span></label><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="all" ${c.mailboxes !== 'inbox' ? 'checked' : ''}><span>Every mailbox of incoming mail <span class="k">(never sent, drafts, spam or trash)</span></span></label>
-    <p style="margin-top:12px"><label class="k" for="clook">Mail from before ${old ? 'it was set up (' + esc(day(old.connected_at)) + ')' : 'today'}</label>${connSel('clook', [[0, 'none: only new mail'], [3, 'the last 3 months'], [12, 'the last 12 months']], c.look_back_months)}</p>
-    <p class="k" style="margin-top:12px">For every mail connection: <a href="/start/mail" data-go="/start/mail">which mail it may read, and senders it never looks at</a>.</p>`;
+  return name + on + connMailFields() + `<p class="k" style="margin-top:12px">For every mail connection: <a href="/start/mail" data-go="/start/mail">which mail it may read, and senders it never looks at</a>.</p>`;
 }
-/// A mail connection's details: how often, which mailboxes, how far back.
+/// A mail connection's details: how often it looks. Which mail and how far back are each task's
+/// (its start), not the connection's (2026-12-27, founder: a connection is only the access).
 function connMailFields() {
-  const {c, old} = CONN;
+  const {c} = CONN;
   return `<p style="margin-top:0"><label class="k" for="cevery">How often it looks</label>${connSel('cevery', CONN.every.map(m => [m, EVERY_LABEL(m)]), c.every_minutes)}</p>
-    <p><label class="k">Mailboxes</label></p><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="inbox" ${c.mailboxes === 'inbox' ? 'checked' : ''}><span>Only the inbox</span></label><label class="opt" style="margin:2px 0"><input type="radio" name="cbox" value="all" ${c.mailboxes !== 'inbox' ? 'checked' : ''}><span>Every mailbox of incoming mail <span class="k">(never sent, drafts, spam or trash)</span></span></label>
-    <p style="margin-top:12px"><label class="k" for="clook">Mail from before ${old ? 'it was set up (' + esc(day(old.connected_at)) + ')' : 'today'}</label>${connSel('clook', [[0, 'none: only new mail'], [3, 'the last 3 months'], [12, 'the last 12 months']], c.look_back_months)}</p>`;
+    <p class="k" style="margin:6px 0 0">Which mail and how far back each task decides at its start: a connection only gives access, it takes nothing by itself.</p>`;
 }
 /// The account part of a connection that exists, in short.
 function connAccSum() {
@@ -4756,7 +4767,7 @@ async function connDraw() {
     const row = (key, label, value, edit, btn) => `<div class="cn-row"><span class="k">${label}</span><span>${value}</span>${btn !== undefined ? btn : CONN.open[key] ? '<span></span>' : `<button class="small quiet" type="button" data-cwopen="${key}">Change</button>`}${CONN.open[key] && edit ? `<div class="cn-edit">${edit()}</div>` : ''}</div>`;
     const accLabel = kind === 'mail' ? 'Account' : c.type === 'ics' ? 'Calendar link' : 'Calendars';
     const tryBtn = c.type === 'imap' || c.type === 'ics' ? ` <button class="small quiet" type="button" id="ccheck">${c.type === 'imap' ? 'Try the login' : 'Read it now'}</button> <span class="k" id="cchecknote"></span>` : '';
-    const mailSum = `${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'only the inbox' : 'all incoming mail'} · ${c.look_back_months ? `mail from the last ${c.look_back_months} months` : 'only new mail'}`;
+    const mailSum = `${EVERY_LABEL(c.every_minutes)}`;
     const editing = ['acc', 'area', 'name', 'det'].some(k => CONN.open[k]) || CONN.gsign;
     html = `<div class="cn-top"><div><h2>${connHead(kind, old.name)}</h2><div class="k"><span class="dot ${!old.on ? '' : old.ok === false || (old.google && old.google.signed_out) ? 'you' : 'ok'}"></span>${esc(t ? t.name : c.type)} · area ${esc(areaName(old.area))} · ${!old.on ? 'off' : old.google && old.google.signed_out ? '<b style="color:var(--bad)">signed out: reads nothing</b>' : 'on'}</div></div>${badge}</div>${lvNote}
       ${google && old.google && old.google.signed_out ? `<div class="cn-out" role="alert"><h3>Signed out at Google</h3><p>${esc(firstSentence(old.google.signed_out).replace(/: sign in again\.?$/, '').replace(/^the provider/i, 'Google').replace(/^./, x => x.toUpperCase()))}. Zetlyn reads nothing from this connection until you sign in again${writes ? ' (and can write nothing)' : ''}.</p>

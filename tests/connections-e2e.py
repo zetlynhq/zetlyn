@@ -120,9 +120,8 @@ try:
             urllib.request.urlopen(U + "/api/overview", timeout=2); break
         except Exception:
             pass
-    base = {"kind": "mail", "type": "imap", "name": "Test mail", "area": "default", "on": True, "every_minutes": 1, "look_back_months": 3, "mailboxes": "all",
-            "accounts": [], "calendars": [], "server": {"host": "127.0.0.1", "port": 7341, "user": "tester@example.com"}}
-    link = {"kind": "calendar", "type": "ics", "name": "Family link", "area": "default", "on": True, "every_minutes": 0, "look_back_months": 0, "mailboxes": "", "accounts": [], "calendars": []}
+    base = {"kind": "mail", "type": "imap", "name": "Test mail", "area": "default", "on": True, "every_minutes": 1, "accounts": [], "calendars": [], "server": {"host": "127.0.0.1", "port": 7341, "user": "tester@example.com"}}
+    link = {"kind": "calendar", "type": "ics", "name": "Family link", "area": "default", "on": True, "every_minutes": 0, "accounts": [], "calendars": []}
     res["wrong"] = call("POST", "/api/connections/new", {**base, "secret": "nope"})
     res["none"] = call("POST", "/api/connections/new", base)
     res["added"] = call("POST", "/api/connections/new", {**base, "secret": "app-pass"})
@@ -135,6 +134,13 @@ try:
     call("POST", "/api/mandates/%s/flow/set" % mid, {"segments": [
         {"id": "mail", "input": "mail", "all_mail": True, "weekdays_only": False, "connections": [cid], "blocks": [{"id": "att", "type": "attachments", "settings": {}}]},
         {"id": "files", "input": "file", "blocks": [{"id": "keep", "type": "keep", "settings": {}}]}]})
+    # How far back is the mandate's, at its mail start (2026-12-27): saved there, checked there.
+    lb = call("POST", "/api/mandates", {"name": "look back", "kind": "ongoing", "goal": "Old invoices", "needs": []})["id"]
+    seg = {"id": "mail", "input": "mail", "all_mail": False, "weekdays_only": False, "connections": [cid], "blocks": [{"id": "keep", "type": "keep", "settings": {}}]}
+    res["lb 12"] = call("POST", "/api/mandates/%s/flow/set" % lb, {"segments": [{**seg, "look_back_months": 12, "inbox_only": True}]})
+    res["lb flow"] = (call("GET", "/api/overview")["mandates"][lb]["flow"] or {}).get("segments", [{}])[0]
+    res["lb 6"] = call("POST", "/api/mandates/%s/flow/set" % lb, {"segments": [{**seg, "look_back_months": 6}]})
+    res["lb all"] = call("POST", "/api/mandates/%s/flow/set" % lb, {"segments": [{**seg, "all_mail": True, "look_back_months": 3}]})
     call("POST", "/api/mandates/%s/run" % mid)
     for _ in range(60):
         it = call("GET", "/api/mandates/%s/items" % mid)
@@ -187,6 +193,8 @@ checks = [
     ("the link's appointment is ahead", res["ahead"] is True),
     ("the mail account's page logs the mail found and the PDFs taken", (lambda w: any("found new mail" in x for x in w) and any("took a mail's PDFs" in x for x in w))([e["what"] for e in res["imap page"]["log"]["entries"]])),
     ("its page counts the logins today and the look that found nothing", res["imap page"]["live"]["today"]["requests"] >= 2 and res["imap page"]["live"]["today"]["unchanged"] >= 1 and res["imap page"]["live"]["last"]["ok"] is True),
+    ("a mandate keeps how far back it takes mail and only the inbox, at its start", res["lb 12"].get("ok") and res["lb flow"].get("look_back_months") == 12 and res["lb flow"].get("inbox_only") is True and res["lb flow"].get("since")),
+    ("6 months, or mail from before for all incoming mail, is refused", res["lb 6"].get("error") == 400 and res["lb all"].get("error") == 400),
     ("its page shows how much of the look-back time it has read, as a share", (lambda p: p.get("total", 0) >= 2 and p.get("done") == p.get("total") and "since" in p.get("what", ""))(res["imap page"]["live"].get("progress") or {})),
     ("its page says the mails sit in Zetlyn's folder, not encrypted", any("not encrypted" in w for w in res["imap page"]["where"]) and "2 mails entered" in res["imap page"]["holds"][0]),
     ("the link's page logs its first read and holds its event", any("read 1 event (first read" in e["what"] for e in res["link page"]["log"]["entries"]) and "Test family" in res["link page"]["holds"][0]),

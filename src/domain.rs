@@ -861,8 +861,10 @@ pub async fn add_document(z: &Zetlyn, doc: &DocumentData) -> Result<bool, kernab
 /// Sets a mandate's flow and registers its processes.
 pub async fn set_flow(z: &Zetlyn, mandate: &str, mut flow: Flow) -> Result<(), kernable::BoxError> {
     // A folder's files are new from when it was first set up: a changed flow keeps that time.
-    if let Some(seg) = flow.segments.first_mut().filter(|s| s.input == "folder" && s.since.is_none()) {
-        let before = self::flow(z, mandate).await?.and_then(|f| f.segments.into_iter().next()).filter(|s| s.input == "folder" && s.folder == seg.folder).and_then(|s| s.since);
+    // A folder's or mail's start: since when what comes counts as new (mail from before only as
+    // far back as the mandate says), kept when the flow changes and still starts the same way.
+    if let Some(seg) = flow.segments.first_mut().filter(|s| (s.input == "folder" || s.input == "mail") && s.since.is_none()) {
+        let before = self::flow(z, mandate).await?.and_then(|f| f.segments.into_iter().next()).filter(|s| s.input == seg.input && s.folder == seg.folder).and_then(|s| s.since);
         seg.since = Some(before.unwrap_or_else(|| crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)));
     }
     let f = FlowSet { flow };

@@ -153,13 +153,13 @@ class Zetlyn:
         urllib.request.urlopen(r["url"], timeout=60).read()
         return r["id"]
 
-    def connect_gmail(self, name="Gmail", area="default", look_back_months=3):
-        return call("POST", "/api/connections/new", {"kind": "mail", "type": "gmail", "name": name, "area": area, "on": True, "every_minutes": 1, "look_back_months": look_back_months,
-                                                       "mailboxes": "all", "accounts": [], "calendars": [], "sign_in": self.sign_in("mail")})
+    def connect_gmail(self, name="Gmail", area="default"):
+        return call("POST", "/api/connections/new", {"kind": "mail", "type": "gmail", "name": name, "area": area, "on": True, "every_minutes": 1,
+                                                       "accounts": [], "calendars": [], "sign_in": self.sign_in("mail")})
 
     def connect_calendar(self, calendars, name="Calendar", area="default"):
-        return call("POST", "/api/connections/new", {"kind": "calendar", "type": "google-calendar", "name": name, "area": area, "on": True, "every_minutes": 0, "look_back_months": 0,
-                                                       "mailboxes": "", "accounts": [], "calendars": calendars, "sign_in": self.sign_in("calendar")})
+        return call("POST", "/api/connections/new", {"kind": "calendar", "type": "google-calendar", "name": name, "area": area, "on": True, "every_minutes": 0,
+                                                       "accounts": [], "calendars": calendars, "sign_in": self.sign_in("calendar")})
 
 
 def hand_over(words, area="default"):

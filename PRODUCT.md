@@ -954,8 +954,11 @@ mandate); "mark as resolved" for a whole matter from Today (each kind keeps its 
 **Connections as instances** (2026-12-18, founder): any number of Mail and Calendar connections,
 each its own: name, type (Mail app / Calendar app on this Mac now; IMAP and CalDAV listed as
 coming, read-only; SMTP removed: Zetlyn never sends), area, on/off, accounts or calendars, and
-for mail its cycle (1, 5, 15, 60 min), mailboxes (inbox only or all incoming) and mail from before
-(0, 3, 12 months). A mandate's mail start names its connections (none named: every mail
+for mail its cycle (1, 5, 15, 60 min). **Which mail and how far back are the mandate's**
+(2026-12-27, founder: a connection is only the access and takes no data by itself): a mandate's
+mail start says inbox only or all incoming mail, and how far back before it was set up (the last 3
+days as every mail start, or 3 or 12 months for mail with PDFs; all incoming mail never more than 3
+days, so no reply is drafted to old mail). A mandate's mail start names its connections (none named: every mail
 connection of its area); a mail counts once per mandate. **One account, one connection, one area**
 (2026-12-23, founder): a Mail app connection reads exactly one account, and an account (or an IMAP
 login) sits in one connection only, so accounts that have nothing to do with each other never share an

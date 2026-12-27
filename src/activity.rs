@@ -281,14 +281,7 @@ pub async fn page(z: &Zetlyn, c: &crate::connections::ConnectionView) -> Result<
                 }
             }
             holds.push(format!("{} mail{} entered into tasks", seen.len(), if seen.len() == 1 { "" } else { "s" }));
-            holds.push(format!(
-                "{}; new mail counts from {}",
-                if c.set.mailboxes == "inbox" { "the inbox only" } else { "every mailbox of incoming mail" },
-                match c.set.look_back_months {
-                    0 => "the day it was connected".to_string(),
-                    m => format!("{m} months before it was connected"),
-                }
-            ));
+            holds.push("which mail and how far back: each task decides at its start".into());
             if kind == GMAIL {
                 holds.push(format!("account: {}", crate::oauth::account(&c.id).unwrap_or_else(|| "not signed in".into())));
                 (

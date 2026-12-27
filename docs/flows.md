@@ -7,7 +7,10 @@ change it.
 ## Starts
 
 - **New mail:** new received mail (with PDFs, or all mail) from the mail connections the mandate
-  names. Without names, it uses every mail connection of the mandate's area.
+  names. Without names, it uses every mail connection of the mandate's area. The start also says
+  whether only the inbox counts, and how far back before it was set up: the last 3 days, or 3 or 12
+  months for mail with PDFs (all mail never more than 3 days, so no reply is drafted to old mail). A
+  connection only gives access: which mail and how far back is the mandate's.
 - **Schedule:** on a rhythm or at a time of day, optionally on weekdays only. With **For each**, it
   runs once per value, for example once per person.
 - **Folder:** each new file in a folder on this computer, subfolders too (PDFs, scans, photos,

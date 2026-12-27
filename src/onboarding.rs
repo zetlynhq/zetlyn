@@ -210,8 +210,6 @@ pub async fn calendar_allow(z: &Zetlyn) -> Result<(), kernable::BoxError> {
             area: AREA.into(),
             on: true,
             every_minutes: 0,
-            look_back_months: 0,
-            mailboxes: String::new(),
             accounts: vec![],
             calendars: cals.into_iter().map(|c| CalendarLink { id: c.id, title: c.title }).collect(),
             connected_at: 0,

@@ -2,7 +2,10 @@
 
 Connections are where Zetlyn reads from: mail, calendars and folders. You add them in
 Settings → Connections; you can have as many as you like. Each has its own accounts or calendars,
-its area of life, how often it looks, and its filters.
+its area of life and how often it looks. A connection is only the access: it takes no mail by
+itself. Which mail a mandate takes (only the inbox or all incoming mail) and how far back is set at
+the mandate's start ([Flows](flows.md)); reading your whole archive once is [its own
+step](archive.md).
 
 Connections read. Nothing is ever sent, moved or deleted. Only a Google account you allow to write
 may also take a reply draft into Gmail or an appointment into your calendar, each time only when

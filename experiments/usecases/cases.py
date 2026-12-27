@@ -884,8 +884,8 @@ def g6_find_date(z):
         handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=folder, **k)
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 7445), handler)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-        b.call("POST", "/api/connections/new", {"kind": "calendar", "type": "ics", "name": "Made-up link", "area": "default", "on": True, "every_minutes": 0, "look_back_months": 0,
-                                                "mailboxes": "", "accounts": [], "calendars": [], "secret": "http://127.0.0.1:7445/b.ics"})
+        b.call("POST", "/api/connections/new", {"kind": "calendar", "type": "ics", "name": "Made-up link", "area": "default", "on": True, "every_minutes": 0,
+                                                "accounts": [], "calendars": [], "secret": "http://127.0.0.1:7445/b.ics"})
         cal = "tester@example.com"
         z.g.events[cal] = [{"id": "a2", "summary": "Made-up Anna busy", "start": {"dateTime": rfc(at_local(2, 17))}, "end": {"dateTime": rfc(at_local(2, 22))}}]
         z.connect_calendar([{"id": cal, "title": "Private"}], "Calendar")

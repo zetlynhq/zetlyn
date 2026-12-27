@@ -45,6 +45,7 @@ mod ocr;
 mod oauth;
 mod onboarding;
 mod pdftext;
+mod scan;
 mod portrait;
 mod a2a;
 mod access;
@@ -90,6 +91,11 @@ async fn run() -> ExitCode {
         [] | ["serve"] => serve().await,
         ["mail", "accounts"] => mail::print_accounts().await,
         ["pdf-text", file] => pdf_text(file),
+        ["scan-mail", folder] => scan::run(folder, 500).await,
+        ["scan-mail", folder, n] => match n.parse() {
+            Ok(n) => scan::run(folder, n).await,
+            Err(_) => Err(format!("not a count: {n}").into()),
+        },
         ["relay"] => zetlyn_relay::server::run(None, None).await,
         ["relay", port] => zetlyn_relay::server::run(Some(port), None).await,
         ["relay", port, dir] => zetlyn_relay::server::run(Some(port), Some(dir)).await,
@@ -120,6 +126,10 @@ const USAGE: &str = "usage:
                          http://127.0.0.1:7240
   zetlyn mail accounts   list the accounts and mailboxes of the Mail app (read-only)
   zetlyn pdf-text FILE   print the text Zetlyn reads from a PDF
+  zetlyn scan-mail FOLDER [COUNT]
+                         an experiment: the local model reads COUNT random mails of the Mail
+                         app (500) into fixed fields, written to FOLDER/results.jsonl; reads
+                         the Mail app only
   zetlyn relay [PORT] [FOLDER]
                          run the relay for public agents (what zetlyn.com runs): profiles,
                          a directory, requests and answers kept sealed; no model, no key of

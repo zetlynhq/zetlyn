@@ -5471,7 +5471,8 @@ async function wizard(n) {
   w.innerHTML = c.problems.map(p => problem(p, c.started_by)).join('') +
     '<p class="k">Zetlyn checks again every few seconds. <button class="small quiet" id="again">Check now</button></p>';
   $('again').onclick = () => wizard(1);
-  later(() => { if (settings.sec === 'connections') wizard(1); }, 4000);
+  // Again only while its page is open: elsewhere it would keep asking macOS for the Mail app.
+  later(() => { if (location.pathname === '/settings/connections/macos-mail') wizard(1); }, 4000);
 }
 function problem(p, startedBy) {
   if (p.code === 'no-full-disk-access') return `<div class="problem"><b>Zetlyn may not read Mail's files yet.</b>

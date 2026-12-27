@@ -77,6 +77,10 @@ here = tempfile.mkdtemp(prefix="zetlyn-oauth-e2e-")
 env = {**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": str(PORT), "ZETLYN_KERNEL_UI": "7353", "ZETLYN_GOOGLE_READONLY_CLIENT_ID": CLIENT,
        "ZETLYN_GOOGLE_READONLY_CLIENT_SECRET": "made-up-secret", "ZETLYN_GOOGLE_READWRITE_CLIENT_ID": WRITE_CLIENT,
        "ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET": "made-up-write-secret", "ZETLYN_OAUTH_GOOGLE_BASE": g.base}
+# An empty home: had Zetlyn looked at the Mail app for a Google connection, it would find no Mail
+# folder there and say so as a problem (2026-12-27: it did, every minute).
+home = tempfile.mkdtemp(prefix="zetlyn-oauth-home-")
+env["HOME"] = home
 inst = spawn([BIN], cwd=here, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 checks = []
 
@@ -201,6 +205,7 @@ try:
         time.sleep(2)
     need = next((n for n in call("GET", "/api/needs") if (n.get("refs") or {}).get("kind") == "signin"), {}) if prob else {}
     check("a signed-out Google connection is a problem, on Today too, naming the connection", "signed out at Google" in prob.get("title", "") and (need.get("refs") or {}).get("subject") == cid, (prob, need))
+    check("only Google connections: the Mail app is never looked at", not [x for x in call("GET", "/api/problems") if x.get("kind") == "mail"], call("GET", "/api/problems"))
     p4 = act()
     check("a failed read is an entry, and its page says it", p4["live"]["last"]["ok"] is False and "sign in again" in p4["log"]["entries"][0]["what"], p4["live"])
     # Signing in again, as the connection's page does (2026-12-27: it stayed "signed out").
@@ -415,6 +420,7 @@ try:
 finally:
     stop_group(inst, 20)
     shutil.rmtree(here, ignore_errors=True)
+    shutil.rmtree(home, ignore_errors=True)
     g.server.shutdown()
 
 print(f"{sum(checks)}/{len(checks)} passed")

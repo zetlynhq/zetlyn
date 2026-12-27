@@ -227,11 +227,16 @@ pub async fn check(z: &Zetlyn) -> Result<(), kernable::BoxError> {
         };
         set(z, "model", "model", bad, &open_ids).await?;
     }
-    // The Mail app, if it is connected.
-    if crate::intake::mail_on(z).await && crate::access::allowed(crate::access::MAIL) {
+    // The Mail app, only if a connection reads from it: a Gmail or IMAP connection is no reason to
+    // look into the Mail app's folder (2026-12-27, founder: with only Gmail, macOS asked for Mail).
+    let mail_app = crate::intake::of_kind(z, "mail").await.unwrap_or_default().iter().any(|c| c.set.on && c.set.type_ == crate::connections::MACOS_MAIL);
+    if mail_app && crate::access::allowed(crate::access::MAIL) {
         let readable = tokio::task::spawn_blocking(crate::mail::check_store).await?;
         let bad = readable.err().map(|p| ("The Mail app cannot be read".to_string(), p.message));
         set(z, "mail", "mail", bad, &open_ids).await?;
+    } else {
+        // No Mail app connection (any more): an old problem about it is gone.
+        set(z, "mail", "mail", None, &open_ids).await?;
     }
     // Google connections that must sign in again (2026-12-25, founder: plain to see, also on Today).
     let conns = crate::intake::connections(z).await.unwrap_or_default();

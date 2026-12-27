@@ -4413,6 +4413,12 @@ async function connPage(id, kind, opt = {}) {
   box.onfocusout = connBlur;
   connDraw();
 }
+/// A connection's heading names its kind first: "artur@…" alone did not say whether it was the mail
+/// or the calendar of that account (2026-12-27, founder).
+function connHead(kind, name) {
+  const k = kind === 'mail' ? 'Mail' : 'Calendar';
+  return new RegExp('^' + k + '\\b', 'i').test(name) ? esc(name) : `<span class="k" style="font:inherit">${k} ·</span> ${esc(name)}`;
+}
 const connApp = t => t === 'macos-mail' || t === 'macos-calendar';
 /// The step "which account or calendars" is done.
 function connAccDone() {
@@ -4574,7 +4580,7 @@ async function connDraw() {
     const tryBtn = c.type === 'imap' || c.type === 'ics' ? ` <button class="small quiet" type="button" id="ccheck">${c.type === 'imap' ? 'Try the login' : 'Read it now'}</button> <span class="k" id="cchecknote"></span>` : '';
     const mailSum = `${EVERY_LABEL(c.every_minutes)} · ${c.mailboxes === 'inbox' ? 'only the inbox' : 'all incoming mail'} · ${c.look_back_months ? `mail from the last ${c.look_back_months} months` : 'only new mail'}`;
     const editing = ['acc', 'area', 'name', 'det'].some(k => CONN.open[k]) || CONN.gsign;
-    html = `<div class="cn-top"><div><h2>${esc(old.name)}</h2><div class="k"><span class="dot ${!old.on ? '' : old.ok === false || (old.google && old.google.signed_out) ? 'you' : 'ok'}"></span>${esc(t ? t.name : c.type)} · area ${esc(areaName(old.area))} · ${!old.on ? 'off' : old.google && old.google.signed_out ? '<b style="color:var(--bad)">signed out: reads nothing</b>' : 'on'}</div></div>${badge}</div>${lvNote}
+    html = `<div class="cn-top"><div><h2>${connHead(kind, old.name)}</h2><div class="k"><span class="dot ${!old.on ? '' : old.ok === false || (old.google && old.google.signed_out) ? 'you' : 'ok'}"></span>${esc(t ? t.name : c.type)} · area ${esc(areaName(old.area))} · ${!old.on ? 'off' : old.google && old.google.signed_out ? '<b style="color:var(--bad)">signed out: reads nothing</b>' : 'on'}</div></div>${badge}</div>${lvNote}
       ${google && old.google && old.google.signed_out ? `<div class="cn-out" role="alert"><h3>Signed out at Google</h3><p>${esc(firstSentence(old.google.signed_out).replace(/: sign in again\.?$/, '').replace(/^the provider/i, 'Google').replace(/^./, x => x.toUpperCase()))}. Zetlyn reads nothing from this connection until you sign in again${writes ? ' (and can write nothing)' : ''}.</p>
         ${CONN.gsign ? `<p><b>✓ Signed in as ${esc(CONN.gsign.account)}.</b> Press Save below.</p>` : `<p class="acts" style="margin:0"><button type="button" id="cgsign">Sign in with Google again</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}${CONN.glink ? ` <a href="${esc(CONN.glink)}" target="_blank" rel="noopener">No tab? Open Google’s page</a>` : ''}</span></p>`}</div>` : ''}
       <section class="ab-card cn-status" id="cactivity"><p class="k" style="margin:0">Loading…</p></section>
@@ -4591,7 +4597,7 @@ async function connDraw() {
     const part = (title, right, body) => `<section class="ab-card cw-part"><div class="cw-ph"><h3>${title}</h3>${right || ''}</div>${body}</section>`;
     const t = CONN.types.find(x => x.type === c.type);
     html = `<div class="k"${CONN.inline ? ' hidden' : ''}><span class="dot ${!old.on ? '' : old.ok === false ? 'you' : 'ok'}"></span>${esc(connFact(old))}</div>
-      ${CONN.inline ? '' : `<h2 style="margin:4px 0 4px">${esc(old.name)}</h2>`}
+      ${CONN.inline ? '' : `<h2 style="margin:4px 0 4px">${connHead(kind, old.name)}</h2>`}
       ${part(accTitle.replace('Which ', '').replace(/^./, x => x.toUpperCase()), CONN.open.acc ? '' : '<button class="small quiet" type="button" data-cwopen="acc">Change</button>',
         `<p class="k" style="margin:0 0 6px">${esc(t ? t.name : c.type)}</p>` + (CONN.open.acc ? connAccBody() : `<p style="margin:0">${esc(connAccSum())}</p>${c.type === 'imap' || c.type === 'ics' ? `<p class="acts" style="margin-top:6px"><button class="small quiet" type="button" id="ccheck">${c.type === 'imap' ? 'Try the login now' : 'Read it now'}</button><span class="k" id="cchecknote"></span></p>` : ''}`))}
       ${part('Area', '', connAreaBody())}

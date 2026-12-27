@@ -203,6 +203,11 @@ try:
     check("a signed-out Google connection is a problem, on Today too, naming the connection", "signed out at Google" in prob.get("title", "") and (need.get("refs") or {}).get("subject") == cid, (prob, need))
     p4 = act()
     check("a failed read is an entry, and its page says it", p4["live"]["last"]["ok"] is False and "sign in again" in p4["log"]["entries"][0]["what"], p4["live"])
+    # Signing in again, as the connection's page does (2026-12-27: it stayed "signed out").
+    back = call("POST", "/api/connections/" + cid, {**conn, "sign_in": sign_in()})
+    c = mine()
+    check("signed in again: the connection reads again and no longer says it is signed out",
+          back.get("ok") and c.get("ok") is True and not c.get("google", {}).get("signed_out"), (back, c))
 
     def readable(path):
         # Windows locks the files the running kernel holds open; macOS and Linux read them all.

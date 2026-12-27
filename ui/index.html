@@ -4582,7 +4582,7 @@ async function connDraw() {
     const editing = ['acc', 'area', 'name', 'det'].some(k => CONN.open[k]) || CONN.gsign;
     html = `<div class="cn-top"><div><h2>${connHead(kind, old.name)}</h2><div class="k"><span class="dot ${!old.on ? '' : old.ok === false || (old.google && old.google.signed_out) ? 'you' : 'ok'}"></span>${esc(t ? t.name : c.type)} · area ${esc(areaName(old.area))} · ${!old.on ? 'off' : old.google && old.google.signed_out ? '<b style="color:var(--bad)">signed out: reads nothing</b>' : 'on'}</div></div>${badge}</div>${lvNote}
       ${google && old.google && old.google.signed_out ? `<div class="cn-out" role="alert"><h3>Signed out at Google</h3><p>${esc(firstSentence(old.google.signed_out).replace(/: sign in again\.?$/, '').replace(/^the provider/i, 'Google').replace(/^./, x => x.toUpperCase()))}. Zetlyn reads nothing from this connection until you sign in again${writes ? ' (and can write nothing)' : ''}.</p>
-        ${CONN.gsign ? `<p><b>✓ Signed in as ${esc(CONN.gsign.account)}.</b> Press Save below.</p>` : `<p class="acts" style="margin:0"><button type="button" id="cgsign">Sign in with Google again</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}${CONN.glink ? ` <a href="${esc(CONN.glink)}" target="_blank" rel="noopener">No tab? Open Google’s page</a>` : ''}</span></p>`}</div>` : ''}
+        ${CONN.gsign ? `<p><b>✓ Signed in as ${esc(CONN.gsign.account)}.</b> ${old.google && old.google.account === CONN.gsign.account ? 'Saving…' : 'This is another account: pick its calendars, then press Save below.'}</p>` : `<p class="acts" style="margin:0"><button type="button" id="cgsign">Sign in with Google again</button><span class="k" id="cgnote">${esc(CONN.gnote || '')}${CONN.glink ? ` <a href="${esc(CONN.glink)}" target="_blank" rel="noopener">No tab? Open Google’s page</a>` : ''}</span></p>`}</div>` : ''}
       <section class="ab-card cn-status" id="cactivity"><p class="k" style="margin:0">Loading…</p></section>
       <section class="ab-card cn-set"><h3>Settings</h3>
         ${row('acc', accLabel, esc(connAccSum()) + tryBtn, connAccBody)}
@@ -4673,23 +4673,29 @@ async function connGoogle() {
   if (tab) { tab.opener = null; tab.location = r.url; } else window.open(r.url, '_blank', 'noopener');
   me.gnote = 'Waiting for Google: sign in in the new tab…'; me.glink = r.url;
   connDraw();
-  let i = 0;
+  let i = 0, again = false;
   for (; i < 400 && CONN === me; i++) {
     await new Promise(f => setTimeout(f, 1500));
     let st;
     try { st = await get('/api/oauth/' + encodeURIComponent(r.id)); } catch (err) { me.gnote = err.message; break; }
     if (st.state === 'waiting') continue;
     if (st.state === 'done') {
-      if (me.gsign && me.gsign.account !== st.account || (old && old.google && old.google.account !== st.account)) me.c.calendars = [];
+      const other = me.gsign && me.gsign.account !== st.account || (old && old.google && old.google.account !== st.account);
+      if (other) me.c.calendars = [];
       me.gsign = {id: r.id, account: st.account}; me.gnote = ''; me.src = null; me.step = 0;
       connAutoName();
+      // Signed in again to a connection that exists, with its account: nothing is left to decide,
+      // so it is saved at once (2026-12-27, founder: "Press Save" was missed, it stayed signed out).
+      again = !!old && !other && !me.inline;
     } else me.gnote = st.note;
     break;
   }
   me.glink = '';
   // As long as a sign-in may take at Google (10 minutes).
   if (i >= 400) me.gnote = 'The sign-in took too long: sign in again.';
-  if (CONN === me) connDraw();
+  if (CONN !== me) return;
+  connDraw();
+  if (again) await connSave();
 }
 function connChange(e) {
   const t = e.target, {c} = CONN;
@@ -4761,7 +4767,9 @@ async function connSave() {
   if (!connAccDone() && (c.on || !id)) { $('cmsg').textContent = c.type === 'macos-mail' ? 'Pick the account it reads.' : c.type === 'macos-calendar' ? 'Pick a calendar.' : 'Try it first.'; return; }
   if (!c.name) connAutoName();
   if (!c.name) { $('cmsg').textContent = 'Give it a name.'; return; }
-  $('csave').disabled = true;
+  // Also when saved by itself (signed in again), before the page has drawn its button.
+  const btn = $('csave'), msg = t => $('cmsg') ? $('cmsg').textContent = t : say(t);
+  if (btn) btn.disabled = true;
   if (CONN.secret) $('cmsg').textContent = c.type === 'imap' ? 'Trying the login…' : 'Reading the calendar…';
   try {
     const r = await post(id ? '/api/connections/' + encodeURIComponent(id) : '/api/connections/new', connBody({...c, secret: CONN.secret, sign_in: CONN.gsign ? CONN.gsign.id : ''}));
@@ -4771,7 +4779,7 @@ async function connSave() {
     // A connection that exists stays on its page; a new one leads to its kind's tab.
     if (id && !CONN.inline) return connPage(id);
     go(connTab(CONN.kind));
-  } catch (err) { $('cmsg').textContent = err.message; $('csave').disabled = false; }
+  } catch (err) { msg(err.message); if (btn) btn.disabled = false; }
 }
 
 /* ---------- your public agent via the relay (PRODUCT.md §4, §7.4) ---------- */

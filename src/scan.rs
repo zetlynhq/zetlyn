@@ -98,6 +98,10 @@ fn pick(mut all: Vec<Found>, n: usize) -> Vec<Found> {
     all
 }
 
+pub(crate) fn short_hash(s: &str) -> String {
+    hash(s)
+}
+
 fn hash(s: &str) -> String {
     let d = Sha256::digest(s.as_bytes());
     d.iter().take(8).map(|b| format!("{b:02x}")).collect()

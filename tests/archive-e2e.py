@@ -78,6 +78,32 @@ try:
     check("the club newsletter is nothing", sig("club-news.pdf") == "none", by.get("club-news.pdf"))
     check("the findings file is yours only", oct(os.stat(os.path.join(HERE, "run", "z", "data", "archive", "findings.jsonl")).st_mode & 0o777) == "0o600")
 
+    # What the findings suggest.
+    sug = call("GET", "/api/archive/suggestions")
+    dates = {d["title"].lower(): d for d in sug["dates"]}
+    ins = next((d for k, d in dates.items() if "brightline insurance" in k), None)
+    check("the insurance is one date, from the mail and the policy together", ins and ins["found_in"] == 2 and ins["documents"] == 1, sug["dates"])
+    check("its next renewal, the last day for notice and the notice", ins and ins["next"] == "2027-03-01" and ins["deadline"] == "2026-12-01" and ins["notice"] == "3 months", ins)
+    gym = next((d for k, d in dates.items() if "fithub" in k), None)
+    check("the gym is a date too", gym and gym["next"] == "2027-02-07", sug["dates"])
+    opened = {o["title"]: o for o in sug["open"]}
+    check("still open: Lena's question and the landlord's letter", "Quote for the office renovation?" in opened and "letter-landlord.pdf" in opened, list(opened))
+    check("two bills are no pattern yet", not sug["offers"], sug["offers"])
+    # Watch it: it goes into Your world, with its date and notice.
+    d = call("POST", "/api/archive/decide", {"key": ins["key"], "decision": "watch"})["decision"]
+    things = {t["id"]: t for t in call("GET", "/api/world")["things"]}
+    t = things.get(d["thing"], {})
+    check("watched: an agreement in Your world with its renewal, notice and how often", t.get("kind") == "agreement" and t.get("due") == "2027-03-01" and t.get("notice") == "3 months" and t.get("every") == "every 12 months", t)
+    check("watched: no longer suggested", all(x["key"] != ins["key"] for x in call("GET", "/api/archive/suggestions")["dates"]))
+    call("POST", "/api/archive/undo", {"id": d["id"]})
+    gone = {x["id"]: x for x in call("GET", "/api/world")["things"]}.get(d["thing"], {})
+    check("undone: it leaves Your world and is suggested again", gone.get("name", "") == "" and any(x["key"] == ins["key"] for x in call("GET", "/api/archive/suggestions")["dates"]), gone)
+    lena = opened["Quote for the office renovation?"]
+    call("POST", "/api/archive/decide", {"key": lena["key"], "decision": "done"})
+    check("done already: no longer open", all(o["key"] != lena["key"] for o in call("GET", "/api/archive/suggestions")["open"]))
+    ds = call("GET", "/api/archive/decisions")
+    check("the decisions list both, the undone one marked", len(ds) == 2 and any(x["undone_at"] for x in ds) and any(x["decision"] == "done" for x in ds), ds)
+
     call("POST", "/api/archive/start")
     for _ in range(60):
         if not call("GET", "/api/archive")["status"]["running"]: break

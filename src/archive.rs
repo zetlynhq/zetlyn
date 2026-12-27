@@ -490,9 +490,319 @@ async fn docs(z: &Zetlyn, model: &str) -> Result<(), String> {
     Ok(())
 }
 
+// ---------- what the findings suggest, and what you decided ----------
+
+/// A notice period in days as Your world keeps it: "3 months", "2 weeks", "10 days".
+fn notice_text(days: i64) -> String {
+    match days {
+        d if d > 0 && d % 30 == 0 => format!("{} month{}", d / 30, if d == 30 { "" } else { "s" }),
+        d if d > 0 && d % 7 == 0 => format!("{} week{}", d / 7, if d == 7 { "" } else { "s" }),
+        d if d > 0 => format!("{d} days"),
+        _ => String::new(),
+    }
+}
+
+fn every_text(period: &str) -> &'static str {
+    match period {
+        "monthly" => "every month",
+        "quarterly" => "every 3 months",
+        "yearly" => "every 12 months",
+        _ => "",
+    }
+}
+
+/// The next date of a renewal that recurs: a date passed moves on by its period until it lies ahead.
+fn next_date(day: i64, period: &str, today: i64) -> i64 {
+    let step = match period {
+        "monthly" => 1,
+        "quarterly" => 3,
+        "yearly" => 12,
+        _ => return day,
+    };
+    let mut d = crate::world::day_string(day);
+    let mut n = 0;
+    while crate::world::parse_day(&d).unwrap_or(today) < today && n < 400 {
+        let (y, m, rest) = (d[..4].parse::<i64>().unwrap_or(2000), d[5..7].parse::<i64>().unwrap_or(1), d[8..].to_string());
+        let mm = m - 1 + step;
+        d = format!("{:04}-{:02}-{rest}", y + mm / 12, mm % 12 + 1);
+        n += 1;
+    }
+    crate::world::parse_day(&d).unwrap_or(day)
+}
+
+fn kind_label(k: &str) -> &'static str {
+    match k {
+        "insurance" => "Insurance",
+        "contract" => "Contract",
+        "subscription" => "Subscription",
+        "membership" => "Membership",
+        "lease" => "Lease",
+        "loan" => "Loan",
+        "tax" => "Tax",
+        _ => "Obligation",
+    }
+}
+
+/// One decision of yours about a suggestion.
+#[derive(Clone, Debug, Serialize, serde::Deserialize)]
+pub struct Decision {
+    pub id: String,
+    /// The suggestion's key (`ob:<kind>:<counterpart>`, `offer:<what>`, `open:<finding key>`).
+    pub key: String,
+    /// watch, not_mine, handover, not_now, done.
+    pub decision: String,
+    /// What it was about, in words, for the list.
+    pub what: String,
+    /// What it did: the thing in Your world (watch), the words handed over (handover).
+    #[serde(default)]
+    pub thing: String,
+    #[serde(default)]
+    pub words: String,
+    pub at: i64,
+    #[serde(default)]
+    pub undone_at: i64,
+}
+
+pub fn decisions() -> Vec<Decision> {
+    let mut out: Vec<Decision> = vec![];
+    for l in std::fs::read_to_string(dir().join("decisions.jsonl")).unwrap_or_default().lines() {
+        let Ok(d) = serde_json::from_str::<Decision>(l) else { continue };
+        match out.iter_mut().find(|x| x.id == d.id) {
+            Some(x) => *x = d,
+            None => out.push(d),
+        }
+    }
+    out
+}
+
+fn write_decision(d: &Decision) -> Result<(), String> {
+    std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
+    let p = dir().join("decisions.jsonl");
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&p).map_err(|e| e.to_string())?;
+    set_private(&p);
+    writeln!(f, "{}", json!(d)).map_err(|e| e.to_string())
+}
+
+/// Decided and not undone; "not now" counts for 90 days.
+fn decided(ds: &[Decision], key: &str, now: i64) -> bool {
+    ds.iter().any(|d| d.key == key && d.undone_at == 0 && (d.decision != "not_now" || now - d.at < 90 * 86_400))
+}
+
+/// A counterpart's name as one: lower case, without its legal form and punctuation ("Brightline
+/// Insurance AG" and "Brightline Insurance" are one).
+fn same_name(name: &str) -> String {
+    const FORMS: [&str; 13] = ["ag", "gmbh", "mbh", "kg", "ohg", "se", "ev", "inc", "ltd", "llc", "plc", "sa", "corp"];
+    let words: Vec<String> = name.to_lowercase().split_whitespace().map(|w| w.chars().filter(|c| c.is_alphanumeric()).collect::<String>()).filter(|w| !w.is_empty()).collect();
+    let mut kept: Vec<&str> = words.iter().map(String::as_str).filter(|w| !FORMS.contains(w)).collect();
+    // "… & Co. KG": the "co" at the end of a firm's name is its form too.
+    if kept.len() > 1 && kept.last() == Some(&"co") {
+        kept.pop();
+    }
+    if kept.is_empty() { words.join(" ") } else { kept.join(" ") }
+}
+
+/// What the findings suggest: dates you are bound to, work that comes again and again, what is
+/// still open; without what you decided already.
+pub fn suggestions() -> Value {
+    suggest(&findings(), &decisions(), now())
+}
+
+fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
+    let today = now.div_euclid(86_400);
+    let ok: Vec<&Value> = all.iter().filter(|f| f.get("error").is_none()).collect();
+    let s = |f: &Value, k: &str| f[k].as_str().unwrap_or("").to_string();
+    // Dates: obligations by kind and counterpart, the newest findings deciding.
+    let mut groups: std::collections::BTreeMap<String, Vec<&Value>> = Default::default();
+    for f in ok.iter().filter(|f| f["signal"] == "obligation" && !s(f, "counterpart").is_empty()) {
+        groups.entry(format!("ob:{}:{}", s(f, "obligation_kind"), same_name(&s(f, "counterpart")))).or_default().push(f);
+    }
+    let mut dates = vec![];
+    for (key, mut fs) in groups {
+        if decided(ds, &key, now) {
+            continue;
+        }
+        fs.sort_by_key(|f| f["at"].as_i64().unwrap_or(0));
+        let newest = |k: &str| fs.iter().rev().find_map(|f| (!f[k].is_null()).then(|| f[k].clone()));
+        let period = newest("period").and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
+        let end = newest("end_or_renewal_date").and_then(|v| v.as_str().and_then(crate::world::parse_day));
+        let next = end.map(|d| next_date(d, &period, today));
+        let last_seen = fs.last().and_then(|f| f["at"].as_i64()).unwrap_or(0);
+        // Still a matter today: a date ahead (or just passed), or seen in the last 13 months.
+        if !(next.is_some_and(|d| d >= today - 30) || now - last_seen < 400 * 86_400) {
+            continue;
+        }
+        let notice = newest("notice_days").and_then(|v| v.as_i64()).unwrap_or(0);
+        let deadline = next.filter(|_| notice > 0).map(|d| d - notice);
+        let kind = s(fs[0], "obligation_kind");
+        let counterpart = s(fs.last().unwrap(), "counterpart");
+        dates.push(json!({
+            "key": key, "kind": kind_label(&kind), "title": counterpart,
+            "next": next.map(crate::world::day_string), "deadline": deadline.map(crate::world::day_string),
+            "notice": notice_text(notice), "every": every_text(&period),
+            "amount": newest("amount"), "currency": newest("currency"), "period": period,
+            "found_in": fs.len(), "documents": fs.iter().filter(|f| f["kind"] == "document").count(), "last_seen": last_seen,
+        }));
+    }
+    // Soonest first; those without a date last.
+    dates.sort_by_key(|d| d["deadline"].as_str().or(d["next"].as_str()).map(String::from).unwrap_or_else(|| "9999".into()));
+    // Work that recurs, from the last 12 months.
+    let year: Vec<&&Value> = ok.iter().filter(|f| now - f["at"].as_i64().unwrap_or(0) < 365 * 86_400).collect();
+    let mut offers = vec![];
+    let bills: Vec<&&&Value> = year.iter().filter(|f| f["signal"] == "bill").collect();
+    let mut senders: std::collections::BTreeMap<String, usize> = Default::default();
+    for f in &bills {
+        let c = s(f, "counterpart");
+        *senders.entry(if c.is_empty() { s(f, "from_name") } else { c }).or_default() += 1;
+    }
+    let mut top: Vec<(String, usize)> = senders.into_iter().filter(|(k, _)| !k.is_empty()).collect();
+    top.sort_by(|a, b| b.1.cmp(&a.1));
+    let names = |t: &[(String, usize)]| t.iter().take(3).map(|(k, n)| format!("{k} ({n})")).collect::<Vec<_>>().join(", ");
+    if bills.len() >= 3 {
+        offers.push(json!({ "key": "offer:collect_bills", "seen": format!("{} bills in the last 12 months", bills.len()),
+            "detail": format!("{} sender{}: {}", top.len(), if top.len() == 1 { "" } else { "s" }, names(&top)),
+            "words": "Collect the invoices that come by mail and tell me what is due." }));
+    }
+    let half: Vec<&&&Value> = year.iter().filter(|f| f["signal"] == "request" && now - f["at"].as_i64().unwrap_or(0) < 182 * 86_400).collect();
+    if half.len() >= 4 {
+        offers.push(json!({ "key": "offer:reply", "seen": format!("{} requests to you in the last 6 months", half.len()),
+            "detail": "people and firms asking you to do, decide or answer something",
+            "words": "Sort the requests in my mail and prepare a reply; I decide what goes out." }));
+    }
+    let deliveries = year.iter().filter(|f| f["handover"] == "track_delivery").count();
+    if deliveries >= 6 {
+        offers.push(json!({ "key": "offer:track", "seen": format!("{deliveries} shipping notices in the last 12 months"), "detail": "orders and deliveries",
+            "words": "Tell me when a delivery is late." }));
+    }
+    let tax = year.iter().filter(|f| f["obligation_kind"] == "tax").count();
+    if tax >= 2 {
+        offers.push(json!({ "key": "offer:tax", "seen": format!("{tax} tax letters in the last 12 months"), "detail": "notices and deadlines",
+            "words": "Keep tax letters and tell me their deadlines." }));
+    }
+    offers.retain(|o| !decided(ds, o["key"].as_str().unwrap_or(""), now));
+    // Asked of you in the last 60 days.
+    let mut open: Vec<Value> = ok
+        .iter()
+        .filter(|f| f["signal"] == "request" && now - f["at"].as_i64().unwrap_or(0) < 60 * 86_400)
+        .map(|f| json!({ "key": format!("open:{}", s(f, "key")), "title": s(f, "title"), "from": if s(f, "from_name").is_empty() { s(f, "from") } else { s(f, "from_name") },
+                          "at": f["at"], "by": f["due_date"], "kind": f["kind"] }))
+        .filter(|o| !decided(ds, o["key"].as_str().unwrap_or(""), now))
+        .collect();
+    open.sort_by_key(|o| -o["at"].as_i64().unwrap_or(0));
+    json!({ "dates": dates, "offers": offers, "open": open })
+}
+
+/// Your decision about a suggestion. Watching an obligation puts it into Your world (and so into
+/// Ahead); the other decisions only keep the suggestion from coming back.
+pub async fn decide(z: &Zetlyn, key: &str, decision: &str) -> Result<Decision, String> {
+    if !["watch", "not_mine", "handover", "not_now", "done"].contains(&decision) {
+        return Err(format!("no such decision: {decision}"));
+    }
+    let all = suggest(&findings(), &[], now());
+    let find = |list: &str| all[list].as_array().into_iter().flatten().find(|x| x["key"] == key).cloned();
+    let item = find("dates").or_else(|| find("offers")).or_else(|| find("open")).ok_or("this suggestion is not there (any more)")?;
+    let what = item["title"].as_str().or(item["words"].as_str()).unwrap_or(key).to_string();
+    let mut d = Decision { id: format!("{}-{}", now(), &crate::scan::short_hash(key)), key: key.into(), decision: decision.into(), what: what.clone(), thing: String::new(), words: String::new(), at: now(), undone_at: 0 };
+    if decision == "watch" {
+        if !key.starts_with("ob:") {
+            return Err("only an obligation can be watched".into());
+        }
+        let note = [item["amount"].as_f64().map(|a| format!("{a} {}{}", item["currency"].as_str().unwrap_or(""), match item["period"].as_str() { Some("monthly") => " a month", Some("yearly") => " a year", Some("quarterly") => " a quarter", _ => "" })), Some(format!("Found in {} of your mails and documents.", item["found_in"]))]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let a = crate::world::Added {
+            kind: "agreement".into(),
+            name: format!("{} · {what}", item["kind"].as_str().unwrap_or("Obligation")),
+            note,
+            due: item["next"].as_str().unwrap_or("").to_string(),
+            notice: item["notice"].as_str().unwrap_or("").to_string(),
+            every: item["every"].as_str().unwrap_or("").to_string(),
+            ..Default::default()
+        };
+        d.thing = crate::world::add(z, &a).await.map_err(|e| e.to_string())?.unwrap_or_default();
+    }
+    if decision == "handover" {
+        d.words = item["words"].as_str().unwrap_or("").to_string();
+    }
+    write_decision(&d)?;
+    Ok(d)
+}
+
+/// Undoes a decision: a watched obligation leaves Your world, a suggestion comes back. A mandate
+/// you made from a suggestion stays (you stop it on its page).
+pub async fn undo(z: &Zetlyn, id: &str) -> Result<Decision, String> {
+    let mut d = decisions().into_iter().find(|d| d.id == id && d.undone_at == 0).ok_or("no such decision, or undone already")?;
+    if d.decision == "watch" && !d.thing.is_empty() {
+        crate::world::act(z, &d.thing, "forget", &json!({})).await.map_err(|e| e.to_string())?;
+    }
+    d.undone_at = now();
+    write_decision(&d)?;
+    Ok(d)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_counterpart_is_one_with_or_without_its_legal_form() {
+        assert_eq!(same_name("Brightline Insurance AG"), "brightline insurance");
+        assert_eq!(same_name("Brightline Insurance"), "brightline insurance");
+        assert_eq!(same_name("Northwind Energy GmbH & Co. KG"), "northwind energy");
+        assert_eq!(same_name("Musterverein e.V."), "musterverein");
+        assert_eq!(same_name("AG"), "ag");
+    }
+
+    #[test]
+    fn notice_and_periods_read_as_your_world_keeps_them() {
+        assert_eq!(notice_text(90), "3 months");
+        assert_eq!(notice_text(30), "1 month");
+        assert_eq!(notice_text(14), "2 weeks");
+        assert_eq!(notice_text(10), "10 days");
+        assert_eq!(every_text("yearly"), "every 12 months");
+        let d = |s: &str| crate::world::parse_day(s).unwrap();
+        assert_eq!(crate::world::day_string(next_date(d("2026-03-01"), "yearly", d("2026-12-27"))), "2027-03-01");
+        assert_eq!(crate::world::day_string(next_date(d("2026-11-15"), "monthly", d("2026-12-27"))), "2027-01-15");
+        assert_eq!(crate::world::day_string(next_date(d("2025-05-01"), "", d("2026-12-27"))), "2025-05-01");
+    }
+
+    #[test]
+    fn suggestions_group_obligations_find_recurring_work_and_leave_out_what_you_decided() {
+        let now = crate::world::parse_day("2026-12-27").unwrap() * 86_400;
+        let ago = |days: i64| now - days * 86_400;
+        let mut all = vec![
+            json!({ "key": "g:1", "kind": "mail", "at": ago(400), "signal": "obligation", "obligation_kind": "insurance", "counterpart": "Brightline Insurance", "end_or_renewal_date": "2026-03-01", "period": "yearly", "notice_days": 90, "amount": 312.0, "currency": "EUR" }),
+            json!({ "key": "doc:1", "kind": "document", "at": ago(20), "signal": "obligation", "obligation_kind": "insurance", "counterpart": "brightline insurance", "end_or_renewal_date": null, "period": null, "notice_days": null, "amount": null }),
+            json!({ "key": "g:2", "kind": "mail", "at": ago(2000), "signal": "obligation", "obligation_kind": "contract", "counterpart": "Old Phone Co", "end_or_renewal_date": "2019-01-01" }),
+            json!({ "key": "g:9", "kind": "mail", "at": ago(5), "signal": "request", "title": "Quote?", "from_name": "Lena Park", "due_date": null }),
+            json!({ "key": "g:10", "kind": "mail", "at": ago(90), "signal": "request", "title": "Old question", "from_name": "Tom" }),
+        ];
+        for i in 0..4 {
+            all.push(json!({ "key": format!("b:{i}"), "kind": "mail", "at": ago(30 * i + 1), "signal": "bill", "counterpart": "Brightline Mobile", "amount": 39.99 }));
+        }
+        let s = suggest(&all, &[], now);
+        let dates = s["dates"].as_array().unwrap();
+        assert_eq!(dates.len(), 1, "{dates:?}");
+        assert_eq!(dates[0]["title"], "brightline insurance");
+        assert_eq!(dates[0]["next"], "2027-03-01");
+        assert_eq!(dates[0]["deadline"], "2026-12-01");
+        assert_eq!(dates[0]["notice"], "3 months");
+        assert_eq!(dates[0]["found_in"], 2);
+        assert_eq!(dates[0]["documents"], 1);
+        assert_eq!(s["offers"][0]["key"], "offer:collect_bills");
+        assert!(s["offers"][0]["detail"].as_str().unwrap().contains("Brightline Mobile (4)"));
+        assert_eq!(s["open"].as_array().unwrap().len(), 1);
+        assert_eq!(s["open"][0]["from"], "Lena Park");
+        let d = |key: &str, decision: &str, at: i64| Decision { id: key.into(), key: key.into(), decision: decision.into(), what: String::new(), thing: String::new(), words: String::new(), at, undone_at: 0 };
+        let ds = vec![d(dates[0]["key"].as_str().unwrap(), "watch", now), d("offer:collect_bills", "not_now", ago(100)), d("open:g:9", "done", now)];
+        let s2 = suggest(&all, &ds, now);
+        assert!(s2["dates"].as_array().unwrap().is_empty() && s2["open"].as_array().unwrap().is_empty());
+        assert_eq!(s2["offers"][0]["key"], "offer:collect_bills", "not now ends after 90 days");
+        let mut undone = ds[0].clone();
+        undone.undone_at = now;
+        assert_eq!(suggest(&all, &[undone], now)["dates"].as_array().unwrap().len(), 1, "undone: it comes back");
+    }
 
     #[test]
     fn only_pdfs_and_pictures_are_read() {

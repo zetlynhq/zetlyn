@@ -183,6 +183,10 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/archive", get(archive_status))
         .route("/api/archive/start", post(archive_start))
         .route("/api/archive/pause", post(archive_pause))
+        .route("/api/archive/suggestions", get(archive_suggestions))
+        .route("/api/archive/decisions", get(archive_decisions))
+        .route("/api/archive/decide", post(archive_decide))
+        .route("/api/archive/undo", post(archive_undo))
         .route("/api/archive/documents", post(archive_add).layer(DefaultBodyLimit::max(DOC_MAX)))
         .route("/api/model/use", post(model_use))
         .route("/api/search/model", get(search_model))
@@ -1676,6 +1680,39 @@ async fn archive_start(State(z): State<Zetlyn>) -> ApiResult {
 async fn archive_pause() -> ApiResult {
     crate::archive::pause();
     Ok(Json(crate::archive::status()))
+}
+
+/// What the archive suggests: dates you are bound to, work that recurs, what is still open.
+async fn archive_suggestions() -> ApiResult {
+    Ok(Json(crate::archive::suggestions()))
+}
+
+/// What you decided about the suggestions, newest first, undone ones too.
+async fn archive_decisions() -> ApiResult {
+    let mut d = crate::archive::decisions();
+    d.reverse();
+    Ok(Json(json!(d)))
+}
+
+#[derive(Deserialize)]
+struct ArchiveDecide {
+    key: String,
+    decision: String,
+}
+
+async fn archive_decide(State(z): State<Zetlyn>, Json(b): Json<ArchiveDecide>) -> ApiResult {
+    let d = crate::archive::decide(&z, &b.key, &b.decision).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true, "decision": d })))
+}
+
+#[derive(Deserialize)]
+struct ArchiveUndo {
+    id: String,
+}
+
+async fn archive_undo(State(z): State<Zetlyn>, Json(b): Json<ArchiveUndo>) -> ApiResult {
+    let d = crate::archive::undo(&z, &b.id).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true, "decision": d })))
 }
 
 /// The largest document taken (a scanned contract of many pages).

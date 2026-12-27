@@ -9,7 +9,7 @@ Each token carries the scopes it was signed in with: calendars answer only a cal
     from fakegoogle import FakeGoogle
     g = FakeGoogle(7343).start()   # g.base, g.requests, g.revoked
 """
-import base64, hashlib, http.server, json, secrets, threading, urllib.parse
+import base64, hashlib, http.server, json, secrets, threading, time, urllib.parse
 
 CLIENT = "test-client"              # Zetlyn's app that reads
 WRITE_CLIENT = "test-write-client"  # Zetlyn's app that reads and writes (an access is withdrawn per app)
@@ -39,6 +39,11 @@ class FakeGoogle:
         self.queries = []       # Gmail searches Zetlyn sent
         self.drafts = []        # Gmail drafts Zetlyn put in (the JSON it sent)
         self.untick = False     # the person unticks the writing permissions at Google (granular consent)
+        self.busy = 0           # the next so many API requests are answered 429 (too many requests)
+        self.delay = 0.0        # each API request is held this long, so requests at once would overlap
+        self.at_once = 0        # API requests being answered now, and the most there ever were
+        self.most_at_once = 0
+        self.lock = threading.Lock()
 
     def start(self):
         fake = self
@@ -66,7 +71,32 @@ class FakeGoogle:
                 t = self.headers.get("Authorization", "").removeprefix("Bearer ")
                 return t in fake.access and (scope is None or any(s.endswith(scope) for s in fake.scopes.get(t, [])))
 
+            def api(self, handle):
+                # Gmail and Calendar requests: counted at once, held a moment, or refused while busy.
+                api = self.path.startswith("/gmail/") or self.path.startswith("/calendar/")
+                if not api:
+                    return handle()
+                with fake.lock:
+                    fake.at_once += 1
+                    fake.most_at_once = max(fake.most_at_once, fake.at_once)
+                    busy = fake.busy > 0
+                    if busy:
+                        fake.busy -= 1
+                try:
+                    if fake.delay:
+                        time.sleep(fake.delay)
+                    if busy:
+                        fake.requests.append(("429", urllib.parse.urlparse(self.path).path))
+                        return self.send(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "Too Many Requests"}})
+                    return handle()
+                finally:
+                    with fake.lock:
+                        fake.at_once -= 1
+
             def do_GET(self):
+                return self.api(self.get)
+
+            def get(self):
                 u = urllib.parse.urlparse(self.path)
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
                 fake.requests.append(("GET", u.path))
@@ -130,6 +160,9 @@ class FakeGoogle:
             do_DELETE = do_PUT = do_PATCH = refuse
 
             def do_POST(self):
+                return self.api(self.post)
+
+            def post(self):
                 u = urllib.parse.urlparse(self.path)
                 fake.requests.append(("POST", u.path))
                 # Writing (read and write connections only): a Gmail draft, a calendar event.

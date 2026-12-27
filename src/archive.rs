@@ -427,7 +427,7 @@ async fn imap(model: &str, c: &crate::connections::ConnectionView) -> Result<(),
         let done = done_keys();
         let skip: HashSet<i64> = done.iter().filter_map(|k| k.strip_prefix(&format!("{}:", c.id)).and_then(|m| m.parse().ok())).collect();
         let (id, l, o) = (c.id.clone(), login.clone(), own.clone());
-        let (found, counts) = tokio::task::spawn_blocking(move || crate::imap::find(&id, &l, 0, false, &skip, &o, 20)).await.map_err(|e| e.to_string())??;
+        let (found, counts) = crate::turns::request(&c.id, || async move { tokio::task::spawn_blocking(move || crate::imap::find(&id, &l, 0, false, &skip, &o, 20)).await.map_err(|e| e.to_string())? }).await?;
         if found.is_empty() {
             return Ok(());
         }

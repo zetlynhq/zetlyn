@@ -46,7 +46,13 @@ pub struct GoogleCalendar {
     pub owner: bool,
 }
 
-async fn get(token: &str, url: &str) -> Result<Value, String> {
+/// One request to Google Calendar, in the turn of `key` (a connection, or the account while signing
+/// in): one at a time, and not while Google asks to wait (`turns`).
+async fn get(key: &str, token: &str, url: &str) -> Result<Value, String> {
+    crate::turns::request(key, || get_now(token, url)).await
+}
+
+async fn get_now(token: &str, url: &str) -> Result<Value, String> {
     let r = client()?.get(url).bearer_auth(token).send().await.map_err(|_| "Google cannot be reached".to_string())?;
     let st = r.status().as_u16();
     if (200..300).contains(&st) {
@@ -71,7 +77,7 @@ fn status_note(status: u16, body: &str) -> String {
 
 /// The calendars of the account a token belongs to.
 pub async fn calendars(token: &str, account: &str) -> Result<Vec<GoogleCalendar>, String> {
-    let v = get(token, &format!("{}/users/me/calendarList?maxResults=250", api())).await?;
+    let v = get(&format!("google:{account}"), token, &format!("{}/users/me/calendarList?maxResults=250", api())).await?;
     Ok(v["items"]
         .as_array()
         .into_iter()
@@ -153,7 +159,7 @@ async fn read(token: &str, connection: &str, cal: &GoogleCalendar, from: i64, to
             url.query_pairs_mut().append_pair("pageToken", &page);
         }
         crate::activity::requests(connection, 1);
-        let v = get(token, url.as_str()).await?;
+        let v = get(connection, token, url.as_str()).await?;
         out.extend(v["items"].as_array().into_iter().flatten().filter_map(|e| event(e, connection, cal)));
         match v["nextPageToken"].as_str() {
             Some(p) if !p.is_empty() => page = p.into(),
@@ -263,8 +269,12 @@ pub async fn add_event(connection: &str, calendar: &str, title: &str, day: &str,
     };
     let token = crate::oauth::access_token(connection).await?;
     let body = json!({ "summary": title, "location": location, "start": start, "end": end, "description": "Added by Zetlyn, at your request." });
+    crate::turns::request(connection, || add_event_now(connection, calendar, &token, body)).await
+}
+
+async fn add_event_now(connection: &str, calendar: &str, token: &str, body: Value) -> Result<String, String> {
     crate::activity::requests(connection, 1);
-    let r = client()?.post(format!("{}/calendars/{}/events", api(), enc(calendar))).bearer_auth(&token).json(&body).send().await.map_err(|_| "Google cannot be reached".to_string())?;
+    let r = client()?.post(format!("{}/calendars/{}/events", api(), enc(calendar))).bearer_auth(token).json(&body).send().await.map_err(|_| "Google cannot be reached".to_string())?;
     let st = r.status().as_u16();
     if !(200..300).contains(&st) {
         let note = status_note(st, &r.text().await.unwrap_or_default());

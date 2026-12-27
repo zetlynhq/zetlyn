@@ -459,7 +459,8 @@ fn from_for(r: &Reader, connected_at: i64, now: i64) -> i64 {
 async fn imap_read(z: &Zetlyn, c: &ConnectionView, since: i64, inbox_only: bool, known: &HashSet<i64>, own: &HashSet<String>, _all: bool) -> Result<Vec<mail::MailInfo>, String> {
     let login = imap_login(c)?;
     let (id, known, own) = (c.id.clone(), known.clone(), own.clone());
-    let (found, counts) = tokio::task::spawn_blocking(move || crate::imap::find(&id, &login, since, inbox_only, &known, &own, 200)).await.map_err(|e| e.to_string())??;
+    let turn = c.id.clone();
+    let (found, counts) = crate::turns::request(&turn, || async move { tokio::task::spawn_blocking(move || crate::imap::find(&id, &login, since, inbox_only, &known, &own, 200)).await.map_err(|e| e.to_string())? }).await?;
     synced(&c.id, counts, since);
     let mut out = vec![];
     for f in found {

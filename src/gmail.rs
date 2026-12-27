@@ -55,7 +55,12 @@ fn status_note(status: u16, body: &str) -> String {
     }
 }
 
+/// One request to Gmail, in the connection's turn (`turns`: one at a time, and not while Google asks to wait).
 async fn get(connection: &str, token: &str, url: &str) -> Result<Value, String> {
+    crate::turns::request(connection, || get_now(connection, token, url)).await
+}
+
+async fn get_now(connection: &str, token: &str, url: &str) -> Result<Value, String> {
     crate::activity::requests(connection, 1);
     let r = client()?.get(url).bearer_auth(token).send().await.map_err(|_| "Google cannot be reached".to_string())?;
     let st = r.status().as_u16();
@@ -212,13 +217,17 @@ pub fn reply_message(to: &str, subject: &str, in_reply_to: Option<&str>, text: &
 /// Puts a reply draft into the connection's Gmail drafts (never sends). Its draft id.
 pub async fn create_draft(connection: &str, message: &[u8], thread: &str) -> Result<String, String> {
     let token = crate::oauth::access_token(connection).await?;
+    crate::turns::request(connection, || create_draft_now(connection, &token, message, thread)).await
+}
+
+async fn create_draft_now(connection: &str, token: &str, message: &[u8], thread: &str) -> Result<String, String> {
     let raw = b64(message).replace('+', "-").replace('/', "_");
     let mut body = serde_json::json!({ "message": { "raw": raw } });
     if !thread.is_empty() {
         body["message"]["threadId"] = thread.into();
     }
     crate::activity::requests(connection, 1);
-    let r = client()?.post(format!("{}/drafts", api())).bearer_auth(&token).json(&body).send().await.map_err(|_| "Google cannot be reached".to_string())?;
+    let r = client()?.post(format!("{}/drafts", api())).bearer_auth(token).json(&body).send().await.map_err(|_| "Google cannot be reached".to_string())?;
     let st = r.status().as_u16();
     if !(200..300).contains(&st) {
         let note = status_note(st, &r.text().await.unwrap_or_default());

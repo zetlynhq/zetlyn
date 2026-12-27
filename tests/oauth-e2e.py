@@ -296,6 +296,37 @@ try:
     docs = [d.get("name") for d in call("GET", "/api/mandates/%s/documents" % mid)]
     subjects = sorted(i["data"].get("subject", "") for i in it if i["kind"] == "mail")
     check("Gmail's invoice PDF becomes a document; sent mail and spam are never read", docs == ["invoice-1.pdf"] and subjects == ["Made-up hello", "Made-up invoice 4712"], (docs, subjects))
+    # One reader per connection (2026-12-27): many mandates on one Gmail account, all at once: Google
+    # sees one request after the other, never two at the same time.
+    many = []
+    for k in range(6):
+        x = call("POST", "/api/mandates", {"name": f"reader {k}", "kind": "ongoing", "goal": "All mail", "needs": []})["id"]
+        call("POST", "/api/mandates/%s/flow/set" % x, {"segments": [{"id": "mail", "input": "mail", "all_mail": True, "weekdays_only": False, "connections": [gid], "blocks": [{"id": "keep", "type": "keep", "settings": {}}]}]})
+        many.append(x)
+    g.delay, g.most_at_once = 0.05, 0
+    import threading as _th
+    ts = [_th.Thread(target=call, args=("POST", "/api/mandates/%s/run" % x)) for x in many]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    time.sleep(2)
+    g.delay = 0.0
+    check("six mandates read one Gmail account at once: never two requests at the same time", g.most_at_once == 1, g.most_at_once)
+    # Google asks to wait: Zetlyn waits, and says so, instead of asking again and again.
+    g.busy = 2
+    call("POST", "/api/mandates/%s/run" % mid); time.sleep(2)
+    n429 = sum(1 for r in g.requests if r[0] == "429")
+    before = len([r for r in g.requests if r[1].startswith("/gmail/")])
+    for _ in range(3):
+        call("POST", "/api/mandates/%s/run" % mid); time.sleep(1)
+    after = len([r for r in g.requests if r[1].startswith("/gmail/")])
+    page = call("GET", "/api/connections/%s/activity" % gid)
+    check("too many requests: it waits instead of asking again, and its page says until when", n429 == 1 and after == before and "tries again at" in json.dumps(page.get("live", {})), (n429, before, after, page.get("live")))
+    g.busy = 0
+    # The rest of the test as before: the six readers gone, the refused request out of the record,
+    # and Google no longer asking to wait (its pause ends with the next answer that goes through).
+    for x in many:
+        call("POST", "/api/mandates/%s/delete" % x)
+    g.requests[:] = [r for r in g.requests if r[0] != "429"]
+    time.sleep(62)  # the minute Google asked for is over: the next read goes through and ends the waiting
     n_get = sum(1 for r in g.requests if r[1].startswith("/gmail/v1/users/me/messages/"))
     call("POST", "/api/mandates/%s/run" % mid); time.sleep(4)
     check("a second look enters nothing twice and fetches nothing again",

@@ -285,6 +285,10 @@ pub fn about(connection: &str) -> Option<(String, usize, i64)> {
 
 /// Fetches one link now. `webcal://` is read as `https://`; only https (or this computer).
 pub async fn fetch(connection: &str, link: &str) -> Result<usize, String> {
+    crate::turns::request(connection, || fetch_now(connection, link)).await
+}
+
+async fn fetch_now(connection: &str, link: &str) -> Result<usize, String> {
     let url = link.trim().replacen("webcal://", "https://", 1);
     let local = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
     if !url.starts_with("https://") && !local {

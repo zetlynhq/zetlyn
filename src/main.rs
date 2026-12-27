@@ -46,6 +46,7 @@ mod oauth;
 mod onboarding;
 mod pdftext;
 mod scan;
+mod turns;
 mod portrait;
 mod a2a;
 mod archive;

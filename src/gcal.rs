@@ -286,9 +286,15 @@ async fn add_event_now(connection: &str, calendar: &str, token: &str, body: Valu
 
 /// Reads every Google connection that is on, and records on each whether it worked.
 pub async fn refresh(z: &Zetlyn) {
+    refresh_only(z, |_| true).await;
+}
+
+/// Reads the Google connections `keep` names (`calendar::fresh`: those asked for now; the loop:
+/// those asked for in the last day). One that nothing asks for is not read.
+pub async fn refresh_only(z: &Zetlyn, keep: impl Fn(&str) -> bool) {
     // Calendar access switched off (or everything paused): Google is not asked either.
     let conns = crate::intake::of_kind(z, "calendar").await.unwrap_or_default();
-    let google = conns.iter().filter(|c| c.set.type_ == crate::connections::GOOGLE_CALENDAR);
+    let google = conns.iter().filter(|c| c.set.type_ == crate::connections::GOOGLE_CALENDAR && keep(&c.id));
     if !crate::access::allowed(crate::access::CALENDAR) {
         for c in google.filter(|c| c.set.on) {
             crate::activity::idle(&c.id, crate::access::CALENDAR, &crate::access::off_note("calendars"), None);
@@ -344,12 +350,14 @@ async fn log_changes(z: &Zetlyn, connection: &str, before: Option<&Read>, evs: &
 
 const EVERY: Duration = Duration::from_secs(15 * 60);
 
-/// Reads them now and every 15 minutes.
+/// Every 15 minutes, the connections something asked for in the last day (Today, Ahead, the
+/// briefing, finding a date, a mandate); the others are not read (2026-12-27, founder: no reading
+/// without a need).
 pub fn start(z: Zetlyn) {
     tokio::spawn(async move {
         loop {
-            refresh(&z).await;
             tokio::time::sleep(EVERY).await;
+            refresh_only(&z, |c| crate::calendar::wanted_within(c, 86_400)).await;
         }
     });
 }

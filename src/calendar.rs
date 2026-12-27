@@ -87,7 +87,57 @@ pub fn calendars() -> Result<Vec<CalendarInfo>, String> {
 
 /// The events of the given calendars between two moments (unix seconds), recurring ones
 /// included, in order. Blocking.
+/// The calendar connections something asked appointments of, and when (no reading without a need,
+/// 2026-12-27, founder): the loops read only those asked for in the last day.
+fn wanted() -> &'static std::sync::Mutex<std::collections::HashMap<String, i64>> {
+    static W: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, i64>>> = std::sync::OnceLock::new();
+    W.get_or_init(Default::default)
+}
+
+/// The connection behind a calendar id (`gcal:<connection>:<calendar>`, `ics:<connection>`); none
+/// for a Calendar app calendar (read when asked, on this Mac).
+fn connection_of(id: &str) -> Option<&str> {
+    if let Some(rest) = id.strip_prefix(crate::gcal::PREFIX) {
+        return rest.split(':').next();
+    }
+    id.strip_prefix(crate::ical::PREFIX)
+}
+
+fn want(ids: &[String]) {
+    let t = unix_now();
+    let mut w = wanted().lock().unwrap();
+    for c in ids.iter().filter_map(|i| connection_of(i)) {
+        w.insert(c.to_string(), t);
+    }
+}
+
+/// Whether something asked for this connection's appointments in the last `secs` seconds.
+pub fn wanted_within(connection: &str, secs: i64) -> bool {
+    wanted().lock().unwrap().get(connection).is_some_and(|t| unix_now() - t <= secs)
+}
+
+/// How old a read may be before appointments are shown.
+const FRESH_SECS: i64 = 15 * 60;
+
+/// Before appointments are shown or used: the Google calendars and calendar links among `ids` that
+/// were not read in the last 15 minutes are read now (each in its connection's turn), so the first
+/// look is not empty and nothing else is read.
+pub async fn fresh(z: &crate::domain::Zetlyn, ids: &[String]) {
+    want(ids);
+    let now = unix_now();
+    let stale = |c: &str, at: Option<i64>| at.is_none_or(|a| now - a > FRESH_SECS) && !c.is_empty();
+    let google: std::collections::HashSet<String> = ids.iter().filter(|i| i.starts_with(crate::gcal::PREFIX)).filter_map(|i| connection_of(i)).filter(|c| stale(c, crate::gcal::about(c).map(|a| a.0))).map(String::from).collect();
+    let links: std::collections::HashSet<String> = ids.iter().filter(|i| i.starts_with(crate::ical::PREFIX)).filter_map(|i| connection_of(i)).filter(|c| stale(c, crate::ical::about(c).map(|a| a.2))).map(String::from).collect();
+    if !google.is_empty() {
+        crate::gcal::refresh_only(z, |c| google.contains(c)).await;
+    }
+    if !links.is_empty() {
+        crate::ical::refresh_only(z, |c| links.contains(c)).await;
+    }
+}
+
 pub fn events(calendar_ids: &[String], from: i64, to: i64) -> Result<Vec<Event>, String> {
+    want(calendar_ids);
     // Calendar links (`ics:<connection>`) come from what they gave when last fetched.
     let (links, app): (Vec<&String>, Vec<&String>) = calendar_ids.iter().partition(|i| i.starts_with(crate::ical::PREFIX));
     let mut out = crate::ical::events(&links.iter().map(|i| i[crate::ical::PREFIX.len()..].to_string()).collect::<Vec<_>>(), from, to);
@@ -260,6 +310,16 @@ pub fn clashes(events: &[Event]) -> Vec<(usize, usize)> {
 #[cfg(test)]
 mod clash_tests {
     use super::*;
+
+    #[test]
+    fn a_calendar_id_names_its_connection_and_asking_marks_it_wanted() {
+        assert_eq!(connection_of("gcal:calendar-anna-example-com:family@group.calendar.google.com"), Some("calendar-anna-example-com"));
+        assert_eq!(connection_of("ics:family-link"), Some("family-link"));
+        assert_eq!(connection_of("6F2A-UUID-OF-A-CALENDAR-APP-CALENDAR"), None);
+        assert!(!wanted_within("family-link-test", 60));
+        want(&["ics:family-link-test".to_string()]);
+        assert!(wanted_within("family-link-test", 60));
+    }
     fn ev(uid: &str, s: i64, e: i64) -> Event {
         Event { title: uid.into(), start: s, end: e, all_day: false, location: String::new(), calendar: "c".into(), calendar_title: String::new(), reminder: false, uid: uid.into() }
     }

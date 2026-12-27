@@ -86,10 +86,14 @@ ICS = ("BEGIN:VCALENDAR\r\nX-WR-CALNAME:Test family\r\nBEGIN:VEVENT\r\nUID:x\r\n
        "DTEND:%sT100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n") % (DAY, DAY)
 
 
+LINK_HITS = [0]
+
+
 class Link(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path != "/secret.ics":
             self.send_response(404); self.end_headers(); return
+        LINK_HITS[0] += 1
         self.send_response(200); self.send_header("Content-Type", "text/calendar"); self.end_headers(); self.wfile.write(ICS.encode())
 
     def log_message(self, *a):
@@ -173,6 +177,20 @@ try:
     except subprocess.TimeoutExpired:
         res["stopped"] = None
     res["kernel left"] = here in commands()
+    # Started again: a calendar nothing asks for is not read (2026-12-27, founder: no reading without
+    # a need); the first look at Today reads it at once.
+    inst = spawn([BIN], cwd=here, env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": "7350"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(120):
+        time.sleep(0.5)
+        try:
+            urllib.request.urlopen(U + "/api/overview", timeout=2); break
+        except Exception:
+            pass
+    hits = LINK_HITS[0]
+    time.sleep(6)
+    res["idle hits"] = LINK_HITS[0] - hits
+    call("GET", "/api/situation")
+    res["asked hits"] = LINK_HITS[0] - hits
 finally:
     stop_group(inst)
     time.sleep(4)
@@ -193,6 +211,7 @@ checks = [
     ("the link's appointment is ahead", res["ahead"] is True),
     ("the mail account's page logs the mail found and the PDFs taken", (lambda w: any("found new mail" in x for x in w) and any("took a mail's PDFs" in x for x in w))([e["what"] for e in res["imap page"]["log"]["entries"]])),
     ("its page counts the logins today and the look that found nothing", res["imap page"]["live"]["today"]["requests"] >= 2 and res["imap page"]["live"]["today"]["unchanged"] >= 1 and res["imap page"]["live"]["last"]["ok"] is True),
+    ("started again, a calendar link nothing asks for is not fetched; the first look at Today fetches it", res.get("idle hits") == 0 and res.get("asked hits", 0) >= 1),
     ("a mandate keeps how far back it takes mail and only the inbox, at its start", res["lb 12"].get("ok") and res["lb flow"].get("look_back_months") == 12 and res["lb flow"].get("inbox_only") is True and res["lb flow"].get("since")),
     ("6 months, or mail from before for all incoming mail, is refused", res["lb 6"].get("error") == 400 and res["lb all"].get("error") == 400),
     ("its page shows how much of the look-back time it has read, as a share", (lambda p: p.get("total", 0) >= 2 and p.get("done") == p.get("total") and "since" in p.get("what", ""))(res["imap page"]["live"].get("progress") or {})),

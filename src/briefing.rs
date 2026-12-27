@@ -111,6 +111,7 @@ async fn make(z: &Zetlyn, area: &str, start: i64, day: &str) -> Result<Briefing,
     } else if ids.is_empty() {
         (vec![], None, if by_area.is_empty() { "No calendar linked yet (Settings → Connections → Calendar).".to_string() } else { String::new() })
     } else {
+        calendar::fresh(z, &ids).await;
         let ids2 = ids.clone();
         match tokio::task::spawn_blocking(move || (calendar::events(&ids2, start, start + 86_400), calendar::events(&ids2, start + 86_400, start + 2 * 86_400))).await? {
             (Ok(t), Ok(tm)) => {
@@ -232,6 +233,7 @@ pub async fn upcoming_for_context(z: &Zetlyn, area: &str, days: i64) -> String {
         return String::new();
     }
     let (start, _) = today();
+    calendar::fresh(z, &ids).await;
     let Ok(Ok(all)) = tokio::task::spawn_blocking(move || calendar::events(&ids, start, start + days * 86_400)).await else { return String::new() };
     let asked = calendar::by_area(z).await.remove(area).unwrap_or_default();
     calendar::record_use(z, &asked, &all, &format!("used the next {days} days' appointments for an answer"), &format!("answer in {area}"), true).await;

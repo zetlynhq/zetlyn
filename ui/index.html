@@ -4467,14 +4467,14 @@ function connFact(c) {
   if (c.ok === false && c.problems && c.problems[0]) return /Full Disk Access|full-disk/i.test(c.problems[0].code + c.problems[0].message) ? 'cannot read: Full Disk Access is missing' : firstSentence(c.problems[0].message).replace(/^the provider/i, c.google ? 'Google' : 'the provider');
   const area = areaName(c.area);
   if (c.type === 'imap') return `${c.server ? c.server.user : 'mail account'} · ${area} · ${EVERY_LABEL(c.every_minutes)}`;
-  if (c.type === 'ics') return `${c.link ? `“${c.link.title || 'calendar'}”, ${c.link.events} event${c.link.events === 1 ? '' : 's'}` : 'calendar link'} · ${area} · read every 15 minutes`;
+  if (c.type === 'ics') return `${c.link ? `“${c.link.title || 'calendar'}”, ${c.link.events} event${c.link.events === 1 ? '' : 's'}` : 'calendar link'} · ${area} · read when needed`;
   if (c.type === 'gmail') return `${c.google && c.google.account || 'Google account'} · Gmail · ${area} · ${EVERY_LABEL(c.every_minutes)}`;
   if (c.kind === 'mail') {
     const acc = c.accounts.map(a => a.name);
     if (acc.length > 1) return `${acc.length} accounts in one area: keep one, add the others as their own connections`;
     return `${acc[0] || 'no account'} · ${area} · ${EVERY_LABEL(c.every_minutes)}`;
   }
-  if (c.type === 'google-calendar') return `${c.google && c.google.account || 'Google account'} · ${c.calendars.length} calendar${c.calendars.length === 1 ? '' : 's'} · ${area} · read every 15 minutes`;
+  if (c.type === 'google-calendar') return `${c.google && c.google.account || 'Google account'} · ${c.calendars.length} calendar${c.calendars.length === 1 ? '' : 's'} · ${area} · read when needed`;
   return `${c.calendars.length} calendar${c.calendars.length === 1 ? '' : 's'} · ${area} · when needed`;
 }
 /// Settings → Connections (2026-12-22, founder: improve it as the others): each connection a card,
@@ -4721,7 +4721,7 @@ function connDetailBody() {
   const {c, old, kind} = CONN;
   const name = `<p style="margin-top:0"><label class="k" for="cname">Name</label><input class="field" id="cname" value="${esc(c.name)}" style="max-width:360px" placeholder="${kind === 'mail' ? 'e.g. Company mail, Private invoices' : 'e.g. Family calendars'}"></p>`;
   const on = old ? `<p><label class="opt" style="margin:0"><input type="checkbox" id="con" ${c.on ? 'checked' : ''}><span>On: it reads${kind === 'mail' ? ' new mail' : ' appointments'}</span></label></p>` : '';
-  if (kind !== 'mail') return name + on + `<p class="k">${c.type === 'ics' || c.type === 'google-calendar' ? 'Read every 15 minutes while Zetlyn runs; the appointments are kept in memory only.' : 'Read when needed: for the morning briefing, and before Zetlyn answers in its area.'}</p>`;
+  if (kind !== 'mail') return name + on + `<p class="k">${c.type === 'ics' || c.type === 'google-calendar' ? 'Read when something needs its appointments (Today, Ahead, the briefing, finding a date, a mandate), at most every 15 minutes; kept in memory only.' : 'Read when needed: for the morning briefing, and before Zetlyn answers in its area.'}</p>`;
   const sum = `${EVERY_LABEL(c.every_minutes)}`;
   if (!CONN.open.det) return name + on + `<p class="cw-sum"><span>${esc(sum)}</span> <button class="small quiet" type="button" id="cdet">Change</button></p>`;
   return name + on + connMailFields() + `<p class="k" style="margin-top:12px">For every mail connection: <a href="/start/mail" data-go="/start/mail">which mail it may read, and senders it never looks at</a>.</p>`;
@@ -4778,7 +4778,7 @@ async function connDraw() {
         ${row('area', 'Area', esc(areaName(c.area)), connAreaBody)}
         ${row('name', 'Name', esc(c.name), () => `<input class="field" id="cname" value="${esc(c.name)}" style="max-width:360px">`)}
         ${kind === 'mail' ? row('det', 'How it looks', esc(mailSum), connMailFields) : ''}
-        ${row('on', 'Reads', old.on ? `on · ${kind === 'mail' ? EVERY_LABEL(c.every_minutes) : connApp(c.type) ? 'when needed' : 'every 15 minutes'}` : 'off: reads nothing', null, `<button class="small quiet" type="button" id="conoff">${old.on ? 'Switch off' : 'Switch on'}</button>`)}
+        ${row('on', 'Reads', old.on ? `on · ${kind === 'mail' ? EVERY_LABEL(c.every_minutes) : 'when needed'}` : 'off: reads nothing', null, `<button class="small quiet" type="button" id="conoff">${old.on ? 'Switch off' : 'Switch on'}</button>`)}
       </section>
       <details class="cn-more"><summary>Where the data sits and whom Zetlyn asks</summary><div id="cdetails"><p class="k">…</p></div></details>
       <p class="acts" style="margin-top:18px">${editing ? '<button type="button" id="csave">Save</button><button class="quiet" type="button" id="ccancel">Cancel</button>' : ''}<span style="flex:1"></span><button class="quiet" type="button" id="cremove">Remove</button><span class="err" id="cmsg"></span></p>`;
@@ -4827,7 +4827,7 @@ async function connActivity(c) {
   const failed = last && !last.ok;
   const access = lastAt ? `<b>${esc(ago(lastAt))}</b> <span class="k">(${esc(at(lastAt))})${last && last.at === lastAt && last.ok && last.note ? ' · ' + esc(last.note) : L.used === lastAt ? ' · used for the briefing, an answer or Ahead' : ''}</span>`
     : `<span class="k">${c.type === 'macos-calendar' ? 'not used yet since Zetlyn started: it reads when needed' : 'not yet since Zetlyn started'}</span>`;
-  const next = !c.on ? '<span class="k">never: the connection is off</span>' : L.idle ? `<span class="k">not now: ${esc(L.idle.replace(/^not read: /, ''))}</span>` : L.next ? `${esc(at(L.next))} <span class="k">· ${c.kind === 'mail' ? EVERY_LABEL(c.every_minutes) : 'every 15 minutes'}</span>` : connApp(c.type) && c.kind === 'calendar' ? '<span class="k">when needed: the briefing, an answer, Ahead</span>' : '<span class="k">—</span>';
+  const next = !c.on ? '<span class="k">never: the connection is off</span>' : L.idle ? `<span class="k">not now: ${esc(L.idle.replace(/^not read: /, ''))}</span>` : L.next ? `${esc(at(L.next))} <span class="k">· ${c.kind === 'mail' ? EVERY_LABEL(c.every_minutes) : 'if something still needs it'}</span>` : c.kind === 'calendar' ? '<span class="k">when needed: Today, Ahead, the briefing, an answer</span>' : '<span class="k">—</span>';
   const p = L.progress, pct = p && p.total ? Math.round(100 * p.done / p.total) : null;
   const sync = failed ? `<span class="err">${esc(last.note)}</span><div class="cn-bar bad"><i style="width:${pct || 0}%"></i></div>`
     : pct === null ? '<span class="k">nothing read yet since Zetlyn started</span>'

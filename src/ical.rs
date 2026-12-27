@@ -338,18 +338,23 @@ pub fn forget(connection: &str) {
     cache().lock().unwrap().remove(connection);
 }
 
-/// Fetches every calendar link that is on, now and every 15 minutes.
+/// Every 15 minutes, the calendar links something asked for in the last day (see `gcal::start`).
 pub fn start(z: crate::domain::Zetlyn) {
     tokio::spawn(async move {
         loop {
-            refresh(&z).await;
             tokio::time::sleep(Duration::from_secs(15 * 60)).await;
+            refresh_only(&z, |c| crate::calendar::wanted_within(c, 86_400)).await;
         }
     });
 }
 
 pub async fn refresh(z: &crate::domain::Zetlyn) {
-    let links: Vec<_> = crate::intake::of_kind(z, "calendar").await.unwrap_or_default().into_iter().filter(|c| c.set.on && c.set.type_ == crate::connections::ICS).collect();
+    refresh_only(z, |_| true).await;
+}
+
+/// Fetches the calendar links `keep` names (see `gcal::refresh_only`).
+pub async fn refresh_only(z: &crate::domain::Zetlyn, keep: impl Fn(&str) -> bool) {
+    let links: Vec<_> = crate::intake::of_kind(z, "calendar").await.unwrap_or_default().into_iter().filter(|c| c.set.on && c.set.type_ == crate::connections::ICS && keep(&c.id)).collect();
     if !crate::access::allowed(crate::access::CALENDAR) {
         for c in &links {
             crate::activity::idle(&c.id, crate::access::CALENDAR, &crate::access::off_note("calendars"), None);

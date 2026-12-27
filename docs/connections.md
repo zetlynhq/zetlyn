@@ -40,7 +40,9 @@ Settings → Connections → Add a mail connection → **Mail account (IMAP)**.
 
 ## Calendar link (iCal)
 
-A calendar's secret iCal address (Google, iCloud and Outlook all give one), read every 15 minutes.
+A calendar's secret iCal address (Google, iCloud and Outlook all give one). Like a Google calendar it is
+read only when something needs its appointments (Today, Ahead, the briefing, finding a date, a mandate),
+at most every 15 minutes: one nothing asks for is not read.
 The link can only be read from.
 
 ## Folders on this computer

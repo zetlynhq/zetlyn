@@ -69,8 +69,10 @@ day=$(python3 -c "import time; print(time.strftime('%Y%m%d', time.gmtime(time.ti
 printf 'BEGIN:VCALENDAR\r\nX-WR-CALNAME:Made-up\r\nBEGIN:VEVENT\r\nUID:m\r\nSUMMARY:Made-up meeting\r\nDTSTART:%sT080000Z\r\nDTEND:%sT090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n' "$day" "$day" > "$tmp/cal/a.ics"
 (cd "$tmp/cal" && exec python3 -m http.server 7402 --bind 127.0.0.1 >/dev/null 2>&1) &
 pids="$pids $!"
-sleep 1
-LINK=$(post $A/api/connections/new '{"kind":"calendar","type":"ics","name":"Made-up link","area":"default","on":true,"every_minutes":0,"look_back_months":0,"mailboxes":"","accounts":[],"calendars":[],"secret":"http://127.0.0.1:7402/a.ics"}' | json 'd["id"]')
+# Wait until the link answers: a fixed second was too short on GitHub's Mac runners (2026-12-27).
+for _ in $(seq 1 40); do curl -sf http://127.0.0.1:7402/a.ics >/dev/null 2>&1 && break; sleep 0.5; done
+made=$(post $A/api/connections/new '{"kind":"calendar","type":"ics","name":"Made-up link","area":"default","on":true,"every_minutes":0,"look_back_months":0,"mailboxes":"","accounts":[],"calendars":[],"secret":"http://127.0.0.1:7402/a.ics"}')
+LINK=$(printf '%s' "$made" | json 'd["id"]') || { echo "FAIL  the calendar link could not be added: '$made'"; exit 1; }
 
 # Standing consent: free times alone, at most three a week, from A's calendar.
 post $A/api/agents/$BID/rule '{"purpose":"availability","level":"alone"}' >/dev/null

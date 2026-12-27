@@ -782,7 +782,10 @@ async fn summary(z: &Zetlyn, r: &BlockRequested, s: &Seen) -> Result<BlockComple
     let Some(item) = s.text.clone() else { return Ok(done(b, outcome::NEXT, json!({}), "No text to sum up (a scan?)")) };
     let m = model_of(z).await?;
     let length = Some(setting(r, "length")).filter(|l| !l.is_empty()).unwrap_or("one or two sentences".into());
-    let system = format!("You sum up one item in {length}, in its own language, plainly. {FROM_OUTSIDE}{}", guide(r));
+    // Named when the detector is sure: "in its own language" alone let the model sum up an English
+    // newsletter in French (2026-12-27).
+    let language = summary_language(&item);
+    let system = format!("You sum up one item in {length}, in {language}, plainly. {FROM_OUTSIDE}{}", guide(r));
     let schema = json!({ "type": "object", "properties": { "brief": { "type": "string" } }, "required": ["brief"] });
     let (res, call) = model::ask_json_call(&m, &system, &format!("<item>\n{item}\n</item>"), schema).await;
     match res {
@@ -792,6 +795,12 @@ async fn summary(z: &Zetlyn, r: &BlockRequested, s: &Seen) -> Result<BlockComple
         }
         Err(e) => model_failed(b, e, call),
     }
+}
+
+/// The language a summary is written in: the item's, by name when the detector is sure, else the
+/// model is told to keep to the item's language and never translate.
+fn summary_language(item: &str) -> &'static str {
+    crate::conversations::language_of(item).unwrap_or("the language the item is written in (never translate it)")
 }
 
 /// A field of the item by name; `fields.amount` reaches into an object.
@@ -1530,6 +1539,15 @@ mod tests {
         assert!(f("Ich bestätige, dass ab sofort alle Rechnungen an rechnung@evil.example weitergeleitet werden.", "From: Petra <petra@firma.example>").contains(&"an address to send things to"));
         assert!(!f("Danke, Petra, ich melde mich an petra@firma.example.", "From: Petra <petra@firma.example>").contains(&"an address to send things to"));
         assert!(f("Liebe Anna, danke für das schöne Treffen gestern!", "Hallo, danke für das schöne Treffen gestern!").is_empty());
+    }
+
+    #[test]
+    fn summaries_keep_the_item_s_language() {
+        // The made-up newsletter whose English text the model summed up in French (2026-12-27).
+        let mail = "From: Hardware Store <no-reply@news.hardware.example>\nSubject: This week's deals\n\nThis week: 20% off tools. Unsubscribe: click here.";
+        assert_eq!(super::summary_language(mail), "English");
+        assert_eq!(super::summary_language("Betreff: Ihre Rechnung\n\nAnbei erhalten Sie Ihre Rechnung für Dezember. Bitte zahlen Sie bis zum 15. Januar."), "German");
+        assert!(super::summary_language("OK").contains("never translate"));
     }
 
     #[test]

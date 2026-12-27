@@ -2639,6 +2639,7 @@ async function archivePage(which) {
     ${sug.offers.length ? `<h2 style="margin-top:32px">What I could take over</h2><p class="k" style="margin:0">Work that comes again and again. Handed over, it becomes a mandate you see and change.</p><div class="ar-rows">${sug.offers.map(offer).join('')}</div>` : ''}
     ${sug.open.length ? `<h2 style="margin-top:32px">Still open</h2><p class="k" style="margin:0">Asked of you in the last 60 days.</p><div class="ar-rows">${sug.open.map(open).join('')}</div>` : ''}
     ${nothing ? '<p class="k" style="margin-top:24px">Nothing that needs you came up. When new documents or mail come, read again.</p>' : ''}
+    ${read ? `<h2 style="margin-top:32px">Ask about your mail</h2><form class="askbox" id="araskf" style="margin-top:10px"><label for="arask" style="position:absolute;width:1px;height:1px;overflow:hidden">Ask about your mail</label><input class="field" id="arask" placeholder="When does my home insurance renew?" autocomplete="off"><button>Ask</button></form><div id="aranswer"></div><p class="k" style="margin:6px 0 0">Answered by the model on this computer, from the mails and documents read here.</p>` : ''}
     <p class="acts" style="margin-top:32px;justify-content:space-between"><span class="k">Each decision can be changed or undone.</span><a href="/archive/decisions" data-go="/archive/decisions">Decisions ›</a></p>`;
   if ($('arstart')) $('arstart').onclick = async () => { try { await post('/api/archive/start'); } catch (e) { say(e.message); } archivePage(); };
   if ($('arpause')) $('arpause').onclick = async () => { await post('/api/archive/pause'); archivePage(); };
@@ -2665,7 +2666,19 @@ async function archivePage(which) {
   dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); };
   dz.ondragleave = () => dz.classList.remove('over');
   dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); upload(e.dataTransfer.files); };
-  if (s.running) ARTIMER = setTimeout(() => { if (location.pathname === '/archive') archivePage(); }, 3000);
+  if ($('araskf')) $('araskf').onsubmit = async e => {
+    e.preventDefault();
+    const q = $('arask').value.trim();
+    if (!q) return;
+    clearTimeout(ARTIMER);
+    $('aranswer').innerHTML = '<p class="k">Looking through your mail…</p>';
+    try {
+      const r = await post('/api/archive/ask', {question: q});
+      $('aranswer').innerHTML = `<div class="ar-rows" style="padding:14px 18px"><p style="margin:0">${esc(r.answer)}</p>${(r.sources || []).length ? `<div class="k" style="margin-top:8px">From: ${r.sources.map(x => `${esc(x.title)} (${esc(x.from || (x.kind === 'document' ? 'a document' : ''))}, ${esc(new Date(x.at * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'}))})`).join(' · ')}</div>` : ''}</div>`;
+    } catch (err) { $('aranswer').innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
+  // While it reads, the page follows; not while you are asking.
+  if (s.running) ARTIMER = setTimeout(() => { if (location.pathname === '/archive' && !($('arask') && $('arask').value)) archivePage(); }, 3000);
 }
 document.addEventListener('click', async e => {
   const d = e.target.closest('[data-ardo]'), h = e.target.closest('[data-arhand]'), u = e.target.closest('[data-arundo]');

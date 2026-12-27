@@ -187,6 +187,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/archive/decisions", get(archive_decisions))
         .route("/api/archive/decide", post(archive_decide))
         .route("/api/archive/undo", post(archive_undo))
+        .route("/api/archive/ask", post(archive_ask))
         .route("/api/archive/documents", post(archive_add).layer(DefaultBodyLimit::max(DOC_MAX)))
         .route("/api/model/use", post(model_use))
         .route("/api/search/model", get(search_model))
@@ -1713,6 +1714,19 @@ struct ArchiveUndo {
 async fn archive_undo(State(z): State<Zetlyn>, Json(b): Json<ArchiveUndo>) -> ApiResult {
     let d = crate::archive::undo(&z, &b.id).await.map_err(conflict)?;
     Ok(Json(json!({ "ok": true, "decision": d })))
+}
+
+#[derive(Deserialize)]
+struct ArchiveAsk {
+    question: String,
+}
+
+/// A question about your mail and documents, answered from them by the local model.
+async fn archive_ask(State(z): State<Zetlyn>, Json(b): Json<ArchiveAsk>) -> ApiResult {
+    if b.question.trim().chars().count() < 3 {
+        return Err((StatusCode::BAD_REQUEST, "ask in a few words".into()));
+    }
+    Ok(Json(crate::archive::ask(&z, b.question.trim()).await.map_err(conflict)?))
 }
 
 /// The largest document taken (a scanned contract of many pages).

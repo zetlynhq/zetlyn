@@ -106,6 +106,13 @@ try:
     ds = call("GET", "/api/archive/decisions")
     check("the decisions list both, the undone one marked", len(ds) == 2 and any(x["undone_at"] for x in ds) and any(x["decision"] == "done" for x in ds), ds)
 
+    # Asking about your mail: answered from it, naming the mail it came from.
+    a = call("POST", "/api/archive/ask", {"question": "When does my home insurance renew?"})
+    ans = (a.get("answer") or "").lower()
+    check("asked when the insurance renews: from the insurance mail or policy", any(x in ans for x in ("1 march", "march 1", "2027-03-01", "01.03.2027", "1st of march", "march 2027")) and any("insurance" in (x["title"] + x.get("from", "")).lower() or "policy" in x["title"] for x in a.get("sources", [])), a)
+    n = call("POST", "/api/archive/ask", {"question": "What is the name of my dentist?"})
+    check("asked what the mail does not say: it says so, no invention", not any(w in (n.get("answer") or "").lower() for w in ("dr.", "doctor smith")), n)
+
     call("POST", "/api/archive/start")
     for _ in range(60):
         if not call("GET", "/api/archive")["status"]["running"]: break

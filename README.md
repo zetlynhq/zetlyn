@@ -23,12 +23,12 @@ plain words; it does the work in steps you can see and asks you before anything 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.png">
-    <img src="docs/images/demo.png" alt="The built-in demo: your agent agrees a dinner date with three fictional friends' agents in signed A2A messages, then asks for your OK" width="760">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.png">
+    <img src="docs/images/today.png" alt="Today in Zetlyn: two things need you (a date another agent proposes, two things Zetlyn learned), your appointments, what is ahead, and everything else taken care of" width="600">
   </picture>
 </p>
 
-<p align="center"><sub>The built-in demo: your agent agrees a dinner with three fictional friends' agents, then waits for your OK. (Shortened: the other agents answer the same questions.)</sub></p>
+<p align="center"><sub>Today: what needs you, your day, what is coming. (Made-up data, arranged in Zetlyn's own interface.)</sub></p>
 
 ## What you get
 
@@ -49,6 +49,15 @@ plain words; it does the work in steps you can see and asks you before anything 
   account, no API key.
 - **Built on [kernable](https://kernable.com).** Every step is recorded in a signed log, and every
   mandate runs as a durable process that survives a restart.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.png">
+    <img src="docs/images/demo.png" alt="The built-in demo: your agent agrees a dinner date with three fictional friends' agents in signed A2A messages, then asks for your OK" width="600">
+  </picture>
+</p>
+
+<p align="center"><sub>The built-in demo: your agent agrees a dinner with three fictional friends' agents, then waits for your OK. (Shortened: the other agents answer the same questions.)</sub></p>
 
 ## Install
 

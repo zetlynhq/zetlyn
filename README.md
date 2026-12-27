@@ -39,6 +39,9 @@ plain words; it does the work in steps you can see and asks you before anything 
   was taken care of.
 - **Your world.** People, promises, contracts and what you are waiting for, kept from what Zetlyn
   reads.
+- **What I could take off your hands.** Zetlyn reads all your old mail and the documents you add
+  once, on your computer, and finds the contracts with their notice dates, the work that recurs and
+  what is still open. You can ask about your mail, too.
 - **Connections that read.** Mail and Calendar on a Mac, Gmail and Google Calendar, any mail
   account over IMAP, calendar links, folders on your computer. Only a Google account you allow to
   write may also take a reply draft or an appointment, each time only when you press the button.
@@ -91,6 +94,7 @@ Every read of mail, files and the web is recorded. [PRODUCT.md](PRODUCT.md) has 
 - **Guides in [docs/](docs/):**
   - [Install](docs/install.md): each system in detail, update, remove.
   - [Connections](docs/connections.md): Mail, Gmail, IMAP, calendar links.
+  - [Reading your archive](docs/archive.md): contracts, bills and what you could hand over, from all your mail and documents.
   - [Mandates and blocks](docs/flows.md): starts, the built-in blocks, block apps.
   - [Other people's agents](docs/agents.md): A2A, consent, your public agent and the relay.
   - [The working folder](docs/working-folder.md): what is where, and what to back up.

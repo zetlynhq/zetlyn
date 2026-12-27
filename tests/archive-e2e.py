@@ -83,7 +83,9 @@ try:
     dates = {d["title"].lower(): d for d in sug["dates"]}
     ins = next((d for k, d in dates.items() if "brightline insurance" in k), None)
     check("the insurance is one date, from the mail and the policy together", ins and ins["found_in"] == 2 and ins["documents"] == 1, sug["dates"])
-    check("its next renewal, the last day for notice and the notice", ins and ins["next"] == "2027-03-01" and ins["deadline"] == "2026-12-01" and ins["notice"] == "3 months", ins)
+    import datetime
+    passed = datetime.date.today() > datetime.date(2026, 12, 1)
+    check("its next renewal, the last day for notice (a year on once passed) and the notice", ins and ins["next"] == "2027-03-01" and ins["deadline"] == ("2027-12-01" if passed else "2026-12-01") and ins["notice"] == "3 months", ins)
     gym = next((d for k, d in dates.items() if "fithub" in k), None)
     check("the gym is a date too", gym and gym["next"] == "2027-02-07", sug["dates"])
     opened = {o["title"]: o for o in sug["open"]}
@@ -93,7 +95,7 @@ try:
     d = call("POST", "/api/archive/decide", {"key": ins["key"], "decision": "watch"})["decision"]
     things = {t["id"]: t for t in call("GET", "/api/world")["things"]}
     t = things.get(d["thing"], {})
-    check("watched: an agreement in Your world with its renewal, notice and how often", t.get("kind") == "agreement" and t.get("due") == "2027-03-01" and t.get("notice") == "3 months" and t.get("every") == "every 12 months", t)
+    check("watched: an agreement in Your world with its renewal, notice and how often", t.get("kind") == "agreement" and t.get("due") == ("2028-03-01" if passed else "2027-03-01") and t.get("notice") == "3 months" and t.get("every") == "every 12 months", t)
     check("watched: no longer suggested", all(x["key"] != ins["key"] for x in call("GET", "/api/archive/suggestions")["dates"]))
     call("POST", "/api/archive/undo", {"id": d["id"]})
     gone = {x["id"]: x for x in call("GET", "/api/world")["things"]}.get(d["thing"], {})

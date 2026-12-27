@@ -261,6 +261,20 @@ button.danger:disabled,button.danger:disabled:hover{background:transparent;borde
 .need .acts .small{white-space:nowrap}
 .need.calm{padding:14px 16px;margin-top:10px}.need.calm.bad{border-left:3px solid var(--bad)}.need.calm.now{border:1px solid var(--signal);border-left:4px solid var(--signal)}
 .modenote{margin-top:12px;padding:10px 14px;border:1px solid var(--line);background:var(--card);font-size:14.5px}
+/* What I could take off your hands (the archive, 2026-12-27) */
+.ar-drop{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin-top:20px;padding:18px 20px;border:2px dashed var(--line-2);background:var(--card)}
+.ar-drop.over{border-color:var(--ink);background:var(--wash)}
+.ar-drop .grow{flex:1 1 360px;min-width:0}
+.ar-bar{height:8px;background:var(--line);margin-top:8px}.ar-bar>i{display:block;height:8px;background:var(--ink)}
+.ar-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:10px}
+.ar-date{display:flex;flex-direction:column;gap:5px;padding:16px 18px;border:1px solid var(--line);background:var(--card)}
+.ar-date .top{display:flex;justify-content:space-between;gap:10px;font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.ar-date .soon{color:var(--bad)}
+.ar-date b{font-size:18px;line-height:1.3}
+.ar-rows{margin-top:10px;border:1px solid var(--line);background:var(--card)}
+.ar-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:14px 18px;border-top:1px solid var(--line)}.ar-row:first-child{border-top:0}
+.ar-row .what{flex:1 1 300px;min-width:0}.ar-row .words{flex:1 1 300px;min-width:0;padding-left:14px;border-left:2px solid var(--line)}
+.ar-row.undone{opacity:.6}.ar-row.undone b{text-decoration:line-through}
 .persp{display:block;border:1px solid var(--line);background:var(--card);margin-top:-1px;text-decoration:none}.persp>summary{list-style:none;cursor:pointer;padding:12px 16px;display:flex;gap:12px;align-items:baseline}.persp>summary::-webkit-details-marker{display:none}.persp>summary::after{content:'›';margin-left:auto;color:var(--muted)}.persp[open]>summary::after{content:'⌄'}.persp.plain{padding:12px 16px;display:flex;gap:12px;align-items:baseline}.persp .pbody{padding:0 16px 14px}
 #persp{margin-top:22px}.prow2{display:block;padding:5px 0;text-decoration:none}.prow2 b{display:inline-block;min-width:28px}
 a.setrow{text-decoration:none}#briefing{margin-top:22px}
@@ -734,6 +748,7 @@ header{transition:opacity .5s}
 <h1>What should I take off your hands first?</h1>
 <p class="lead">Pick one. You can add more any time.</p>
 <div class="fr-tiles" id="frtiles"></div>
+<p class="k" style="margin:14px 0 0"><a href="/archive" data-go="/archive">Or let me read your mail archive once</a>: contracts and their notice dates, bills, what you could hand over. Only reading, on this computer.</p>
 <form class="fr-chat" id="frchat"><label for="frchatin" class="fr-chatlbl">Or just tell me, in your own words</label>
 <div class="fr-chatbar"><input class="field" id="frchatin" autocomplete="off" placeholder="“Remind me before my contracts run out”"><button type="submit">Tell</button></div></form>
 </div>
@@ -2390,7 +2405,18 @@ function renderPersp(s, briefCards) {
       <div class="pbody">${careBits.map(([k, l]) => `<a class="prow2" href="/care?group=${k}" data-go="/care?group=${k}"><b>${g[k]}</b> ${l}</a>`).join('') || '<p class="k">Nothing delegated yet.</p>'}<p class="acts" style="margin:8px 0 0"><button class="small quiet" data-go="/care">Taken care of ›</button></p></div></details>
     <details class="persp" data-persp="ahead"><summary><b>Ahead</b><span class="k">${aheadBits.map(([k, l]) => `${a[k]} ${l}`).join(' · ') || 'nothing dated yet'}</span></summary><div class="pbody" id="aheadmini"><p class="k">Loading…</p></div></details>
     ${nb ? `<details class="persp" data-persp="brief"><summary><b>For your next briefing</b><span class="k">${nb} thing${nb === 1 ? '' : 's'} to look at when you have a moment</span></summary><div class="pbody">${briefCards}</div></details>` : ''}
-    ${s.review_day ? `<a class="persp plain" href="/review" data-go="/review"><b>Your week in review</b><span class="k">What happened, what comes, what you could hand over ›</span></a>` : ''}`;
+    ${s.review_day ? `<a class="persp plain" href="/review" data-go="/review"><b>Your week in review</b><span class="k">What happened, what comes, what you could hand over ›</span></a>` : ''}
+    <a class="persp plain" href="/archive" data-go="/archive" id="arline"><b>From your mail</b><span class="k">Contracts, bills and what you could hand over, read once ›</span></a>`;
+  // What the archive found, once it is known (the line stays as it is if it cannot be asked).
+  Promise.all([get('/api/archive'), get('/api/archive/suggestions')]).then(([st, sug]) => {
+    const l = $('arline');
+    if (!l) return;
+    const bits = [[sug.dates.length, 'date', 'dates'], [sug.offers.length, 'thing you could hand over', 'things you could hand over'], [sug.open.length, 'open request', 'open requests']].filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+    const k = l.querySelector('.k');
+    if (st.status.running) k.textContent = `Reading ${st.status.source || ''}… ${st.findings} read so far ›`;
+    else if (bits.length) k.textContent = bits.join(' · ') + ' ›';
+    else if (st.findings) k.textContent = 'Read: nothing that needs you came up ›';
+  }).catch(() => {});
   const ah = $('persp').querySelector('[data-persp="ahead"]');
   ah.addEventListener('toggle', async () => { if (ah.open) $('aheadmini').innerHTML = aheadList(await get('/api/ahead'), true); });
 }
@@ -2571,6 +2597,102 @@ async function demoPage() {
   };
 }
 
+/* ---------- What I could take off your hands: the archive (2026-12-27) ---------- */
+let ARTIMER = null;
+const arDay = d => d ? new Date(d + 'T12:00').toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'}) : '';
+const arDays = d => d ? Math.round((new Date(d + 'T12:00') - new Date()) / 86400000) : null;
+const arIn = d => { if (!d) return ''; const n = Math.round((new Date(d + 'T12:00') - new Date()) / 86400000); return n < 0 ? `${-n} days ago` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 60 ? `in ${n} days` : n < 730 ? `in ${Math.round(n / 30)} months` : `in ${Math.round(n / 365)} years`; };
+async function archivePage(which) {
+  show('calm');
+  clearTimeout(ARTIMER);
+  crumbs(which === 'decisions' ? [{label: 'Today', go: '/'}, {label: 'From your mail', go: '/archive'}, {label: 'Decisions', go: ''}] : [{label: 'Today', go: '/'}, {label: 'From your mail', go: ''}], 'a new mandate');
+  const box = $('calmbody');
+  if (which === 'decisions') return archiveDecisions(box);
+  let st, sug;
+  try { [st, sug] = await Promise.all([get('/api/archive'), get('/api/archive/suggestions')]); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const s = st.status, read = st.findings;
+  const pct = s.left != null && s.read + s.left > 0 ? Math.round(100 * s.read / (s.read + s.left)) : null;
+  const state = s.running
+    ? `<div class="grow"><b>${s.paused ? 'Pausing…' : `Reading ${esc(s.source || '…')}`}</b> <span class="k">· ${s.read} read${s.left != null ? ` · ${s.left} left` : ''}${s.failed ? ` · ${s.failed} could not be read` : ''}</span>${pct != null ? `<div class="ar-bar"><i style="width:${pct}%"></i></div>` : ''}</div><button class="small quiet" id="arpause">Pause</button>`
+    : read
+      ? `<div class="grow"><b>${read} mails and documents read</b> <span class="k">· ${st.obligations} obligations, ${st.bills} bills, ${st.requests} requests found${st.errors ? ` · ${st.errors} could not be read` : ''}${s.note ? ' · stopped: ' + esc(s.note) : ''}</span></div><button class="small" id="arstart">Read what is new</button>`
+      : `<div class="grow"><b>Read your mail archive once</b><div class="k">Every mail of your mail connections, here on this computer: nothing is sent, moved or changed, and new mail keeps its own rules. It can take a few nights for a large mailbox; you can pause it.</div></div><button id="arstart">Read my mail archive</button>`;
+  const drop = `<div class="ar-drop" id="ardrop"><div class="grow"><b>Add documents: contracts, policies, bills, letters</b><div class="k">PDFs or photos, dropped here or chosen. Read once on this computer, the same way as your mail${st.documents ? ` · ${st.documents} added so far` : ''}.</div><div class="k" id="armsg"></div></div><label class="btn small" for="arfiles">Choose files…</label><input type="file" id="arfiles" multiple accept="application/pdf,image/png,image/jpeg,image/tiff" hidden></div>`;
+  const date = d => `<div class="ar-date"><div class="top"><span>${esc(d.kind)}</span><span class="${d.deadline && arDays(d.deadline) >= 0 && arDays(d.deadline) <= 30 ? 'soon' : ''}">${d.deadline ? 'notice ' + esc(arIn(d.deadline)) : d.next ? esc(arIn(d.next)) : ''}</span></div>
+    <b>${esc(d.title)}</b>
+    <div>${d.missed ? `Renews ${esc(arDay(d.next))}: the notice for it ended ${esc(arDay(d.missed))}` : d.deadline ? `Last day for notice: ${esc(arDay(d.deadline))} <span class="k">· renews ${esc(arDay(d.next))}</span>` : d.next ? `Next: ${esc(arDay(d.next))}` : 'No date found'}</div>
+    ${d.missed ? `<div>Next chance to end it: ${esc(arDay(d.deadline))}</div>` : ''}
+    <div class="k">${[d.amount != null ? `${Number.isInteger(d.amount) ? d.amount : d.amount.toFixed(2)} ${d.currency || ''}${d.period === 'monthly' ? ' a month' : d.period === 'yearly' ? ' a year' : ''}` : '', d.notice ? d.notice + ' notice' : '', d.every ? (d.term_assumed ? 'renews ' + d.every.replace('every ', 'for ') + ' (assumed)' : 'renews ' + d.every.replace('every ', 'for ')) : ''].filter(Boolean).map(esc).join(' · ')}</div>
+    <div class="k">Found in ${d.found_in} ${d.found_in === 1 ? 'mail or document' : 'mails and documents'}</div>
+    <p class="acts" style="margin:6px 0 0"><button class="small" data-ardo="${esc(d.key)}" data-arwhat="watch">Watch this</button><button class="small quiet" data-ardo="${esc(d.key)}" data-arwhat="not_mine">Not mine</button></p></div>`;
+  const offer = o => `<div class="ar-row"><div class="what"><b>${esc(o.seen)}</b><div class="k">${esc(o.detail)}</div></div><div class="words">“${esc(o.words)}”</div>
+    <div class="acts" style="margin:0"><button class="small" data-arhand="${esc(o.key)}" data-arwords="${esc(o.words)}">Hand over</button><button class="small quiet" data-ardo="${esc(o.key)}" data-arwhat="not_now">Not now</button></div></div>`;
+  const open = o => `<div class="ar-row"><div class="what"><b>${esc(o.title)}</b><div class="k">${esc(o.from || (o.kind === 'document' ? 'a document you added' : ''))} · ${esc(new Date(o.at * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short'}))}${o.by ? ` · answer by ${esc(arDay(o.by))}` : ''}</div></div>
+    <div class="acts" style="margin:0"><button class="small quiet" data-ardo="${esc(o.key)}" data-arwhat="done">Done already</button></div></div>`;
+  const nothing = read && !s.running && !sug.dates.length && !sug.offers.length && !sug.open.length;
+  box.innerHTML = `<div class="overline">From your mail · read once, on this computer</div>
+    <h1>What I could take off your hands</h1>
+    <p class="lead" style="margin-top:0;max-width:800px">Dates you are bound to, work that comes again and again, what still waits for you: only what changes something. Nothing is sent or changed, and old mail is never acted on.</p>
+    <div class="ar-drop" style="border-style:solid">${state}</div>
+    ${drop}
+    ${sug.dates.length ? `<h2 style="margin-top:32px">Dates that would otherwise surprise you</h2><p class="k" style="margin:0">Watched ones go into Ahead, with the last day for notice.</p><div class="ar-dates">${sug.dates.map(date).join('')}</div>` : ''}
+    ${sug.offers.length ? `<h2 style="margin-top:32px">What I could take over</h2><p class="k" style="margin:0">Work that comes again and again. Handed over, it becomes a mandate you see and change.</p><div class="ar-rows">${sug.offers.map(offer).join('')}</div>` : ''}
+    ${sug.open.length ? `<h2 style="margin-top:32px">Still open</h2><p class="k" style="margin:0">Asked of you in the last 60 days.</p><div class="ar-rows">${sug.open.map(open).join('')}</div>` : ''}
+    ${nothing ? '<p class="k" style="margin-top:24px">Nothing that needs you came up. When new documents or mail come, read again.</p>' : ''}
+    <p class="acts" style="margin-top:32px;justify-content:space-between"><span class="k">Each decision can be changed or undone.</span><a href="/archive/decisions" data-go="/archive/decisions">Decisions ›</a></p>`;
+  if ($('arstart')) $('arstart').onclick = async () => { try { await post('/api/archive/start'); } catch (e) { say(e.message); } archivePage(); };
+  if ($('arpause')) $('arpause').onclick = async () => { await post('/api/archive/pause'); archivePage(); };
+  const dz = $('ardrop');
+  const upload = async files => {
+    const list = [...files];
+    let added = 0, known = 0;
+    for (const [i, f] of list.entries()) {
+      $('armsg').textContent = `Adding ${i + 1} of ${list.length}: ${f.name}…`;
+      try {
+        const r = await fetch('/api/archive/documents', {method: 'POST', headers: {'X-Zetlyn': '1', 'X-Name': encodeURIComponent(f.name), 'Content-Type': f.type || 'application/octet-stream'}, body: f});
+        const text = await r.text();
+        let j = {};
+        try { j = JSON.parse(text); } catch {}
+        if (!r.ok) { $('armsg').textContent = j.error || text; continue; }
+        if (j.new) added++; else known++;
+      } catch (e) { $('armsg').textContent = e.message; }
+    }
+    say(`${added} document${added === 1 ? '' : 's'} added${known ? `, ${known} known already` : ''}. Reading them now.`);
+    if (added) await post('/api/archive/start').catch(() => {});
+    archivePage();
+  };
+  $('arfiles').onchange = () => upload($('arfiles').files);
+  dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); };
+  dz.ondragleave = () => dz.classList.remove('over');
+  dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); upload(e.dataTransfer.files); };
+  if (s.running) ARTIMER = setTimeout(() => { if (location.pathname === '/archive') archivePage(); }, 3000);
+}
+document.addEventListener('click', async e => {
+  const d = e.target.closest('[data-ardo]'), h = e.target.closest('[data-arhand]'), u = e.target.closest('[data-arundo]');
+  if (!d && !h && !u) return;
+  try {
+    if (d) { const r = await post('/api/archive/decide', {key: d.dataset.ardo, decision: d.dataset.arwhat}); say({watch: 'Watched: it is in Ahead now.', not_mine: 'Not yours: it will not come back.', not_now: 'Not now: asked again in 3 months.', done: 'Done.'}[d.dataset.arwhat] || 'Saved.'); void r; }
+    if (h) { await post('/api/archive/decide', {key: h.dataset.arhand, decision: 'handover'}); openDock(); $('tell').value = h.dataset.arwords; growTell(); }
+    if (u) { await post('/api/archive/undo', {id: u.dataset.arundo}); say('Undone.'); }
+  } catch (err) { say(err.message); return; }
+  archivePage(location.pathname === '/archive/decisions' ? 'decisions' : undefined);
+});
+let ARTAB = 'all';
+async function archiveDecisions(box) {
+  let list;
+  try { list = await get('/api/archive/decisions'); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const groups = {all: ['All', () => true], watch: ['Watched', d => d.decision === 'watch'], handover: ['Handed over', d => d.decision === 'handover'], no: ['Not mine or not now', d => ['not_mine', 'not_now'].includes(d.decision)], done: ['Done', d => d.decision === 'done']};
+  const label = {watch: 'Watched', handover: 'Handed over', not_mine: 'Not mine', not_now: 'Not now', done: 'Done already'};
+  const effect = d => ({watch: 'in Ahead, with its dates', handover: 'became a mandate when you handed it over', not_mine: 'not suggested again', not_now: 'suggested again after 3 months', done: 'no longer open'}[d.decision] || '');
+  const row = d => `<div class="ar-row${d.undone_at ? ' undone' : ''}"><div class="what"><div class="overline">${esc(label[d.decision] || d.decision)}</div><b>${esc(d.words || d.what)}</b><div class="k">${d.undone_at ? 'undone' : esc(effect(d))} · ${esc(new Date(d.at * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short'}))}</div></div>
+    <div class="acts" style="margin:0">${d.undone_at ? '' : `<button class="small quiet" data-arundo="${esc(d.id)}">Undo</button>`}</div></div>`;
+  const shown = list.filter(groups[ARTAB][1]);
+  box.innerHTML = `<div class="overline">From your mail</div><h1>Decisions</h1>
+    <p class="lead" style="margin-top:0;max-width:800px">What you decided about the suggestions from your mail and documents. Undo any of it: a watched date leaves Ahead, a suggestion comes back. A mandate you made from one stays; you stop it on its page.</p>
+    <p class="acts">${Object.entries(groups).map(([k, [l, f]]) => `<button class="small ${k === ARTAB ? '' : 'quiet'}" data-artab="${k}" aria-pressed="${k === ARTAB}">${l} ${list.filter(f).length}</button>`).join('')}</p>
+    ${shown.length ? `<div class="ar-rows">${shown.map(row).join('')}</div>` : '<p class="k">No decisions yet.</p>'}`;
+  box.querySelectorAll('[data-artab]').forEach(b => b.onclick = () => { ARTAB = b.dataset.artab; archiveDecisions(box); });
+}
 /* ---------- perspectives: Ahead, Taken care of, Coverage, Week in review, What I did ---------- */
 const BUCKETS = [['overdue', 'Overdue'], ['today', 'Today'], ['week', 'In the next 7 days'], ['month', 'In the next 30 days'], ['later', 'Later'], ['undated', 'Without a date yet']];
 function aheadList(list, mini) {
@@ -5714,6 +5836,7 @@ async function route() {
   if (p[0] === 'open' && p.length === 1) return openPage();
   if (p[0] === 'start' && p.length <= 2) return guidePage(p[1] || '');
   if (['ahead', 'care', 'coverage', 'review', 'did', 'activity'].includes(p[0]) && p.length === 1) return calmPage(p[0]);
+  if (p[0] === 'archive' && p.length <= 2) return archivePage(p[1] === 'decisions' ? 'decisions' : undefined);
   if (p[0] === 'demo' && p.length === 1) return demoPage();
   if (p[0] === 'settings' && p[1] === 'agents' && p[2] === 'new' && p.length === 3) { await settings('conn'); return agentConnect(); }
   if (p[0] === 'settings' && p[1] === 'agents' && p.length === 3) { await settings('conn'); return agentPage(p[2]); }

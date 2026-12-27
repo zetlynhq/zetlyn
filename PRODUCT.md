@@ -1061,8 +1061,10 @@ from outside), with a one-time state and PKCE; Zetlyn fetches the tokens itself.
 email, `calendar.calendarlist.readonly`, `calendar.events.readonly`. The refresh token is sealed
 with the connection (`oauth.rs`, general for other providers such as Microsoft later); access tokens
 in memory only, renewed when needed, once more when Google ends one early. The picked calendars are
-read every 15 minutes, two days back to two months ahead, kept in memory (`gcal.rs`) and reach the
-briefing and answers like the Calendar app's. A withdrawn access shows on the connection ("sign in
+read when something needs them (at most every 15 minutes), two days back to two months ahead, only
+what changed since the last read (sync token; whole once a day and when Google forgets it), kept in
+memory (`gcal.rs`), and reach the briefing and answers like the Calendar app's. Gmail likewise asks
+only what came in since the last complete look for the same mandates (history position). A withdrawn access shows on the connection ("sign in
 again"); Remove withdraws it at Google too. Zetlyn's Google app is built in, never in
 the code (a public repository: GitHub's secret scanning blocks a Google client secret and reports
 it to Google): `build.rs` takes it from `oauth-clients.local.env` (git ignores it) or, for a

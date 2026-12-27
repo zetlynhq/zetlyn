@@ -404,7 +404,7 @@ async fn gmail(model: &str, c: &crate::connections::ConnectionView) -> Result<()
     loop {
         let done = done_keys();
         let skip: HashSet<i64> = done.iter().filter_map(|k| k.strip_prefix(&format!("{}:", c.id)).and_then(|m| m.parse().ok())).collect();
-        let (found, counts) = crate::gmail::find(&c.id, 0, false, &skip, &own, 20).await?;
+        let (found, counts) = crate::gmail::find(&c.id, None, 0, false, &skip, &own, 20).await?;
         if found.is_empty() {
             return Ok(());
         }

@@ -28,6 +28,15 @@ You sign in with your Google account in the browser. Google then gives Zetlyn th
 (`gmail.readonly`), unless you choose to allow writing. No password is kept, and removing the
 connection withdraws Zetlyn's access at Google.
 
+Zetlyn asks Google only what changed. After a complete look at Gmail it keeps where the mailbox
+stood (Gmail's history position), and the next look for the same mandates asks only what came in
+since. A calendar's next read asks only what changed since the last one (its sync token), and once a
+day the calendar is read whole as the window moves on. Both are kept in memory only. A full read
+happens after a restart, when a mandate is added or wants mail from further back, and when Google no
+longer knows where Zetlyn stood. However many mandates read one connection, its requests go to
+Google one at a time, and when Google asks Zetlyn to wait, it waits and the connection's page says
+until when.
+
 ## Mail account (IMAP)
 
 Settings → Connections → Add a mail connection → **Mail account (IMAP)**.

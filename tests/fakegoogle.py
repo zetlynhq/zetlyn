@@ -5,6 +5,10 @@ that Zetlyn only signed in and read. Withdrawing one token ends the account's wh
 that app (not the other one), as at Google; `rotate` makes renewals hand out new lasting tokens, as Microsoft does.
 Each token carries the scopes it was signed in with: calendars answer only a calendar token, Gmail
 (`mails`: made-up messages with labels and a date) only a `gmail.readonly` one.
+Only what changed, as at Google: Gmail's history (each mail gets a history position when it first
+shows up; a start before `history_floor` is no longer known: 404) and calendar sync tokens (what
+changed since the token's read, deleted ones as cancelled; `sync_expired`: 410; a token with a window
+is refused, as Google refuses it).
 
     from fakegoogle import FakeGoogle
     g = FakeGoogle(7343).start()   # g.base, g.requests, g.revoked
@@ -44,6 +48,18 @@ class FakeGoogle:
         self.at_once = 0        # API requests being answered now, and the most there ever were
         self.most_at_once = 0
         self.lock = threading.Lock()
+        self.hist = 0           # Gmail: the mailbox's history position now
+        self.history_floor = 0  # history positions before this are no longer known (404)
+        self.syncs = {}         # calendar sync token -> {event id: event} as that read gave them
+        self.sync_expired = False
+        self.sync_reads = 0     # calendar reads that asked only what changed
+
+    def stamp_mails(self):
+        with self.lock:
+            for m in self.mails:
+                if "h" not in m:
+                    self.hist += 1
+                    m["h"] = self.hist
 
     def start(self):
         fake = self
@@ -127,6 +143,17 @@ class FakeGoogle:
                         return self.send(401, {"error": {"code": 401}})
                     if not self.bearer_ok("gmail.readonly"):
                         return self.send(403, {"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}]}})
+                    if u.path == "/gmail/v1/users/me/profile":
+                        fake.stamp_mails()
+                        return self.send(200, {"emailAddress": ACCOUNT, "historyId": str(fake.hist)})
+                    if u.path == "/gmail/v1/users/me/history":
+                        fake.stamp_mails()
+                        start = int(q.get("startHistoryId", "0"))
+                        if start < fake.history_floor:
+                            return self.send(404, {"error": {"code": 404, "message": "Requested entity was not found."}})
+                        added = sorted([m for m in fake.mails if m["h"] > start], key=lambda m: m["h"])
+                        return self.send(200, {"history": [{"id": str(m["h"]), "messagesAdded": [{"message": {"id": m["id"], "threadId": m["id"], "labelIds": m["labels"]}}]} for m in added],
+                                               "historyId": str(fake.hist)})
                     if u.path == "/gmail/v1/users/me/messages":
                         fake.queries.append(q.get("q", ""))
                         terms = q.get("q", "").split()
@@ -149,7 +176,21 @@ class FakeGoogle:
                     cal = urllib.parse.unquote(u.path.split("/")[4])
                     if cal in fake.gone:
                         return self.send(404, {"error": {"code": 404, "message": "Not Found"}})
-                    return self.send(200, {"items": fake.events.get(cal, [])})
+                    items = fake.events.get(cal, [])
+                    if "syncToken" in q:
+                        if any(k in q for k in ("timeMin", "timeMax", "orderBy", "q", "updatedMin", "iCalUID")):
+                            return self.send(400, {"error": {"code": 400, "message": "a sync token takes no window"}})
+                        before = fake.syncs.get(q["syncToken"])
+                        if before is None or fake.sync_expired:
+                            return self.send(410, {"error": {"code": 410, "errors": [{"reason": "fullSyncRequired"}]}})
+                        now = {e["id"]: e for e in items}
+                        fake.sync_reads += 1
+                        answer = [e for i, e in now.items() if before.get(i) != e] + [{"id": i, "status": "cancelled"} for i in before if i not in now]
+                    else:
+                        answer = items
+                    token = "sync-%d" % (len(fake.syncs) + 1)
+                    fake.syncs[token] = json.loads(json.dumps({e["id"]: e for e in items}))
+                    return self.send(200, {"items": answer, "nextSyncToken": token})
                 self.send(404, {"error": "not_found"})
 
             def refuse(self):

@@ -187,6 +187,12 @@ try:
     call("POST", "/api/connections/" + cid, conn)
     p3 = act()
     check("a read that changed nothing is only counted for the day", p3["log"]["total"] == n_log and p3["live"]["today"]["unchanged"] >= 1, p3["live"])
+    check("a later read asks Google only what changed (its sync token)", g.sync_reads >= 2, g.sync_reads)
+    g.sync_expired, n_sync = True, g.sync_reads
+    call("POST", "/api/connections/" + cid, conn)
+    c = mine()
+    check("Google no longer knows the sync token: the calendar is read whole again, nothing lost", c.get("ok") is True and c.get("google", {}).get("events") == 2 and g.sync_reads == n_sync, c)
+    g.sync_expired = False
     n_before = sum(1 for r in g.requests if r == ("POST", "/token"))
     g.access.clear()   # Google ends the access token early
     call("POST", "/api/connections/" + cid, conn)
@@ -327,10 +333,35 @@ try:
         call("POST", "/api/mandates/%s/delete" % x)
     g.requests[:] = [r for r in g.requests if r[0] != "429"]
     time.sleep(62)  # the minute Google asked for is over: the next read goes through and ends the waiting
+    call("POST", "/api/mandates/%s/run" % mid); time.sleep(3)  # a full look for this mandate alone: where Gmail stands is kept for it
     n_get = sum(1 for r in g.requests if r[1].startswith("/gmail/v1/users/me/messages/"))
+    n_q, n_hist = len(g.queries), sum(1 for r in g.requests if r[1] == "/gmail/v1/users/me/history")
     call("POST", "/api/mandates/%s/run" % mid); time.sleep(4)
     check("a second look enters nothing twice and fetches nothing again",
           len(call("GET", "/api/mandates/%s/items" % mid)) == len(it) and sum(1 for r in g.requests if r[1].startswith("/gmail/v1/users/me/messages/")) == n_get, g.requests[-4:])
+    check("a second look asks Gmail only what changed (its history), no listing again",
+          len(g.queries) == n_q and sum(1 for r in g.requests if r[1] == "/gmail/v1/users/me/history") > n_hist, (g.queries[n_q:], g.requests[-4:]))
+    def subjects_of(m):
+        return [i["data"].get("subject", "") for i in call("GET", "/api/mandates/%s/items" % m) if i["kind"] == "mail"]
+    def wait_for(m, subject):
+        for _ in range(20):
+            if subject in subjects_of(m): return True
+            time.sleep(1)
+        return False
+    t = int(time.time())
+    g.mails += [{"id": "g5", "labels": ["INBOX"], "date": t, "raw": a_mail(5, "bob@example.org", "Made-up news", False, t)},
+                {"id": "g6", "labels": ["SENT"], "date": t, "raw": a_mail(6, ACCOUNT, "Made-up sent later", False, t)}]
+    call("POST", "/api/mandates/%s/run" % mid)
+    came = wait_for(mid, "Made-up news")
+    fetched = [r[1] for r in g.requests if r[1].startswith("/gmail/v1/users/me/messages/")][n_get:]
+    check("new mail comes from what changed: only it fetched and entered, sent mail not even fetched",
+          came and fetched == ["/gmail/v1/users/me/messages/g5"] and len(g.queries) == n_q and "Made-up sent later" not in subjects_of(mid), (fetched, g.queries[n_q:]))
+    g.history_floor = g.hist + 1   # Google forgot where Zetlyn stood (it keeps that about a week)
+    g.mails.append({"id": "g7", "labels": ["INBOX"], "date": t, "raw": a_mail(7, "carla@example.org", "Made-up after a while", False, t)})
+    call("POST", "/api/mandates/%s/run" % mid)
+    came = wait_for(mid, "Made-up after a while")
+    check("Google no longer knows where it stood: one full listing, and the new mail still comes", came and len(g.queries) == n_q + 1, g.queries[n_q:])
+    g.history_floor = 0
     check("every Gmail search leaves out sent, drafts, spam and trash", g.queries and all(all(x in q for x in ("-in:sent", "-in:drafts", "-in:spam", "-in:trash")) for q in g.queries), g.queries)
     pg = call("GET", "/api/connections/" + gid + "/activity")
     whats = [e["what"] for e in pg["log"]["entries"]]
@@ -351,6 +382,7 @@ try:
         if isinstance(res, list) and len(res) >= 2: break
         time.sleep(1)
     anna = next((r for r in res if r["data"].get("sender") == "anna@example.org"), {})
+    check("a mandate added later still gets the mail from before it was set up (a full look, not only what changed)", bool(anna), [r["data"].get("subject") for r in res])
     reply = {"result": anna.get("id", ""), "text": "Hallo Anna, gern am Freitag. (made up)"}
     refused = call("POST", "/api/google/draft", reply)
     check("a read-only Gmail connection writes no draft", refused.get("error") == 403 and "only reads" in refused.get("text", "") and not g.drafts, refused)
@@ -443,7 +475,7 @@ try:
     for x in (cid2,):
         call("POST", "/api/connections/" + x + "/remove")
 
-    allowed = {("GET", "/auth"), ("POST", "/token"), ("GET", "/userinfo"), ("POST", "/revoke"), ("GET", "/calendar/v3/users/me/calendarList"), ("GET", "/gmail/v1/users/me/messages"),
+    allowed = {("GET", "/auth"), ("POST", "/token"), ("GET", "/userinfo"), ("POST", "/revoke"), ("GET", "/calendar/v3/users/me/calendarList"), ("GET", "/gmail/v1/users/me/messages"), ("GET", "/gmail/v1/users/me/profile"), ("GET", "/gmail/v1/users/me/history"),
                ("POST", "/gmail/v1/users/me/drafts"), ("POST", "/calendar/v3/calendars/tester%40example.com/events")}
     check("nothing was ever sent, changed or deleted at Google", not any(r[0] in ("DELETE", "PUT", "PATCH") or "/send" in r[1] for r in g.requests), [r for r in g.requests if r[0] != "GET"])
     check("only signing in, reading, and the draft and appointments you pressed for reached Google", all(r in allowed or (r[0] == "GET" and (r[1].startswith("/calendar/v3/calendars/") and r[1].endswith("/events") or r[1].startswith("/gmail/v1/users/me/messages/"))) for r in g.requests), g.requests)

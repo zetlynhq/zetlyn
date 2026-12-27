@@ -339,7 +339,9 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
             let from = mandates.iter().map(from_of).min().unwrap_or(t);
             let inbox_only = mandates.iter().all(|r| r.inbox_only);
             let read = if c.set.type_ == GMAIL {
-                gmail_read(z, c, from, inbox_only, &known, &own).await.map(|(found, links)| {
+                let mut readers: Vec<&str> = mandates.iter().map(|r| r.mandate.as_str()).collect();
+                readers.sort();
+                gmail_read(z, c, &readers.join(" "), from, inbox_only, &known, &own).await.map(|(found, links)| {
                     gmail_links = links;
                     found
                 })
@@ -473,8 +475,8 @@ async fn imap_read(z: &Zetlyn, c: &ConnectionView, since: i64, inbox_only: bool,
 
 /// New mail of a Gmail connection, each message kept whole in the data store under
 /// `imapmail/<id>`, as an IMAP account's. At most 200 a look; the rest come next time.
-async fn gmail_read(z: &Zetlyn, c: &ConnectionView, since: i64, inbox_only: bool, known: &HashSet<i64>, own: &HashSet<String>) -> Result<(Vec<mail::MailInfo>, HashMap<i64, String>), String> {
-    let (found, counts) = crate::gmail::find(&c.id, since, inbox_only, known, own, 200).await?;
+async fn gmail_read(z: &Zetlyn, c: &ConnectionView, readers: &str, since: i64, inbox_only: bool, known: &HashSet<i64>, own: &HashSet<String>) -> Result<(Vec<mail::MailInfo>, HashMap<i64, String>), String> {
+    let (found, counts) = crate::gmail::find(&c.id, Some(readers), since, inbox_only, known, own, 200).await?;
     synced(&c.id, counts, since);
     let account = crate::oauth::account(&c.id).unwrap_or_default();
     let mut out = vec![];

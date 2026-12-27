@@ -3,6 +3,11 @@
 //! runs, from two days back to two months ahead, recurring events already expanded by Google;
 //! the appointments are kept in memory only, in the shape the Calendar app's have
 //! (`calendar::events` reads them by the ids `gcal:<connection>:<calendar>`).
+//!
+//! Only what changed (2026-12-27, founder: one reader per connection): a whole read gives Google's
+//! sync token, and the next read of that calendar asks only for what changed since. Once a day it is
+//! read whole again, as the window moves on (the token covers the window it began with), and when
+//! Google no longer knows the token (410).
 
 use std::{
     collections::HashMap,
@@ -61,6 +66,9 @@ async fn get_now(token: &str, url: &str) -> Result<Value, String> {
     Err(status_note(st, &r.text().await.unwrap_or_default()))
 }
 
+/// Google's answer when it no longer knows where the last read ended: a whole read instead.
+const EXPIRED: &str = "Google no longer knows where the last read ended";
+
 /// What Google's refusal means, in words. A 403 is also how Google says "too many requests".
 fn status_note(status: u16, body: &str) -> String {
     let v: Value = serde_json::from_str(body).unwrap_or_default();
@@ -70,7 +78,8 @@ fn status_note(status: u16, body: &str) -> String {
         429 => "Google asks Zetlyn to wait: it reads again in 15 minutes".into(),
         403 if reason.contains("RateLimit") || reason.contains("rateLimit") || reason == "quotaExceeded" || reason == "RESOURCE_EXHAUSTED" => "Google asks Zetlyn to wait: it reads again in 15 minutes".into(),
         403 => "Google does not allow reading this calendar".into(),
-        404 | 410 => "this calendar is no longer there".into(),
+        404 => "this calendar is no longer there".into(),
+        410 => EXPIRED.into(),
         s => format!("Google answered {s}"),
     }
 }
@@ -143,30 +152,86 @@ fn stamp(t: i64) -> String {
     format!("{}T{:02}:{:02}:00Z", crate::world::day_string(t.div_euclid(86_400)), t.rem_euclid(86_400) / 3600, t.rem_euclid(3600) / 60)
 }
 
-/// The events of one calendar between two moments, every page.
+/// Where a calendar's last read ended (Google's sync token), when it was last read whole, and the
+/// appointments it holds, by Google's event id.
+#[derive(Clone)]
+struct Synced {
+    token: String,
+    whole_at: i64,
+    events: HashMap<String, Event>,
+}
+
+/// Per connection and calendar (`<connection>\0<calendar>`).
+fn syncs() -> &'static Mutex<HashMap<String, Synced>> {
+    static S: OnceLock<Mutex<HashMap<String, Synced>>> = OnceLock::new();
+    S.get_or_init(Default::default)
+}
+
+/// How long a whole read stands before the next: the window moves on by a day.
+const WHOLE_EVERY: i64 = 86_400;
+
+/// The events of one calendar between two moments: only what changed since its last read when Google
+/// still knows where that ended, else every page of the window.
 async fn read(token: &str, connection: &str, cal: &GoogleCalendar, from: i64, to: i64) -> Result<Vec<Event>, String> {
+    let key = format!("{connection}\0{}", cal.id);
+    let now = crate::calendar::unix_now();
+    let last = syncs().lock().unwrap().get(&key).cloned().filter(|s| !s.token.is_empty() && now - s.whole_at < WHOLE_EVERY);
+    let synced = match last {
+        Some(mut s) => match pages(token, connection, cal, Some(&s.token), from, to).await {
+            Ok((items, next)) => {
+                for e in &items {
+                    let Some(id) = e["id"].as_str() else { continue };
+                    // Cancelled, deleted or declined since: gone; else new or changed.
+                    match event(e, connection, cal) {
+                        Some(ev) => s.events.insert(id.to_string(), ev),
+                        None => s.events.remove(id),
+                    };
+                }
+                Some(Synced { token: next, ..s })
+            }
+            Err(e) if e == EXPIRED => None,
+            Err(e) => return Err(e),
+        },
+        None => None,
+    };
+    let synced = match synced {
+        Some(s) => s,
+        None => {
+            let (items, next) = pages(token, connection, cal, None, from, to).await?;
+            let events = items.iter().filter_map(|e| Some((e["id"].as_str()?.to_string(), event(e, connection, cal)?))).collect();
+            Synced { token: next, whole_at: now, events }
+        }
+    };
+    let out = synced.events.values().filter(|e| e.end > from && e.start < to).cloned().collect();
+    syncs().lock().unwrap().insert(key, synced);
+    Ok(out)
+}
+
+/// Every page of a calendar's events: those of the window (expanded, as Google gives single
+/// events), or, with a sync token, those changed since (Google takes no window with a token). Google's
+/// next sync token comes with the last page (none: the next read is whole again).
+async fn pages(token: &str, connection: &str, cal: &GoogleCalendar, sync: Option<&str>, from: i64, to: i64) -> Result<(Vec<Value>, String), String> {
     let mut out = vec![];
     let mut page = String::new();
     for _ in 0..10 {
         let mut url = reqwest::Url::parse(&format!("{}/calendars/{}/events", api(), enc(&cal.id))).map_err(|e| e.to_string())?;
-        url.query_pairs_mut()
-            .append_pair("timeMin", &stamp(from))
-            .append_pair("timeMax", &stamp(to))
-            .append_pair("singleEvents", "true")
-            .append_pair("orderBy", "startTime")
-            .append_pair("maxResults", "2500");
+        match sync {
+            Some(t) => url.query_pairs_mut().append_pair("syncToken", t),
+            None => url.query_pairs_mut().append_pair("timeMin", &stamp(from)).append_pair("timeMax", &stamp(to)),
+        };
+        url.query_pairs_mut().append_pair("singleEvents", "true").append_pair("maxResults", "2500");
         if !page.is_empty() {
             url.query_pairs_mut().append_pair("pageToken", &page);
         }
         crate::activity::requests(connection, 1);
         let v = get(connection, token, url.as_str()).await?;
-        out.extend(v["items"].as_array().into_iter().flatten().filter_map(|e| event(e, connection, cal)));
+        out.extend(v["items"].as_array().into_iter().flatten().cloned());
         match v["nextPageToken"].as_str() {
             Some(p) if !p.is_empty() => page = p.into(),
-            _ => break,
+            _ => return Ok((out, v["nextSyncToken"].as_str().unwrap_or("").to_string())),
         }
     }
-    Ok(out)
+    Ok((out, String::new()))
 }
 
 /// A calendar id in a path: Google's ids hold `@` and `#`.
@@ -214,6 +279,8 @@ fn keyed(evs: &[Event]) -> Vec<(String, i64, i64, String)> {
 
 pub fn forget(connection: &str) {
     cache().lock().unwrap().remove(connection);
+    let prefix = format!("{connection}\0");
+    syncs().lock().unwrap().retain(|k, _| !k.starts_with(&prefix));
 }
 
 /// Reads one connection now: its picked calendars, through its account's access. An access Google

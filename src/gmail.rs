@@ -6,8 +6,18 @@
 //! Read and write (2026-12-24, founder, when you pick it for the connection): Zetlyn may put a reply
 //! draft into your Gmail drafts (`drafts.create`), only when you press the button for it. It never
 //! sends, never changes or deletes a mail (no such function here).
+//!
+//! Only what changed (2026-12-27, founder: one reader per connection): after a complete look,
+//! Zetlyn keeps where the mailbox stood (Gmail's history position, in memory) and the next look asks
+//! Gmail only what came in since. A full listing again when that cannot work: after a restart, when
+//! a mandate wants mail from further back, or when Google no longer knows the position (it keeps it
+//! about a week).
 
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Mutex, OnceLock},
+    time::Duration,
+};
 
 use serde_json::Value;
 
@@ -41,6 +51,9 @@ pub fn web_link(account: &str, thread: &str) -> String {
     format!("https://mail.google.com/mail/?authuser={}#all/{}", enc(account), enc(thread))
 }
 
+/// Google's answer when a mail (deleted since) or a history position (too old) is no longer there.
+const NOT_THERE: &str = "no longer there at Google";
+
 /// What Google's refusal means, in words.
 fn status_note(status: u16, body: &str) -> String {
     let v: Value = serde_json::from_str(body).unwrap_or_default();
@@ -51,6 +64,7 @@ fn status_note(status: u16, body: &str) -> String {
         403 if reason.contains("RateLimit") || reason.contains("rateLimit") || reason == "quotaExceeded" || reason == "RESOURCE_EXHAUSTED" => "Google asks Zetlyn to wait: it looks again later".into(),
         403 if reason.contains("accessNotConfigured") || reason == "SERVICE_DISABLED" => "Gmail is not switched on for Zetlyn's Google app yet".into(),
         403 => "Google does not allow reading this mailbox: sign in again and allow reading your mail".into(),
+        404 => NOT_THERE.into(),
         s => format!("Google answered {s}"),
     }
 }
@@ -109,20 +123,115 @@ fn query(since: i64, inbox_only: bool) -> String {
 
 /// New messages of a Gmail connection since a moment, newest first, at most `limit` a time;
 /// `skip`: ids known already (not fetched again); mail from `own` addresses left out. Each with
-/// its Gmail thread (a reply draft goes into it).
-pub async fn find(connection: &str, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<(Vec<(Found, String)>, crate::imap::Counts), String> {
-    match find_with(connection, since, inbox_only, skip, own, limit).await {
+/// its Gmail thread (a reply draft goes into it). `readers`: the mandates this look is for; the
+/// next look for the same ones asks only what changed (none: always a full listing).
+pub async fn find(connection: &str, readers: Option<&str>, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<(Vec<(Found, String)>, crate::imap::Counts), String> {
+    match find_with(connection, readers, since, inbox_only, skip, own, limit).await {
         // An access Google ended early is renewed once before it counts as withdrawn.
         Err(e) if e.contains("sign in again") && !e.contains("allow reading") => {
             crate::oauth::drop_access(connection);
-            find_with(connection, since, inbox_only, skip, own, limit).await
+            find_with(connection, readers, since, inbox_only, skip, own, limit).await
         }
         r => r,
     }
 }
 
-async fn find_with(connection: &str, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<(Vec<(Found, String)>, crate::imap::Counts), String> {
+/// Where a connection's mailbox stood at its last complete look: Gmail's history position, the
+/// mandates it was for (a mandate added since has not had its earlier mail; a look for some of them
+/// would move the position on past mail the others have not had), and what that look covered (since
+/// when, the inbox only or not) and counted.
+#[derive(Clone, Debug)]
+struct Mark {
+    history: String,
+    readers: String,
+    since: i64,
+    inbox_only: bool,
+    total: usize,
+}
+
+fn marks() -> &'static Mutex<HashMap<String, Mark>> {
+    static M: OnceLock<Mutex<HashMap<String, Mark>>> = OnceLock::new();
+    M.get_or_init(Default::default)
+}
+
+/// Whether a mark can stand for a full look now: for the same mandates, and it covered at least
+/// this mail (from as far back, and not only the inbox when all incoming mail is wanted).
+fn covers(m: &Mark, readers: &str, since: i64, inbox_only: bool) -> bool {
+    m.readers == readers && since >= m.since && (inbox_only || !m.inbox_only)
+}
+
+/// Whether a mail with these labels is one the look takes: the inbox only, or incoming mail (never
+/// sent, drafts, spam, trash or chats), as `query` says to Google. No labels known: taken, and
+/// looked at again once fetched.
+fn wanted(labels: &[&str], inbox_only: bool) -> bool {
+    if labels.is_empty() {
+        return true;
+    }
+    if inbox_only { labels.contains(&"INBOX") } else { !labels.iter().any(|l| matches!(*l, "SENT" | "DRAFT" | "SPAM" | "TRASH" | "CHAT")) }
+}
+
+/// A history position as Gmail gives it (a string, or a number).
+fn history_of(v: &Value) -> Option<String> {
+    v.as_str().map(str::to_string).or_else(|| v.as_u64().map(|n| n.to_string())).filter(|h| !h.is_empty())
+}
+
+/// What came into the mailbox since a history position: the ids of new mail the look takes (not
+/// known yet), and the position now. None: Google no longer knows that position, or there is too
+/// much for one look; a full listing instead.
+async fn changes(connection: &str, token: &str, start: &str, inbox_only: bool, skip: &HashSet<i64>) -> Result<Option<(Vec<String>, String)>, String> {
+    let (mut ids, mut now, mut page): (Vec<String>, String, String) = (vec![], start.to_string(), String::new());
+    for _ in 0..20 {
+        let mut url = reqwest::Url::parse(&format!("{}/history", api())).map_err(|e| e.to_string())?;
+        url.query_pairs_mut().append_pair("startHistoryId", start).append_pair("historyTypes", "messageAdded").append_pair("maxResults", "500");
+        if !page.is_empty() {
+            url.query_pairs_mut().append_pair("pageToken", &page);
+        }
+        let v = match get(connection, token, url.as_str()).await {
+            Err(e) if e == NOT_THERE => return Ok(None),
+            r => r?,
+        };
+        for added in v["history"].as_array().into_iter().flatten().flat_map(|h| h["messagesAdded"].as_array().into_iter().flatten()) {
+            let m = &added["message"];
+            let Some(id) = m["id"].as_str() else { continue };
+            let labels: Vec<&str> = m["labelIds"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            if wanted(&labels, inbox_only) && !skip.contains(&message_id(connection, id)) && !ids.iter().any(|x| x == id) {
+                ids.push(id.to_string());
+            }
+        }
+        if let Some(h) = history_of(&v["historyId"]) {
+            now = h;
+        }
+        match v["nextPageToken"].as_str() {
+            Some(p) if !p.is_empty() => page = p.into(),
+            _ => return Ok(Some((ids, now))),
+        }
+    }
+    Ok(None)
+}
+
+async fn find_with(connection: &str, readers: Option<&str>, since: i64, inbox_only: bool, skip: &HashSet<i64>, own: &HashSet<String>, limit: usize) -> Result<(Vec<(Found, String)>, crate::imap::Counts), String> {
     let token = crate::oauth::access_token(connection).await?;
+    // Only what changed since the last complete look, when it covered this one.
+    let mark = readers.and_then(|r| marks().lock().unwrap().get(connection).cloned().filter(|m| covers(m, r, since, inbox_only)));
+    if let Some(m) = mark {
+        match changes(connection, &token, &m.history, inbox_only, skip).await? {
+            Some((ids, now)) if ids.len() <= limit => {
+                let out = fetch(connection, &token, ids, since, inbox_only, own).await?;
+                let total = m.total + out.len();
+                marks().lock().unwrap().insert(connection.to_string(), Mark { history: now, total, ..m });
+                return Ok((out, crate::imap::Counts { total, left: 0 }));
+            }
+            _ => {
+                marks().lock().unwrap().remove(connection);
+            }
+        }
+    }
+    // A full listing. Where the mailbox stands is taken first: what comes in while listing is in
+    // the next look's changes too (a mail found twice is entered once).
+    let history = match readers {
+        Some(_) => history_of(&get(connection, &token, &format!("{}/profile", api())).await?["historyId"]),
+        None => None,
+    };
     let mut ids: Vec<String> = vec![];
     let mut page = String::new();
     // How many there are in the look-back time (Google's estimate, then what was listed).
@@ -158,21 +267,42 @@ async fn find_with(connection: &str, since: i64, inbox_only: bool, skip: &HashSe
     // Not listed (listing stopped with enough new ones): counted as still to read.
     let unlisted = if more { estimate.saturating_sub(listed) } else { 0 };
     let unseen = ids.len();
+    let out = fetch(connection, &token, ids.into_iter().take(limit).collect(), since, inbox_only, own).await?;
+    let total = listed + unlisted;
+    // Everything listed and fetched: the next look asks only what changed since.
+    match (history, readers) {
+        (Some(history), Some(r)) if !more && unseen <= limit => {
+            marks().lock().unwrap().insert(connection.to_string(), Mark { history, readers: r.to_string(), since, inbox_only, total });
+        }
+        (_, Some(_)) => {
+            marks().lock().unwrap().remove(connection);
+        }
+        // A look for no mandates (the archive) leaves the mark as it is.
+        _ => {}
+    }
+    Ok((out, crate::imap::Counts { total, left: unseen.saturating_sub(limit) + unlisted }))
+}
+
+/// Fetches these messages whole; a mail deleted since is left out, as is mail from `own` addresses,
+/// from before the look, or not one the look takes.
+async fn fetch(connection: &str, token: &str, ids: Vec<String>, since: i64, inbox_only: bool, own: &HashSet<String>) -> Result<Vec<(Found, String)>, String> {
     let mut out = vec![];
-    for id in ids.into_iter().take(limit) {
-        let v = get(connection, &token, &format!("{}/messages/{}?format=raw", api(), id)).await?;
+    for id in ids {
+        let v = match get(connection, token, &format!("{}/messages/{}?format=raw", api(), id)).await {
+            Err(e) if e == NOT_THERE => continue,
+            r => r?,
+        };
         let Some(raw) = v["raw"].as_str().and_then(unb64url) else { continue };
         let Some((sender, sender_name, subject, received, pdf_names, bulk)) = crate::imap::envelope(&raw) else { continue };
-        if own.contains(&sender) || received < since - 86_400 {
+        let labels: Vec<&str> = v["labelIds"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        if own.contains(&sender) || received < since - 86_400 || !wanted(&labels, inbox_only) {
             continue;
         }
-        let labels: Vec<&str> = v["labelIds"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         let mailbox = if labels.contains(&"INBOX") { "INBOX".to_string() } else { labels.iter().find(|l| !l.starts_with("CATEGORY_") && **l != "UNREAD" && **l != "IMPORTANT").map(|l| l.to_string()).unwrap_or_else(|| "All Mail".into()) };
         let thread = v["threadId"].as_str().unwrap_or("").to_string();
         out.push((Found { message: message_id(connection, id.as_str()), mailbox, sender, sender_name, subject, received, pdf_names, bulk, raw }, thread));
     }
-    let total = listed + unlisted;
-    Ok((out, crate::imap::Counts { total, left: unseen.saturating_sub(limit) + unlisted }))
+    Ok(out)
 }
 
 /// Base64 (standard alphabet, padded).
@@ -276,6 +406,23 @@ mod tests {
         for x in ["-in:sent", "-in:drafts", "-in:spam", "-in:trash"] {
             assert!(all.contains(x));
         }
+    }
+
+    #[test]
+    fn only_what_changed_when_the_last_look_covered_this_one() {
+        let m = Mark { history: "7".into(), readers: "a b".into(), since: 1000, inbox_only: false, total: 3 };
+        assert!(covers(&m, "a b", 1000, false) && covers(&m, "a b", 2000, true), "later, or narrower");
+        assert!(!covers(&m, "a b", 999, false), "further back: a full listing");
+        assert!(!covers(&m, "a b c", 2000, false), "a mandate added: it has not had its earlier mail");
+        assert!(!covers(&m, "a", 2000, false), "some of them only: the others would miss what it moves past");
+        let inbox = Mark { inbox_only: true, ..m };
+        assert!(!covers(&inbox, "a b", 2000, false), "all mail after the inbox only: a full listing");
+        assert!(wanted(&["INBOX", "UNREAD"], true) && !wanted(&["CATEGORY_UPDATES"], true));
+        assert!(wanted(&["CATEGORY_UPDATES"], false) && !wanted(&["SENT"], false) && !wanted(&["INBOX", "SPAM"], false));
+        assert!(wanted(&[], true), "no labels: looked at once fetched");
+        assert_eq!(history_of(&serde_json::json!("123")), Some("123".into()));
+        assert_eq!(history_of(&serde_json::json!(123)), Some("123".into()));
+        assert_eq!(history_of(&serde_json::json!("")), None);
     }
 
     #[test]

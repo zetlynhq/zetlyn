@@ -2353,14 +2353,25 @@ async function renderNeeds() {
     const now = n.level === 'interrupt';
     return `<div class="need calm ${now ? 'now' : n.kind === 'problem' ? 'bad' : ''}" title="${esc(n.why || '')}"><div style="flex:1;min-width:0">${now ? `<div class="overline" style="color:var(--signal)">Now · ${esc(n.why)}</div>` : ''}<b>${esc(title)}</b>${detail ? `<div class="k" style="margin-top:2px">${n.kind === 'results' ? detail : esc(detail)}</div>` : ''}${meta ? `<div style="margin-top:3px">${meta}</div>` : ''}</div><div class="acts" style="margin:0;flex-wrap:nowrap">${acts}${each}</div></div>${tip}${open ? `<div class="needeach">${g.map(x => row(x, actionsFor(x), true)).join('')}</div>` : ''}`;
   };
+  // At most three, but what is due never waits behind "Show all" (MILESTONE M0 0.4: Today never
+  // hides anything): a date that came, or one you confirmed, shows even beyond three.
   const TOP = 3;
-  const shown = needsAll ? clusters : clusters.slice(0, TOP), rest = clusters.slice(TOP);
+  const urgent = ([, g]) => g.some(n => n.level === 'interrupt' || n.kind === 'due');
+  const few = clusters.filter((c, i) => i < TOP || urgent(c)), rest = clusters.filter(c => !few.includes(c));
+  const shown = needsAll ? clusters : few;
   const count = {};
   for (const [, g] of rest) { const k = g[0].kind; count[k] = (count[k] || 0) + (k === 'results' ? g.reduce((s, x) => s + ((x.refs || {}).count || 0), 0) : g.length); }
   const LATER = {problem: 'problem(s)', due: 'due', approve: 'to approve', answer: 'question(s)', proposal: 'change(s) proposed', learned: 'learned', results: 'new result(s)'};
-  const more = rest.length ? `<div class="needmore"><span class="k">${needsAll ? '' : 'Also: ' + order.filter(k => count[k]).map(k => `${count[k]} ${LATER[k]}`).join(' · ')}</span><button class="small quiet" id="needsall">${needsAll ? 'Show fewer' : 'Show all'}</button></div>` : '';
+  // Dates close at hand that no card shows yet (promises, notice periods, what you wait for): always
+  // shown. Then one line that says what else there is, so you can be sure nothing urgent hides.
+  const close = (s.close || []).map(c => `<div class="need calm ${c.overdue ? 'now' : ''}"><div style="flex:1;min-width:0"><div class="overline" style="color:var(--signal)">Close at hand · ${esc(c.overdue ? 'overdue' : c.day)}</div><b>${esc(c.title)}</b>${c.note ? `<div class="k" style="margin-top:2px">${esc(c.note)}</div>` : ''}</div><div class="acts" style="margin:0;flex-wrap:nowrap">${c.go ? `<button class="small quiet" data-go="${esc(c.go)}">Look</button>` : ''}</div></div>`).join('');
+  const nd = s.next_date;
+  const next = nd ? `Next date ${nd.day}: ${nd.title}${nd.note ? ' (' + nd.note + ')' : ''}.` : (s.close || []).length ? '' : 'No dates ahead.';
+  const also = rest.length && !needsAll ? `+${rest.length} more: ${order.filter(k => count[k]).map(k => `${count[k]} ${LATER[k]}`).join(' · ')}; none of them is due.` : (s.close || []).length ? 'Nothing else is due.' : 'Nothing else needs you.';
+  const sure = `<div class="needmore" id="needsure"><span class="k">${esc(also + (next ? ' ' + next : ''))}</span>${rest.length ? `<button class="small quiet" id="needsall">${needsAll ? 'Show fewer' : 'Show all'}</button>` : ''}</div>`;
   $('sit').innerHTML = sitHead(s, clusters.length);
-  $('needs').innerHTML = clusters.length ? `<div class="overline" style="margin-top:18px">Needs you${clusters.length <= 9 ? ' · ' + clusters.length : ''}</div>${firstTip('needs')}${shown.map(card).join('')}${more}` : '';
+  const anything = clusters.length || (s.close || []).length;
+  $('needs').innerHTML = anything ? `<div class="overline" style="margin-top:18px">Needs you${clusters.length && clusters.length <= 9 ? ' · ' + clusters.length : ''}</div>${clusters.length ? firstTip('needs') : ''}${shown.map(card).join('')}${close}${sure}` : s.care.mandates ? sure : '';
   // Next briefing: results and things learned, grouped the same way, behind one line.
   const brief = clusterOf(s.briefing.filter(n => inArea(n.area)));
   renderPersp(s, brief.length ? brief.map(card).join('') : '');

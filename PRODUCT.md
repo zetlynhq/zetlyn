@@ -534,6 +534,11 @@ Take all / None needed, approvals, learned things with All right, new results ac
 behind "Show all"; the headline says how many things need you. Your day: the date and at most
 three appointments still ahead, the whole day and reminders one click away; the model's sentence
 only in the notification (it repeated the list). Errors in one plain line, paths shortened.
+**Today never hides anything** (2026-12-28, MILESTONE.md M0 0.4): you can be sure no fourth urgent
+thing waits unseen. What is due (a date that came, one you confirmed) shows even beyond three; a date
+close at hand that no card shows (today, tomorrow, the day after, overdue too; for example one put off
+with "Later" past its day) shows as "Close at hand"; one line says what else there is ("+2 more:
+…; none of them is due" or "Nothing else is due") and the next date after them.
 **Pause everything** is a switch in the header on every page (the big box only while paused);
 **Getting started** moved to the Settings menu. Checked in a scratch copy by screenshots and clicks.
 **Settings, calm** (2026-12-18, founder: B): tabs are now **Connections · Areas · Models · Daily ·

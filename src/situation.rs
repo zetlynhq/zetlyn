@@ -11,7 +11,7 @@
 //! - **Presence:** normal, focused, away, back. It changes what is shown, never rights or duties.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 
@@ -479,6 +479,27 @@ fn kind_word(kind: &str) -> &'static str {
     }
 }
 
+/// How close a date must be to show on Today even beyond its three cards: today, tomorrow and the
+/// day after (overdue ones too).
+pub const CLOSE_DAYS: i64 = 2;
+
+/// Of Ahead's dates (promises, notice periods, what you wait for), those close at hand that no card
+/// shows (`carded`: their pages), and the first date after them, each with its day in words.
+fn close_and_next(ahead: &[AheadItem], carded: &HashSet<String>, today: i64, off: i64) -> (Vec<Value>, Value) {
+    let item = |a: &AheadItem, d: i64| json!({ "title": a.title, "day": human(d, today), "note": a.note, "go": a.go, "overdue": d < today });
+    let mut close = vec![];
+    let mut next = Value::Null;
+    for a in ahead.iter().filter(|a| a.kind == "date" && a.at != 0 && !carded.contains(&a.go)) {
+        let d = (a.at + off).div_euclid(86_400);
+        if d <= today + CLOSE_DAYS {
+            close.push(item(a, d));
+        } else if next.is_null() {
+            next = item(a, d);
+        }
+    }
+    (close, next)
+}
+
 /* ---------- Ahead ---------- */
 
 #[derive(Serialize)]
@@ -777,6 +798,10 @@ pub async fn situation(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
     let loops = care.iter().filter(|m| m.kind == "loop").count();
     let mandates = care.iter().filter(|m| m.kind == "mandate").count();
     let while_away = if mode == "away" { while_away(z, &until).await } else { Value::Null };
+    // Today never hides anything (MILESTONE M0 0.4): dates close at hand that no card shows yet, and
+    // the next date after them, so Today can say "nothing due before …".
+    let carded: HashSet<String> = all.iter().filter(|r| r.need.kind == "due").filter_map(|r| r.need.refs["thing"].as_str().map(|t| format!("/world/{t}"))).collect();
+    let (close, next_date) = close_and_next(&ahead, &carded, world::today_days(), crate::briefing::utc_offset());
     let since = since_look(z).await;
     Ok(json!({
         "presence": { "mode": mode, "until": until, "away_since": away_since },
@@ -785,6 +810,8 @@ pub async fn situation(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
         "briefing": briefing,
         "care": { "groups": groups, "mandates": mandates, "loops": loops },
         "ahead": when,
+        "close": close,
+        "next_date": next_date,
         "coverage": coverage(z).await?,
         "away": away,
         "while_away": while_away,
@@ -973,6 +1000,20 @@ mod tests {
         // Results and things learned wait for the next briefing.
         let r = Need { kind: "results", refs: json!({ "count": 3 }), ..n };
         assert_eq!(route(&r, &loops).0, "next_briefing");
+    }
+
+    #[test]
+    fn today_shows_dates_close_at_hand_and_the_next_one() {
+        let today = world::parse_day("2026-12-20").unwrap();
+        let date = |title: &str, d: i64, go: &str| AheadItem { when: "week", at: d * 86_400, title: title.into(), kind: "date", note: "notice period".into(), go: go.into(), clash: String::new() };
+        let appt = AheadItem { kind: "appointment", ..date("Dentist", today, "") };
+        let ahead = vec![date("Old promise", today - 1, "/world/a"), appt, date("Shown on a card", today, "/world/b"), date("Notice", today + 2, "/world/c"), date("Later", today + 5, "/world/d"), date("Even later", today + 9, "/world/e")];
+        let carded: HashSet<String> = ["/world/b".to_string()].into();
+        let (close, next) = close_and_next(&ahead, &carded, today, 0);
+        let titles: Vec<&str> = close.iter().filter_map(|c| c["title"].as_str()).collect();
+        assert_eq!(titles, ["Old promise", "Notice"], "close at hand, overdue too; not what a card shows, no appointments");
+        assert_eq!(close[0]["overdue"], true);
+        assert_eq!(next["title"], "Later", "the first date after them");
     }
 
     #[test]

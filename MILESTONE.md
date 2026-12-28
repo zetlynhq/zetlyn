@@ -29,7 +29,7 @@ work on that milestone starts, not before.
 2. Backup and restore. 3. Open matters with states and evidence, on top of the archive. 4. What
 Zetlyn took off your hands (the weekly report). 5. Sources and how sure Zetlyn is.
 
-## M0 · Trust foundation ○
+## M0 · Trust foundation ◐
 
 What everything else rests on. Answers analysis 4.1, 4.4, 4.6, 5.5 and 11; the P0 rows of the table
 in 5.
@@ -40,16 +40,24 @@ in 5.
 | 0.2 | **Formats that survive updates** | Rule: formats stay at version 1 until the first release | Formats frozen from the first release; every later change with a migration, tested on old data. |
 | 0.3 | **Always on** | Linux packages; catch-up rules after sleep | "Zetlyn on a computer that is always on" (a Mac mini, a Linux box, a NAS) as a documented, tested setup. After time switched off, Today says what was checked late. |
 | 0.4 | **Today never hides anything** | At most three things | A line that says "nothing else urgent" or "+2 more, nothing due before Friday"; the complete list one click away; a deadline close at hand always shown, even beyond three. The aim: you can be sure no fourth urgent thing was forgotten. |
-| 0.5 | **Decisions from the phone** | Nothing yet | Depends on the open question below. |
+| 0.5 | **Decisions from the phone** | The concept (PRODUCT.md, 2026-12-17), the relay on zetlyn.com, X25519 and ChaCha20-Poly1305 in Zetlyn | In the browser through zetlyn.com (decided below): pairing, authentication of every request from outside, the device list, the end-to-end encrypted channel; tested end to end. |
 | 0.6 | **What Zetlyn took off your hands** | Activity and the logs | A weekly report: matters taken over and closed, deadlines kept, questions it had to ask, time saved (estimated and proven, apart), money saved (estimated and proven, apart). Main number: responsibilities handed over. |
 
 Open questions:
-- **Formats from the first release:** (a) *recommended:* backup and restore now, migrations from the
-  first release with frozen formats; (b) migrations from now on (ends the version-1 rule).
-- **Decisions from the phone:** (a) *recommended:* the phone gets notifications without content
-  ("2 decisions are waiting"), you decide in the browser on your home network or a VPN of your own;
-  (b) content on the phone through Zetlyn's relay (would change the rule that private data does not
-  move); (c) no phone for now.
+- **Formats from the first release:** *decided 2026-12-28:* backup and restore now; from the first
+  release formats are frozen and every later change comes with a migration tested on old data. Until
+  then formats stay at version 1.
+- **Decisions from the phone:** *decided 2026-12-28: in the browser, through a private area on
+  zetlyn.com* (the channel of PRODUCT.md, 2026-12-17): no app to install; a phone is paired once
+  (passkey, a key exchange the relay cannot get between), and from then on every request from outside
+  needs a paired device (the browser on this computer stays as it is); content goes end-to-end
+  encrypted through the relay, which cannot read it; devices are listed and can be removed. Weighed and
+  accepted: the page's code comes from zetlyn.com, so the encryption is only as trustworthy as that
+  server (an app would not have this). Considered: an app with the same channel; your own VPN.
+  To settle when 0.5 starts: that content leaves the computer this way (end-to-end encrypted, only to
+  your paired devices: a change to "private data does not move"); live only or kept encrypted on
+  zetlyn.com while the computer is off (the 2026-12-17 concept: at most about 7 days); notifications
+  without content or none; watch or decide per device.
 
 ## M1 · Autopilot for personal administration ○
 

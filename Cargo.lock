@@ -5303,7 +5303,7 @@ dependencies = [
 [[package]]
 name = "zetlyn-relay"
 version = "0.0.1"
-source = "git+https://github.com/zetlynhq/zetlyn-relay?rev=708265ca17a8feaef8012fe52ff3e345a442c0d8#708265ca17a8feaef8012fe52ff3e345a442c0d8"
+source = "git+https://github.com/zetlynhq/zetlyn-relay?rev=c1195ddcf71388763938b16c782f2a59d127bf91#c1195ddcf71388763938b16c782f2a59d127bf91"
 dependencies = [
  "aes-gcm",
  "axum",

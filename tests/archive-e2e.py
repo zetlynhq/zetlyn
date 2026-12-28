@@ -24,6 +24,8 @@ checks = []
 def check(name, ok, detail=""):
     checks.append(bool(ok)); print(("ok  " if ok else "FAIL"), name, "" if ok else detail, flush=True)
 
+# Reads on any power and without waiting for the computer to be left alone (MILESTONE M1 1.3).
+os.environ["ZETLYN_ARCHIVE_ANY_POWER"] = "1"
 z = Zetlyn(os.path.join(HERE, "run"))
 
 
@@ -42,6 +44,8 @@ z.g.mails = [
     {"id": "a4", "labels": ["INBOX"], "date": t - 5 * 86400, "raw": mail(4, "no-reply@news.hardware.example", "This week's deals", "20% off tools. Unsubscribe: click here.", t - 5 * 86400, "Hardware Store", headers="List-Unsubscribe: <mailto:unsub@hardware.example>\r\n")},
     {"id": "a5", "labels": ["INBOX"], "date": t - 3 * 86400, "raw": mail(5, "tom@friends.example", "Photos", "Hey, great evening yesterday! Talk soon, Tom", t - 3 * 86400, "Tom")},
     {"id": "a6", "labels": ["INBOX"], "date": t - 60 * 86400, "raw": mail(6, "hello@fithub.example", "Your membership", "Your FitHub membership runs until 07.02.2027 and renews automatically for 12 months unless you cancel with one month's notice. Monthly fee: 34,90 EUR.", t - 60 * 86400, "FitHub")},
+    # Older than two years: read after all the recent mail (MILESTONE M1 1.3).
+    {"id": "a11", "labels": ["INBOX"], "date": t - 900 * 86400, "raw": mail(11, "info@oldbank.example", "Your account statement", "Your statement for the quarter is ready.", t - 900 * 86400, "Old Bank")},
     # A later letter with other terms (MILESTONE M1 1.2): the notice differs from the first.
     {"id": "a10", "labels": ["INBOX"], "date": t - 15 * 86400, "raw": mail(10, "hello@fithub.example", "New terms for your membership", "Dear member,\nfrom now on your FitHub membership can be cancelled with three months' notice before it renews on 07.02.2027.\nYour FitHub team", t - 15 * 86400, "FitHub")},
     # Your sent mail (MILESTONE M1 1.1c): a reply that answers Mia's question, a promise to Bernd.
@@ -76,7 +80,10 @@ try:
         time.sleep(2)
     s = call("GET", "/api/archive")
     print("status:", json.dumps(s["status"]), "· counts:", {k: s[k] for k in ("findings", "obligations", "bills", "requests", "documents", "errors")}, flush=True)
-    check("all 10 mails (2 of them sent) and 4 documents read", s["findings"] == 14 and s["errors"] == 0, s)
+    check("you agreed, and it is through", s.get("agreed") and s.get("through"), {k: s.get(k) for k in ("agreed", "through", "held")})
+    order = [x["title"] for x in f] if False else [json.loads(l)["title"] for l in open(os.path.join(HERE, "run", "z", "data", "archive", "findings.jsonl"))]
+    check("the last two years first: the old statement is read last of the mail", "Your account statement" in order and all(order.index("Your account statement") > order.index(x) for x in order if x not in ("Your account statement",) and not x.endswith(".pdf")), order)
+    check("all 11 mails (2 of them sent) and 4 documents read", s["findings"] == 15 and s["errors"] == 0, s)
     f = [json.loads(l) for l in open(os.path.join(HERE, "run", "z", "data", "archive", "findings.jsonl"))]
     by = {x["title"]: x for x in f}
     sig = lambda t: by.get(t, {}).get("signal")
@@ -159,7 +166,7 @@ try:
     for _ in range(60):
         if not call("GET", "/api/archive")["status"]["running"]: break
         time.sleep(1)
-    check("a second run reads nothing twice", call("GET", "/api/archive")["findings"] == 14)
+    check("a second run reads nothing twice", call("GET", "/api/archive")["findings"] == 15)
     writes = [r for r in z.g.requests if r[0] in ("POST", "PUT", "DELETE", "PATCH") and "/token" not in r[1]]
     check("nothing was changed at Google", not writes, writes)
 

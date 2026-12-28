@@ -1759,8 +1759,9 @@ async fn archive_status() -> ApiResult {
 }
 
 /// Reads the history of the mail connections and the documents you added, once; only when asked.
+/// Your consent is kept: it goes on after a restart until it is through (MILESTONE M1 1.3).
 async fn archive_start(State(z): State<Zetlyn>) -> ApiResult {
-    crate::archive::start(z);
+    crate::archive::begin(z);
     Ok(Json(crate::archive::status()))
 }
 

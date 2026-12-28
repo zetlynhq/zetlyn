@@ -19,9 +19,17 @@ Open it from Today (**From your mail**) or at `/archive`.
   are kept in the data store. A scan or photo needs text recognition, which you download in
   Settings once.
 
-Reading starts only when you press **Read my mail archive**, and can be paused. A large mailbox
-takes a few nights: the local model needs about 3 seconds a mail. Stopped or restarted, it goes on
-where it was. **Read what is new** later reads only what came since.
+Reading starts only when you press **Read my mail archive**: Today offers it as step one once a
+mail connection is set up. Your yes is kept, so after a restart it goes on where it was until
+everything has been read once; a pause holds across restarts too. It reads the last 24 months
+first, newest first (with your documents), so the first findings come within hours; older mail
+follows when the computer has been left alone for 5 minutes (on a Mac; elsewhere straight on). It
+waits while the computer runs on battery and goes on when it is plugged in, with Zetlyn's window
+closed too. The local model needs about 3 seconds a mail, so a large mailbox takes a few nights.
+**Read what is new** later reads only what came since.
+
+The three most pressing findings (the next notice deadline, the newest open request, one thing to
+hand over) show on Today with their buttons; the rest is on this page.
 
 ## What is asked of each mail
 

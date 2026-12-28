@@ -563,6 +563,13 @@ kept per sender or counterpart and field (`corrections.rs`), a later reading who
 account number, a name, a notice period) differs is marked unsure with your value named, and the local
 model gets your corrections as examples.
 
+**Your archive in daily use** (2026-12-28, MILESTONE.md M1 1.3; decided: offered as step one, the
+last two years first, top three on Today, on while plugged in): once mail is connected, Today offers
+"Let me read your mail once"; your yes is kept and reading resumes after a restart until it is through
+(a pause holds too); the last 24 months first, older mail when the computer is left alone; it waits on
+battery; the next notice deadline, the newest open request and one offer show on Today with their
+buttons.
+
 **Your phone** (2026-12-28, MILESTONE.md M0 0.5, decided: in the browser through zetlyn.com; content
 leaves the computer only end to end encrypted, only to paired phones): Settings → Your phone pairs a
 phone with a QR code (a token for the relay, a secret only Zetlyn checks), allowed to watch (Today,

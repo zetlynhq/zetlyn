@@ -103,7 +103,9 @@ analysis 3, 4.3, 5.1, 10 (phase 01) and the open-loop row of the table in 5.
   click away); how sure Zetlyn is, and "unsure" said openly; dates, amounts and notice periods checked
   by fixed rules (partly there for the archive: cents, deadlines, notice periods); two sources that
   disagree shown; your corrections kept and used to check later findings.
-- **1.3 Your archive in daily use:** what [reading your whole archive](docs/archive.md) finds
+- **1.3 Your archive in daily use** ◐ (done 2026-12-28 locally: offered as step one, consent kept and
+  resumed, the last 24 months first, older mail when idle, waits on battery, the top three on Today;
+  `tests/archive-e2e.py`; open: the full run over the founder's real mailbox, numbers only): what [reading your whole archive](docs/archive.md) finds
   (contracts, notice periods, what to hand over) becomes the start; the full run over a real mailbox
   included.
 - **1.4 Installing without a terminal:** a Mac app to drag in, a Windows installer (signing later, as
@@ -127,6 +129,13 @@ disagree"; when two sources disagree both are shown with their sources under Nee
 choice is kept and used from then on; your corrections are kept per sender or counterpart and field,
 a later finding that differs is marked unsure instead of taken, and they are given to the local
 model as examples.
+
+Decided 2026-12-28 for 1.3: reading the archive is offered as step one once mail is connected (one
+button, your consent), first findings on Today while it reads; the last 24 months first, newest first,
+older mail afterwards when the computer is idle; Today shows the three most pressing findings (the next
+notice deadline, an open request, one offer to hand over) with their buttons, the rest on the archive
+page; reading goes on while the computer is plugged in, with the window closed too, and pauses on
+battery. The full run over a real mailbox happens on the founder's own instance; only numbers come back.
 
 Open question:
 - **Stronger models:** *decided 2026-12-28:* local models only (larger ones where they help), with

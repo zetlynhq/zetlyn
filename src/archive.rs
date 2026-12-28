@@ -92,6 +92,12 @@ pub struct Status {
     pub finished_at: i64,
     /// Why it stopped, if not because it was done.
     pub note: String,
+    /// Why it waits right now (on battery; older mail until the computer is idle), empty while reading.
+    #[serde(default)]
+    pub waiting: String,
+    /// Which part: "recent" (the last 24 months) or "older".
+    #[serde(default)]
+    pub part: String,
 }
 
 fn state() -> &'static Mutex<Status> {
@@ -110,6 +116,7 @@ pub fn status() -> Value {
         "obligations": count("obligation"), "bills": count("bill"), "requests": count("request"),
         "documents": documents().len(),
         "errors": all.iter().filter(|f| f.get("error").is_some()).count(),
+        "agreed": agreed(), "through": through(), "held": held(),
     })
 }
 
@@ -142,6 +149,130 @@ fn set_private(p: &Path) {
 }
 
 /// Starts reading (or goes on after a pause). Nothing happens twice: a running reading only resumes.
+/// You agreed to have your archive read (MILESTONE M1 1.3): kept, so reading goes on after a
+/// restart until it is through.
+fn consent_file() -> PathBuf {
+    dir().join("consent.json")
+}
+
+pub fn agreed() -> bool {
+    consent_file().exists()
+}
+
+fn through_file() -> PathBuf {
+    dir().join("through.json")
+}
+
+/// Whether everything there was has been read once.
+pub fn through() -> bool {
+    through_file().exists()
+}
+
+fn held_file() -> PathBuf {
+    dir().join("paused.json")
+}
+
+/// You paused it: it stays paused after a restart too.
+pub fn held() -> bool {
+    held_file().exists()
+}
+
+/// You start it: your consent is kept, and it reads.
+pub fn begin(z: Zetlyn) {
+    let _ = std::fs::create_dir_all(dir());
+    let _ = std::fs::remove_file(held_file());
+    if !agreed() {
+        let _ = std::fs::write(consent_file(), json!({ "at": now() }).to_string());
+        set_private(&consent_file());
+    }
+    start(z);
+}
+
+/// At Zetlyn's start: reading goes on where it was, if you agreed and it is not through.
+pub fn resume(z: Zetlyn) {
+    if agreed() && !through() && !held() {
+        start(z);
+    }
+}
+
+/// How far back the first part reads: the last 24 months, newest first (decided 2026-12-28).
+const RECENT_DAYS: i64 = 730;
+/// Older mail is read only after the computer has been left alone this long.
+const IDLE_FOR_OLDER: u64 = 300;
+
+/// On battery power: reading waits (decided 2026-12-28: "while plugged in"). Tests set
+/// ZETLYN_ARCHIVE_ANY_POWER to read on any power and without waiting for idle.
+fn on_battery() -> bool {
+    if std::env::var_os("ZETLYN_ARCHIVE_ANY_POWER").is_some() {
+        return false;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return std::process::Command::new("pmset").args(["-g", "batt"]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).contains("'Battery Power'")).unwrap_or(false);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(rd) = std::fs::read_dir("/sys/class/power_supply") else { return false };
+        let mut ac_seen = false;
+        for e in rd.flatten() {
+            let p = e.path();
+            let kind = std::fs::read_to_string(p.join("type")).unwrap_or_default();
+            if kind.trim() == "Mains" {
+                ac_seen = true;
+                if std::fs::read_to_string(p.join("online")).unwrap_or_default().trim() == "1" {
+                    return false;
+                }
+            }
+        }
+        return ac_seen;
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        // SAFETY: a plain struct filled in by the call.
+        let mut st: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+        return unsafe { GetSystemPowerStatus(&mut st) } != 0 && st.ACLineStatus == 0;
+    }
+    #[allow(unreachable_code)]
+    false
+}
+
+/// How long the computer has been left alone, where the system says it (a Mac); elsewhere unknown.
+fn idle_secs() -> Option<u64> {
+    if std::env::var_os("ZETLYN_ARCHIVE_ANY_POWER").is_some() {
+        return None;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let o = std::process::Command::new("ioreg").args(["-c", "IOHIDSystem", "-d", "4"]).output().ok()?;
+        let t = String::from_utf8_lossy(&o.stdout);
+        let line = t.lines().find(|l| l.contains("\"HIDIdleTime\""))?;
+        let ns: u64 = line.rsplit('=').next()?.trim().parse().ok()?;
+        return Some(ns / 1_000_000_000);
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+/// Waits while on battery, and for older mail while the computer is in use. `false`: paused meanwhile.
+async fn may_read(older: bool) -> bool {
+    loop {
+        if paused() {
+            return false;
+        }
+        let why = if on_battery() {
+            "on battery: it goes on when the computer is plugged in"
+        } else if older && idle_secs().is_some_and(|s| s < IDLE_FOR_OLDER) {
+            "the last 24 months are read; older mail goes on when the computer is left alone"
+        } else {
+            state().lock().unwrap().waiting.clear();
+            return true;
+        };
+        state().lock().unwrap().waiting = why.into();
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    }
+}
+
 pub fn start(z: Zetlyn) {
     {
         let mut st = state().lock().unwrap();
@@ -170,6 +301,8 @@ pub fn start(z: Zetlyn) {
 /// Pauses after the mail or document being read.
 pub fn pause() {
     state().lock().unwrap().paused = true;
+    let _ = std::fs::create_dir_all(dir());
+    let _ = std::fs::write(held_file(), json!({ "at": now() }).to_string());
 }
 
 fn paused() -> bool {
@@ -431,43 +564,56 @@ fn piece_of_raw(key: String, source: &str, raw: &[u8], at: i64, from: String, fr
 async fn run(z: &Zetlyn) -> Result<(), String> {
     let model = model_of(z).await?;
     let conns = crate::intake::of_kind(z, "mail").await.map_err(|e| e.to_string())?;
-    for c in conns.iter().filter(|c| c.set.on) {
-        if paused() {
-            break;
+    // First the last 24 months (and your documents), then older mail when the computer is idle.
+    for (part, since) in [("recent", now() - RECENT_DAYS * 86_400), ("older", 0)] {
+        state().lock().unwrap().part = part.into();
+        for c in conns.iter().filter(|c| c.set.on) {
+            if paused() {
+                return Ok(());
+            }
+            if !crate::access::allowed(crate::access::MAIL) {
+                state().lock().unwrap().note = "mail access is off".into();
+                return Ok(());
+            }
+            at(&c.set.name, None);
+            let r = match c.set.type_.as_str() {
+                MACOS_MAIL => mail_app(&model, c, since).await,
+                GMAIL => gmail(&model, c, since).await,
+                IMAP => imap(&model, c, since).await,
+                _ => Ok(()),
+            };
+            if let Err(e) = r {
+                state().lock().unwrap().note = format!("{}: {e}", c.set.name);
+            }
         }
-        if !crate::access::allowed(crate::access::MAIL) {
-            state().lock().unwrap().note = "mail access is off".into();
-            break;
-        }
-        at(&c.set.name, None);
-        let r = match c.set.type_.as_str() {
-            MACOS_MAIL => mail_app(&model, c).await,
-            GMAIL => gmail(&model, c).await,
-            IMAP => imap(&model, c).await,
-            _ => Ok(()),
-        };
-        if let Err(e) = r {
-            state().lock().unwrap().note = format!("{}: {e}", c.set.name);
+        if part == "recent" && !paused() {
+            at("your documents", None);
+            docs(z, &model).await?;
         }
     }
-    if !paused() {
-        at("your documents", None);
-        docs(z, &model).await?;
+    if !paused() && state().lock().unwrap().note.is_empty() {
+        let _ = std::fs::write(through_file(), json!({ "at": now() }).to_string());
     }
     Ok(())
 }
 
 /// The Mail app: every received mail of the connection's account, through Mail's index.
-async fn mail_app(model: &str, c: &crate::connections::ConnectionView) -> Result<(), String> {
+async fn mail_app(model: &str, c: &crate::connections::ConnectionView, since: i64) -> Result<(), String> {
     let accounts: HashSet<String> = c.set.accounts.iter().map(|a| a.id.clone()).collect();
     let own: HashSet<String> = c.set.accounts.iter().flat_map(|a| a.addresses.iter().map(|x| x.to_lowercase())).collect();
     let done = done_keys();
     let key = |m: i64| format!("{}:{m}", c.id);
-    let list = tokio::task::spawn_blocking(move || crate::mail::find_mails(0, &accounts, &HashSet::new(), &own, false)).await.map_err(|e| e.to_string())?.map_err(|p| p.message)?;
-    let todo: Vec<_> = list.into_iter().filter(|m| !done.contains(&key(m.message))).collect();
+    let list = tokio::task::spawn_blocking(move || crate::mail::find_mails(since, &accounts, &HashSet::new(), &own, false)).await.map_err(|e| e.to_string())?.map_err(|p| p.message)?;
+    let mut todo: Vec<_> = list.into_iter().filter(|m| !done.contains(&key(m.message))).collect();
+    // Newest first.
+    todo.sort_by_key(|m| -m.received);
+    let older = since == 0;
     let total = todo.len();
     for (i, m) in todo.into_iter().enumerate() {
         if paused() {
+            break;
+        }
+        if !may_read(older).await {
             break;
         }
         at(&c.set.name, Some(total - i));
@@ -487,17 +633,17 @@ async fn mail_app(model: &str, c: &crate::connections::ConnectionView) -> Result
 
 /// Gmail: every message but drafts, spam and trash, your sent mail included (1.1c), whole and with
 /// attachments, from Google.
-async fn gmail(model: &str, c: &crate::connections::ConnectionView) -> Result<(), String> {
+async fn gmail(model: &str, c: &crate::connections::ConnectionView, since: i64) -> Result<(), String> {
     let own: HashSet<String> = crate::oauth::account(&c.id).into_iter().map(|a| a.to_lowercase()).collect();
     loop {
         let done = done_keys();
         let skip: HashSet<i64> = done.iter().filter_map(|k| k.strip_prefix(&format!("{}:", c.id)).and_then(|m| m.parse().ok())).collect();
-        let (found, counts) = crate::gmail::find(&c.id, None, 0, false, true, &skip, &own, 20).await?;
+        let (found, counts) = crate::gmail::find(&c.id, None, since, false, true, &skip, &own, 20).await?;
         if found.is_empty() {
             return Ok(());
         }
         for (i, (f, _)) in found.into_iter().enumerate() {
-            if paused() {
+            if !may_read(since == 0).await {
                 return Ok(());
             }
             at(&c.set.name, Some(counts.left + 20 - i.min(20)));
@@ -509,19 +655,19 @@ async fn gmail(model: &str, c: &crate::connections::ConnectionView) -> Result<()
 }
 
 /// IMAP: every message of the connection's mailboxes, its sent mail included (1.1c), whole.
-async fn imap(model: &str, c: &crate::connections::ConnectionView) -> Result<(), String> {
+async fn imap(model: &str, c: &crate::connections::ConnectionView, since: i64) -> Result<(), String> {
     let login = crate::intake::imap_login(c)?;
     let own: HashSet<String> = HashSet::from([login.user.to_lowercase()]);
     loop {
         let done = done_keys();
         let skip: HashSet<i64> = done.iter().filter_map(|k| k.strip_prefix(&format!("{}:", c.id)).and_then(|m| m.parse().ok())).collect();
         let (id, l, o) = (c.id.clone(), login.clone(), own.clone());
-        let (found, counts) = crate::turns::request(&c.id, || async move { tokio::task::spawn_blocking(move || crate::imap::find(&id, &l, 0, false, true, &skip, &o, 20)).await.map_err(|e| e.to_string())? }).await?;
+        let (found, counts) = crate::turns::request(&c.id, || async move { tokio::task::spawn_blocking(move || crate::imap::find(&id, &l, since, false, true, &skip, &o, 20)).await.map_err(|e| e.to_string())? }).await?;
         if found.is_empty() {
             return Ok(());
         }
         for (i, f) in found.into_iter().enumerate() {
-            if paused() {
+            if !may_read(since == 0).await {
                 return Ok(());
             }
             at(&c.set.name, Some(counts.left + 20 - i.min(20)));

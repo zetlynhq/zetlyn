@@ -745,6 +745,7 @@ header{transition:opacity .5s}
 <div id="onb"></div>
 <div id="sit"></div>
 <div id="needs"></div>
+<div id="artop"></div>
 <div id="briefing"></div>
 <div id="persp"></div>
 <div id="covline"></div>
@@ -754,7 +755,7 @@ header{transition:opacity .5s}
 <h1>What should I take off your hands first?</h1>
 <p class="lead">Pick one. You can add more any time.</p>
 <div class="fr-tiles" id="frtiles"></div>
-<p class="k" style="margin:14px 0 0"><a href="/archive" data-go="/archive">Or let me read your mail archive once</a>: contracts and their notice dates, bills, what you could hand over. Only reading, on this computer.</p>
+<p class="k" id="aroffer" style="margin:14px 0 0"><a href="/archive" data-go="/archive">Or let me read your mail archive once</a>: contracts and their notice dates, bills, what you could hand over. Only reading, on this computer.</p>
 <form class="fr-chat" id="frchat"><label for="frchatin" class="fr-chatlbl">Or just tell me, in your own words</label>
 <div class="fr-chatbar"><input class="field" id="frchatin" autocomplete="off" placeholder="“Remind me before my contracts run out”"><button type="submit">Tell</button></div></form>
 </div>
@@ -2446,6 +2447,34 @@ function sitHead(s, n) {
   if (mode === 'back') { const a = s.away || {}; note = `<div class="modenote"><b>Welcome back.</b> While you were away, Zetlyn handled ${a.processed || 0} thing(s), kept ${a.results || 0} result(s) and finished ${a.done || 0} case(s).${(a.next || []).length ? ' Coming up: ' + a.next.slice(0, 3).map(esc).join(' · ') + '.' : ''} <button class="small quiet" data-mode="normal">Got it</button></div>`; }
   return `<div class="acts" style="margin:0;justify-content:space-between;align-items:center"><h1 style="margin:0">${greet}</h1>${sel}</div><p class="lead" style="margin:6px 0 0;max-width:820px">${esc(sentence)}</p>${sinceLine}${offLine}${note}${waLine}<div id="awaypick"></div>`;
 }
+/// Your archive on Today (MILESTONE M1 1.3, decided 2026-12-28): reading it offered as step one once mail
+/// is connected; then the three most pressing findings with their buttons.
+function renderArTop(st, sug, c) {
+  const box = $('artop'); if (!box) return;
+  const mail = (c.connections || []).some(x => x.kind === 'mail' && x.on);
+  const later = +(localStorage.getItem('zarlater') || 0) > Date.now();
+  // The link under the start tiles: not while step one offers the same, nor once you agreed.
+  if ($('aroffer')) $('aroffer').hidden = st.agreed || (mail && !later);
+  if (!st.agreed) {
+    box.innerHTML = mail && !later ? `<div class="ab-card" style="margin:14px 0"><div class="overline">Step one</div><b>Let me read your mail once</b>
+      <p class="k" style="margin:4px 0 10px;max-width:760px">Contracts and their notice dates, bills, what still waits for you: found in your mail, here on this computer. The last two years first, within hours; older mail when the computer is left alone. Only reading: nothing is sent, moved or changed, and old mail is never acted on. It pauses on battery.</p>
+      <p class="acts" style="margin:0"><button class="small" id="arbegin">Read my mail archive</button><button class="small quiet" id="arlater">Not now</button></p></div>` : '';
+    if ($('arbegin')) $('arbegin').onclick = async () => { try { await post('/api/archive/start'); say('Reading your mail: the first findings come here as they are found.'); route(); } catch (e) { say(e.message); } };
+    if ($('arlater')) $('arlater').onclick = () => { localStorage.setItem('zarlater', String(Date.now() + 30 * 86400e3)); box.innerHTML = ''; };
+    return;
+  }
+  // The three most pressing: the next notice deadline, the newest open request, one offer.
+  const d = sug.dates[0], o = sug.open[0], f = sug.offers[0];
+  const rows = [];
+  if (d) rows.push(`<div class="ar-row"><div class="what"><div class="overline">${esc(d.kind)}${sureMark({sure: d.sure, why: d.sure === 'unsure' ? 'Look at its sources first' : ''})}</div><b>${esc(d.title)}</b><div class="k">${d.deadline ? 'Last day for notice: ' + esc(arDay(d.deadline)) : d.next ? 'Next: ' + esc(arDay(d.next)) : 'No date found'}${d.notice ? ' · ' + esc(d.notice) + ' notice' : ''}</div></div>
+    <div class="acts" style="margin:0"><button class="small" data-ardo="${esc(d.key)}" data-arwhat="watch">Watch this</button><button class="small quiet" data-ardo="${esc(d.key)}" data-arwhat="not_mine">Not mine</button></div></div>`);
+  if (o) rows.push(`<div class="ar-row"><div class="what"><div class="overline">${o.kind === 'promise' ? 'You promised' : 'Asked of you'}</div><b>${esc(o.title)}</b><div class="k">${[o.from || (o.kind === 'document' ? 'a document you added' : ''), o.by ? 'by ' + arDay(o.by) : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
+    <div class="acts" style="margin:0"><button class="small" data-ardo="${esc(o.key)}" data-arwhat="track">Keep track</button><button class="small quiet" data-ardo="${esc(o.key)}" data-arwhat="done">Done already</button></div></div>`);
+  if (f) rows.push(`<div class="ar-row"><div class="what"><div class="overline">You could hand over</div><b>${esc(f.seen)}</b><div class="k">“${esc(f.words)}”</div></div>
+    <div class="acts" style="margin:0"><button class="small" data-arhand="${esc(f.key)}" data-arwords="${esc(f.words)}">Hand over</button><button class="small quiet" data-ardo="${esc(f.key)}" data-arwhat="not_now">Not now</button></div></div>`);
+  const more = sug.dates.length + sug.open.length + sug.offers.length - rows.length;
+  box.innerHTML = rows.length ? `<h3 class="seth" style="margin-top:22px">From your mail</h3><div class="ar-rows">${rows.join('')}</div>${more > 0 ? `<p class="k" style="margin:6px 0 0"><a href="/archive" data-go="/archive">${more} more found ›</a></p>` : ''}` : '';
+}
 /// Ahead, Taken care of, the next briefing: perspectives you open, not lists you have to read.
 function renderPersp(s, briefCards) {
   const g = s.care.groups || {}, a = s.ahead || {};
@@ -2461,12 +2490,13 @@ function renderPersp(s, briefCards) {
   // Monday: last week's numbers on the line (MILESTONE M0 0.6).
   if (s.relief_day) get('/api/relief?weeks=2').then(r => { const w = r.weeks[1], l = $('reliefline'); if (!w || !l) return; if (!w.responsibilities.total && !w.deadlines.kept.length && w.time.estimated_seconds <= 0) { l.remove(); return; } l.querySelector('.k').textContent = `${w.responsibilities.reliably} of ${w.responsibilities.total} responsibilities reliably · about ${hrs(w.time.net_seconds)} saved, estimated · ${w.deadlines.kept.length} date${w.deadlines.kept.length === 1 ? '' : 's'} kept ›`; }).catch(() => {});
   // What the archive found, once it is known (the line stays as it is if it cannot be asked).
-  Promise.all([get('/api/archive'), get('/api/archive/suggestions')]).then(([st, sug]) => {
+  Promise.all([get('/api/archive'), get('/api/archive/suggestions'), get('/api/connections')]).then(([st, sug, c]) => {
+    renderArTop(st, sug, c);
     const l = $('arline');
     if (!l) return;
     const bits = [[sug.dates.length, 'date', 'dates'], [sug.offers.length, 'thing you could hand over', 'things you could hand over'], [sug.open.length, 'open request', 'open requests']].filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
     const k = l.querySelector('.k');
-    if (st.status.running) k.textContent = `Reading ${st.status.source || ''}… ${st.findings} read so far ›`;
+    if (st.status.running) k.textContent = st.status.waiting ? `${st.findings} read so far · waits: ${st.status.waiting} ›` : `Reading ${st.status.source || ''}${st.status.part === 'older' ? ' (older mail)' : ' (the last 24 months)'}… ${st.findings} read so far ›`;
     else if (bits.length) k.textContent = bits.join(' · ') + ' ›';
     else if (st.findings) k.textContent = 'Read: nothing that needs you came up ›';
   }).catch(() => {});
@@ -2698,7 +2728,7 @@ async function archivePage(which) {
   const s = st.status, read = st.findings;
   const pct = s.left != null && s.read + s.left > 0 ? Math.round(100 * s.read / (s.read + s.left)) : null;
   const state = s.running
-    ? `<div class="grow"><b>${s.paused ? 'Pausing…' : `Reading ${esc(s.source || '…')}`}</b> <span class="k">· ${s.read} read${s.left != null ? ` · ${s.left} left` : ''}${s.failed ? ` · ${s.failed} could not be read` : ''}</span>${pct != null ? `<div class="ar-bar"><i style="width:${pct}%"></i></div>` : ''}</div><button class="small quiet" id="arpause">Pause</button>`
+    ? `<div class="grow"><b>${s.paused ? 'Pausing…' : s.waiting ? 'Waiting' : `Reading ${esc(s.source || '…')}${s.part === 'older' ? ' · older mail' : s.part ? ' · the last 24 months' : ''}`}</b>${s.waiting ? ` <span class="k">· ${esc(s.waiting)}</span>` : ''} <span class="k">· ${s.read} read${s.left != null ? ` · ${s.left} left` : ''}${s.failed ? ` · ${s.failed} could not be read` : ''}</span>${pct != null ? `<div class="ar-bar"><i style="width:${pct}%"></i></div>` : ''}</div><button class="small quiet" id="arpause">Pause</button>`
     : read
       ? `<div class="grow"><b>${read} mails and documents read</b> <span class="k">· ${st.obligations} obligations, ${st.bills} bills, ${st.requests} requests found${st.errors ? ` · ${st.errors} could not be read` : ''}${s.note ? ' · stopped: ' + esc(s.note) : ''}</span></div><button class="small" id="arstart">Read what is new</button>`
       : `<div class="grow"><b>Read your mail archive once</b><div class="k">Every mail of your mail connections, here on this computer: nothing is sent, moved or changed, and new mail keeps its own rules. It can take a few nights for a large mailbox; you can pause it.</div></div><button id="arstart">Read my mail archive</button>`;
@@ -2776,6 +2806,7 @@ document.addEventListener('click', async e => {
     if (h) { await post('/api/archive/decide', {key: h.dataset.arhand, decision: 'handover'}); openDock(); $('tell').value = h.dataset.arwords; growTell(); }
     if (u) { await post('/api/archive/undo', {id: u.dataset.arundo}); say('Undone.'); }
   } catch (err) { say(err.message); return; }
+  if (!location.pathname.startsWith('/archive')) return route();
   archivePage(location.pathname === '/archive/decisions' ? 'decisions' : undefined);
 });
 let ARTAB = 'all';

@@ -217,6 +217,8 @@ async fn serve() -> Result<(), kernable::BoxError> {
     uptime::start(zetlyn.clone());
     devices::start(zetlyn.clone());
     matters::start(zetlyn.clone());
+    // Reading your archive goes on where it was, if you agreed and it is not through (M1 1.3).
+    archive::resume(zetlyn.clone());
     until_stopped().await?;
     println!("\nstopping Zetlyn…");
     // Today's reads of each connection go into its log so far.

@@ -534,6 +534,17 @@ Take all / None needed, approvals, learned things with All right, new results ac
 behind "Show all"; the headline says how many things need you. Your day: the date and at most
 three appointments still ahead, the whole day and reminders one click away; the model's sentence
 only in the notification (it repeated the list). Errors in one plain line, paths shortened.
+**What Zetlyn took off your hands** (2026-12-28, MILESTONE.md M0 0.6): a page (`/relief`, from
+Taken care of, and on Monday a line on Today instead of Saturday's review), week by week, Monday to
+Sunday, measured by what you no longer had to do: the main number, *responsibilities you handed over*
+(running mandates and the dates Zetlyn watches; reliably when the week had no missed run, no missed
+date and no open problem for it; a past week counted as it stood); what was taken over; dates kept and
+missed; the questions it cost you; time saved as a fixed, visible estimate per thing done minus what
+it cost you, always marked estimated; money saved apart: estimated (the yearly fee of contracts whose
+notice date was kept; contracts carry their fee from your mail) and proven only when you confirm it
+(cancelled or changed, with the amount). What matters next week and what you could hand over, from
+the old review, stay on it (`relief.rs`).
+
 **Today never hides anything** (2026-12-28, MILESTONE.md M0 0.4): you can be sure no fourth urgent
 thing waits unseen. What is due (a date that came, one you confirmed) shows even beyond three; a date
 close at hand that no card shows (today, tomorrow, the day after, overdue too; for example one put off

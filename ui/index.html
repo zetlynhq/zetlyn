@@ -2416,11 +2416,13 @@ function renderPersp(s, briefCards) {
   const aheadBits = [['overdue', 'overdue'], ['today', 'today'], ['week', 'next 7 days'], ['month', 'next 30 days'], ['later', 'later'], ['undated', 'without a date']].filter(([k]) => a[k]);
   const nb = s.counts.next_briefing;
   $('persp').innerHTML = `<details class="persp" data-persp="care"><summary><b>Everything else is taken care of</b><span class="k">${s.care.mandates} mandate${s.care.mandates === 1 ? '' : 's'} · ${s.care.loops} open matter${s.care.loops === 1 ? '' : 's'} under watch</span></summary>
-      <div class="pbody">${careBits.map(([k, l]) => `<a class="prow2" href="/care?group=${k}" data-go="/care?group=${k}"><b>${g[k]}</b> ${l}</a>`).join('') || '<p class="k">Nothing delegated yet.</p>'}<p class="acts" style="margin:8px 0 0"><button class="small quiet" data-go="/care">Taken care of ›</button></p></div></details>
+      <div class="pbody">${careBits.map(([k, l]) => `<a class="prow2" href="/care?group=${k}" data-go="/care?group=${k}"><b>${g[k]}</b> ${l}</a>`).join('') || '<p class="k">Nothing delegated yet.</p>'}<p class="acts" style="margin:8px 0 0"><button class="small quiet" data-go="/care">Taken care of ›</button><button class="small quiet" data-go="/relief">What Zetlyn took off your hands ›</button></p></div></details>
     <details class="persp" data-persp="ahead"><summary><b>Ahead</b><span class="k">${aheadBits.map(([k, l]) => `${a[k]} ${l}`).join(' · ') || 'nothing dated yet'}</span></summary><div class="pbody" id="aheadmini"><p class="k">Loading…</p></div></details>
     ${nb ? `<details class="persp" data-persp="brief"><summary><b>For your next briefing</b><span class="k">${nb} thing${nb === 1 ? '' : 's'} to look at when you have a moment</span></summary><div class="pbody">${briefCards}</div></details>` : ''}
-    ${s.review_day ? `<a class="persp plain" href="/review" data-go="/review"><b>Your week in review</b><span class="k">What happened, what comes, what you could hand over ›</span></a>` : ''}
+    ${s.relief_day ? `<a class="persp plain" href="/relief" data-go="/relief" id="reliefline"><b>What Zetlyn took off your hands last week</b><span class="k">Responsibilities, time, deadlines kept ›</span></a>` : ''}
     <a class="persp plain" href="/archive" data-go="/archive" id="arline"><b>From your mail</b><span class="k">Contracts, bills and what you could hand over, read once ›</span></a>`;
+  // Monday: last week's numbers on the line (MILESTONE M0 0.6).
+  if (s.relief_day) get('/api/relief?weeks=2').then(r => { const w = r.weeks[1], l = $('reliefline'); if (!w || !l) return; if (!w.responsibilities.total && !w.deadlines.kept.length && w.time.estimated_seconds <= 0) { l.remove(); return; } l.querySelector('.k').textContent = `${w.responsibilities.reliably} of ${w.responsibilities.total} responsibilities reliably · about ${hrs(w.time.net_seconds)} saved, estimated · ${w.deadlines.kept.length} date${w.deadlines.kept.length === 1 ? '' : 's'} kept ›`; }).catch(() => {});
   // What the archive found, once it is known (the line stays as it is if it cannot be asked).
   Promise.all([get('/api/archive'), get('/api/archive/suggestions')]).then(([st, sug]) => {
     const l = $('arline');
@@ -2760,7 +2762,7 @@ function aheadList(list, mini) {
 const CARE_GROUPS = [['needs_you', 'Needs you'], ['running', 'Running as agreed'], ['waiting', 'Waiting on others'], ['watched', 'Watched for you'], ['paused', 'Paused']];
 async function calmPage(which) {
   show('calm');
-  const titles = {ahead: 'Ahead', care: 'Taken care of', coverage: 'What Zetlyn has in view', review: 'Your week in review', did: 'What I did', activity: 'Activity'};
+  const titles = {ahead: 'Ahead', care: 'Taken care of', coverage: 'What Zetlyn has in view', relief: 'What Zetlyn took off your hands', did: 'What I did', activity: 'Activity'};
   crumbs(which === 'activity' ? [{label: 'Activity', go: '/activity'}] : [{label: 'Today', go: '/'}, {label: titles[which], go: ''}], 'a new mandate');
   if (which === 'activity') document.querySelectorAll('.mainnav a').forEach(a => a.classList.toggle('on', a.dataset.nav === 'activity'));
   const box = $('calmbody');
@@ -2793,6 +2795,29 @@ async function calmPage(which) {
         ${c.late.length ? `<h3 class="seth">Late</h3>${c.late.map(l => `<a class="setrow line" href="/mandates/${esc(l.mandate)}" data-go="/mandates/${esc(l.mandate)}"><b>${esc(l.name)}</b><span class="k fact">should have run ${esc(ago2(l.since))}</span></a>`).join('')}` : ''}
         ${c.mandates.paused.length ? `<p class="k" style="margin-top:12px">Paused on purpose: ${c.mandates.paused.map(esc).join(', ')}.</p>` : ''}
         <p class="acts" style="margin-top:16px"><button class="small quiet" data-go="/settings/connections">Connections</button><button class="small quiet" data-go="/problems">Problems</button></p>`;
+    }
+    if (which === 'relief') {
+      // What Zetlyn took off your hands (MILESTONE M0 0.6): by what you no longer had to do.
+      const r = await get('/api/relief?weeks=6');
+      const pick = Math.min(Math.max(0, parseInt(q.get('week') || (r.weeks[0].complete ? '0' : (new Date().getDay() === 1 ? '1' : '0')), 10) || 0), r.weeks.length - 1);
+      const w = r.weeks[pick];
+      const dd = s => new Date(s + 'T12:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
+      const money = m => Object.entries(m || {}).map(([c, a]) => `${Math.round(a).toLocaleString('en-GB')} ${c}`).join(' + ') || '—';
+      const tile = (n, l, sub) => `<div><div class="count">${n}</div><div class="k">${esc(l)}</div>${sub ? `<div class="k" style="font-size:12.5px">${esc(sub)}</div>` : ''}</div>`;
+      const t = w.taken_over, rs = w.responsibilities;
+      const weeks = r.weeks.map((x, i) => `<button class="vchip ${i === pick ? 'on' : ''}" data-go="/relief?week=${i}">${i === 0 ? 'This week' + (x.complete ? '' : ' so far') : i === 1 ? 'Last week' : esc(dd(x.monday))}</button>`).join('');
+      const savable = w.deadlines.kept.filter(k => k.kind === 'agreement' && !k.saving);
+      box.innerHTML = `<h1>What Zetlyn took off your hands</h1><p class="lead" style="margin-top:0">${esc(dd(w.monday))} – ${esc(dd(w.sunday))}: measured by what you no longer had to do yourself, not by how much Zetlyn ran.</p>
+        <div class="acts viewchips">${weeks}</div>
+        <div class="ladder3" style="margin-top:14px">${tile(`${rs.reliably} of ${rs.total}`, 'responsibilities taken reliably', 'mandates and dates Zetlyn watches')}${tile(hrs(w.time.net_seconds), 'time saved, estimated', `${hrs(w.time.estimated_seconds)} minus ${hrs(w.cost.seconds)} it cost you`)}${tile(w.deadlines.kept.length, 'dates kept', w.deadlines.missed.length ? `${w.deadlines.missed.length} missed` : 'none missed')}${tile(w.cost.decisions + w.cost.interruptions, 'questions to you', `${w.cost.decisions} decision(s), ${w.cost.interruptions} interruption(s)`)}</div>
+        <div class="ladder3" style="margin-top:10px">${tile(money(w.money.proven), 'money saved, confirmed by you')}${tile(money(w.money.estimated), 'money saved, estimated', 'yearly fees of contracts whose notice date was kept')}</div>
+        <h3 class="seth">Taken over</h3><div class="arow2">${[[t.mails, 'mail(s) handled'], [t.documents, 'document(s) handled'], [t.runs, 'scheduled run(s)'], [t.results, 'result(s) kept'], [t.set_aside, 'set aside as not relevant'], [t.closed, 'matter(s) closed']].filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(' · ') || 'Nothing yet this week.'}${t.failed ? ` · <span style="color:var(--signal)">${t.failed} failed</span>` : ''}</div>
+        ${w.deadlines.missed.length ? `<h3 class="seth">Dates missed</h3>${w.deadlines.missed.map(m => `<a class="setrow line" href="/world/${esc(m.id)}" data-go="/world/${esc(m.id)}"><b>${esc(m.title)}</b><span class="k fact">${esc(m.why)}</span></a>`).join('')}` : ''}
+        ${savable.length ? `<h3 class="seth">Saved money with a contract?</h3><p class="k">You kept the notice date of these. If you cancelled or changed one, say how much it saves a year: that counts as confirmed.</p>${savable.map(k => `<div class="setrow line"><div style="flex:1"><b>${esc(k.title)}</b>${k.cost && k.cost.amount ? `<span class="k"> · ${esc(String(k.cost.amount))} ${esc(k.cost.currency)}${k.cost.per ? ' a ' + esc(k.cost.per) : ''}</span>` : ''}</div><input class="mini" style="width:110px" placeholder="per year" data-svamount="${esc(k.id)}"><select class="mini" data-svhow="${esc(k.id)}"><option value="cancelled">cancelled</option><option value="changed">changed</option></select><button class="small quiet" data-svok="${esc(k.id)}">Confirm</button></div>`).join('')}` : ''}
+        <h3 class="seth">Responsibilities · ${rs.total}</h3>${rs.list.length ? rs.list.map(x => `<a class="setrow line" href="${esc(x.go)}" data-go="${esc(x.go)}"><span class="dot ${x.reliably ? 'ok' : 'you'}"></span><b>${esc(x.name)}</b><span class="k fact">${x.kind === 'mandate' ? 'mandate' : 'date watched'}${x.why ? ' · ' + esc(x.why) : ''}</span></a>`).join('') : '<p class="k">Nothing handed over yet.</p>'}
+        ${pick === 0 || pick === 1 ? `<h3 class="seth">What matters next week</h3>${(r.next || []).length ? r.next.map(x => `<div class="arow2">${esc(x)}</div>`).join('') : '<p class="k">Nothing dated.</p>'}${(r.hand_over || []).length ? `<h3 class="seth">What you could hand over</h3>${r.hand_over.map(x => `<div class="arow2">${esc(x)}</div>`).join('')}` : ''}` : ''}
+        <details style="margin-top:16px"><summary class="k">How the time is estimated</summary><div class="bevs">${w.time.estimates.map(e => `<div class="bev"><span class="k">${e.minutes} min</span><span>${esc(e.what)} <span class="k">· ${e.count} this week</span></span></div>`).join('')}</div><p class="k">What Zetlyn cost you (questions, interruptions, reading) is subtracted. An estimate, never a measurement.</p></details>`;
+      box.querySelectorAll('[data-svok]').forEach(b => b.onclick = async () => { const id = b.dataset.svok; try { await post('/api/world/' + id + '/saving', {amount: box.querySelector(`[data-svamount="${id}"]`).value, how: box.querySelector(`[data-svhow="${id}"]`).value, currency: 'EUR'}); say('Counted as saved, confirmed by you.'); calmPage('relief'); } catch (e) { say(e.message); } });
     }
     if (which === 'review') {
       const r = await get('/api/review?days=7');
@@ -3663,6 +3688,11 @@ function usageLine(u, wall = true) {
   if (wall && u.wall) parts.push(dur(u.wall));
   if (u.calls) parts.push(`${num(u.tin + u.tout)} tokens`, `${num(u.calls)} model call${u.calls > 1 ? 's' : ''} (${dur(u.model)})`);
   return parts.join(' · ');
+}
+/// Seconds as people say them: "3 h 40 min", "25 min", "0 min" (never below zero).
+function hrs(secs) {
+  const m = Math.max(0, Math.round((secs || 0) / 60)), h = Math.floor(m / 60);
+  return h ? `${h} h ${m % 60} min` : `${m} min`;
 }
 function ago(t) {
   const s = Math.round(Date.now() / 1000 - t);
@@ -5963,7 +5993,8 @@ async function route() {
   if (p[0] === 'attention' && p.length === 1) return attentionPage();
   if (p[0] === 'open' && p.length === 1) return openPage();
   if (p[0] === 'start' && p.length <= 2) return guidePage(p[1] || '');
-  if (['ahead', 'care', 'coverage', 'review', 'did', 'activity'].includes(p[0]) && p.length === 1) return calmPage(p[0]);
+  if (p[0] === 'review' && p.length === 1) { history.replaceState({}, '', '/relief'); return calmPage('relief'); }
+  if (['ahead', 'care', 'coverage', 'relief', 'did', 'activity'].includes(p[0]) && p.length === 1) return calmPage(p[0]);
   if (p[0] === 'archive' && p.length <= 2) return archivePage(p[1] === 'decisions' ? 'decisions' : undefined);
   if (p[0] === 'demo' && p.length === 1) return demoPage();
   if (p[0] === 'settings' && p[1] === 'agents' && p[2] === 'new' && p.length === 3) { await settings('conn'); return agentConnect(); }

@@ -62,6 +62,41 @@ pub const DEFAULT_VIEWS: [&str; 6] = ["Work", "Family", "Health", "Money", "Lear
 /// The forms of support a mandate can be (the five jobs).
 pub const JOBS: [(&str, &str); 5] = [("brief", "Brief me"), ("watch", "Watch for me"), ("remember", "Remember for me"), ("prepare", "Prepare for me"), ("do", "Do it for me")];
 
+/// What something costs (a contract's fee), when known: from your mail (reading your archive) or
+/// what you said. `per`: `month`, `quarter`, `year` or empty (once). 0: not known.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Cost {
+    #[serde(default)]
+    pub amount: f64,
+    #[serde(default)]
+    pub currency: String,
+    #[serde(default)]
+    pub per: String,
+}
+
+impl Cost {
+    /// The amount over a year (once: the amount itself).
+    pub fn yearly(&self) -> f64 {
+        self.amount * match self.per.as_str() {
+            "month" => 12.0,
+            "quarter" => 4.0,
+            _ => 1.0,
+        }
+    }
+}
+
+/// A saving you confirmed (2026-12-28, MILESTONE M0 0.6: proven only by you): how much, and how it
+/// came about (`cancelled`, `changed`).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Saving {
+    pub amount: f64,
+    #[serde(default)]
+    pub currency: String,
+    #[serde(default)]
+    pub how: String,
+    pub at: i64,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ThingLearned {
     pub kind: String,
@@ -93,6 +128,9 @@ pub struct ThingLearned {
     /// A project that is a life event (a move, a birth, retirement).
     #[serde(default)]
     pub life_event: bool,
+    /// What it costs, when known.
+    #[serde(default)]
+    pub cost: Cost,
     pub from: From,
     pub at: i64,
 }
@@ -141,6 +179,14 @@ pub struct ThingView {
     pub notice: String,
     pub every: String,
     pub life_event: bool,
+    #[serde(default)]
+    pub cost: Cost,
+    /// When it was finished (its state set to a finished one); 0: open, or finished before this was kept.
+    #[serde(default)]
+    pub finished_at: i64,
+    /// A saving you confirmed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saving: Option<Saving>,
     /// When you asked to be reminded next ("Later"), YYYY-MM-DD; empty: from its dates.
     pub next: String,
     /// When a routine was last done, YYYY-MM-DD.
@@ -395,6 +441,14 @@ pub fn register(d: &Domain) {
         }
         Ok(vec![NewEvent::new("ThingStateSet", e)])
     });
+    t.apply("SavingConfirmed", |_s, _e: Saving, _evt, _ctx| {});
+    t.command("ConfirmSaving", move |s, e: Saving, _cmd, _ctx| {
+        alive(s)?;
+        if !(e.amount > 0.0 && e.amount < 1e9) || !["cancelled", "changed"].contains(&e.how.as_str()) {
+            return Err(Rejected::new("a saving is an amount above 0, from a contract cancelled or changed"));
+        }
+        Ok(vec![NewEvent::new("SavingConfirmed", e)])
+    });
     t.apply("ThingNextSet", |_s, _e: Value, _evt, _ctx| {});
     t.command("SetThingNext", move |s, e: Value, _cmd, _ctx| {
         alive(s)?;
@@ -470,6 +524,9 @@ pub fn register(d: &Domain) {
                     notice: e.notice,
                     every: e.every,
                     life_event: e.life_event,
+                    cost: e.cost,
+                    finished_at: 0,
+                    saving: None,
                     next: String::new(),
                     last: String::new(),
                     new: true,
@@ -515,10 +572,17 @@ pub fn register(d: &Domain) {
     let x = Arc::clone(&w);
     rm.on("ThingStateSet", move |e: Value, evt, _ctx| {
         let s = e["state"].as_str().unwrap_or("").to_string();
+        let at = e["at"].as_i64().unwrap_or(0);
         edit(&x, &evt.aggregate_id, &|t| {
             t.state = s.clone();
             t.new = false;
+            t.finished_at = if FINISHED.contains(&s.as_str()) { at } else { 0 };
         });
+        async { Ok(()) }
+    });
+    let x = Arc::clone(&w);
+    rm.on("SavingConfirmed", move |e: Saving, evt, _ctx| {
+        edit(&x, &evt.aggregate_id, &|t| t.saving = Some(e.clone()));
         async { Ok(()) }
     });
     let x = Arc::clone(&w);
@@ -627,6 +691,11 @@ pub async fn act(z: &Zetlyn, id: &str, act: &str, body: &Value) -> Result<(), ke
         "forget" => command(z, "thing", id, "ForgetThing", json!({ "at": at })).await,
         "state" => command(z, "thing", id, "SetThingState", json!({ "state": body["state"], "at": at })).await,
         "views" => command(z, "thing", id, "SetThingViews", json!({ "views": body["views"], "at": at })).await,
+        // A saving you confirm (MILESTONE M0 0.6: proven only by you): a contract cancelled or changed.
+        "saving" => {
+            let amount = body["amount"].as_f64().or_else(|| body["amount"].as_str().and_then(|a| a.replace(',', ".").parse().ok())).unwrap_or(0.0);
+            command(z, "thing", id, "ConfirmSaving", json!({ "amount": amount, "currency": body["currency"].as_str().unwrap_or("EUR"), "how": body["how"], "at": at })).await
+        }
         // "Later": remind me again in N days (or on a date).
         "later" => {
             let next = match body["next"].as_str() {
@@ -879,6 +948,7 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
                 .unwrap_or_default(),
             every: t["every"].as_str().unwrap_or("").trim().chars().take(40).collect(),
             life_event: kind == "project" && (t["life_event"] == true || life_event_words(&format!("{name} {note}")) || (event_said && !event_given)),
+            cost: Cost::default(),
             from: from.clone(),
             at: now(),
         };
@@ -933,6 +1003,7 @@ pub async fn propose(z: &Zetlyn, kind: &str, name: &str, note: &str, due: &str, 
         notice: String::new(),
         every: String::new(),
         life_event: false,
+        cost: Cost::default(),
         from: From { kind: "flow".into(), mandate: mandate.into(), conversation: String::new(), message: 0 },
         at: now(),
     };
@@ -962,6 +1033,8 @@ pub struct Added {
     pub area: String,
     #[serde(default)]
     pub views: Vec<String>,
+    #[serde(default)]
+    pub cost: Cost,
 }
 
 pub async fn add(z: &Zetlyn, a: &Added) -> Result<Option<String>, kernable::BoxError> {
@@ -987,6 +1060,7 @@ pub async fn add(z: &Zetlyn, a: &Added) -> Result<Option<String>, kernable::BoxE
         notice: a.notice.trim().to_string(),
         every: a.every.trim().to_string(),
         life_event: false,
+        cost: a.cost.clone(),
         from: From { kind: "you".into(), mandate: String::new(), conversation: String::new(), message: 0 },
         at: now(),
     };
@@ -1060,6 +1134,7 @@ async fn propose_parts(z: &Zetlyn, model_name: &str, name: &str, note: &str, lan
             notice: String::new(),
             every: String::new(),
             life_event: false,
+            cost: Cost::default(),
             from: from.clone(),
             at: now(),
         };

@@ -775,6 +775,12 @@ pub async fn decide(z: &Zetlyn, key: &str, decision: &str) -> Result<Decision, S
             due: item["watch_due"].as_str().or(item["next"].as_str()).unwrap_or("").to_string(),
             notice: item["notice"].as_str().unwrap_or("").to_string(),
             every: item["every"].as_str().unwrap_or("").to_string(),
+            // Its fee, for what Zetlyn took off your hands (a kept notice deadline, estimated).
+            cost: crate::world::Cost {
+                amount: item["amount"].as_f64().unwrap_or(0.0),
+                currency: item["currency"].as_str().unwrap_or("").to_string(),
+                per: match item["period"].as_str() { Some("monthly") => "month", Some("quarterly") => "quarter", Some("yearly") => "year", _ => "" }.to_string(),
+            },
             ..Default::default()
         };
         d.thing = crate::world::add(z, &a).await.map_err(|e| e.to_string())?.unwrap_or_default();

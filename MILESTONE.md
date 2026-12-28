@@ -41,7 +41,7 @@ in 5.
 | 0.3 | **Always on** | Linux packages; catch-up rules after sleep | "Zetlyn on a computer that is always on" (a Mac mini, a Linux box, a NAS) as a documented, tested setup. After time switched off, Today says what was checked late. |
 | 0.4 ✅ | **Today never hides anything** (done 2026-12-28: a date close at hand that no card shows, today, tomorrow or the day after, overdue too, shows as "Close at hand"; what is due never waits behind "Show all"; a line says what else there is and the next date; `tests/today-e2e.py`) | At most three things | A line that says "nothing else urgent" or "+2 more, nothing due before Friday"; the complete list one click away; a deadline close at hand always shown, even beyond three. The aim: you can be sure no fourth urgent thing was forgotten. |
 | 0.5 | **Decisions from the phone** | The concept (PRODUCT.md, 2026-12-17), the relay on zetlyn.com, X25519 and ChaCha20-Poly1305 in Zetlyn | In the browser through zetlyn.com (decided below): pairing, authentication of every request from outside, the device list, the end-to-end encrypted channel; tested end to end. |
-| 0.6 | **What Zetlyn took off your hands** | Activity and the logs | A weekly report: matters taken over and closed, deadlines kept, questions it had to ask, time saved (estimated and proven, apart), money saved (estimated and proven, apart). Main number: responsibilities handed over. |
+| 0.6 ✅ | **What Zetlyn took off your hands** (done 2026-12-28: the page `/relief`, week by week, and on Monday a line on Today; responsibilities reliably, time saved estimated and net, dates kept and missed, questions, money estimated and confirmed apart; contracts carry their fee from your mail; `tests/relief-e2e.py`) | Activity and the logs | A weekly report: matters taken over and closed, deadlines kept, questions it had to ask, time saved (estimated and proven, apart), money saved (estimated and proven, apart). Main number: responsibilities handed over. |
 
 Open questions:
 - **Backup and export (0.1):** *decided 2026-12-28:* daily snapshots into a folder you choose (and a
@@ -54,6 +54,13 @@ Open questions:
   *And:* the page offers three things only (back up now into a folder you pick, the daily backup,
   restore); a restore replaces this Zetlyn, what is newer than the backup is lost (wanted); models
   and the search index stay out.
+- **What Zetlyn took off your hands (0.6):** *decided 2026-12-28:* the main number counts every
+  running mandate and every date Zetlyn watches for you (contracts, promises, routines), "reliably"
+  when the week had no missed run, no missed date and no open problem for it; time saved is a fixed,
+  visible estimate per thing done minus what Zetlyn cost you in questions and reading, always marked
+  estimated; money saved apart: estimated from contracts whose notice deadline was kept, proven only
+  when you confirm it (cancelled or changed, with the amount); a card on Today on Monday morning
+  (instead of the Saturday review) and a page with this week and the weeks before, no notification.
 - **Formats from the first release:** *decided 2026-12-28:* backup and restore now; from the first
   release formats are frozen and every later change comes with a migration tested on old data. Until
   then formats stay at version 1.

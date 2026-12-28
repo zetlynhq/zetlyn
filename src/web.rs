@@ -61,6 +61,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/care", get(care_get))
         .route("/api/ahead", get(ahead_get))
         .route("/api/review", get(review_get))
+        .route("/api/relief", get(relief_get))
         .route("/api/presence", post(presence_set))
         .route("/api/looked", post(looked))
         .route("/api/matter/{id}", get(matter_get))
@@ -634,6 +635,12 @@ async fn care_get(State(z): State<Zetlyn>) -> ApiResult {
 
 async fn ahead_get(State(z): State<Zetlyn>) -> ApiResult {
     Ok(Json(serde_json::to_value(crate::situation::ahead(&z).await.map_err(fail)?).map_err(fail)?))
+}
+
+/// What Zetlyn took off your hands (MILESTONE M0 0.6): this week so far and the weeks before.
+async fn relief_get(State(z): State<Zetlyn>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> ApiResult {
+    let weeks = q.get("weeks").and_then(|w| w.parse().ok()).unwrap_or(5);
+    Ok(Json(crate::relief::report(&z, weeks).await.map_err(fail)?))
 }
 
 async fn review_get(State(z): State<Zetlyn>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> ApiResult {

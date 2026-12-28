@@ -816,7 +816,8 @@ pub async fn situation(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
         "away": away,
         "while_away": while_away,
         "since": since,
-        "review_day": weekday() == 6,
+        // Monday: what Zetlyn took off your hands last week (MILESTONE M0 0.6), instead of Saturday's review.
+        "relief_day": weekday() == 0,
     }))
 }
 
@@ -945,6 +946,7 @@ mod tests {
             at: at_day * 86_400,
             sensitive: false,
             conflict: String::new(),
+            ..Default::default()
         }
     }
 

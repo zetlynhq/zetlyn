@@ -76,7 +76,7 @@ Open questions:
   encrypted on zetlyn.com while the computer is off (at most about 7 days) are possible, as you choose;
   notifications without content; watch or decide, chosen per device.
 
-## M1 · Autopilot for personal administration ○
+## M1 · Autopilot for personal administration ◐
 
 Contracts, deadlines, bills, promises and open matters, found and followed to the end. Answers
 analysis 3, 4.3, 5.1, 10 (phase 01) and the open-loop row of the table in 5.
@@ -99,9 +99,8 @@ analysis 3, 4.3, 5.1, 10 (phase 01) and the open-loop row of the table in 5.
   mandates, agents and kernable come later.
 
 Open question:
-- **Stronger models:** (a) *recommended:* larger local models only, with checks by fixed rules;
-  (b) a cloud model case by case with your OK, showing exactly what would leave your computer (would
-  move private data).
+- **Stronger models:** *decided 2026-12-28:* local models only (larger ones where they help), with
+  checks by fixed rules; no cloud model for what Zetlyn reads.
 
 ## M2 · Personal delegation ○
 

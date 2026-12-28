@@ -24,7 +24,7 @@ const MAX_FILE_BYTES: usize = 16 << 20;
 
 /// The built-in block types Zetlyn runs itself (the sources `mail_source` and `schedule` are not
 /// blocks in a flow's parts).
-pub const BUILT_IN: [&str; 16] = [
+pub const BUILT_IN: [&str; 17] = [
     "fetch_feed",
     "attachments",
     "bookings",
@@ -40,6 +40,7 @@ pub const BUILT_IN: [&str; 16] = [
     "keep",
     "briefing",
     "matters",
+    "contracts",
     // A setting of the schedule ("for each person: …"), run as the start's only step.
     "for_each",
 ];
@@ -148,6 +149,7 @@ async fn run(z: &Zetlyn, kind: &str, item: &str, r: &BlockRequested) -> Result<B
         "keep" => keep(z, item, r).await?,
         "briefing" => briefing(z, r).await?,
         "matters" => matters(z, r).await?,
+        "contracts" => contracts(z, r).await?,
         "mcp_tool" => crate::mcp::run_tool(z, r).await.map_err(Retry)?,
         other => done(b, outcome::FAILED, json!({}), format!("Zetlyn does not run the block type {other}")),
     })
@@ -169,6 +171,39 @@ async fn matters(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Retry
     let o = domain::overview(z).await.map_err(|e| Retry(e.to_string()))?;
     let take = crate::autonomy::level(&o["mandates"][&r.mandate], "world") >= 4;
     let (note, data) = crate::matters::from_mail(z, model.as_deref(), &r.data, s.text.as_deref().unwrap_or(""), take, &r.mandate).await.map_err(Retry)?;
+    Ok(plus(done(b, outcome::NEXT, data, note), &s.added))
+}
+
+/// My contracts (MILESTONE M2 2.6): a mail (with its first PDF) or a document, read for a contract
+/// that goes into Your world (`contracts::from_item`).
+async fn contracts(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Retry> {
+    let b = r.block.as_str();
+    let s = match seen(z, r).await? {
+        Ok(s) => s,
+        Err(d) => return Ok(d),
+    };
+    let Some(text) = s.text.as_deref().filter(|t| !t.trim().is_empty()) else {
+        return Ok(plus(done(b, outcome::NEXT, json!({}), "No text to read for a contract"), &s.added));
+    };
+    // A mail's first PDF too (a policy, a renewal letter): only where this kind of mail may be read.
+    let mut pdf = String::new();
+    if let Some(message) = r.data["message"].as_i64().filter(|_| r.data["pdfs"].as_array().is_some_and(|p| !p.is_empty()) && kind_refused(r).is_none()) {
+        let pdfs = if message < 0 {
+            z.kernable.data().get(WORK, &format!("imapmail/{message}")).await.ok().flatten().map(|x| mail::pdfs_of(&x.data)).unwrap_or_default()
+        } else {
+            tokio::task::spawn_blocking(move || mail::read_pdfs(&HashSet::from([message]))).await.ok().and_then(Result::ok).and_then(|mut m| m.remove(&message)).map(|(p, _)| p).unwrap_or_default()
+        };
+        pdf = pdfs.into_iter().filter(|p| p.bytes.starts_with(b"%PDF")).take(3).find_map(|p| match pdftext::extract(p.bytes) {
+            Ok(pdftext::Text::Some(t)) => Some(t),
+            _ => None,
+        }).unwrap_or_default();
+    }
+    let model = model_of(z).await?;
+    let o = domain::overview(z).await.map_err(|e| Retry(e.to_string()))?;
+    let m = &o["mandates"][&r.mandate];
+    let take = crate::autonomy::level(m, "world") >= 4;
+    let area = m["space"].as_str().unwrap_or(domain::PERSONAL).to_string();
+    let (note, data) = crate::contracts::from_item(z, &model, &r.data, text, &pdf, take, &r.mandate, &area).await.map_err(Retry)?;
     Ok(plus(done(b, outcome::NEXT, data, note), &s.added))
 }
 
@@ -1582,6 +1617,11 @@ pub async fn run_now(z: &Zetlyn, mandate: &str) -> Result<String, kernable::BoxE
     }
     if seg.input == "mail" {
         let n = crate::intake::scan(z, Some(mandate)).await?;
+        // A folder beside the mail ("My contracts"): looked at too.
+        if flow.segments.iter().any(|s| s.input == "folder") {
+            let f = crate::folders::scan(z, Some(mandate)).await?;
+            return Ok(format!("Looked at the mail and the folder now: {n} new mail(s), {f} new file(s)."));
+        }
         return Ok(format!("Looked at the mail now: {n} new mail(s)."));
     }
     let id = format!("tick-{mandate}-now-{}", now());

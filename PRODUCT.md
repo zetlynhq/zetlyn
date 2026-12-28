@@ -344,8 +344,9 @@ facets, personal information management). Not a full ontology: too fine for the 
   others · Zetlyn), since when, by when, next check. Page "What is open"; a line on Today.
 - **Reminders:** each open thing has a key date (a promise's due date, what you wait for by when,
   an agreement's last day to give notice, a routine's next time); within its lead time (2 days;
-  agreements 14; routines and assets 7; waiting items when overdue) or on the day you chose with
-  "Later", it shows on Today under "Due now" with Done / Later / Look. Code works out every date.
+  agreements 28, and one week before with a notification; routines and assets 7; waiting items when
+  overdue) or on the day you chose with "Later", it shows on Today under "Due now" with Done / Later /
+  Look (a contract: Keep it / End it… / Later / Look, M2 2.6). Code works out every date.
 - **Interests, goals and activities** are kinds of statement in "You" ("interested in AI", "goal:
   financial independence", "I play the piano"), linkable to projects and responsibilities; a goal
   is not a project (one goal, many projects). Roles, values and project cross-effects: later.

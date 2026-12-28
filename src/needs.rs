@@ -237,7 +237,7 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
                 title: l.name.clone(),
                 detail: format!("{}{}{}", if l.why.is_empty() { String::new() } else { format!("{}: ", l.why) }, when, if l.by.is_empty() { String::new() } else { format!(" ({})", l.by) }),
                 at: l.since,
-                refs: json!({ "thing": l.id, "kind": l.kind, "ball": l.ball }),
+                refs: json!({ "thing": l.id, "kind": l.kind, "ball": l.ball, "by": l.by, "days": l.days }),
             });
         }
         for t in w.things.values().filter(|t| t.new) {

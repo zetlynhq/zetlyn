@@ -182,7 +182,20 @@ Zetlyn takes over recurring work and learns what works. Answers analysis 4.2, 5.
 - **2.5 More sources** ◐ (2.5a and 2.5b done 2026-12-28 locally: Outlook and Microsoft 365 mail and
   the Outlook calendar, read only, tested against a fake Microsoft; open: the founder's app
   registration at Microsoft, `ZETLYN_MICROSOFT_CLIENT_ID`; iCloud later, as decided): Microsoft 365, iCloud, Outlook (already shown as "coming").
-- **2.6 Mandates to reuse** (P2): "watch my contracts" as a ready start.
+- **2.6 Mandates to reuse** ◐ (2.6a done 2026-12-28 locally: "My contracts" as a fifth guided start;
+  new mail and a folder read for contracts, reminders four weeks and one week before the last day to
+  give notice, Keep it or End it with a drafted notice letter; `tests/contracts-e2e.py`,
+  `tests/contracts-model-e2e.py` with the local model; open: 2.6b, any mandate saved as a ready start) (P2): "watch my contracts" as a ready start.
+
+Decided 2026-12-28 for 2.6:
+- **What it is:** a fifth guided start, "My contracts", and any mandate saved as a ready start: only its
+  flow, goal and limits, never your data; used again here or given to someone as a file.
+- **Where contracts come from:** what the mail archive found, new mail (renewals, price changes,
+  confirmations), and a folder of contract documents you choose. Reading only.
+- **Reminders:** four weeks before the last day to give notice (on Today), and again one week before
+  (with a notification). Each says what to decide: keep it, or end it.
+- **Ending one:** Zetlyn drafts the notice letter (text to copy, or a Gmail draft where you allowed
+  it) for you to check and send yourself. Never sent, never signed.
 
 Decided 2026-12-28:
 - **Acting within a mandate (level 4):** *no*: every send needs its own OK, as before. For sending the

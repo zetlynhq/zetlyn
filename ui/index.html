@@ -679,7 +679,8 @@ header{transition:opacity .5s}
 .srcline{font-size:12.5px;color:var(--muted);margin-top:2px}.srcline q{font-style:italic}
 .srctext{white-space:pre-wrap;font:14px/1.6 var(--mono, ui-monospace, monospace);background:var(--paper, #fbfaf6);border:1px solid var(--line, #ddd);padding:16px 18px;max-height:70vh;overflow:auto}
 .srctext mark{background:#ffe08a;color:inherit;padding:1px 0;scroll-margin:120px}
-.fr-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:24px}
+.fr-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-top:24px}
+@media(max-width:1300px){.fr-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1000px){.fr-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.fr-tiles{grid-template-columns:minmax(0,1fr)}}
 .fr-chat{margin-top:22px}
@@ -1285,6 +1286,7 @@ const FR_ICON = {
   cal: `<g><rect class="card" x="-22" y="-22" width="44" height="44"/><rect class="ink" x="-22" y="-22" width="44" height="12"/><text x="0" y="16" text-anchor="middle" style="font:700 18px var(--sans);fill:var(--ink)">14</text></g>`,
   chat: `<g><path class="card" d="M-24 -16h48v28h-30l-10 10v-10h-8z"/><path class="st-ink" d="M-14 -4h28M-14 4h18"/></g>`,
   pkg: `<g><rect class="card" x="-22" y="-18" width="44" height="36"/><path class="st-ink" d="M-22 -6h44M0 -18v12"/></g>`,
+  contract: `<g><rect class="card" x="-20" y="-26" width="40" height="52"/><path class="st-ink" d="M-12 -16h24M-12 -9h24M-12 -2h16"/><path class="st-ink" d="M-12 14c4 -6 7 4 11 -2s6 3 10 -1"/></g>`,
 };
 const FR_KINDS = Object.keys(FR_ICON);
 const frPerson = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><circle class="ink" cx="0" cy="-58" r="16"/><path class="ink" d="M-26 0 C-26 -30 -16 -38 0 -38 C16 -38 26 -30 26 0 Z"/></g>`;
@@ -1399,7 +1401,7 @@ function frRead(m, t, box) {
   frLater(() => { verdict.innerHTML = `Read in ${t.seconds.toFixed(1)} seconds. On your computer, without the internet.<small>That is how Zetlyn reads your mail and documents, every time.${t.seconds > 5 ? ' The first time includes loading the model; after that it is faster.' : ''}</small>`; }, frStill() ? 0 : 300 + keys.length * 600 + 200);
 }
 
-/// 4. The first question, on Today while nothing is handed over: four ways in, as pictures.
+/// 4. The first question, on Today while nothing is handed over: five ways in, as pictures.
 const FR_TILES = [
   ['mail', 'My mail', 'It sorts your mail and drafts answers; you only see what needs you.',
    `<g transform="translate(110 58)"><g transform="translate(-22 10) rotate(-8)">${FR_ICON.mail}</g><g transform="translate(18 -4) rotate(6) scale(1.2)">${FR_ICON.mail}</g><circle class="sig" cx="48" cy="-30" r="13"/><text x="48" y="-25" text-anchor="middle" style="font:800 14px var(--sans);fill:#fff">2</text></g>`],
@@ -1409,6 +1411,8 @@ const FR_TILES = [
    `<g transform="translate(110 58)"><g transform="translate(-20 4) rotate(-6)">${FR_ICON.mail}</g><circle cx="30" cy="-6" r="20" style="fill:none;stroke:var(--signal);stroke-width:4"/><path d="M21 -6 l7 7 l12 -14" style="fill:none;stroke:var(--signal);stroke-width:4"/></g>`],
   ['bills', 'My bills', 'It finds them, checks them and reminds you before they are due.',
    `<g transform="translate(110 58)"><g transform="translate(-24 4) rotate(-6)">${FR_ICON.bill}</g><g transform="translate(16 -2) rotate(5) scale(1.15)">${FR_ICON.bill}</g></g>`],
+  ['contracts', 'My contracts', 'It keeps your contracts’ notice dates and reminds you in time to keep or end them.',
+   `<g transform="translate(110 58)"><g transform="translate(-18 2) rotate(-5) scale(1.1)">${FR_ICON.contract}</g><circle cx="30" cy="-14" r="16" style="fill:var(--signal)"/><path d="M30 -22v8l6 4" style="fill:none;stroke:#fff;stroke-width:3"/></g>`],
 ];
 function frTiles() {
   const box = $('frtiles'); if (!box || box.childElementCount) return;
@@ -1967,6 +1971,35 @@ async function googleWriters() {
     return {mail: d.connections.filter(c => c.type === 'gmail' && ok(c)), cal: d.connections.filter(c => c.type === 'google-calendar' && ok(c) && c.calendars.length)};
   } catch { return {mail: [], cal: []}; }
 }
+/// Ending a contract (MILESTONE M2 2.6): the notice letter, for you to check, complete and send
+/// yourself; or into your Gmail drafts when you press for it. Never sent, never signed by Zetlyn.
+async function noticeLetter(id, lang) {
+  let n;
+  try { n = await post('/api/world/' + encodeURIComponent(id) + '/notice', lang ? {lang} : {}); } catch (e) { say(e.message); return; }
+  let dlg = $('ntdlg');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'ntdlg'; dlg.className = 'ab-card'; dlg.style.cssText = 'max-width:640px;width:94vw;padding:20px 24px'; document.body.appendChild(dlg); }
+  const other = n.lang === 'de' ? ['en', 'In English'] : ['de', 'Auf Deutsch'];
+  dlg.innerHTML = `<h3 style="margin:0 0 4px">The notice letter</h3><p class="k" style="margin:0 0 12px">Check it, add your contract number and name, and send it yourself: by mail, letter or the provider’s cancellation page. Zetlyn never sends, cancels or signs anything. <a href="#" id="ntlang">${other[1]}</a></p>
+    <p><label class="k" for="ntsubject">Subject</label><input class="field" id="ntsubject" value="${esc(n.subject)}" maxlength="200"></p>
+    <p><label class="k" for="nttext">Letter</label><textarea class="field" id="nttext" rows="13" style="width:100%;font:inherit">${esc(n.text)}</textarea></p>
+    ${n.gmail.length ? `<p><label class="k" for="ntto">To (the provider’s address, for a Gmail draft)</label><input class="field" id="ntto" value="${esc(n.to || '')}" placeholder="kuendigung@example.com"></p>` : ''}
+    <p class="acts" style="margin-top:14px"><button type="button" id="ntcopy">Copy the letter</button>${n.gmail.length ? `<button class="quiet" type="button" id="ntgmail" title="Into the drafts of ${esc(n.gmail[0].account || n.gmail[0].name)}; not sent">Put into Gmail drafts</button>` : ''}<button class="quiet" type="button" id="ntsent">I sent it</button><button class="quiet" type="button" id="ntclose">Close</button><span class="err" id="ntmsg"></span></p>`;
+  if (!dlg.open) dlg.showModal();
+  $('ntclose').onclick = () => dlg.close();
+  $('ntlang').onclick = e => { e.preventDefault(); noticeLetter(id, other[0]); };
+  $('ntcopy').onclick = async () => { try { await navigator.clipboard.writeText($('ntsubject').value + '\n\n' + $('nttext').value); $('ntmsg').textContent = 'Copied.'; } catch { $('nttext').select(); $('ntmsg').textContent = 'Select and copy it.'; } };
+  if ($('ntgmail')) $('ntgmail').onclick = async () => {
+    $('ntgmail').disabled = true;
+    try { const r = await post('/api/world/' + encodeURIComponent(id) + '/notice-gmail', {to: $('ntto').value.trim(), subject: $('ntsubject').value, text: $('nttext').value}); $('ntmsg').innerHTML = `In your Gmail drafts, not sent. <a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">Open Gmail ↗</a>`; }
+    catch (err) { $('ntmsg').textContent = err.message; $('ntgmail').disabled = false; }
+  };
+  $('ntsent').onclick = async () => {
+    if (!confirm('Did you send the notice yourself? The contract is then marked as cancelled in Your world.')) return;
+    try { await post('/api/world/' + encodeURIComponent(id) + '/state', {state: 'cancelled'}); dlg.close(); say('Noted: cancelled. Keep the provider’s confirmation; if you save money with it, say so on the contract’s page.'); route(); }
+    catch (err) { $('ntmsg').textContent = err.message; }
+  };
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-notice]'); if (b) { e.preventDefault(); noticeLetter(b.dataset.notice); } });
 /// Adds an appointment to a Google calendar: a small form, sent only when you press Add.
 function addToCalendar(title, day) {
   const opts = GW.cal.flatMap(c => c.calendars.map(k => [`${c.id}\n${k.id}`, `${k.title} · ${c.google.account}`]));
@@ -2033,7 +2066,7 @@ function thingRow(t) {
   const moves = (STATE_MOVES[t.kind] || []).filter(([st]) => st !== t.state && (FINISHED.includes(t.state) ? !FINISHED.includes(st) : FINISHED.includes(st) || st === 'paused')).slice(0, 2);
   return `<div class="stmt"><div style="flex:1;min-width:0">${t.sensitive ? '<span title="Stays in Personal">🔒 </span>' : ''}<a href="/world/${esc(t.id)}" data-go="/world/${esc(t.id)}"><b>${esc(t.name)}</b></a>${t.new ? ' <span class="state you">new</span>' : ''}${STATE_WORD[t.state] && t.state !== (WORLD.states[t.kind] || [])[0] ? `<span class="statepill">${esc(STATE_WORD[t.state])}</span>` : ''}
       <div class="k" style="margin-top:2px">${[t.life_event && '<b>life event</b>', t.note && esc(t.note), whenText(loopOf(t.id)) || (t.due && (t.kind === 'state' ? 'until ' : 'by ') + esc(t.due)), t.every && esc(t.every), t.condition && esc(t.condition), forWhom.length && 'with ' + forWhom.join(', '), mands && `${mands} mandate${mands > 1 ? 's' : ''} for it`, t.area && Object.keys(AREAS).length > 1 && `<span class="arealabel">${esc(areaName(t.area))}</span>`].filter(Boolean).join(' · ')}${t.views.map(v => `<span class="vtag">${esc(v)}</span>`).join('')}</div></div>
-    <div class="acts" style="margin:0;flex-wrap:nowrap">${GW.cal.length && t.due && ['commitment', 'waiting', 'decision', 'opportunity'].includes(t.kind) && !FINISHED.includes(t.state) ? `<button class="small quiet" data-addcal="1" data-title="${esc(t.name)}" data-day="${esc(t.due)}" title="Add it to your Google Calendar">Add to calendar</button>` : ''}${t.new ? `<button class="small" data-wact="confirm" data-wid="${esc(t.id)}">Right</button><button class="small quiet" data-wedit="${esc(t.id)}">Correct</button><button class="small quiet" data-wact="forget" data-wid="${esc(t.id)}">Forget</button>` : (['routine', 'asset'].includes(t.kind) && t.every ? `<button class="small quiet" data-wact="done" data-wid="${esc(t.id)}">Done now</button>` : '') + moves.map(([st, l]) => `<button class="small quiet" data-wact="state" data-state="${st}" data-wid="${esc(t.id)}">${esc(l)}</button>`).join('') + (loopOf(t.id) && !FINISHED.includes(t.state) ? `<button class="small quiet" data-wact="later" data-wid="${esc(t.id)}" title="Remind me again in 3 days">Later</button>` : '')}</div></div>`;
+    <div class="acts" style="margin:0;flex-wrap:nowrap">${GW.cal.length && t.due && ['commitment', 'waiting', 'decision', 'opportunity'].includes(t.kind) && !FINISHED.includes(t.state) ? `<button class="small quiet" data-addcal="1" data-title="${esc(t.name)}" data-day="${esc(t.due)}" title="Add it to your Google Calendar">Add to calendar</button>` : ''}${t.new ? `<button class="small" data-wact="confirm" data-wid="${esc(t.id)}">Right</button><button class="small quiet" data-wedit="${esc(t.id)}">Correct</button><button class="small quiet" data-wact="forget" data-wid="${esc(t.id)}">Forget</button>` : (['routine', 'asset'].includes(t.kind) && t.every ? `<button class="small quiet" data-wact="done" data-wid="${esc(t.id)}">Done now</button>` : '') + (t.kind === 'agreement' && !FINISHED.includes(t.state) && t.due ? `<button class="small quiet" data-wact="keep" data-wid="${esc(t.id)}" title="It renews; reminded again before the next last day">Keep it</button><button class="small quiet" data-notice="${esc(t.id)}">End it…</button>` : '') + moves.map(([st, l]) => `<button class="small quiet" data-wact="state" data-state="${st}" data-wid="${esc(t.id)}">${esc(l)}</button>`).join('') + (loopOf(t.id) && !FINISHED.includes(t.state) ? `<button class="small quiet" data-wact="later" data-wid="${esc(t.id)}" title="Remind me again in 3 days">Later</button>` : '')}</div></div>`;
 }
 async function youPage(thingId) {
   if (thingId) return thingPage(thingId);
@@ -2167,8 +2200,8 @@ document.addEventListener('click', async e => {
     if (a) {
       if (a.dataset.wact === 'forget' && !confirm('Forget this for good? Its words are erased.')) return;
       a.disabled = true;
-      const r = await post('/api/world/' + encodeURIComponent(a.dataset.wid) + '/' + a.dataset.wact, a.dataset.state ? {state: a.dataset.state} : a.dataset.days ? {days: +a.dataset.days} : {});
-      say(a.dataset.wact === 'forget' ? 'Forgotten: erased for good.' : a.dataset.wact === 'confirm' ? 'Thanks, noted as right.' : a.dataset.wact === 'sent' ? 'Noted as sent: Zetlyn waits again and follows up if nothing comes.' : 'Saved.');
+      const r = await post('/api/world/' + encodeURIComponent(a.dataset.wid) + '/' + a.dataset.wact, a.dataset.state ? {state: a.dataset.state} : a.dataset.next ? {next: a.dataset.next} : a.dataset.days ? {days: +a.dataset.days} : {});
+      say(a.dataset.wact === 'forget' ? 'Forgotten: erased for good.' : a.dataset.wact === 'confirm' ? 'Thanks, noted as right.' : a.dataset.wact === 'sent' ? 'Noted as sent: Zetlyn waits again and follows up if nothing comes.' : a.dataset.wact === 'keep' ? 'Kept: it renews, and Zetlyn reminds you before the next last day to give notice.' : a.dataset.next ? `Later: it comes back on ${arDay(a.dataset.next)}, a week before the last day.` : 'Saved.');
       if (a.dataset.wact === 'forget') { if (detail) return go('/world'); askWhy(r.attention); }
     }
     if (ed) { worldEdit = ed.dataset.wedit; if (current.view !== 'you') return go('/world'); }
@@ -2317,6 +2350,7 @@ async function renderNeeds() {
     if (n.kind === 'raise') return `<button class="small" data-raise="${esc(n.mandate)}" data-rkind="${esc(r.kind)}" data-rlevel="${r.level}">Yes, on its own</button><button class="small quiet" data-raiselater="${esc(n.mandate)}" data-rkind="${esc(r.kind)}">Not now</button><button class="small quiet" data-go="/mandates/${esc(n.mandate)}/settings">Look</button>`;
     if (n.kind === 'closed') return `${r.link ? `<a class="btn small quiet" href="${esc(r.link)}" target="_blank" rel="noopener">The mail</a>` : ''}<button class="small" data-wact="seen" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-wact="state" data-state="${esc(((STATE_MOVES[r.kind] || []).find(([st]) => !FINISHED.includes(st)) || ['open'])[0])}" data-wid="${esc(r.thing)}">Open again</button>`;
     if (n.kind === 'stuck') return `<button class="small quiet" data-wact="state" data-state="given up" data-wid="${esc(r.thing)}">Give up</button><button class="small quiet" data-wact="later" data-days="7" data-wid="${esc(r.thing)}">Wait a week longer</button><button class="small" data-fuagain="${esc(r.thing)}">Follow up once more</button>`;
+    if (n.kind === 'due' && r.kind === 'agreement') return `<button class="small" data-wact="keep" data-wid="${esc(r.thing)}" title="It renews; reminded again before the next last day">Keep it</button><button class="small quiet" data-notice="${esc(r.thing)}">End it…</button><button class="small quiet" data-wact="later" data-wid="${esc(r.thing)}"${r.days > 8 && r.by ? ` data-next="${esc(dayMinus(r.by, 7))}"` : ''}>Later</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button>`;
     if (n.kind === 'due') return `${(STATE_MOVES[r.kind] || []).filter(([st]) => FINISHED.includes(st)).slice(0, 1).map(([st, l]) => `<button class="small" data-wact="state" data-state="${st}" data-wid="${esc(r.thing)}">${esc(l)}</button>`).join('')}<button class="small quiet" data-wact="later" data-wid="${esc(r.thing)}">Later</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button>`;
     if (n.kind === 'learned') return r.thing ? `<button class="small" data-wact="confirm" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button><button class="small quiet" data-wact="forget" data-wid="${esc(r.thing)}">Forget</button>` : statementActions(r.statement);
     if (n.kind === 'ready') return `<button class="small" data-alone="take" data-mandate="${esc(n.mandate)}" data-block="${esc(r.block)}">Yes, alone from now on</button><button class="small quiet" data-alone="" data-mandate="${esc(n.mandate)}" data-block="${esc(r.block)}">Keep asking</button>`;
@@ -2733,6 +2767,7 @@ async function demoPage() {
 
 /* ---------- What I could take off your hands: the archive (2026-12-27) ---------- */
 let ARTIMER = null;
+const dayMinus = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() - n); return x.toISOString().slice(0, 10); };
 const arDay = d => d ? new Date(d + 'T12:00').toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'}) : '';
 const arDays = d => d ? Math.round((new Date(d + 'T12:00') - new Date()) / 86400000) : null;
 const arIn = d => { if (!d) return ''; const n = Math.round((new Date(d + 'T12:00') - new Date()) / 86400000); return n < 0 ? `${-n} days ago` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 60 ? `in ${n} days` : n < 730 ? `in ${Math.round(n / 30)} months` : `in ${Math.round(n / 365)} years`; };
@@ -5894,6 +5929,7 @@ const GUIDES = {
   day: {title: 'My day', lead: 'Every morning a short briefing: what is coming, and what needs you today.'},
   mail: {title: 'My mail', lead: 'Zetlyn sorts your mail, sums each one up, and drafts the replies you check. Nothing is ever sent.'},
   bills: {title: 'My bills', lead: 'Zetlyn finds your bills, reads them out, checks them against their own text, and keeps each due date in view. It never pays.'},
+  contracts: {title: 'My contracts', lead: 'Zetlyn keeps your contracts, insurances and subscriptions with their notice dates, and reminds you in time to decide: keep it, or end it. To end one, it drafts the notice letter; you send it.'},
   open: {title: 'Open matters', lead: 'Zetlyn keeps track of what is asked of you, what you wait for and what you promised, until it is done: closed only with a mail as evidence or on your word. It prepares follow-ups; it never sends.'},
 };
 /// The old ladder's addresses lead to where their part lives now.
@@ -5906,6 +5942,7 @@ function guideMandate(o, k) {
     mail: b => b.type === 'model_write' && (b.settings || {}).write === 'reply',
     bills: b => b.type === 'model_read' && /\bdue:date\b/.test((b.settings || {}).fields || ''),
     open: b => b.type === 'matters',
+    contracts: b => b.type === 'contracts',
   }[k];
   return Object.entries(o.mandates || {}).find(([, m]) => blocks(m).some(is)) || null;
 }
@@ -5996,6 +6033,27 @@ async function guidePage(k) {
       made ? '<p class="k" style="margin:0">Handed over. Open matters are in Your world; follow-ups and what a mail closed appear under Needs you.</p>'
         : `<p class="k" style="margin-top:0">Follow-ups are prepared for you to send; Zetlyn never sends. You can always say a matter is done, or open it again.</p><p class="acts" style="margin:12px 0 0"><button type="button" id="gdgo">Hand it over</button><span class="err" id="gdmsg"></span></p>`);
   }
+  if (k === 'contracts') {
+    html += connStep('Your mail', 'Your Google account (Gmail), Outlook, the Mail app or an account through IMAP. It reads new mail for renewals, price changes and confirmations; nothing is sent, moved or deleted.');
+    let know = '';
+    if (have) {
+      const [w, st, sug] = await Promise.all([loadWorld().then(() => WORLD).catch(() => null), get('/api/archive').catch(() => ({})), get('/api/archive/suggestions').catch(() => ({dates: []}))]);
+      const mine = w ? w.things.filter(t => t.kind === 'agreement' && !FINISHED.includes(t.state)) : [];
+      const loops = new Map(((w || {}).loops || []).map(l => [l.id, l]));
+      know = mine.length ? `<p class="k" style="margin-top:0">In Your world already (${mine.length}):</p><ul class="gd-list">${mine.slice(0, 8).map(t => { const l = loops.get(t.id); return `<li><a href="/world/${esc(t.id)}" data-go="/world/${esc(t.id)}"><b>${esc(t.name)}</b></a><span class="k"> · ${l && l.by ? 'last day to give notice ' + esc(arDay(l.by)) : t.due ? 'ends ' + esc(arDay(t.due)) : 'no end date yet'}${t.new ? ' · waits for your OK' : ''}</span></li>`; }).join('')}</ul>${mine.length > 8 ? `<p class="k"><a href="/world" data-go="/world">${mine.length - 8} more in Your world ›</a></p>` : ''}` : '<p class="k" style="margin-top:0">No contract in Your world yet.</p>';
+      const dates = (sug.dates || []).slice(0, 5);
+      know += st.agreed
+        ? (dates.length ? `<p class="k" style="margin:14px 0 4px">Found in your mail archive, not watched yet:</p>${dates.map(d => `<div class="gd-kind"><div><b>${esc(d.title)}</b><span class="k">${d.deadline ? 'Last day for notice: ' + esc(arDay(d.deadline)) : d.next ? 'Next: ' + esc(arDay(d.next)) : 'No date found'}${d.notice ? ' · ' + esc(d.notice) + ' notice' : ''}</span></div><button class="small" type="button" data-ardo="${esc(d.key)}" data-arwhat="watch">Watch this</button></div>`).join('')}${(sug.dates || []).length > 5 ? `<p class="k"><a href="/archive" data-go="/archive">${sug.dates.length - 5} more found ›</a></p>` : ''}` : '')
+        : `<p class="k" style="margin:14px 0 0"><a href="/archive" data-go="/archive">Let Zetlyn read your mail archive once</a>: the contracts you have had for years, with their notice dates. Only reading, on this computer.</p>`;
+      const folder = made ? ((((made[1].flow || {}).segments || []).find(x => x.input === 'folder')) || {}).folder : '';
+      know += made ? `<p class="k" style="margin:14px 0 0">${folder ? `Contract documents from <b>${esc(folder)}</b> are read too.` : 'No folder of contract documents.'}</p>`
+        : `<p style="margin:14px 0 0"><label class="k" for="gdfolder">A folder with contract documents (optional): its full path</label><input class="field" id="gdfolder" placeholder="/Users/you/Documents/Contracts" style="max-width:520px" value="${esc(GUIDE_STATE.folder || '')}"></p><p class="k">Each document in it is read once, those there already too; Zetlyn never changes or moves a file.</p>`;
+    }
+    html += step(2, 'Your contracts', 'What Zetlyn knows already, what your archive found, and where your contract documents are.', have ? 'now' : 'later', know);
+    html += step(3, 'Hand it over', 'Four weeks before the last day to give notice, it is on Today; one week before, a notification. Each time you decide: keep it, or end it.', have ? (made ? 'done' : 'now') : 'later',
+      made ? '<p class="k" style="margin:0">Handed over. A contract found in a mail waits for your OK in Your world; reminders come to Today.</p>'
+        : `${shut('automated') && shut('invoice') ? kindNote('automated', 'Newsletters and notifications', 'are') : ''}<p class="k" style="margin-top:0">To end a contract, Zetlyn drafts the notice letter for you to check and send yourself (or puts it into your Gmail drafts, where you allowed it). It never sends, cancels or signs anything.</p><p class="acts" style="margin:12px 0 0"><button type="button" id="gdgo">Hand it over</button><span class="err" id="gdmsg"></span></p>`);
+  }
   if (k === 'bills') {
     const pick = `<div class="gd-src"><label class="opt"><input type="radio" name="gdsrc" value="mail" ${folderWay ? '' : 'checked'}><span><b>By mail</b><span class="k"> · PDFs attached to your mail</span></span></label>
       <label class="opt"><input type="radio" name="gdsrc" value="folder" ${folderWay ? 'checked' : ''}><span><b>In a folder</b><span class="k"> · e.g. where your scanner saves</span></span></label></div>`;
@@ -6054,6 +6112,12 @@ async function guideGo(k, made, o, on) {
     if (k === 'open') {
       id = (await post('/api/mandates', {name: 'Open matters', kind: 'ongoing', goal: 'What is open is followed until it is done: requests to me, what I wait for, what I promised. Closed only with a mail as evidence or on my word; nothing is sent.', needs: ['mail'], template: 'open', area})).id;
       say('Handed over: Zetlyn keeps track of what is open, in new mail and your sent mail.');
+    }
+    if (k === 'contracts') {
+      const folder = (($('gdfolder') || {}).value || '').trim();
+      if (folder && !folder.startsWith('/') && !/^[A-Za-z]:\\/.test(folder)) throw new Error('Give the folder’s full path, starting with /.');
+      id = (await post('/api/mandates', {name: 'My contracts', kind: 'ongoing', goal: 'No notice period of my contracts passes without me deciding in time: keep it or end it. Nothing is cancelled, sent or signed without me.', needs: ['mail'], template: 'contracts', folder, area})).id;
+      say('Handed over: Zetlyn keeps your contracts’ notice dates in view.');
     }
     if (k === 'bills') {
       const goal = 'Every bill that arrives is found, read, checked against its own text and kept with its due date. Nothing is paid; anything unusual comes to me.';

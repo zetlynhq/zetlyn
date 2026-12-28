@@ -19,6 +19,7 @@ mod outcomes;
 mod outlook;
 mod mscal;
 mod corrections;
+mod contracts;
 mod blockapps;
 mod blocks;
 mod briefing;

@@ -246,6 +246,19 @@ pub fn built_ins() -> Vec<BlockType> {
         ),
         group(
             bt(
+                "contracts",
+                "My contracts",
+                "Reads each mail (with its first PDF) or document for a contract, insurance, subscription, membership, lease or loan: its counterpart, end or renewal, notice period, term and fee. A new one is proposed to Your world; a known one gets what it lacked; another end than yours waits for you to decide. Reminders come four weeks and one week before the last day to give notice; nothing is sent or signed",
+                "any",
+                "same",
+                false,
+                "30m",
+                json!({}),
+            ),
+            "Model",
+        ),
+        group(
+            bt(
                 "matters",
                 "Open matters",
                 "Keeps your open matters from mail: your reply closes the request it answers; the model says which open matters a mail settles (the refund came, the delivery arrived) and which new ones it brings (a request to you, something you wait for, a promise you made in sent mail). Closed only with the mail as evidence; nothing is sent",
@@ -638,6 +651,34 @@ pub fn open_flow() -> Flow {
             weekdays_only: false,
         }],
     }
+}
+
+/// "My contracts" (MILESTONE M2 2.6): new mail, and the documents in a folder you chose, read for
+/// contracts that go into Your world. All mail is looked at: renewals and price changes come without
+/// a PDF.
+pub fn contracts_flow(folder: Option<&str>) -> Flow {
+    let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
+    let seg = |id: &str, input: &str, folder: Option<&str>| Segment {
+        folder: folder.map(String::from),
+        existing: folder.is_some(),
+        connections: vec![],
+        since: None,
+        look_back_months: 0,
+        inbox_only: false,
+        sent: false,
+        id: id.into(),
+        input: input.into(),
+        blocks: vec![b("contracts", "contracts", json!({}))],
+        every_minutes: None,
+        all_mail: input == "mail",
+        at: None,
+        weekdays_only: false,
+    };
+    let mut segments = vec![seg("mail", "mail", None)];
+    if let Some(f) = folder {
+        segments.push(seg("folder", "folder", Some(f)));
+    }
+    Flow { segments }
 }
 
 /// "Do it for me": documents from mail; invoices are read and checked, every document is kept.

@@ -46,6 +46,17 @@ came). A date comes from the text by fixed rules ("bis Freitag", counted from th
 from the model; nothing is added twice. What a mail closed shows on Today once, with Right and Open
 again. It never sends anything (`matters.rs`).
 
+The ready mandate **My contracts** has a step of its own too: it reads each new mail (with its first
+PDF) and each document in a folder you name, those there before too, the same way the mail archive
+does, for a contract, insurance, subscription, membership, lease or loan: its counterpart, end or
+renewal, notice period, term and fee. A contract not known yet is proposed to Your world and waits
+for your OK; a known one gets what it lacked; another end than the one you confirmed is shown beside
+it for you to decide, never taken over. Four weeks before the last day to give notice it comes to
+Today, one week before with a notification. You keep it (its end moves on by its term) or end it:
+Zetlyn drafts the notice letter, in German or English, for you to complete and send yourself, or puts
+it into your Gmail drafts where a Google connection may write. It never sends, cancels or signs
+(`contracts.rs`).
+
 ## How much a mandate does on its own
 
 On a mandate's Settings, each kind of action it has gets a level: Watch only · Suggest · Prepare ·

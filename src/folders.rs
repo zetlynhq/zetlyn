@@ -90,7 +90,8 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
             continue;
         }
         let Ok(Some(flow)) = serde_json::from_value::<Option<Flow>>(m["flow"].clone()) else { continue };
-        let Some(seg) = flow.segments.first().filter(|s| s.input == "folder") else { continue };
+        // A folder starts a flow, or a part of one beside mail ("My contracts", M2 2.6).
+        let Some(seg) = flow.segments.iter().find(|s| s.input == "folder") else { continue };
         if !flows::missing(&flow).is_empty() {
             continue;
         }

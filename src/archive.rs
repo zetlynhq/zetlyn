@@ -380,6 +380,15 @@ fn prompt(p: &Piece) -> String {
     )
 }
 
+/// One mail or document read the archive's way, for a mandate (M2 2.6 "My contracts"): the same
+/// question and the same rules on its answer; nothing goes into the archive's findings.
+pub async fn extract(model: &str, text: &str) -> Result<serde_json::Map<String, Value>, String> {
+    match crate::model::ask_json(model, SYSTEM, text, schema()).await? {
+        Value::Object(m) => Ok(with_deadline(with_cents(tidy(m), text), text)),
+        _ => Err("the model did not answer with the fields".into()),
+    }
+}
+
 /// Asks the model about one piece and keeps what it says (or why it could not).
 async fn read_piece(model: &str, p: Piece) -> bool {
     if p.sent {
@@ -778,7 +787,7 @@ async fn docs(z: &Zetlyn, model: &str) -> Result<(), String> {
 // ---------- what the findings suggest, and what you decided ----------
 
 /// A notice period in days as Your world keeps it: "3 months", "2 weeks", "10 days".
-fn notice_text(days: i64) -> String {
+pub(crate) fn notice_text(days: i64) -> String {
     match days {
         d if d > 0 && d % 30 == 0 => format!("{} month{}", d / 30, if d == 30 { "" } else { "s" }),
         d if d > 0 && d % 7 == 0 => format!("{} week{}", d / 7, if d == 7 { "" } else { "s" }),
@@ -787,7 +796,7 @@ fn notice_text(days: i64) -> String {
     }
 }
 
-fn every_text(period: &str) -> &'static str {
+pub(crate) fn every_text(period: &str) -> &'static str {
     match period {
         "monthly" => "every month",
         "quarterly" => "every 3 months",
@@ -812,7 +821,7 @@ fn add_period(day: i64, period: &str) -> i64 {
 }
 
 /// The next date of a renewal that recurs: a date passed moves on by its period until it lies ahead.
-fn next_date(day: i64, period: &str, today: i64) -> i64 {
+pub(crate) fn next_date(day: i64, period: &str, today: i64) -> i64 {
     let mut d = day;
     for _ in 0..400 {
         if d >= today {
@@ -827,7 +836,7 @@ fn next_date(day: i64, period: &str, today: i64) -> i64 {
     d
 }
 
-fn kind_label(k: &str) -> &'static str {
+pub(crate) fn kind_label(k: &str) -> &'static str {
     match k {
         "insurance" => "Insurance",
         "contract" => "Contract",

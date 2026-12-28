@@ -50,6 +50,9 @@ pub fn route(n: &Need, loops: &HashMap<String, Loop>) -> (&'static str, String) 
                 Some(l) if YOURS.contains(&l.kind.as_str()) && l.days.is_some_and(|d| d <= 0) => {
                     ("interrupt", format!("A date you confirmed is {}.", if l.days == Some(0) { "today".to_string() } else { format!("{} day(s) past", -l.days.unwrap_or(0)) }))
                 }
+                // A contract one week before the last day to give notice: the second reminder, with a
+                // notification (decided 2026-12-28, M2 2.6).
+                Some(l) if l.kind == "agreement" && l.days.is_some_and(|d| d <= 7) => ("interrupt", format!("{} left to give notice.", match l.days { Some(1) => "One day".to_string(), Some(7) => "One week".into(), d => format!("{} days", d.unwrap_or(0)) })),
                 Some(l) if l.next.is_empty() => ("needs_you", format!("Its date comes within its lead time{}.", if l.by.is_empty() { String::new() } else { format!(" ({})", l.by) })),
                 _ => ("needs_you", "You asked to be reminded today.".into()),
             }
@@ -123,12 +126,7 @@ pub fn contract(t: &ThingView, l: &Loop, today: i64) -> Contract {
     let finished: Vec<&str> = world::states(&t.kind).iter().copied().filter(|s| world::FINISHED.contains(s)).collect();
     let key = world::key_date(t);
     let next = world::parse_day(&t.next);
-    let lead = match t.kind.as_str() {
-        "agreement" => 14,
-        "routine" | "asset" => 7,
-        "waiting" => 0,
-        _ => 2,
-    };
+    let lead = world::lead(&t.kind);
     // The next check: your "Later" date; else its key date less the lead time; else, without any
     // date, every two weeks from when it was learned (in the week in review).
     let (check, handling) = if let Some(n) = next {
@@ -850,7 +848,8 @@ pub fn start(z: Zetlyn) {
             let fresh: Vec<(String, String)> = all
                 .iter()
                 .filter(|r| r.level == "interrupt")
-                .filter(|r| told.insert(format!("{}|{}|{}", r.need.refs["thing"].as_str().unwrap_or(""), r.need.title, world::today_days())))
+                // A contract's last week is told once, not each day of it.
+                .filter(|r| told.insert(format!("{}|{}|{}", r.need.refs["thing"].as_str().unwrap_or(""), r.need.title, if r.need.refs["kind"] == "agreement" && !r.why.contains("past") { "week".to_string() } else { world::today_days().to_string() })))
                 .map(|r| (r.need.title.clone(), r.why.clone()))
                 .collect();
             // Many at once are one interruption, not many (C17), and it is counted as one.

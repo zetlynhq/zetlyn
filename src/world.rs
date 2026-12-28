@@ -922,6 +922,32 @@ pub async fn act(z: &Zetlyn, id: &str, act: &str, body: &Value) -> Result<(), ke
             };
             command(z, "thing", id, "SetThingNext", json!({ "next": next, "at": at })).await
         }
+        // "Keep it" (M2 2.6): a contract you keep renews; its end moves on by its term until it lies
+        // ahead, and the reminders count from the next last day to give notice. Without a known
+        // term it comes back the day after it renewed, to say the new end.
+        "keep" => {
+            let w = get(z).await?;
+            let t = w.things.get(id).ok_or("no such thing")?;
+            if t.kind != "agreement" {
+                return Err("only a contract is kept".into());
+            }
+            let due = parse_day(&t.due).ok_or("it has no end date yet: correct it first")?;
+            let today = today_days();
+            let mut next = due;
+            if period_days(&t.every).is_some() {
+                for _ in 0..200 {
+                    next = after(next, &t.every).unwrap_or(next + 365);
+                    if before(next, &t.notice).unwrap_or(next) > today {
+                        break;
+                    }
+                }
+                let e = ThingCorrected { name: Some(t.name.clone()), note: Some(t.note.clone()), condition: Some(t.condition.clone()), due: day_string(next), notice: t.notice.clone(), every: t.every.clone(), learned: false, conflict: String::new(), at };
+                command(z, "thing", id, "CorrectThing", serde_json::to_value(e)?).await?;
+                command(z, "thing", id, "SetThingNext", json!({ "next": "", "at": at })).await
+            } else {
+                command(z, "thing", id, "SetThingNext", json!({ "next": day_string(due.max(today) + 1), "at": at })).await
+            }
+        }
         // A routine (or an asset's service) done today: the next one counts from now.
         "done" => command(z, "thing", id, "MarkRoutineDone", json!({ "day": day_string(today_days()), "at": at })).await,
         "link" | "unlink" => {
@@ -958,7 +984,7 @@ pub async fn act(z: &Zetlyn, id: &str, act: &str, body: &Value) -> Result<(), ke
             };
             command(z, "thing", id, "CorrectThing", serde_json::to_value(e)?).await
         }
-        _ => Err("confirm, forget, state, views, later, done, link, unlink, move or correct".into()),
+        _ => Err("confirm, forget, state, views, later, keep, done, link, unlink, move or correct".into()),
     }
 }
 
@@ -1203,6 +1229,11 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
 /// new, "found, please confirm", until you say it is right. Never confirmed by itself. `None`: it
 /// is known already.
 pub async fn propose(z: &Zetlyn, kind: &str, name: &str, note: &str, due: &str, area: &str, mandate: &str) -> Result<Option<String>, kernable::BoxError> {
+    propose_terms(z, kind, name, note, due, ("", "", Cost::default()), area, mandate).await
+}
+
+/// `propose` with a contract's terms: its notice period, how often it renews, its fee.
+pub async fn propose_terms(z: &Zetlyn, kind: &str, name: &str, note: &str, due: &str, terms: (&str, &str, Cost), area: &str, mandate: &str) -> Result<Option<String>, kernable::BoxError> {
     let name: String = name.trim().chars().take(120).collect();
     if !KINDS.contains(&kind) || name.chars().count() < 2 {
         return Err(format!("a {kind} named \"{name}\" cannot be proposed").into());
@@ -1218,10 +1249,10 @@ pub async fn propose(z: &Zetlyn, kind: &str, name: &str, note: &str, due: &str, 
         area: if touchy { crate::domain::PERSONAL.to_string() } else if matches!(kind, "person" | "organisation") { String::new() } else { area.to_string() },
         views: vec![],
         due: if plausible_due(due, today_days()) { due.to_string() } else { String::new() },
-        notice: String::new(),
-        every: String::new(),
+        notice: terms.0.trim().chars().take(40).collect(),
+        every: terms.1.trim().chars().take(40).collect(),
         life_event: false,
-        cost: Cost::default(),
+        cost: terms.2,
         from: From { kind: "flow".into(), mandate: mandate.into(), conversation: String::new(), message: 0 },
         at: now(),
     };
@@ -1230,6 +1261,28 @@ pub async fn propose(z: &Zetlyn, kind: &str, name: &str, note: &str, due: &str, 
         Outcome::Rejected(r) if r.code == "exists" => Ok(None),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
+}
+
+/// Another source gives a thing another date (a contract's new end in a letter): kept on the thing,
+/// both shown, for you to decide; never taken over silently.
+pub async fn disagree(z: &Zetlyn, id: &str, due: &str, quote: &str) -> Result<(), kernable::BoxError> {
+    let w = get(z).await?;
+    let t = w.things.get(id).ok_or("no such thing")?;
+    let conflict = format!("{due} · “{}”", quote.chars().take(160).collect::<String>());
+    if t.conflict == conflict {
+        return Ok(());
+    }
+    let e = ThingCorrected { name: Some(t.name.clone()), note: Some(t.note.clone()), condition: Some(t.condition.clone()), due: t.due.clone(), notice: t.notice.clone(), every: t.every.clone(), learned: true, conflict, at: now() };
+    command(z, "thing", id, "CorrectThing", serde_json::to_value(e)?).await
+}
+
+/// What a thing lacked, filled in from a mail or document (a contract's end, its notice period): as
+/// Zetlyn's reading, so it asks for your OK again.
+pub async fn fill(z: &Zetlyn, id: &str, due: &str, notice: &str, every: &str) -> Result<(), kernable::BoxError> {
+    let w = get(z).await?;
+    let t = w.things.get(id).ok_or("no such thing")?;
+    let e = ThingCorrected { name: Some(t.name.clone()), note: Some(t.note.clone()), condition: Some(t.condition.clone()), due: due.into(), notice: notice.into(), every: every.into(), learned: true, conflict: t.conflict.clone(), at: now() };
+    command(z, "thing", id, "CorrectThing", serde_json::to_value(e)?).await
 }
 
 /// A thing you add by hand (no model): known at once, as you said it. `None`: it is known already.
@@ -1603,6 +1656,24 @@ pub fn before(day: i64, period: &str) -> Option<i64> {
     Some(first + (d - 1).min(next - first - 1))
 }
 
+/// The day a period after `day` (months and years by the calendar, a day the month lacks becomes its
+/// last day), weeks and days counted: a contract that renews, one term on.
+pub fn after(day: i64, period: &str) -> Option<i64> {
+    let t = period.to_lowercase();
+    let months = if t.contains("monat") || t.contains("month") { 1 } else if t.contains("jahr") || t.contains("year") { 12 } else { 0 };
+    if months == 0 {
+        return period_days(period).map(|n| day + n);
+    }
+    let n: i64 = t.split(|c: char| !c.is_ascii_digit()).find(|x| !x.is_empty()).and_then(|x| x.parse().ok()).unwrap_or(1);
+    let ds = day_string(day);
+    let (y, m, d): (i64, i64, i64) = (ds[..4].parse().ok()?, ds[5..7].parse().ok()?, ds[8..].parse().ok()?);
+    let total = y * 12 + (m - 1) + n * months;
+    let (y2, m2) = (total.div_euclid(12), total.rem_euclid(12) + 1);
+    let first = parse_day(&format!("{y2:04}-{m2:02}-01"))?;
+    let next = if m2 == 12 { parse_day(&format!("{:04}-01-01", y2 + 1))? } else { parse_day(&format!("{y2:04}-{:02}-01", m2 + 1))? };
+    Some(first + (d - 1).min(next - first - 1))
+}
+
 /// Who has the ball for an open thing.
 pub fn ball(t: &ThingView) -> &'static str {
     if t.links.iter().any(|l| l.starts_with("mandate:")) && matches!(t.kind.as_str(), "responsibility" | "routine" | "asset") {
@@ -1654,9 +1725,11 @@ pub struct Loop {
 }
 
 /// How many days before its key date a thing comes to Today.
-fn lead(kind: &str) -> i64 {
+pub fn lead(kind: &str) -> i64 {
     match kind {
-        "agreement" => 14,
+        // Four weeks before the last day to give notice (decided 2026-12-28, M2 2.6); one week
+        // before, it interrupts (situation::route).
+        "agreement" => 28,
         "routine" | "asset" => 7,
         "waiting" => 0,
         _ => 2,

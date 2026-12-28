@@ -58,7 +58,7 @@ pub fn present(flow: &Flow) -> Vec<&'static str> {
     if has(&|b| b.kind == "ask_you") {
         out.push("decide");
     }
-    if has(&|b| b.kind == "keep" || b.kind == "matters") {
+    if has(&|b| matches!(b.kind.as_str(), "keep" | "matters" | "contracts")) {
         out.push("world");
     }
     if has(&|b| b.kind == "model_write" && b.settings["write"] == "reply") {

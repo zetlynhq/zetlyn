@@ -480,6 +480,9 @@ async fn world_views(State(z): State<Zetlyn>, Json(v): Json<ViewsIn>) -> ApiResu
 
 async fn world_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, String)>, body: Option<Json<Value>>) -> ApiResult {
     let b = body.map(|Json(b)| b).unwrap_or(json!({}));
+    if act == "notice" || act == "notice-gmail" {
+        return notice(&z, &id, &act, &b).await;
+    }
     crate::world::act(&z, &id, &act, &b).await.map_err(conflict)?;
     let att = match act.as_str() {
         "confirm" => spent(&z, "you", "", "", "confirmed").await,
@@ -487,6 +490,37 @@ async fn world_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, Strin
         _ => None,
     };
     Ok(Json(json!({ "ok": true, "attention": att })))
+}
+
+/// Ending a contract (MILESTONE M2 2.6): the notice letter for you to check and send yourself
+/// (`notice`), or put into your Gmail drafts when you press for it, where a Google connection may
+/// write (`notice-gmail`). Never sent, never signed.
+async fn notice(z: &Zetlyn, id: &str, act: &str, b: &Value) -> ApiResult {
+    let w = crate::world::get(z).await.map_err(fail)?;
+    let t = w.things.get(id).filter(|t| t.kind == "agreement").ok_or((StatusCode::NOT_FOUND, "no such contract".to_string()))?;
+    let gmail: Vec<Value> = intake::of_kind(z, "mail").await.map_err(fail)?.into_iter()
+        .filter(|c| c.set.on && c.set.type_ == crate::connections::GMAIL && c.set.writes() && crate::oauth::level(&c.id).as_deref() == Some("write"))
+        .map(|c| json!({ "id": c.id, "name": c.set.name, "account": crate::oauth::account(&c.id) }))
+        .collect();
+    if act == "notice" {
+        let german = match b["lang"].as_str() { Some("de") => true, Some("en") => false, _ => crate::contracts::looks_german(t) };
+        let (subject, text) = crate::contracts::notice_letter(t, german);
+        return Ok(Json(json!({ "subject": subject, "text": text, "to": t.contact, "lang": if german { "de" } else { "en" }, "gmail": gmail })));
+    }
+    let to = b["to"].as_str().unwrap_or("").trim().to_string();
+    let (subject, text) = (b["subject"].as_str().unwrap_or("").trim(), b["text"].as_str().unwrap_or(""));
+    if !to.contains('@') || to.contains(char::is_whitespace) {
+        return Err((StatusCode::BAD_REQUEST, "give the address the notice goes to".into()));
+    }
+    if text.trim().is_empty() || text.len() > 20_000 || subject.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "there is no letter to save".into()));
+    }
+    let conn = b["connection"].as_str().map(String::from).or_else(|| gmail.first().and_then(|g| g["id"].as_str()).map(String::from)).unwrap_or_default();
+    let c = writer(z, &conn, crate::connections::GMAIL).await?;
+    let m = crate::gmail::reply_message(&to, subject, None, text);
+    let draft = crate::gmail::create_draft(&c.id, &m, "").await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
+    crate::access::record_for(z, crate::access::MAIL, &c.id, "put a notice letter into your Gmail drafts (not sent)", None, vec![format!("to {to} · {subject}")], "you").await;
+    Ok(Json(json!({ "ok": true, "draft": draft, "link": format!("https://mail.google.com/mail/?authuser={}#drafts", crate::oauth::account(&c.id).unwrap_or_default()) })))
 }
 
 /// A thing you add by hand, without the model.
@@ -2092,7 +2126,7 @@ async fn mandate_draft(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResul
                 v["feed"] = json!(u);
             }
         }
-        if matches!(t, "inbox" | "invoices" | "open") {
+        if matches!(t, "inbox" | "invoices" | "open" | "contracts") {
             v["needs"] = json!(["mail"]);
         }
     }
@@ -2164,6 +2198,8 @@ fn template_goal(t: &str, german: bool) -> Option<&'static str> {
         ("briefing", false) => "Every morning I know in two or three sentences what matters today.",
         ("open", true) => "Was offen ist, wird verfolgt, bis es erledigt ist: Anfragen an mich, worauf ich warte, was ich zugesagt habe. Geschlossen wird nur mit einer Mail als Beleg oder auf mein Wort; gesendet wird nichts.",
         ("open", false) => "What is open is followed until it is done: requests to me, what I wait for, what I promised. Closed only with a mail as evidence or on my word; nothing is sent.",
+        ("contracts", true) => "Keine Kündigungsfrist meiner Verträge verstreicht, ohne dass ich rechtzeitig entscheide: behalten oder kündigen. Gekündigt, gesendet oder unterschrieben wird nichts ohne mich.",
+        ("contracts", false) => "No notice period of my contracts passes without me deciding in time: keep it or end it. Nothing is cancelled, sent or signed without me.",
         _ => return None,
     })
 }
@@ -2175,6 +2211,7 @@ fn template_steps(t: &str) -> Vec<&'static str> {
         "invoices" => vec!["Take the PDFs of new mail", "Read sender, amount, due date and IBAN from each invoice", "Doubt what does not add up (a second account, a missing amount)", "Keep every document"],
         "briefing" => vec!["Every morning, read today's appointments and reminders", "Add what waits for you and what is due soon", "Sum it up in two or three sentences", "Tell you, if you want a notification"],
         "open" => vec!["Read new mail, sent mail too", "Keep what is asked of you, what you wait for and what you promised", "Close a matter when a mail proves it (your reply, the refund, the delivery)", "Prepare follow-ups for what does not come; never send"],
+        "contracts" => vec!["Read new mail (and a folder of contract documents, if you name one) for contracts, insurances and subscriptions", "Keep each with its end and notice period in Your world, for you to confirm", "Remind you four weeks and one week before the last day to give notice", "Draft the notice letter if you want to end one; you send it"],
         "tenders" => vec!["Read the tender feeds you name", "Judge each new tender against what you do", "Keep the ones that fit, each once", "Tell you about them; never apply or contact anyone"],
         _ => vec![],
     }
@@ -2194,6 +2231,9 @@ fn template_for(said: &str) -> Option<&'static str> {
     }
     if has(&["ausschreibung", "tender", "vergabe"]) {
         return Some("tenders");
+    }
+    if has(&["vertr", "contract", "kündigungsfrist", "notice period", "versicherung", "insurance", "abo ", "subscription"]) && has(&["frist", "kündig", "deadline", "notice", "ablauf", "run out", "renew", "verläng", "im blick", "watch", "erinner", "remind"]) {
+        return Some("contracts");
     }
     if has(&["was offen ist", "offene dinge", "offenen dinge", "what is open", "open matters", "worauf ich warte", "what i wait for", "zusagen", "promises"]) {
         return Some("open");
@@ -2233,6 +2273,9 @@ struct NewMandate {
     /// For `tenders`: the feed you named, if any.
     #[serde(default)]
     feed: Option<String>,
+    /// For `contracts`: a folder of contract documents, read beside your mail.
+    #[serde(default)]
+    folder: Option<String>,
     /// The area of life it belongs to (default: personal).
     #[serde(default)]
     area: Option<String>,
@@ -2240,6 +2283,11 @@ struct NewMandate {
 
 async fn mandate_open(State(z): State<Zetlyn>, Json(n): Json<NewMandate>) -> ApiResult {
     let needs: Vec<String> = n.needs.into_iter().filter(|x| x == "mail").collect();
+    // A folder for "My contracts" must be one on this computer, checked before anything is made.
+    let folder = n.folder.as_deref().map(str::trim).filter(|f| !f.is_empty()).map(String::from);
+    if folder.as_deref().is_some_and(|f| !std::path::Path::new(f).is_absolute() || !std::path::Path::new(f).is_dir()) {
+        return Err((StatusCode::BAD_REQUEST, "the folder must be a full path to a folder on this computer".into()));
+    }
     // A mandate about invoices from mail starts with the invoice flow; others build theirs.
     let words = format!("{} {}", n.name, n.goal).to_lowercase();
     let invoices = n.template.as_deref() == Some("invoices")
@@ -2261,6 +2309,9 @@ async fn mandate_open(State(z): State<Zetlyn>, Json(n): Json<NewMandate>) -> Api
     }
     if n.template.as_deref() == Some("open") {
         domain::set_flow(&z, &id, flows::open_flow()).await.map_err(fail)?;
+    }
+    if n.template.as_deref() == Some("contracts") {
+        domain::set_flow(&z, &id, flows::contracts_flow(folder.as_deref())).await.map_err(fail)?;
     }
     if n.template.as_deref() == Some("tenders") {
         domain::set_flow(&z, &id, flows::tender_flow(&format!("Does this tender fit: {}", m.goal), n.feed.as_deref())).await.map_err(fail)?;
@@ -2930,7 +2981,9 @@ mod tests {
         assert_eq!(t("Sammle die Rechnungen aus meinem Postfach"), Some("invoices"));
         assert_eq!(t("Tell me every morning what matters today."), Some("briefing"));
         assert_eq!(t("Beobachte öffentliche Ausschreibungen für Softwareprojekte"), Some("tenders"));
-        assert_eq!(t("Remind me before my contracts run out"), None);
+        assert_eq!(t("Remind me before my contracts run out"), Some("contracts"), "a ready start since M2 2.6");
+        assert_eq!(t("Behalte die Kündigungsfristen meiner Versicherungen im Blick"), Some("contracts"));
+        assert_eq!(t("Write a contract for my new tenant"), None, "a contract to write is not one to watch");
         assert_eq!(t("Lies jeden Morgen die Nachrichten im Feed http://x.de/news.xml und behalte nur die zu meinen Aktien."), None);
         assert_eq!(t("Sag mir jeden Morgen, was heute wichtig ist."), Some("briefing"));
     }

@@ -72,6 +72,11 @@ pub fn owner_signature(what: &str, handle: &str, time: i64) -> String {
     b64(&keys().sign.sign(format!("{what}\n{handle}\n{time}").as_bytes()).to_bytes())
 }
 
+/// Signs any bytes with this computer's key (a change in a shared matter, M3 3.2).
+pub fn sign_bytes(msg: &[u8]) -> String {
+    b64(&keys().sign.sign(msg).to_bytes())
+}
+
 pub fn sign(snapshot: Snapshot) -> Envelope {
     let signature = b64(&keys().sign.sign(&canonical(&snapshot)).to_bytes());
     Envelope { snapshot, signature }

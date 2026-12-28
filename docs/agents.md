@@ -73,6 +73,19 @@ everyone who opens the link again, with "Add to my calendar", and you get a shor
 "It does not take place" says so on the page; "Withdraw" removes it from the relay. The page has
 one quiet line about Zetlyn and keeps nothing about the invitee (`meet.rs`; the relay's `meet.rs`).
 
+## Shared matters
+
+Today → "Shared matters": a matter of several people ("Moving house", "Grandma's 80th"): dates,
+tasks with who does them, notes. It is one log of changes, sealed with a key that lives only in the
+matter's link (`https://zetlyn.com/s/#…`) and kept at the relay as a sealed mailbox; the relay sees
+nothing readable. Everyone with the link may change everything; each change is signed inside by its
+author (a browser's own key, or your Zetlyn's), so each shows who made it, and a change whose
+signature does not hold is not taken. Members without Zetlyn open the link; members with Zetlyn
+join with it ("Join one") and their Zetlyn keeps a full copy, fetched every two minutes. What others
+changed comes to Today for your briefing. Only what someone puts in is in it, nothing else of
+yours. The maker can delete it for everyone; a member can leave (`shared.rs`; the relay's
+`shared.rs`).
+
 ## Trying it on one computer
 
 Run a second Zetlyn in another folder with another `ZETLYN_PORT` and connect the two.

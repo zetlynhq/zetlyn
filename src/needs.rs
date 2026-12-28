@@ -39,6 +39,7 @@ fn rank(kind: &str) -> u8 {
         "unusual" => 2,
         "sovereign_failed" => 2,
         "meet" => 2,
+        "shared" => 4,
         "unpaid" => 2,
         "recurring" => 4,
         "raise" => 5,
@@ -371,6 +372,18 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
                 });
             }
         }
+    }
+    // Shared matters (MILESTONE M3 3.2): what others changed since you looked.
+    let mine = crate::portrait::public_key();
+    for m in crate::shared::list() {
+        let new: Vec<&crate::shared::Op> = m.ops.iter().skip(m.seen).filter(|o| o.by.key != mine).collect();
+        if new.is_empty() {
+            continue;
+        }
+        let (title, _) = crate::shared::state(&m.ops);
+        let mut who: Vec<&str> = new.iter().map(|o| o.by.name.as_str()).collect();
+        who.dedup();
+        out.push(Need { area: m.area.clone(), kind: "shared", mandate: String::new(), mandate_name: String::new(), title: format!("{title}: {} change(s)", new.len()), detail: format!("By {}.", who.join(", ")), at: new.iter().map(|o| o.at / 1000).max().unwrap_or(0), refs: json!({ "matter": m.id }) });
     }
     // Answers to an invitation to find a time (MILESTONE M3 3.1): new ones, with the best time so far.
     for i in crate::meet::list().into_iter().filter(|i| i.state == "open" && i.answers.len() > i.seen) {

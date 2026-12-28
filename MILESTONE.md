@@ -271,7 +271,17 @@ Answers analysis 4.5, 10 (phase 03) and the row "coordination with people who us
   allowed it); Zetlyn suggests times from your free ones and you pick (invitees see only those, the
   title and your first name); you confirm the time Zetlyn names, then the page shows it, your calendar
   takes it with your OK and you get a text to send; one quiet line about Zetlyn on the page.
-- **3.2 Shared matters** in a family: shared deadlines, who does what, clear rules on who sees what.
+- **3.2 Shared matters** ◐ (3.2a done 2026-12-28 locally: dates, tasks, notes in one sealed, signed log
+  per matter; members by link or with their own Zetlyn; `tests/shared-e2e.py`; open: 3.2b documents,
+  3.2c reminders and inviting a connected Zetlyn through A2A) in a family: shared deadlines, who does what, clear rules on who sees what.
+
+  Decided 2026-12-28: members with their own Zetlyn and members without (a link to a page, like
+  "Find a time"); dates, tasks with who does them, notes, and documents, all encrypted so the relay
+  sees nothing readable; every member may change everything, each change shown with who made it;
+  reminders each their own way (a member's own Zetlyn reminds them; for members without one, the
+  page shows what is due and your Today what others leave undone close to a date, with a text you
+  can send). Built as one log of signed changes per matter, sealed with the key in the link and kept
+  at the relay as a sealed mailbox; every member holds a full copy; no readable central store.
 
 ## M4 · Personal representative ○
 

@@ -24,6 +24,7 @@ mod starts;
 mod bank;
 mod sovereign;
 mod meet;
+mod shared;
 mod blockapps;
 mod blocks;
 mod briefing;
@@ -204,6 +205,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     bank::set_dir(&ws.data_dir());
     sovereign::set_dir(&ws.data_dir());
     meet::set_dir(&ws.data_dir());
+    shared::set_dir(&ws.data_dir());
     outcomes::set_dir(&ws.data_dir());
     uptime::set_dir(&ws.data_dir());
     let started = domain::first_start(&zetlyn).await?;
@@ -221,6 +223,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     gcal::start(domain::card("intake"));
     mscal::start(domain::card("intake"));
     meet::start();
+    shared::start();
     folders::start(domain::card("intake"));
     blocks::start_schedules(zetlyn.clone());
     search::start(zetlyn.clone());

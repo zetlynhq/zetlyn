@@ -238,6 +238,10 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/mandates/{id}/delete", post(mandate_delete))
         .route("/api/mandates/{id}/save-start", post(start_save))
         .route("/api/starts", get(starts_list))
+        .route("/api/shared", get(shared_list).post(shared_create))
+        .route("/api/shared/join", post(shared_join))
+        .route("/api/shared/{id}", get(shared_get))
+        .route("/api/shared/{id}/{act}", post(shared_act))
         .route("/api/meet", get(meet_list).post(meet_create))
         .route("/api/meet/suggest", get(meet_suggest))
         .route("/api/meet/{id}/{act}", post(meet_act))
@@ -2595,6 +2599,89 @@ async fn mandate_pause(State(z): State<Zetlyn>, Path(id): Path<String>, Json(p):
 struct Delete {
     /// The mandate's name, typed again.
     confirm: String,
+}
+
+/// Shared matters (MILESTONE M3 3.2): yours and those you joined, each with what is in it now.
+fn shared_view(m: &crate::shared::Matter, full: bool) -> Value {
+    let (title, things) = crate::shared::state(&m.ops);
+    let mine = crate::portrait::public_key();
+    let others_new = m.ops.iter().skip(m.seen).filter(|o| o.by.key != mine).count();
+    let mut v = json!({ "id": m.id, "title": title, "name": m.name, "area": m.area, "maker": !m.token.is_empty(), "link": crate::shared::link(m), "things": things, "new": others_new, "refused": m.refused, "joined": m.joined });
+    if full {
+        let mut log: Vec<Value> = m.ops.iter().map(|o| json!({ "at": o.at, "by": o.by.name, "kind": o.kind, "del": o.del, "body": o.body, "mine": o.by.key == mine })).collect();
+        log.sort_by(|a, b| b["at"].as_i64().cmp(&a["at"].as_i64()));
+        log.truncate(40);
+        v["log"] = json!(log);
+    }
+    v
+}
+
+async fn shared_list() -> ApiResult {
+    Ok(Json(json!({ "matters": crate::shared::list().iter().map(|m| shared_view(m, false)).collect::<Vec<_>>() })))
+}
+
+async fn shared_get(Path(id): Path<String>) -> ApiResult {
+    let mut m = crate::shared::get(&id).ok_or((StatusCode::NOT_FOUND, "no such shared matter".to_string()))?;
+    let _ = crate::shared::sync(&mut m).await;
+    let v = shared_view(&m, true);
+    m.seen = m.ops.len();
+    crate::shared::save(&m).map_err(fail)?;
+    Ok(Json(v))
+}
+
+#[derive(Deserialize)]
+struct SharedNew {
+    title: String,
+    name: String,
+    #[serde(default)]
+    area: String,
+}
+
+async fn shared_create(State(z): State<Zetlyn>, Json(n): Json<SharedNew>) -> ApiResult {
+    let area = if n.area.is_empty() { domain::PERSONAL.to_string() } else { n.area };
+    if domain::overview(&z).await.map_err(fail)?["spaces"][&area].is_null() {
+        return Err((StatusCode::BAD_REQUEST, "no such area".into()));
+    }
+    let m = crate::shared::create(&n.title, &n.name, &area).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(shared_view(&m, true)))
+}
+
+#[derive(Deserialize)]
+struct SharedJoin {
+    link: String,
+    name: String,
+    #[serde(default)]
+    area: String,
+}
+
+async fn shared_join(State(z): State<Zetlyn>, Json(j): Json<SharedJoin>) -> ApiResult {
+    let area = if j.area.is_empty() { domain::PERSONAL.to_string() } else { j.area };
+    if domain::overview(&z).await.map_err(fail)?["spaces"][&area].is_null() {
+        return Err((StatusCode::BAD_REQUEST, "no such area".into()));
+    }
+    let m = crate::shared::join(&j.link, &j.name, &area).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(shared_view(&m, true)))
+}
+
+/// change {item?, kind, set, del}, sync, remove (the maker deletes it everywhere; a member leaves).
+async fn shared_act(Path((id, act)): Path<(String, String)>, body: Option<Json<Value>>) -> ApiResult {
+    let b = body.map(|Json(b)| b).unwrap_or(json!({}));
+    let mut m = crate::shared::get(&id).ok_or((StatusCode::NOT_FOUND, "no such shared matter".to_string()))?;
+    let bad = |e: String| (StatusCode::BAD_REQUEST, e);
+    match act.as_str() {
+        "change" => {
+            let kind = b["kind"].as_str().unwrap_or("");
+            let item = b["item"].as_str().filter(|i| !i.is_empty()).map(String::from).unwrap_or_else(|| { let mut r = [0u8; 9]; zetlyn_relay::core::random(&mut r); zetlyn_relay::core::b64(&r) });
+            let del = b["del"].as_bool() == Some(true);
+            if del && !["date", "task", "note"].contains(&kind) { return Err(bad("only a date, task or note is removed".into())); }
+            let set = if del { json!({}) } else { crate::shared::clean(kind, &b["set"]).map_err(bad)? };
+            crate::shared::change(&mut m, if kind == "title" { "title" } else { &item }, kind, set, b["del"].as_bool() == Some(true)).await.map_err(bad)?;
+        }
+        "sync" => { crate::shared::sync(&mut m).await.map_err(bad)?; }
+        "remove" => { crate::shared::remove(&m).await.map_err(bad)?; return Ok(Json(json!({ "ok": true, "removed": true }))); }
+        _ => return Err(bad("change, sync or remove".into())),
+    }
+    Ok(Json(shared_view(&m, true)))
 }
 
 /// Finding a time with people who have no Zetlyn (MILESTONE M3 3.1): your invitations, with their

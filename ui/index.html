@@ -264,6 +264,7 @@ button.danger:disabled,button.danger:disabled:hover{background:transparent;borde
 /* What I could take off your hands (the archive, 2026-12-27) */
 .ar-drop{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin-top:20px;padding:18px 20px;border:2px dashed var(--line-2);background:var(--card)}
 .gd-tab{border-collapse:collapse;width:100%;max-width:760px;font-size:14px}.gd-tab td,.gd-tab th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.gd-tab th{font:10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.add-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}.add-row .field{flex:1;min-width:160px}
 .ar-drop.over{border-color:var(--ink);background:var(--wash)}
 .ar-drop .grow{flex:1 1 360px;min-width:0}
 .ar-bar{height:8px;background:var(--line);margin-top:8px}.ar-bar>i{display:block;height:8px;background:var(--ink)}
@@ -2422,7 +2423,7 @@ async function renderBriefing(refresh) {
 }
 
 /* ---------- needs you: everything that waits for you, from every mandate ---------- */
-const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', raise: 'More room?', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you', unusual: 'Worth a look', unpaid: 'Not paid yet', recurring: 'Recurring payments', sovereign_failed: 'Check before sending failed', meet: 'Answers to your invitations'};
+const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', raise: 'More room?', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you', unusual: 'Worth a look', unpaid: 'Not paid yet', recurring: 'Recurring payments', sovereign_failed: 'Check before sending failed', meet: 'Answers to your invitations', shared: 'Changes in shared matters'};
 /// Today stays calm (decided 2026-12-18): like things become one card, at most three show,
 /// the rest waits behind "Show all". Paths shrink to their last part.
 let needsAll = false;
@@ -2443,6 +2444,7 @@ function needKey(n) {
   if (n.kind === 'raise') return 'raise:' + n.mandate + ':' + r.kind;
   if (n.kind === 'unusual' || n.kind === 'unpaid') return n.kind + ':' + r.key;
   if (n.kind === 'meet') return 'meet:' + r.invitation;
+  if (n.kind === 'shared') return 'shared:' + r.matter;
   return n.kind;
 }
 /// Today as the attention interface (PRODUCT.md §7.1): the situation in a sentence, what needs
@@ -2471,6 +2473,7 @@ async function renderNeeds() {
     if (n.kind === 'disagree') return pickButtons(r.key, r.field, r.options);
     if (n.kind === 'raise') return `<button class="small" data-raise="${esc(n.mandate)}" data-rkind="${esc(r.kind)}" data-rlevel="${r.level}">Yes, on its own</button><button class="small quiet" data-raiselater="${esc(n.mandate)}" data-rkind="${esc(r.kind)}">Not now</button><button class="small quiet" data-go="/mandates/${esc(n.mandate)}/settings">Look</button>`;
     if (n.kind === 'closed') return `${r.link ? `<a class="btn small quiet" href="${esc(r.link)}" target="_blank" rel="noopener">The mail</a>` : ''}<button class="small" data-wact="seen" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-wact="state" data-state="${esc(((STATE_MOVES[r.kind] || []).find(([st]) => !FINISHED.includes(st)) || ['open'])[0])}" data-wid="${esc(r.thing)}">Open again</button>`;
+    if (n.kind === 'shared') return `<button class="small" data-go="/start/shared?m=${esc(r.matter)}">Look</button>`;
     if (n.kind === 'meet') return `<button class="small" data-go="/start/meet">Look and fix the time</button>`;
     if (n.kind === 'sovereign_failed') return `<button class="small" data-sovagain="1">Check again</button><button class="small quiet" data-go="/settings/model">Settings</button>`;
     if (n.kind === 'unusual') return `<button class="small" data-bkdecide="${esc(r.key)}" data-what="fine">That’s right</button><button class="small quiet" data-go="/start/bank">Look</button>`;
@@ -2668,6 +2671,7 @@ function renderPersp(s, briefCards) {
     ${nb ? `<details class="persp" data-persp="brief"><summary><b>For your next briefing</b><span class="k">${nb} thing${nb === 1 ? '' : 's'} to look at when you have a moment</span></summary><div class="pbody">${briefCards}</div></details>` : ''}
     ${s.relief_day ? `<a class="persp plain" href="/relief" data-go="/relief" id="reliefline"><b>What Zetlyn took off your hands last week</b><span class="k">Responsibilities, time, deadlines kept ›</span></a>` : ''}
     <a class="persp plain" href="/archive" data-go="/archive" id="arline"><b>From your mail</b><span class="k">Contracts, bills and what you could hand over, read once ›</span></a>
+    <a class="persp plain" href="/start/shared" data-go="/start/shared"><b>Shared matters</b><span class="k">With your family: dates, tasks, notes, for everyone in it ›</span></a>
     <a class="persp plain" href="/start/meet" data-go="/start/meet"><b>Find a time</b><span class="k">With people who have no Zetlyn: a link they answer ›</span></a>`;
   // Monday: last week's numbers on the line (MILESTONE M0 0.6).
   if (s.relief_day) get('/api/relief?weeks=2').then(r => { const w = r.weeks[1], l = $('reliefline'); if (!w || !l) return; if (!w.responsibilities.total && !w.deadlines.kept.length && w.time.estimated_seconds <= 0) { l.remove(); return; } l.querySelector('.k').textContent = `${w.responsibilities.reliably} of ${w.responsibilities.total} responsibilities reliably · about ${hrs(w.time.net_seconds)} saved, estimated · ${w.deadlines.kept.length} date${w.deadlines.kept.length === 1 ? '' : 's'} kept ›`; }).catch(() => {});
@@ -6066,6 +6070,7 @@ const GUIDES = {
   day: {title: 'My day', lead: 'Every morning a short briefing: what is coming, and what needs you today.'},
   mail: {title: 'My mail', lead: 'Zetlyn sorts your mail, sums each one up, and drafts the replies you check. Nothing is ever sent.'},
   bills: {title: 'My bills', lead: 'Zetlyn finds your bills, reads them out, checks them against their own text, and keeps each due date in view. It never pays.'},
+  shared: {title: 'Shared matters', lead: 'A matter of several people: moving house, a birthday, the school year. Dates, tasks with who does them, and notes; everyone in it can change everything, and each change shows who made it. Members join with their own Zetlyn or simply open the link. Everything is encrypted with the key in the link: the relay on zetlyn.com sees nothing readable, and nothing else of yours goes in.'},
   meet: {title: 'Find a time', lead: 'With people who have no Zetlyn: you pick times from your free ones, send a link yourself, and each person ticks what suits them. Their answers are encrypted in their browser for this Zetlyn; the relay on zetlyn.com sees neither the times nor the answers.'},
   bank: {title: 'My bank statements', lead: 'Zetlyn reads the bank statements you save, PDF or CSV, here on this computer: month by month what came in and went out. No bank login, nothing is paid or moved.'},
   contracts: {title: 'My contracts', lead: 'Zetlyn keeps your contracts, insurances and subscriptions with their notice dates, and reminds you in time to decide: keep it, or end it. To end one, it drafts the notice letter; you send it.'},
@@ -6099,6 +6104,7 @@ async function guidePage(k) {
   if (current.view !== 'start' || box.dataset.guide !== k) return;
   AREAS = o.spaces || AREAS;
   if (k === 'meet') return meetPage(box);
+  if (k === 'shared') return sharedPage(box);
   const made = guideMandate(o, k);
   // Bills handed over from a folder: the page shows that folder, not the mail form.
   const seg0 = made ? (((made[1].flow || {}).segments || [])[0] || {}) : {};
@@ -6291,6 +6297,87 @@ async function guidePage(k) {
   box.querySelectorAll('[data-bkdel]').forEach(b => b.onclick = async () => { if (!confirm('Delete this statement’s bookings from Zetlyn? Your own file stays where it is.')) return; try { await post('/api/bank/' + b.dataset.bkdel + '/delete'); say('Deleted.'); } catch (e) { say(e.message); } guidePage(k); });
   if ($('bkdelall')) $('bkdelall').onclick = async () => { if (!confirm('Delete every statement’s bookings from Zetlyn? Your own files stay where they are.')) return; try { const r = await post('/api/bank/delete-all', {confirm: true}); say(`Deleted ${r.deleted} statement(s).`); } catch (e) { say(e.message); } guidePage(k); };
   if ($('gdgo')) $('gdgo').onclick = () => guideGo(k, made, o, on);
+}
+/// Shared matters (MILESTONE M3 3.2): yours and those you joined; one opened at a time.
+const SHARED = {open: null, editing: null};
+async function sharedPage(box) {
+  let l;
+  try { l = await get('/api/shared'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  if (current.view !== 'start' || box.dataset.guide !== 'shared') return;
+  const asked = new URLSearchParams(location.search).get('m');
+  if (asked && !SHARED.open && l.matters.some(x => x.id === asked)) { SHARED.open = asked; history.replaceState({}, '', '/start/shared'); }
+  const name = localStorage.getItem('zmeetfrom') || '';
+  const areaSel = id => Object.keys(AREAS).length > 1 ? `<select id="${id}">${Object.entries(AREAS).map(([aid, a]) => `<option value="${esc(aid)}">${esc(a.name)}</option>`).join('')}</select>` : '';
+  let html = `<p class="overline">Shared matters</p><h1 style="margin:4px 0 8px">${esc(GUIDES.shared.title)}</h1><p class="lead" style="margin-top:0;max-width:760px">${esc(GUIDES.shared.lead)}</p>`;
+  if (SHARED.open) {
+    let m;
+    try { m = await get('/api/shared/' + SHARED.open); } catch (e) { SHARED.open = null; return sharedPage(box); }
+    const ed = t => SHARED.editing === t.id;
+    const f = t => t.fields || {};
+    const soon = d => d && d <= new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10);
+    const acts = t => `<button class="small quiet" data-shedit="${esc(t.id)}">change</button><button class="small quiet" data-shdel="${esc(t.id)}" data-kind="${esc(t.kind)}">remove</button>`;
+    const form = (t, kind) => {
+      const v = t ? f(t) : {};
+      const id = t ? t.id : '';
+      if (kind === 'date') return `<div class="add-row" data-shform="${esc(id)}" data-kind="date"><input class="field" name="title" placeholder="What (e.g. Removal van)" value="${esc(v.title || '')}"><input class="field" type="date" name="day" value="${esc(v.day || '')}" style="max-width:170px"><input class="field" type="time" name="time" value="${esc(v.time || '')}" style="max-width:120px"><button class="small" data-shsave="1">${t ? 'Save' : 'Add'}</button>${t ? '<button class="small quiet" data-shcancel="1">Cancel</button>' : ''}</div>`;
+      if (kind === 'task') return `<div class="add-row" data-shform="${esc(id)}" data-kind="task" data-done="${v.done ? 1 : 0}"><input class="field" name="title" placeholder="What needs doing" value="${esc(v.title || '')}"><input class="field" name="who" placeholder="who" value="${esc(t ? v.who || '' : m.name)}" style="max-width:140px"><input class="field" type="date" name="due" value="${esc(v.due || '')}" style="max-width:170px"><button class="small" data-shsave="1">${t ? 'Save' : 'Add'}</button>${t ? '<button class="small quiet" data-shcancel="1">Cancel</button>' : ''}</div>`;
+      return `<div class="add-row" data-shform="${esc(id)}" data-kind="note"><textarea class="field" name="text" rows="2" placeholder="A note for everyone" style="flex:1">${esc(v.text || '')}</textarea><button class="small" data-shsave="1">${t ? 'Save' : 'Add'}</button>${t ? '<button class="small quiet" data-shcancel="1">Cancel</button>' : ''}</div>`;
+    };
+    const dates = m.things.filter(t => t.kind === 'date').sort((a, b) => (f(a).day + (f(a).time || '')).localeCompare(f(b).day + (f(b).time || '')));
+    const tasks = m.things.filter(t => t.kind === 'task').sort((a, b) => (f(a).done - f(b).done) || (f(a).due || '9').localeCompare(f(b).due || '9'));
+    const notes = m.things.filter(t => t.kind === 'note').sort((a, b) => b.at - a.at);
+    const row = (t, body) => ed(t) ? form(t, t.kind) : `<div class="ar-row" style="${!f(t).done && soon(f(t).day || f(t).due) ? 'border-left:3px solid var(--signal)' : ''}">${body}<div class="acts" style="margin:0">${acts(t)}</div></div>`;
+    const what = e => { let b = {}; try { b = JSON.parse(e.body); } catch {} return e.kind === 'title' ? `named it “${b.text}”` : `${e.del ? 'removed' : 'set'} ${e.kind === 'task' ? 'the task' : e.kind === 'date' ? 'the date' : 'a note'}${b.title || b.text ? ' “' + String(b.title || b.text).slice(0, 60) + '”' : ''}${e.kind === 'task' && b.done ? ' (done)' : ''}`; };
+    html += `<p class="acts"><button class="small quiet" id="shback">← All shared matters</button></p>
+      <div class="ab-card"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><h2 style="margin:0">${esc(m.title || 'Untitled')}</h2><span class="k">you are ${esc(m.name)} · ${esc(areaName(m.area))}${m.maker ? ' · you made it' : ''}</span></div>
+      <p class="k" style="margin:8px 0 4px">The link: everyone who has it can read and change everything. Share it only with the people it is for.</p>
+      <p class="acts" style="margin:0"><input class="field" readonly value="${esc(m.link)}" style="flex:1;min-width:280px" id="shlink"><button class="small" id="shcopy">Copy the link</button><a class="btn small quiet" href="mailto:?subject=${encodeURIComponent(m.title)}&body=${encodeURIComponent('Our shared list for ' + m.title + ': ' + m.link)}">Open in my mail app</a></p>
+      ${m.refused ? `<p class="gd-doubt">${m.refused} change(s) not taken: their signature does not hold.</p>` : ''}
+      <h3 style="margin:18px 0 6px">Dates</h3>${dates.map(t => row(t, `<div class="what"><b>${esc(f(t).title)}</b><div class="k">${esc(arDay(f(t).day))}${f(t).time ? ' ' + esc(f(t).time) : ''} · ${esc(t.by)}</div></div>`)).join('') || '<p class="k">None yet.</p>'}${form(null, 'date')}
+      <h3 style="margin:18px 0 6px">Tasks</h3>${tasks.map(t => row(t, `<label class="what" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-shdone="${esc(t.id)}" ${f(t).done ? 'checked' : ''}><span><span style="${f(t).done ? 'text-decoration:line-through;color:var(--muted)' : ''}">${esc(f(t).title)}</span><div class="k">${f(t).who ? esc(f(t).who) : 'anyone'}${f(t).due ? ' · by ' + esc(arDay(f(t).due)) : ''}</div></span></label>`)).join('') || '<p class="k">None yet.</p>'}${form(null, 'task')}
+      <h3 style="margin:18px 0 6px">Notes</h3>${notes.map(t => row(t, `<div class="what"><span>${esc(f(t).text)}</span><div class="k">${esc(t.by)}</div></div>`)).join('') || '<p class="k">None yet.</p>'}${form(null, 'note')}
+      <h3 style="margin:18px 0 6px">Changes</h3><div class="k">${(m.log || []).map(e => `<div>${esc(new Date(e.at).toLocaleString())} · <b>${esc(e.mine ? 'you' : e.by)}</b> ${esc(what(e))}</div>`).join('')}</div>
+      <p class="acts" style="margin-top:16px"><button class="small quiet danger" id="shremove">${m.maker ? 'Delete it for everyone' : 'Leave it'}</button></p></div>`;
+    box.innerHTML = html;
+    $('shback').onclick = () => { SHARED.open = null; SHARED.editing = null; sharedPage(box); };
+    $('shcopy').onclick = async () => { try { await navigator.clipboard.writeText(m.link); say('Copied.'); } catch { $('shlink').select(); } };
+    $('shremove').onclick = async () => { if (!confirm(m.maker ? 'Delete this matter for everyone? The link then shows nothing.' : 'Leave this matter? Your copy here is removed; the others keep theirs.')) return; try { await post('/api/shared/' + m.id + '/remove'); say(m.maker ? 'Deleted for everyone.' : 'Left.'); } catch (e) { say(e.message); } SHARED.open = null; sharedPage(box); };
+    box.onclick = async e => {
+      const t = e.target;
+      try {
+        if (t.dataset.shedit) { SHARED.editing = t.dataset.shedit; return sharedPage(box); }
+        if (t.dataset.shcancel) { SHARED.editing = null; return sharedPage(box); }
+        if (t.dataset.shdel) { if (!confirm('Remove it for everyone?')) return; await post('/api/shared/' + m.id + '/change', {item: t.dataset.shdel, kind: t.dataset.kind, del: true}); return sharedPage(box); }
+        if (t.dataset.shsave) {
+          const fm = t.closest('[data-shform]'), v = n => (fm.querySelector(`[name=${n}]`) || {}).value || '';
+          const kind = fm.dataset.kind;
+          const set = kind === 'date' ? {title: v('title'), day: v('day'), time: v('time')} : kind === 'task' ? {title: v('title'), who: v('who'), due: v('due'), done: fm.dataset.done === '1'} : {text: v('text')};
+          await post('/api/shared/' + m.id + '/change', {item: fm.dataset.shform, kind, set});
+          SHARED.editing = null; return sharedPage(box);
+        }
+      } catch (err) { say(err.message); }
+    };
+    box.onchange = async e => {
+      const d = e.target.dataset.shdone; if (!d) return;
+      const t = m.things.find(x => x.id === d);
+      try { await post('/api/shared/' + m.id + '/change', {item: d, kind: 'task', set: {...t.fields, done: e.target.checked}}); } catch (err) { say(err.message); }
+      sharedPage(box);
+    };
+    return;
+  }
+  html += `<div class="ladder3" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+      <section class="ab-card"><h3 style="margin-top:0">A new shared matter</h3><p><label class="k" for="shtitle">What it is</label><input class="field" id="shtitle" maxlength="120" placeholder="Moving house"></p>
+        <p><label class="k" for="shname">Your name in it</label><input class="field" id="shname" maxlength="40" value="${esc(name)}"></p>${areaSel('sharea') ? `<p><label class="k" for="sharea">Area of life</label>${areaSel('sharea')}</p>` : ''}
+        <p class="acts"><button id="shnew">Make it</button><span class="err" id="shnewmsg"></span></p></section>
+      <section class="ab-card"><h3 style="margin-top:0">Join one</h3><p class="k" style="margin-top:0">Someone sent you a link to a shared matter: your Zetlyn keeps a copy and shows you what changes.</p><p><label class="k" for="shjoin">The link</label><input class="field" id="shjoin" placeholder="https://zetlyn.com/s/#…"></p>
+        <p><label class="k" for="shjname">Your name in it</label><input class="field" id="shjname" maxlength="40" value="${esc(name)}"></p>${areaSel('shjarea') ? `<p><label class="k" for="shjarea">Area of life</label>${areaSel('shjarea')}</p>` : ''}
+        <p class="acts"><button class="quiet" id="shjoingo">Join</button><span class="err" id="shjoinmsg"></span></p></section></div>
+    ${l.matters.length ? `<h2 style="margin-top:26px">Yours</h2><div class="ar-rows">${l.matters.map(m => `<div class="ar-row" data-shopen="${esc(m.id)}" style="cursor:pointer"><div class="what"><b>${esc(m.title || 'Untitled')}</b><div class="k">${m.things.filter(t => t.kind === 'task' && !t.fields.done).length} open task(s) · ${m.things.filter(t => t.kind === 'date').length} date(s) · ${esc(areaName(m.area))}${m.new ? ` · <span class="you">${m.new} new change(s)</span>` : ''}</div></div><span class="chev">›</span></div>`).join('')}</div>` : ''}`;
+  box.innerHTML = html;
+  box.onclick = e => { const o = e.target.closest('[data-shopen]'); if (o) { SHARED.open = o.dataset.shopen; sharedPage(box); } };
+  box.onchange = null;
+  $('shnew').onclick = async () => { try { localStorage.setItem('zmeetfrom', $('shname').value.trim()); const m = await post('/api/shared', {title: $('shtitle').value, name: $('shname').value, area: $('sharea') ? $('sharea').value : ''}); SHARED.open = m.id; say('Made: share the link with the people it is for.'); sharedPage(box); } catch (e) { $('shnewmsg').textContent = e.message; } };
+  $('shjoingo').onclick = async () => { try { const m = await post('/api/shared/join', {link: $('shjoin').value, name: $('shjname').value, area: $('shjarea') ? $('shjarea').value : ''}); SHARED.open = m.id; say('Joined.'); sharedPage(box); } catch (e) { $('shjoinmsg').textContent = e.message; } };
 }
 /// Finding a time (MILESTONE M3 3.1): a new invitation from your free times, the link and the text to
 /// send yourself, and each invitation with its answers; you fix the time.

@@ -9,8 +9,10 @@ Checks: the sign-in asks for reading mail only, with PKCE, and sends no client s
 the account's address comes from Graph; a mail connection reads the inbox and other folders of
 incoming mail, never drafts, junk or deleted items, sent items only for a mandate that wants them;
 each mail kept whole (its MIME) and handed to the mandate; a second Outlook connection to the same
-account is refused; removing the connection forgets the access and says to withdraw it at Microsoft;
-only reading requests reach Microsoft."""
+account is refused; the Outlook calendar (2.5b): a calendar sign-in reads calendars only, the account's
+calendars listed, appointments in Ahead without cancelled or declined ones, times asked in UTC;
+removing the connection forgets the access and says to withdraw it at Microsoft; only reading
+requests reach Microsoft."""
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 
 from zproc import BIN, spawn, stop as stop_group
@@ -100,8 +102,35 @@ try:
     check("where it opens in Outlook on the web", any((i["data"].get("gmail_link") or "").startswith("https://outlook.example/mail/") for i in items), [i["data"].get("gmail_link") for i in items])
     check("each mail fetched whole (its MIME)", ("GET", "/v1.0/me/messages/m-inbox/$value") in ms.requests and ("GET", "/v1.0/me/messages/m-draft/$value") not in ms.requests, sorted(set(p for _, p in ms.requests))[:20])
 
+    # The Outlook calendar (M2 2.5b): signed in for calendars, the calendars picked, appointments read.
+    day = int(time.time()) // 86400 * 86400 + 86400
+    stamp = lambda x: time.strftime("%Y-%m-%dT%H:%M:%S.0000000", time.gmtime(x))
+    ms.events["CAL-MAIN"] = [
+        {"id": "e1", "iCalUId": "u1", "subject": "Made-up dentist", "start": {"dateTime": stamp(day + 8 * 3600)}, "end": {"dateTime": stamp(day + 9 * 3600)}, "location": {"displayName": "Main St"}},
+        {"id": "e2", "subject": "Made-up cancelled", "isCancelled": True, "start": {"dateTime": stamp(day + 10 * 3600)}, "end": {"dateTime": stamp(day + 11 * 3600)}},
+        {"id": "e3", "subject": "Made-up declined", "responseStatus": {"response": "declined"}, "start": {"dateTime": stamp(day + 12 * 3600)}, "end": {"dateTime": stamp(day + 13 * 3600)}},
+    ]
+    c1 = call("POST", "/api/oauth/start", {"provider": "microsoft", "purpose": "calendar"})
+    cq = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(c1.get("url", "")).query))
+    check("the calendar sign-in asks for reading calendars only", "Calendars.Read" in cq.get("scope", "").split() and "Mail.Read" not in cq.get("scope", "") and "ReadWrite" not in cq.get("scope", ""), cq.get("scope"))
+    browser(c1["url"])
+    cals = call("GET", "/api/microsoft/calendars?sign_in=" + c1["id"])
+    check("the account's calendars are listed after signing in", cals.get("account") == ACCOUNT and [x["title"] for x in cals.get("calendars", [])] == ["Calendar", "Family (made up)"], cals)
+    cconn = call("POST", "/api/connections/new", {"kind": "calendar", "type": "outlook-calendar", "name": ACCOUNT, "area": "default", "on": True, "every_minutes": 0, "accounts": [], "calendars": [{"id": "CAL-MAIN", "title": "Calendar"}], "sign_in": c1["id"]})
+    check("the Outlook calendar connection is added", cconn.get("ok"), cconn)
+    ahead = []
+    for _ in range(20):
+        ahead = call("GET", "/api/ahead")
+        if "Made-up dentist" in json.dumps(ahead): break
+        time.sleep(1)
+    text = json.dumps(ahead)
+    check("its appointments show in Ahead; cancelled and declined ones not", "Made-up dentist" in text and "Made-up cancelled" not in text and "Made-up declined" not in text, text[:400])
+    check("times asked in UTC", any('outlook.timezone="UTC"' in p for p in ms.prefer), ms.prefer)
+
     gone = call("POST", "/api/connections/%s/remove" % conn["id"], {})
-    check("removing it forgets the access and says to withdraw it at Microsoft", "Microsoft account" in json.dumps(gone), gone)
+    check("removing the mail connection while the calendar reads the same account: no word to withdraw it", gone.get("ok") and not gone.get("note"), gone)
+    last = call("POST", "/api/connections/%s/remove" % cconn["id"], {})
+    check("removing the last one forgets the access and says to withdraw it at Microsoft", "Microsoft account" in json.dumps(last), last)
     check("only reading requests reached Microsoft (GET, and the sign-in's token)", all(m == "GET" or p == "/token" for m, p in ms.requests), sorted(set(ms.requests)))
 finally:
     stop_group(inst, 20)

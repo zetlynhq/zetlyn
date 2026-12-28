@@ -46,8 +46,13 @@ and fetches each message whole (its MIME), as it does for Gmail; it reads the in
 folders of incoming mail, never drafts, junk or deleted items, and your sent items only for a mandate
 that wants your sent mail. Microsoft has no way for Zetlyn's app to withdraw its own access: removing
 the connection forgets it here, and the page says where to withdraw it in your Microsoft account
-(account.microsoft.com → Privacy → Apps and services; at work myapps.microsoft.com). The Outlook
-calendar follows.
+(account.microsoft.com → Privacy → Apps and services; at work myapps.microsoft.com); while another
+connection still reads the same account, nothing is said, as withdrawing it would end that one too.
+
+The Outlook calendar is a connection of its own: you sign in for calendars (`Calendars.Read`, nothing
+else), pick the calendars, and Zetlyn reads them when something needs its appointments, at most every
+15 minutes, from two days back to two months ahead, recurring events expanded by Microsoft, times in
+UTC; cancelled events and invitations you declined are left out; kept in memory only.
 
 Zetlyn's app at Microsoft is a public desktop app without a secret; its client id is built in from
 `oauth-clients.local.env` (`ZETLYN_MICROSOFT_CLIENT_ID=…`), like Google's.

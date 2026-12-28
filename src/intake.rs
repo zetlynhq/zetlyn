@@ -122,7 +122,7 @@ pub async fn of_kind(z: &Zetlyn, kind: &str) -> Result<Vec<ConnectionView>, kern
 /// Why a Google connection must sign in again, if it must: it holds no access any more, or Google
 /// refuses the one it holds (withdrawn, expired, from an older Zetlyn app). `None`: not Google, or fine.
 pub fn signed_out(c: &ConnectionView) -> Option<String> {
-    if !matches!(c.set.type_.as_str(), connections::GMAIL | connections::GOOGLE_CALENDAR | connections::OUTLOOK) {
+    if !matches!(c.set.type_.as_str(), connections::GMAIL | connections::GOOGLE_CALENDAR | connections::OUTLOOK | connections::OUTLOOK_CALENDAR) {
         return None;
     }
     if crate::oauth::account(&c.id).is_none() {

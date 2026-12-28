@@ -28,7 +28,7 @@ pub struct Type {
     pub available: bool,
 }
 
-pub const TYPES: [Type; 8] = [
+pub const TYPES: [Type; 9] = [
     Type {
         kind: "mail",
         id: MACOS_MAIL,
@@ -80,6 +80,13 @@ pub const TYPES: [Type; 8] = [
     },
     Type {
         kind: "calendar",
+        id: OUTLOOK_CALENDAR,
+        name: "Microsoft account (Outlook calendar)",
+        description: "Signs in with your Microsoft account in the browser and reads the calendars you pick, read-only (Calendars.Read). No password is kept; you can withdraw it at any time.",
+        available: true,
+    },
+    Type {
+        kind: "calendar",
         id: "caldav",
         name: "CalDAV calendar",
         description: "Reads straight from a calendar server, read-only, without the Calendar app.",
@@ -95,6 +102,8 @@ pub const IMAP: &str = "imap";
 pub const GMAIL: &str = "gmail";
 /// Outlook and Microsoft 365 mail through a Microsoft account (MILESTONE M2 2.5): Graph with `Mail.Read`.
 pub const OUTLOOK: &str = "outlook";
+/// The Outlook calendar through a Microsoft account (MILESTONE M2 2.5b): Graph with `Calendars.Read`.
+pub const OUTLOOK_CALENDAR: &str = "outlook-calendar";
 pub const ICS: &str = "ics";
 
 /// Where an IMAP connection reads: the server and the login name. Its password is not here but
@@ -283,7 +292,7 @@ pub fn validate(c: &ConnectionSet) -> Result<(), String> {
     if c.type_ == ICS && !c.calendars.is_empty() {
         return Err("a calendar link is one calendar of its own".into());
     }
-    if c.type_ == GOOGLE_CALENDAR && c.on && c.calendars.is_empty() {
+    if (c.type_ == GOOGLE_CALENDAR || c.type_ == OUTLOOK_CALENDAR) && c.on && c.calendars.is_empty() {
         return Err("pick at least one of the account's calendars".into());
     }
     match c.access.as_str() {

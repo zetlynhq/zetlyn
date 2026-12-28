@@ -603,8 +603,9 @@ only): a Microsoft account signs in in the browser (a public desktop app, PKCE, 
 `Mail.Read` only; Graph lists new mail, each message fetched whole and handled as Gmail's; inbox and
 other incoming folders, never drafts, junk or deleted, sent items only when a mandate wants them;
 removing the connection forgets the access and says where to withdraw it at Microsoft
-(`outlook.rs`, `tests/outlook-e2e.py`). The founder registers Zetlyn's app at Microsoft once; until
-then the Microsoft card says Zetlyn was built without it.
+(`outlook.rs`, `tests/outlook-e2e.py`). Since 2.5b the Outlook calendar too: signed in for calendars
+only (`Calendars.Read`), the calendars you pick read when needed (`mscal.rs`). The founder registers
+Zetlyn's app at Microsoft once; until then the Microsoft card says Zetlyn was built without it.
 
 **Sovereign inference, as an exception** (decided 2026-12-28, built after M2): private data stays on
 your computer; the only further exceptions are the phone (end to end encrypted, 0.5) and, once built,

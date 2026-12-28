@@ -24,6 +24,9 @@ class FakeMicrosoft:
         self.refresh = {}       # refresh token -> valid?
         self.access = {}        # access token -> scopes
         self.mails = []         # {"id", "folder" (well-known name), "date" (unix), "raw" (bytes)}
+        self.calendars = [{"id": "CAL-MAIN", "name": "Calendar", "owner": {"address": ACCOUNT}}, {"id": "CAL-FAMILY", "name": "Family (made up)", "owner": {"address": "family@example.org"}}]
+        self.events = {}        # calendar id -> [Graph events, times in UTC]
+        self.prefer = []        # Prefer headers Zetlyn sent with calendar reads
         self.secret_sent = False
         self.lock = threading.Lock()
 
@@ -67,6 +70,16 @@ class FakeMicrosoft:
                     return self.send(401, {"error": {"code": "InvalidAuthenticationToken"}})
                 if u.path == "/v1.0/me":
                     return self.send(200, {"mail": ACCOUNT, "userPrincipalName": ACCOUNT, "displayName": "Tester"})
+                if u.path == "/v1.0/me/calendars" or u.path.startswith("/v1.0/me/calendars/"):
+                    if "Calendars.Read" not in scopes:
+                        return self.send(403, {"error": {"code": "ErrorAccessDenied"}})
+                    if u.path == "/v1.0/me/calendars":
+                        return self.send(200, {"value": fake.calendars})
+                    cal = u.path.split("/")[4]
+                    fake.prefer.append(self.headers.get("Prefer", ""))
+                    if not any(c["id"] == cal for c in fake.calendars):
+                        return self.send(404, {"error": {"code": "ErrorItemNotFound"}})
+                    return self.send(200, {"value": fake.events.get(cal, [])})
                 if "Mail.Read" not in scopes:
                     return self.send(403, {"error": {"code": "ErrorAccessDenied"}})
                 if u.path.startswith("/v1.0/me/mailFolders/") and u.path.count("/") == 4:

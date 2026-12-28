@@ -97,7 +97,7 @@ fn wanted() -> &'static std::sync::Mutex<std::collections::HashMap<String, i64>>
 /// The connection behind a calendar id (`gcal:<connection>:<calendar>`, `ics:<connection>`); none
 /// for a Calendar app calendar (read when asked, on this Mac).
 fn connection_of(id: &str) -> Option<&str> {
-    if let Some(rest) = id.strip_prefix(crate::gcal::PREFIX) {
+    if let Some(rest) = id.strip_prefix(crate::gcal::PREFIX).or_else(|| id.strip_prefix(crate::mscal::PREFIX)) {
         return rest.split(':').next();
     }
     id.strip_prefix(crate::ical::PREFIX)
@@ -131,6 +131,10 @@ pub async fn fresh(z: &crate::domain::Zetlyn, ids: &[String]) {
     if !google.is_empty() {
         crate::gcal::refresh_only(z, |c| google.contains(c)).await;
     }
+    let outlook: std::collections::HashSet<String> = ids.iter().filter(|i| i.starts_with(crate::mscal::PREFIX)).filter_map(|i| connection_of(i)).filter(|c| stale(c, crate::mscal::about(c).map(|a| a.0))).map(String::from).collect();
+    if !outlook.is_empty() {
+        crate::mscal::refresh_only(z, |c| outlook.contains(c)).await;
+    }
     if !links.is_empty() {
         crate::ical::refresh_only(z, |c| links.contains(c)).await;
     }
@@ -144,6 +148,9 @@ pub fn events(calendar_ids: &[String], from: i64, to: i64) -> Result<Vec<Event>,
     // Google accounts' calendars (`gcal:<connection>:<calendar>`) from what they gave when last read.
     let (google, app): (Vec<&String>, Vec<&String>) = app.into_iter().partition(|i| i.starts_with(crate::gcal::PREFIX));
     out.extend(crate::gcal::events(&google.into_iter().cloned().collect::<Vec<_>>(), from, to));
+    // Outlook calendars (`mscal:<connection>:<calendar>`, M2 2.5b) likewise.
+    let (outlook, app): (Vec<&String>, Vec<&String>) = app.into_iter().partition(|i| i.starts_with(crate::mscal::PREFIX));
+    out.extend(crate::mscal::events(&outlook.into_iter().cloned().collect::<Vec<_>>(), from, to));
     if !app.is_empty() {
         out.extend(app_events(&app.into_iter().cloned().collect::<Vec<_>>(), from, to)?);
     }
@@ -208,7 +215,11 @@ pub async fn by_area(z: &Zetlyn) -> BTreeMap<String, Vec<String>> {
             ids.push(format!("{}{}", crate::ical::PREFIX, c.id));
         }
         for k in c.set.calendars {
-            let id = if c.set.type_ == crate::connections::GOOGLE_CALENDAR { crate::gcal::calendar_id(&c.id, &k.id) } else { k.id };
+            let id = match c.set.type_.as_str() {
+                crate::connections::GOOGLE_CALENDAR => crate::gcal::calendar_id(&c.id, &k.id),
+                crate::connections::OUTLOOK_CALENDAR => crate::mscal::calendar_id(&c.id, &k.id),
+                _ => k.id,
+            };
             if !ids.contains(&id) {
                 ids.push(id);
             }
@@ -226,7 +237,11 @@ pub async fn owners(z: &Zetlyn) -> BTreeMap<String, String> {
             m.insert(format!("{}{}", crate::ical::PREFIX, c.id), c.id.clone());
         }
         for k in &c.set.calendars {
-            let id = if c.set.type_ == crate::connections::GOOGLE_CALENDAR { crate::gcal::calendar_id(&c.id, &k.id) } else { k.id.clone() };
+            let id = match c.set.type_.as_str() {
+                crate::connections::GOOGLE_CALENDAR => crate::gcal::calendar_id(&c.id, &k.id),
+                crate::connections::OUTLOOK_CALENDAR => crate::mscal::calendar_id(&c.id, &k.id),
+                _ => k.id.clone(),
+            };
             m.entry(id).or_insert_with(|| c.id.clone());
         }
     }

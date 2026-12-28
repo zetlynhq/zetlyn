@@ -181,6 +181,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/oauth/start", post(oauth_start))
         .route("/api/oauth/{id}", get(oauth_status))
         .route("/api/google/calendars", get(google_calendars))
+        .route("/api/microsoft/calendars", get(microsoft_calendars))
         .route("/api/portraits", get(portraits))
         .route("/api/portraits/new", post(portrait_new))
         .route("/api/portraits/fetch", post(portrait_fetch))
@@ -1151,7 +1152,7 @@ async fn connections(State(z): State<Zetlyn>) -> ApiResult {
         }
         // A Google account (Gmail) or a Microsoft account (Outlook): its address (under "google",
         // the key the page reads for an account signed in with).
-        if c["type"] == crate::connections::GMAIL || c["type"] == crate::connections::OUTLOOK {
+        if c["type"] == crate::connections::GMAIL || c["type"] == crate::connections::OUTLOOK || c["type"] == crate::connections::OUTLOOK_CALENDAR {
             let id = c["id"].as_str().unwrap_or("").to_string();
             c["google"] = json!({ "account": crate::oauth::account(&id), "level": crate::oauth::level(&id) });
         }
@@ -1216,7 +1217,7 @@ async fn connection_new(State(z): State<Zetlyn>, Json(f): Json<ConnectionForm>) 
     if let Some(s) = &secret {
         try_secret(&f.set, s).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     }
-    let outlook = f.set.type_ == crate::connections::OUTLOOK;
+    let outlook = matches!(f.set.type_.as_str(), crate::connections::OUTLOOK | crate::connections::OUTLOOK_CALENDAR);
     let google = matches!(f.set.type_.as_str(), crate::connections::GOOGLE_CALENDAR | crate::connections::GMAIL) || outlook;
     let purpose = if f.set.kind == "mail" { "mail" } else { "calendar" };
     let sign_in = f.sign_in.clone().filter(|s| !s.is_empty());
@@ -1254,7 +1255,9 @@ async fn connection_new(State(z): State<Zetlyn>, Json(f): Json<ConnectionForm>) 
                 signed_in(&z, &id, &account, purpose, &level, false).await;
             }
         }
-        if !gmail {
+        if set.type_ == crate::connections::OUTLOOK_CALENDAR {
+            crate::mscal::refresh(&z).await;
+        } else if !gmail {
             crate::gcal::refresh(&z).await;
         }
     }
@@ -1332,6 +1335,22 @@ async fn google_calendars(Query(q): Query<std::collections::HashMap<String, Stri
     Ok(Json(json!({ "ok": true, "account": account, "calendars": cals })))
 }
 
+/// A Microsoft account's calendars (M2 2.5b): of a finished sign-in (`sign_in`) or of a connection.
+async fn microsoft_calendars(Query(q): Query<std::collections::HashMap<String, String>>) -> ApiResult {
+    if !crate::access::allowed(crate::access::CALENDAR) {
+        return Err((StatusCode::CONFLICT, crate::access::off_note("calendars")));
+    }
+    let (token, account) = if let Some(s) = q.get("sign_in") {
+        let (account, token) = crate::oauth::pending(s).ok_or((StatusCode::BAD_REQUEST, "this sign-in has expired: sign in again".to_string()))?;
+        (token, account)
+    } else {
+        let c = q.get("connection").ok_or((StatusCode::BAD_REQUEST, "which sign-in or connection?".to_string()))?;
+        (crate::oauth::access_token(c).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?, crate::oauth::account(c).unwrap_or_default())
+    };
+    let cals = crate::mscal::calendars(&token, &account).await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
+    Ok(Json(json!({ "ok": true, "account": account, "calendars": cals })))
+}
+
 /// The provider sent the browser back (to the home page, see `home`); the tab shows whether it worked.
 async fn oauth_callback(Query(q): Query<std::collections::HashMap<String, String>>) -> Html<String> {
     Html(crate::oauth::page(&crate::oauth::callback(&q).await))
@@ -1401,6 +1420,7 @@ async fn connection_remove(State(z): State<Zetlyn>, Path(id): Path<String>) -> A
     crate::secrets::remove(&id).map_err(fail)?;
     crate::ical::forget(&id);
     crate::gcal::forget(&id);
+    crate::mscal::forget(&id);
     crate::activity::forget(&id);
     // Where you must still act (Microsoft has no revocation for Zetlyn's app): said on the page too.
     let note = note.or_else(|| done.filter(|d| d.contains("withdraw Zetlyn in your")));

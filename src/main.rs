@@ -17,6 +17,7 @@ mod autonomy;
 mod banner;
 mod outcomes;
 mod outlook;
+mod mscal;
 mod corrections;
 mod blockapps;
 mod blocks;
@@ -209,6 +210,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     intake::start(domain::card("intake"));
     ical::start(domain::card("intake"));
     gcal::start(domain::card("intake"));
+    mscal::start(domain::card("intake"));
     folders::start(domain::card("intake"));
     blocks::start_schedules(zetlyn.clone());
     search::start(zetlyn.clone());

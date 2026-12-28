@@ -244,6 +244,27 @@ pub struct ThingView {
     /// Another source says otherwise (another date, in your words), until you decide (C11).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub conflict: String,
+    /// What happened to it, oldest first (MILESTONE M2 2.4), made from the event log at every start.
+    #[serde(default)]
+    pub history: Vec<Change>,
+}
+
+/// One change in a thing's history: when, what, by whom ("you", "Zetlyn", or a mandate's id).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Change {
+    pub at: i64,
+    pub what: String,
+    #[serde(default)]
+    pub by: String,
+}
+
+/// What changed between two values, in words: "due 2027-01-04 → 2027-01-11", "" when the same.
+fn changed(label: &str, before: &str, after: &str) -> Option<String> {
+    (before != after).then(|| match (before.is_empty(), after.is_empty()) {
+        (true, _) => format!("{label} {after}"),
+        (_, true) => format!("no {label} any more (was {before})"),
+        _ => format!("{label} {before} → {after}"),
+    })
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -590,7 +611,7 @@ pub fn register(d: &Domain) {
                     quote: e.quote.unwrap_or_default(),
                     area: e.area,
                     views: e.views,
-                    due: e.due,
+                    due: e.due.clone(),
                     notice: e.notice,
                     every: e.every,
                     life_event: e.life_event,
@@ -606,6 +627,11 @@ pub fn register(d: &Domain) {
                     last: String::new(),
                     new: true,
                     links: vec![],
+                    history: vec![Change {
+                        at: e.at,
+                        what: format!("{}{}", if e.from.mandate.is_empty() { if e.from.kind == "conversation" { "Learned from your words" } else { "Added by you" } } else { "Found by a mandate" }, if e.due.is_empty() { String::new() } else { format!(", due {}", e.due) }),
+                        by: if !e.from.mandate.is_empty() { e.from.mandate.clone() } else if e.from.kind == "conversation" { "Zetlyn".into() } else { "you".into() },
+                    }],
                     from: e.from,
                     at: e.at,
                     conflict: String::new(),
@@ -622,6 +648,24 @@ pub fn register(d: &Domain) {
     let x = Arc::clone(&w);
     rm.on("ThingCorrected", move |e: ThingCorrected, evt, _ctx| {
         edit(&x, &evt.aggregate_id, &|t| {
+            // What changed, before it is overwritten (M2 2.4).
+            let by = if e.learned { "Zetlyn" } else { "you" };
+            let mut parts: Vec<String> = [
+                e.name.as_deref().filter(|n| !n.is_empty()).and_then(|n| changed("name", &t.name, n)),
+                changed("due", &t.due, &e.due),
+                changed("notice", &t.notice, &e.notice),
+                changed("every", &t.every, &e.every),
+                e.note.as_deref().and_then(|n| (n != t.note).then(|| "note changed".to_string())),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            if !e.conflict.is_empty() && e.conflict != t.conflict {
+                parts.push(format!("another source says otherwise: {}", e.conflict));
+            }
+            if !parts.is_empty() {
+                t.history.push(Change { at: e.at, what: format!("{}{}", if e.learned { "Read from your words: " } else { "Corrected: " }, parts.join(" · ")), by: by.into() });
+            }
             if let Some(n) = e.name.clone().filter(|n| !n.is_empty()) {
                 t.name = n;
             }
@@ -637,8 +681,14 @@ pub fn register(d: &Domain) {
     });
     let x = Arc::clone(&w);
     rm.on("ThingConfirmed", move |_e: Value, evt, _ctx| {
+        let at = _e["at"].as_i64().unwrap_or(0);
         edit(&x, &evt.aggregate_id, &|t| {
             // "Right": as it is; another source's word no longer stands against it.
+            // Worth keeping: your OK to what Zetlyn or a mandate found, or against another source.
+            let found = !t.from.mandate.is_empty() || t.from.kind == "conversation";
+            if (t.new && found) || !t.conflict.is_empty() {
+                t.history.push(Change { at, what: if t.conflict.is_empty() { "You said it is right".into() } else { format!("You said it is right, not: {}", t.conflict) }, by: "you".into() });
+            }
             t.new = false;
             t.conflict.clear();
         });
@@ -649,6 +699,10 @@ pub fn register(d: &Domain) {
         let s = e["state"].as_str().unwrap_or("").to_string();
         let at = e["at"].as_i64().unwrap_or(0);
         edit(&x, &evt.aggregate_id, &|t| {
+            if t.state != s {
+                let by = if t.evidence.last().is_some_and(|v| v.at == at && v.kind == "mail") { "Zetlyn" } else { "you" };
+                t.history.push(Change { at, what: format!("{} → {}", t.state, s), by: by.into() });
+            }
             t.state = s.clone();
             t.new = false;
             t.finished_at = if FINISHED.contains(&s.as_str()) { at } else { 0 };
@@ -672,7 +726,10 @@ pub fn register(d: &Domain) {
     });
     let x = Arc::clone(&w);
     rm.on("FollowUpPrepared", move |e: FollowUp, evt, _ctx| {
-        edit(&x, &evt.aggregate_id, &|t| t.follow_ups.push(e.clone()));
+        edit(&x, &evt.aggregate_id, &|t| {
+            t.history.push(Change { at: e.prepared_at, what: format!("Follow-up prepared{}", if e.to.is_empty() { String::new() } else { format!(" for {}", e.to) }), by: "Zetlyn".into() });
+            t.follow_ups.push(e.clone());
+        });
         async { Ok(()) }
     });
     let x = Arc::clone(&w);
@@ -681,6 +738,7 @@ pub fn register(d: &Domain) {
         edit(&x, &evt.aggregate_id, &|t| {
             if let Some(f) = t.follow_ups.iter_mut().rev().find(|f| f.sent_at == 0) {
                 f.sent_at = at;
+                t.history.push(Change { at, what: "Follow-up sent by you".into(), by: "you".into() });
             }
         });
         async { Ok(()) }
@@ -696,12 +754,18 @@ pub fn register(d: &Domain) {
     });
     let x = Arc::clone(&w);
     rm.on("EvidenceAdded", move |e: Evidence, evt, _ctx| {
-        edit(&x, &evt.aggregate_id, &|t| t.evidence.push(e.clone()));
+        edit(&x, &evt.aggregate_id, &|t| {
+            t.history.push(Change { at: e.at, what: format!("Evidence: {}", e.what), by: if e.kind == "you" { "you".into() } else { "Zetlyn".into() } });
+            t.evidence.push(e.clone());
+        });
         async { Ok(()) }
     });
     let x = Arc::clone(&w);
     rm.on("SavingConfirmed", move |e: Saving, evt, _ctx| {
-        edit(&x, &evt.aggregate_id, &|t| t.saving = Some(e.clone()));
+        edit(&x, &evt.aggregate_id, &|t| {
+            t.history.push(Change { at: e.at, what: format!("Saving confirmed: {:.2} {}", e.amount, e.currency), by: "you".into() });
+            t.saving = Some(e.clone());
+        });
         async { Ok(()) }
     });
     let x = Arc::clone(&w);
@@ -728,7 +792,13 @@ pub fn register(d: &Domain) {
     let x = Arc::clone(&w);
     rm.on("ThingMoved", move |e: Value, evt, _ctx| {
         let a = e["area"].as_str().unwrap_or("").to_string();
-        edit(&x, &evt.aggregate_id, &|t| t.area = a.clone());
+        let at = e["at"].as_i64().unwrap_or(0);
+        edit(&x, &evt.aggregate_id, &|t| {
+            if t.area != a {
+                t.history.push(Change { at, what: format!("Moved to another area of life ({a})"), by: "you".into() });
+            }
+            t.area = a.clone();
+        });
         async { Ok(()) }
     });
     let x = Arc::clone(&w);

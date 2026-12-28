@@ -176,7 +176,8 @@ Zetlyn takes over recurring work and learns what works. Answers analysis 4.2, 5.
 - **2.3 Trust per kind of action** ✅ (done 2026-12-28 locally: shown beside each level; at least 10 and
   90% → a suggestion under Needs you, only you raise it; `tests/levels-e2e.py`), from those outcomes, corrections and risks (example in 5.4).
   Zetlyn suggests a higher level; you grant it.
-- **2.4 Your world over time:** how long something is valid, its history (example in 5.3), its
+- **2.4 Your world over time** ✅ (done 2026-12-28 locally: each thing's history from the event log,
+  old → new values, other sources, your decisions, valid since/until, on its page; `tests/history-e2e.py`): how long something is valid, its history (example in 5.3), its
   sources, what contradicts it, earlier decisions and what came of them. The event log is the base.
 - **2.5 More sources:** Microsoft 365, iCloud, Outlook (already shown as "coming").
 - **2.6 Mandates to reuse** (P2): "watch my contracts" as a ready start.

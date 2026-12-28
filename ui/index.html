@@ -2120,6 +2120,7 @@ async function thingPage(id) {
     ${thingRow(t).replace('<div class="stmt">', '<div class="stmt" style="border:0;padding:0">').replace(/<a href="\/world\/[^"]+" data-go="[^"]+"><b>[^<]*<\/b><\/a>/, '')}
     <div class="acts" style="margin-top:10px">${t.new ? '' : `<button class="small quiet" data-wedit="${esc(t.id)}">Correct</button>`}<button class="small quiet" data-wact="forget" data-wid="${esc(t.id)}">Forget</button></div>
     ${followBox(t)}
+    <h3 class="seth">Over time</h3><div id="thinghist">${historyList(t, o, [])}</div>
     <h3 class="seth">Views</h3><div class="acts viewchips">${WORLD.views.map(v => `<button class="vchip ${t.views.includes(v) ? 'on' : ''}" data-wview="${esc(v)}">${esc(v)}</button>`).join('')}</div>
     <h3 class="seth">Who may see it</h3><p class="acts"><select id="warea" style="width:auto" ${t.sensitive ? 'disabled' : ''}>${t.kind === 'person' ? `<option value="" ${!t.area ? 'selected' : ''}>Every area</option>` : ''}${Object.entries(AREAS).map(([aid, a]) => `<option value="${esc(aid)}" ${aid === t.area ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select><span class="k">An area decides who may see it; knowing it never makes Zetlyn act.</span></p>
     <h3 class="seth">Linked</h3>${links || '<p class="k">Nothing yet.</p>'}
@@ -2128,8 +2129,24 @@ async function thingPage(id) {
     <p class="k" style="margin-top:18px">${t.from.kind === 'you' ? 'You told Zetlyn.' : t.from.conversation ? `From what you wrote in <a href="/mandates/${esc(t.from.mandate)}/conversations/${esc(t.from.conversation)}" data-go="/mandates/${esc(t.from.mandate)}/conversations/${esc(t.from.conversation)}">a conversation</a>.` : 'From what you wrote.'} ${esc(day(t.at))}</p>`;
   $('warea').onchange = async () => { try { await post('/api/world/' + encodeURIComponent(id) + '/move', {area: $('warea').value}); say('Saved.'); } catch (err) { say(err.message); thingPage(id); } };
   matterBox(t, o, back);
+  // Your earlier decisions about it, from your archive, in the same timeline (MILESTONE M2 2.4).
+  get('/api/archive/decisions').then(ds => { const mine = ds.filter(d => d.thing === id); if (mine.length && $('thinghist')) $('thinghist').innerHTML = historyList(t, o, mine); }).catch(() => {});
   if ($('fusave')) $('fusave').onclick = async () => { try { await post('/api/world/' + encodeURIComponent(id) + '/matter', {contact: $('fucontact').value.trim(), wait_days: +$('fuwait').value || 0}); say('Saved.'); } catch (err) { say(err.message); } thingPage(id); };
   $('wlink').onclick = async () => { const to = $('wlinkto').value; if (!to) return; try { await post('/api/world/' + encodeURIComponent(id) + '/link', {to}); } catch (err) { say(err.message); } thingPage(id); };
+}
+/// A thing over time (MILESTONE M2 2.4): since when and until when it holds, and what happened to it,
+/// newest first: found, corrected (old → new), another source's word, your decisions, state, follow-ups,
+/// evidence, savings.
+function historyList(t, o, decisions) {
+  const day = at => new Date(at * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
+  const who = by => by === 'you' ? 'you' : by === 'Zetlyn' ? 'Zetlyn' : (o.mandates[by] ? o.mandates[by].name : by ? 'a mandate' : '');
+  const label = {watch: 'You watched it (from your archive)', track: 'You kept track of it (from your archive)', done: 'You said it was done already', not_mine: 'You said it is not yours'};
+  const rows = [...(t.history || []).map((h, i) => ({at: h.at, what: h.what, by: who(h.by), i})),
+    ...decisions.map((d, i) => ({at: d.at, what: (label[d.decision] || d.decision) + (d.undone_at ? ' · undone' : ''), by: 'you', i: 1000 + i}))].sort((a, b) => b.at - a.at || b.i - a.i);
+  const until = t.finished_at ? `until ${day(t.finished_at)}` : t.kind === 'state' && t.due ? `until ${t.due}` : 'still holds';
+  return `<p class="k" style="margin:0 0 6px">Since ${day(t.at)} · ${esc(until)}</p>` + (rows.length
+    ? `<div class="hist">${rows.map(r => `<div class="setrow"><span class="k" style="min-width:110px">${esc(day(r.at))}</span><div style="flex:1">${esc(r.what)}${r.by ? ` <span class="k">· ${esc(r.by)}</span>` : ''}</div></div>`).join('')}</div>`
+    : '<p class="k">Nothing has changed since.</p>');
 }
 /// What you wait for, to the end (MILESTONE M1 1.1): who a follow-up goes to, how long to wait, the
 /// follow-ups (prepared, sent) and what shows it is done.

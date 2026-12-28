@@ -591,6 +591,13 @@ share that worked out, shown beside each level; at least 10 and 90% → Zetlyn s
 Needs you, you grant it or say "Not now" (a month); never for sending, paying, signing, deleting, drafts,
 or Your world with contracts or decisions (`autonomy::trust`, `autonomy::suggestions`).
 
+**Your world over time** (2026-12-28, MILESTONE.md M2 2.4): every thing has a history, made from the
+event log at every start: how it came (added by you, learned from your words, found by a mandate),
+each correction with old and new value and by whom, another source's word (kept after it was
+settled), your OK, state changes, follow-ups, evidence, savings, a move to another area; your archive
+decisions about it join the timeline; since when and until when it holds. Forgetting it erases its
+history too. On the thing's page, "Over time" (`world::Change`, test `history-e2e.py`).
+
 **Sovereign inference, as an exception** (decided 2026-12-28, built after M2): private data stays on
 your computer; the only further exceptions are the phone (end to end encrypted, 0.5) and, once built,
 verified sovereign inference: a model elsewhere whose provider provably cannot see the data (hardware

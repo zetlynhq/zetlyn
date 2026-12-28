@@ -3122,6 +3122,7 @@ async function tab(t) {
           <p><label class="k" for="sk">Kind</label><select id="sk"><option value="ongoing" ${m.kind === 'ongoing' ? 'selected' : ''}>Keeps running</option><option value="one-off" ${m.kind === 'one-off' ? 'selected' : ''}>Once, until done</option></select></p>
           <p class="acts"><button class="small" id="ssave">Save</button><span class="k" id="smsg"></span></p></div>
         <div class="box" id="slevels"><h2 style="margin-top:0">How much it does on its own</h2><p class="k">Loading…</p></div>
+        <div class="box" id="soutcomes"><h2 style="margin-top:0">What came of it</h2><p class="k">Loading…</p></div>
         <div class="box"><h2 style="margin-top:0">Runs</h2>
           <p class="k">Finished runs leave the Runs list after a while, so it stays short. Results, documents and anything still running or waiting for you are never touched, and the signed log keeps every run.</p>
           <p><label class="k" for="skeep">Delete finished runs after</label><select id="skeep" style="width:auto">${[[7, '7 days'], [30, '30 days'], [90, '90 days'], [0, 'never']].map(([d, l]) => `<option value="${d}" ${m.keep_runs_days === d ? 'selected' : ''}>${l}</option>`).join('')}</select> <span class="k" id="skmsg"></span></p></div>
@@ -3133,6 +3134,7 @@ async function tab(t) {
           <p><label class="k" for="sdel">Type <b>${esc(m.name)}</b> to delete it</label><input class="field" id="sdel" autocomplete="off" style="max-width:360px"></p>
           <p class="acts"><button class="small danger" id="sdelete" disabled>Delete this mandate</button><span class="err" id="sdmsg"></span></p></div>`;
       levelsBox($('slevels'), current.mandate);
+      outcomesBox($('soutcomes'), current.mandate);
       $('ssave').onclick = async () => {
         try { await post('/api/mandates/' + encodeURIComponent(current.mandate) + '/change', {name: $('sn').value, goal: $('sg').value, kind: $('sk').value}); $('smsg').textContent = 'Saved.'; $('mname').textContent = $('sn').value; $('mgoal').textContent = $('sg').value; }
         catch (e) { $('smsg').textContent = e.message; }
@@ -3180,6 +3182,21 @@ function fieldValue(k, v) {
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(v + 'T12:00').toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'});
   if (typeof v === 'string' && /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(v)) return v.slice(0, 4) + ' … ' + v.slice(-4);
   return String(v);
+}
+/// What came of a mandate's actions (MILESTONE M2 2.2): whether what it did worked out.
+async function outcomesBox(box, mid) {
+  let all;
+  try { all = await get('/api/outcomes?' + new URLSearchParams({mandate: mid})); } catch (e) { box.innerHTML = '<h2 style="margin-top:0">What came of it</h2><p class="err">' + esc(e.message) + '</p>'; return; }
+  const o = all[mid]; if (!o) { box.hidden = true; return; }
+  const n = (v, one, many) => `${v} ${v === 1 ? one : many}`;
+  const lines = [];
+  const d = o.decide; if (d.accepted + d.declined + d.alone) lines.push(['Decisions', [d.accepted && `${d.accepted} taken as suggested`, d.declined && `${d.declined} not needed`, d.alone && `${d.alone} taken on its own`].filter(Boolean).join(' · ')]);
+  const w = o.world; if (w.kept + w.waiting + w.not_wanted) lines.push(['Your world', [w.kept && n(w.kept, 'thing kept', 'things kept'), w.waiting && `${w.waiting} waiting for your OK`, w.not_wanted && `${w.not_wanted} not wanted`].filter(Boolean).join(' · ')]);
+  const r = o.drafts; if (r.made) lines.push(['Drafts', [n(r.made, 'draft', 'drafts'), r.copied && `${r.copied} copied`, r.into_gmail && `${r.into_gmail} into Gmail`, r.sent_as_drafted && `${r.sent_as_drafted} sent as drafted`, r.edited && `${r.edited} edited before sending`, r.rewritten && `${r.rewritten} rewritten`].filter(Boolean).join(' · ')]);
+  const m = o.matters; if (m.open + m.closed_by_mail + m.closed_by_you + m.given_up) lines.push(['Open matters', [m.open && `${m.open} open`, m.closed_by_mail && `${m.closed_by_mail} closed by a mail`, m.closed_by_you && `${m.closed_by_you} closed by you`, m.given_up && `${m.given_up} given up`, m.days_to_close != null && `${m.days_to_close.toFixed(1)} days to close on average`, m.follow_ups && n(m.follow_ups, 'follow-up', 'follow-ups')].filter(Boolean).join(' · ')]);
+  if (o.saved) lines.push(['Saved', money(Math.round(o.saved * 100))]);
+  box.innerHTML = `<h2 style="margin-top:0">What came of it</h2><p class="k" style="max-width:760px">Whether what it did worked out: from its steps, Your world, your sent mail (only how close your reply was to the draft is kept) and what you confirmed. It is what trust per kind of action will be built on.</p>
+    ${lines.length ? `<table><tbody>${lines.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('')}</tbody></table>` : '<p class="k">Nothing came of it yet: it has not done anything that could work out or not.</p>'}`;
 }
 /// How much a mandate does on its own, per kind of action (MILESTONE M2 2.1): a level each; sending,
 /// paying, signing and deleting never past "After your OK".
@@ -3755,6 +3772,8 @@ document.addEventListener('click', async e => {
 document.addEventListener('click', async e => {
   const c = e.target.closest('[data-copydraft]'); if (!c) return;
   look('draft', 'copied a reply draft', current.mandate || '', c.dataset.copydraft);
+  // What came of the draft (MILESTONE M2 2.2): used.
+  post('/api/results/' + encodeURIComponent(c.dataset.copydraft.replace(/^draft-/, '')) + '/used', {how: 'copied'}).catch(() => {});
   try { await navigator.clipboard.writeText($(c.dataset.copydraft).textContent); say('Copied. Nothing was sent.'); } catch { say('Select the text and copy it.'); }
 });
 $('tabbody').addEventListener('change', e => {

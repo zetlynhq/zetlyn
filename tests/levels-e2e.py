@@ -8,7 +8,8 @@ its folder.
 
 Checks: the levels start as the mandate behaved before (it asks, it proposes); sending, paying,
 signing and deleting cannot go past "After your OK"; "On its own" for decisions takes the step and
-says so; "On its own" for Your world takes the thing in, confirmed; "Suggest" proposes nothing."""
+says so; "On its own" for Your world takes the thing in, confirmed; "Suggest" proposes nothing; what
+came of it (M2 2.2): decisions taken as suggested or on its own, things kept or not wanted."""
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 
 from zproc import BIN, spawn, stop as stop_group
@@ -69,6 +70,15 @@ try:
     check("a draft cannot be raised into a send", call("POST", "/api/mandates/%s/levels" % mid, {"kind": "drafts", "level": 3}).get("status") == 409)
     items = run_and_wait(mid, 1)
     check("at After your OK the step asks you", items[0]["status"] == "waiting", [(i["status"], i.get("note")) for i in items])
+    # You take it as suggested: the thing is proposed; you do not want it (what came of it, M2 2.2).
+    call("POST", "/api/items/%s/answer" % items[0]["id"], {"take": True, "always": False})
+    for _ in range(40):
+        if thing("Made-up first thing"): break
+        time.sleep(0.5)
+    first = thing("Made-up first thing")
+    check("taken as suggested, the thing is proposed for your OK", first is not None and first.get("new"), first)
+    if first:
+        call("POST", "/api/world/%s/forget" % first["id"], {})
 
     # On its own: the decision is taken, the thing taken into Your world.
     call("POST", "/api/mandates/%s/levels" % mid, {"kind": "decide", "level": 4})
@@ -87,6 +97,9 @@ try:
     call("POST", "/api/mandates/%s/levels" % mid, {"kind": "world", "level": 1})
     call("POST", "/api/mandates/%s/flow/set" % mid, flow("Made-up third thing"))
     items = run_and_wait(mid, 3)
+    out = call("GET", "/api/outcomes?mandate=" + mid).get(mid, {})
+    check("what came of it: one decision taken as suggested, one on its own", out.get("decide", {}).get("accepted") == 1 and out["decide"]["alone"] == 1, out.get("decide"))
+    check("what came of it: one thing kept, one you did not want", out.get("world", {}).get("kept") == 1 and out["world"]["not_wanted"] == 1, out.get("world"))
     check("Suggest: nothing proposed, only said", thing("Made-up third thing") is None and items[0]["status"] == "done", [h.get("note") for h in items[0].get("history", [])])
 finally:
     stop_group(inst, 20)

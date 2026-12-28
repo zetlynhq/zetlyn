@@ -807,7 +807,16 @@ pub async fn act(z: &Zetlyn, id: &str, act: &str, body: &Value) -> Result<(), ke
     let at = now();
     match act {
         "confirm" => command(z, "thing", id, "ConfirmThing", json!({ "at": at })).await,
-        "forget" => command(z, "thing", id, "ForgetThing", json!({ "at": at })).await,
+        "forget" => {
+            // A mandate's proposal you did not want: kept as what came of it (M2 2.2), before the
+            // thing itself is erased.
+            if let Ok(w) = get(z).await {
+                if let Some(t) = w.things.get(id).filter(|t| t.new) {
+                    crate::outcomes::not_wanted(&t.from.mandate, id);
+                }
+            }
+            command(z, "thing", id, "ForgetThing", json!({ "at": at })).await
+        }
         "state" => {
             command(z, "thing", id, "SetThingState", json!({ "state": body["state"], "at": at })).await?;
             // Done by your word: you are its evidence (MILESTONE M1 1.1), unless a mail already is.

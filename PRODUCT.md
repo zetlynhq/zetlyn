@@ -580,6 +580,12 @@ After your OK · On its own · Only exceptions, for a mandate's decisions, Your 
 and sorting on their own; sending, paying, signing and deleting capped at After your OK (every send
 its own OK). Test `levels-e2e.py`.
 
+**What came of it** (2026-12-28, MILESTONE.md M2 2.2): per mandate and kind of action, whether what
+Zetlyn did worked out: decisions accepted or not, things kept or not wanted, drafts used and how close
+your sent reply was (only a score, from your sent mail read locally), matters closed by evidence or by
+you, given up, days to close, follow-ups, money saved. Derived from the record where possible; the rest
+kept as it happens (`outcomes.rs`). The base for trust per kind of action (2.3).
+
 **Sovereign inference, as an exception** (decided 2026-12-28, built after M2): private data stays on
 your computer; the only further exceptions are the phone (end to end encrypted, 0.5) and, once built,
 verified sovereign inference: a model elsewhere whose provider provably cannot see the data (hardware

@@ -26,9 +26,12 @@ BOXES = {
     "INBOX": {
         1: mail("Schuhladen Service <service@schuhladen.example>", "tester@example.com", "Ihre Rückerstattung", "s1@shop", "") .replace(b"Made up.", "Guten Tag, wir haben die Rückerstattung über 49,90 EUR für Ihre zurückgeschickten Schuhe heute veranlasst. Der Betrag ist in 2-3 Tagen auf Ihrem Konto.".encode()),
         2: mail("Anna <anna@example.org>", "tester@example.com", "Unterlagen für die Steuer", "q2@anna", "").replace(b"Made up.", "Hallo, kannst du mir bitte bis Freitag die Unterlagen für die Steuererklärung schicken? Danke, Anna".encode()),
+        5: mail("Clara <clara@example.com>", "tester@example.com", "Samstag", "q5@clara", "").replace(b"Made up.", "Hi, kommst du am Samstag zum Grillen? Sag mir bitte kurz Bescheid. Clara".encode()),
     },
     "Sent": {
         3: mail("Tester <tester@example.com>", "bernd@example.net", "Fotos", "r3@tester", "").replace(b"Made up.", "Hallo Bernd, ich schicke dir die Fotos vom Ausflug bis Sonntag. Viele Grüße".encode()),
+        # Your reply to Clara (M2 2.2): compared with Zetlyn's draft for her mail.
+        6: mail("Tester <tester@example.com>", "clara@example.com", "Re: Samstag", "r6@tester", "In-Reply-To: <q5@clara>\r\nReferences: <q5@clara>\r\n").replace(b"Made up.", "Hallo Clara, ja, ich komme gern am Samstag. Bis dann!".encode()),
     },
 }
 COMMANDS = []
@@ -111,11 +114,19 @@ try:
     print("model", call("POST", "/api/model/use", {"model": "builtin/qwen3-8b"}).get("ok"))
     wid = call("POST", "/api/world/add", {"kind": "waiting", "name": "Rückerstattung vom Schuhladen für die zurückgeschickten Schuhe", "area": "default"})["id"]
     call("POST", "/api/world/%s/matter" % wid, {"contact": "service@schuhladen.example"})
+    # A mandate that drafts replies, first: its drafts are compared with your sent replies (M2 2.2).
+    rid = call("POST", "/api/mandates", {"name": "Made-up replies", "kind": "ongoing", "goal": "Draft replies to my mail", "needs": [], "area": "default"})["id"]
+    call("POST", "/api/mandates/%s/flow/set" % rid, {"segments": [{"id": "mail", "input": "mail", "all_mail": True, "inbox_only": True, "weekdays_only": False, "blocks": [{"id": "w", "type": "model_write", "settings": {"write": "reply"}}]}]})
+    call("POST", "/api/mandates/%s/run" % rid, {})
+    for _ in range(120):
+        its = call("GET", "/api/mandates/%s/items" % rid)
+        if isinstance(its, list) and len(its) >= 3 and all(i["status"] not in ("running", "waiting", "new") for i in its): break
+        time.sleep(3)
     oid = call("POST", "/api/mandates", {"name": "Open matters", "kind": "ongoing", "goal": "x", "needs": ["mail"], "template": "open", "area": "default"}).get("id")
     call("POST", "/api/mandates/%s/run" % oid, {})
     for _ in range(120):
         its = call("GET", "/api/mandates/%s/items" % oid)
-        if its and all(i["status"] not in ("running", "waiting", "new") for i in its) and len(its) >= 3: break
+        if its and all(i["status"] not in ("running", "waiting", "new") for i in its) and len(its) >= 5: break
         time.sleep(3)
     things = call("GET", "/api/world")["things"]
     by = lambda f: next((t for t in things if f(t)), {})
@@ -129,6 +140,8 @@ try:
     check("a promise in your sent mail becomes a promise to its recipient, with its date", bernd.get("state") == "open" and bernd.get("due"), bernd)
     check("the names in the mail's language", "Unterlagen" in anna.get("name", "") and "Fotos" in bernd.get("name", ""), (anna.get("name"), bernd.get("name")))
     check("your mail to one person closes nothing you owe another", not anna.get("evidence"), anna.get("evidence"))
+    drafted = call("GET", "/api/outcomes?mandate=" + rid).get(rid, {}).get("drafts", {})
+    check("your sent reply to Clara is compared with the draft for her mail (only the score kept)", drafted.get("made", 0) >= 1 and drafted.get("sent_as_drafted", 0) + drafted.get("edited", 0) + drafted.get("rewritten", 0) == 1, drafted)
     check("nothing twice: no new matter repeating the refund", len([t for t in things if "Rückerstattung" in t["name"]]) == 1, [t["name"] for t in things])
 finally:
     stop_group(inst, 20)

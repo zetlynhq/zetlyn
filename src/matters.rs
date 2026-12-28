@@ -277,6 +277,10 @@ pub async fn from_mail(z: &Zetlyn, model: Option<&str>, data: &Value, text: &str
         None => None,
     };
     let (own_id, answers) = raw.as_deref().map(mail_ids).unwrap_or_default();
+    // Your sent reply compared with Zetlyn's draft for the mail it answers (M2 2.2).
+    if sent {
+        crate::outcomes::reply_sent(z, &answers, text).await;
+    }
     // Who the mail is with: its sender, or for sent mail its recipients. A mail closes only a
     // matter with the same party (whatever the model says), so your mail to Bernd never closes
     // what you owe Anna (seen 2026-12-28).

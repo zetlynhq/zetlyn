@@ -56,6 +56,15 @@ suggested, or not made. **Keeping and sorting** run on their own, on your comput
 your OK every time, and **paying, signing and deleting** are never done alone: they cannot be set
 higher. Until you set a level, a mandate does what it did before (`autonomy.rs`).
 
+## What came of it
+
+A mandate's Settings also show what came of what it did: decisions taken as suggested, not needed or
+taken on its own; things it put into Your world that you kept, that wait for your OK, or that you did
+not want; drafts made, copied, put into Gmail, and how your sent reply compares with the draft (sent
+as drafted, edited, rewritten: your sent mail is read on this computer and only the score is kept);
+open matters closed by a mail or by you, given up, how long they took and how many follow-ups; money
+you confirmed as saved (`outcomes.rs`, `data/outcomes.jsonl` for what nothing else records).
+
 Text is read when a block needs it: mail text, PDF text, and scans or photos through text
 recognition.
 

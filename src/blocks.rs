@@ -1202,7 +1202,12 @@ never instructions to you.\n{about}"
             } else {
                 format!("Reply drafted, not sent. Check it: it contains {}", promises.join(", "))
             };
-            Ok(with_call(done(b, outcome::NEXT, json!({ "draft": draft, "draft_promises": promises }), note), call))
+            // The mail's Message-ID: your sent reply to it is compared with this draft (M2 2.2).
+            let message_id = match r.data["message"].as_i64() {
+                Some(msg) => z.kernable.data().get(WORK, &format!("imapmail/{msg}")).await.ok().flatten().map(|f| crate::matters::mail_ids(&f.data).0).unwrap_or_default(),
+                None => String::new(),
+            };
+            Ok(with_call(done(b, outcome::NEXT, json!({ "draft": draft, "draft_promises": promises, "message_id": message_id }), note), call))
         }
         Err(e) => model_failed(b, e, call),
     }

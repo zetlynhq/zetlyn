@@ -139,6 +139,8 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/items/{id}/answer", post(answer))
         .route("/api/mandates/{id}/flow/set", post(flow_set))
         .route("/api/mandates/{id}/levels", get(levels_get).post(levels_set))
+        .route("/api/outcomes", get(outcomes_get))
+        .route("/api/results/{id}/used", post(result_used))
         .route("/api/mandates/{id}/description", get(mandate_description))
         .route("/api/mandates/{id}/instructions", post(step_instructions))
         .route("/api/mandates/{id}/run", post(mandate_run))
@@ -1459,6 +1461,7 @@ async fn google_draft(State(z): State<Zetlyn>, Json(a): Json<DraftAsk>) -> ApiRe
     let m = crate::gmail::reply_message(&to, subject, in_reply_to.as_deref(), &text);
     let id = crate::gmail::create_draft(&c.id, &m, &thread).await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
     crate::access::record_for(&z, crate::access::MAIL, &c.id, "put a reply draft into your Gmail drafts (not sent)", None, vec![format!("to {to} · Re: {subject}")], "you").await;
+    crate::outcomes::draft_used(&r.kept.mandate, &r.id, "into gmail");
     Ok(Json(json!({ "ok": true, "draft": id, "account": crate::oauth::account(&c.id) })))
 }
 
@@ -2279,6 +2282,31 @@ async fn step_instructions(State(z): State<Zetlyn>, Path(id): Path<String>, Json
     }
     b.settings["instructions"] = json!(text);
     domain::set_flow(&z, &id, f).await.map_err(fail)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct OutcomesQuery {
+    mandate: Option<String>,
+}
+
+/// What came of each mandate's actions (MILESTONE M2 2.2).
+async fn outcomes_get(State(z): State<Zetlyn>, Query(q): Query<OutcomesQuery>) -> ApiResult {
+    Ok(Json(crate::outcomes::summary(&z, q.mandate.as_deref()).await.map_err(fail)?))
+}
+
+#[derive(Deserialize)]
+struct Used {
+    how: String,
+}
+
+/// A draft you used: copied (M2 2.2).
+async fn result_used(State(z): State<Zetlyn>, Path(id): Path<String>, Json(u): Json<Used>) -> ApiResult {
+    if u.how != "copied" {
+        return Err((StatusCode::BAD_REQUEST, "copied".into()));
+    }
+    let r = crate::results::list(&z, None, None).await.map_err(fail)?.into_iter().find(|r| r.id == id).ok_or((StatusCode::NOT_FOUND, "no such result".to_string()))?;
+    crate::outcomes::draft_used(&r.kept.mandate, &id, "copied");
     Ok(Json(json!({ "ok": true })))
 }
 

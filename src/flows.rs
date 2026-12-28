@@ -1657,6 +1657,9 @@ pub struct Line {
     pub instructions: Option<String>,
     /// Whether the step takes instructions (a model step).
     pub guided: bool,
+    /// A model step you marked: it may go to the verified outside model first (sovereign inference).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outside: bool,
 }
 
 /// The model steps that take instructions.
@@ -1687,7 +1690,7 @@ pub fn description(f: &Flow, titles: &std::collections::HashMap<String, (String,
             _ if i > 0 => "Then for each thing it found:".to_string(),
             other => format!("For each {other}:"),
         };
-        out.push(Line { id: format!("when:{}", seg.id), text: when, instructions: None, guided: false });
+        out.push(Line { id: format!("when:{}", seg.id), text: when, instructions: None, guided: false, outside: false });
         for b in &seg.blocks {
             let v = &b.settings;
             let only = s(v, "only_labels").map(|l| format!(" (only for: {l})")).unwrap_or_default();
@@ -1764,7 +1767,7 @@ pub fn description(f: &Flow, titles: &std::collections::HashMap<String, (String,
             };
             let guided = GUIDED.contains(&b.kind.as_str());
             let instructions = if guided { s(v, "instructions") } else { None };
-            out.push(Line { id: format!("step:{}", b.id), text, instructions, guided });
+            out.push(Line { id: format!("step:{}", b.id), text, instructions, guided, outside: guided && v["outside"].as_bool() == Some(true) });
         }
     }
     out

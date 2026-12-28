@@ -39,6 +39,10 @@ curve25519-dalek = "5"
 # The relay and what Zetlyn shares with it (profile form, signatures, sealing): its own repository.
 zetlyn-relay = { git = "https://github.com/zetlynhq/zetlyn-relay", rev = "c1195ddcf71388763938b16c782f2a59d127bf91" }
 rustls-platform-verifier = "0.7"
+# Sovereign inference (MILESTONE, decided 2026-12-28): Tinfoil's attested client; it checks the
+# enclave's hardware report and code before anything is sent, and pins every connection to the
+# attested key. Pinned to the commit of tag v0.3.1; without its OpenAI layer.
+tinfoil = { git = "https://github.com/tinfoilsh/tinfoil-rs", rev = "f700e45458f6927f02213d3234fae16ec16588c6", default-features = false, features = ["serde"] }
 rten = "0.24"
 rten-tensor = "0.24"
 lopdf = "0.42"

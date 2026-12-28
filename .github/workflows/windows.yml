@@ -54,7 +54,7 @@ jobs:
           PYTHONUTF8: "1"
         run: |
           $failed = @()
-          foreach ($t in 'connections', 'oauth', 'relay', 'today', 'backup', 'relief', 'alwayson', 'phone', 'matters', 'matters-mail', 'levels', 'history', 'outlook', 'contracts', 'starts', 'bank') {
+          foreach ($t in 'connections', 'oauth', 'relay', 'today', 'backup', 'relief', 'alwayson', 'phone', 'matters', 'matters-mail', 'levels', 'history', 'outlook', 'contracts', 'starts', 'bank', 'sovereign') {
             Write-Host "== tests/$t-e2e.py"
             python "tests/$t-e2e.py"
             if ($LASTEXITCODE -ne 0) { $failed += $t }

@@ -238,6 +238,12 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/mandates/{id}/delete", post(mandate_delete))
         .route("/api/mandates/{id}/save-start", post(start_save))
         .route("/api/starts", get(starts_list))
+        .route("/api/sovereign", get(sovereign_get))
+        .route("/api/sovereign/check", post(sovereign_check))
+        .route("/api/sovereign/key", post(sovereign_key))
+        .route("/api/sovereign/forget", post(sovereign_forget))
+        .route("/api/sovereign/settings", post(sovereign_settings))
+        .route("/api/mandates/{id}/steps/{block}/outside", post(step_outside))
         .route("/api/bank", get(bank_get))
         .route("/api/bank/try", post(bank_try).layer(DefaultBodyLimit::max(BANK_MAX)))
         .route("/api/bank/drop", post(bank_drop).layer(DefaultBodyLimit::max(BANK_MAX)))
@@ -2586,6 +2592,79 @@ async fn mandate_pause(State(z): State<Zetlyn>, Path(id): Path<String>, Json(p):
 struct Delete {
     /// The mandate's name, typed again.
     confirm: String,
+}
+
+/// The verified outside model (sovereign inference, decided 2026-12-28): what is set up, the last
+/// check, today's uses and the latest ones (never their content).
+async fn sovereign_get() -> ApiResult {
+    let s = crate::sovereign::settings();
+    let uses: Vec<crate::sovereign::Use> = crate::sovereign::uses().into_iter().rev().take(30).collect();
+    Ok(Json(json!({ "provider": "Tinfoil", "models": crate::sovereign::MODELS, "model": crate::sovereign::model(&s), "areas": s.areas, "has_key": crate::sovereign::has_key(),
+        "check": crate::sovereign::last_check(), "today": crate::sovereign::today(), "test": crate::sovereign::is_test(), "uses": uses })))
+}
+
+/// Checks the provider's enclave now: its hardware report, its code, its key. Sends nothing of yours.
+async fn sovereign_check() -> ApiResult {
+    Ok(Json(serde_json::to_value(crate::sovereign::check().await).map_err(fail)?))
+}
+
+#[derive(Deserialize)]
+struct SovereignKey {
+    key: String,
+}
+
+async fn sovereign_key(Json(k): Json<SovereignKey>) -> ApiResult {
+    let c = crate::sovereign::save_key(&k.key).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true, "check": c })))
+}
+
+/// Forgets the key and switches it off everywhere.
+async fn sovereign_forget() -> ApiResult {
+    crate::sovereign::forget_key().map_err(fail)?;
+    crate::sovereign::save(&crate::sovereign::Settings { model: crate::sovereign::settings().model, ..Default::default() }).map_err(fail)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct SovereignSettings {
+    #[serde(default)]
+    areas: Vec<String>,
+    #[serde(default)]
+    model: String,
+}
+
+/// Per area of life, on or off; which of the provider's models.
+async fn sovereign_settings(State(z): State<Zetlyn>, Json(b): Json<SovereignSettings>) -> ApiResult {
+    let o = domain::overview(&z).await.map_err(fail)?;
+    if let Some(a) = b.areas.iter().find(|a| o["spaces"][a.as_str()].is_null()) {
+        return Err((StatusCode::BAD_REQUEST, format!("no such area: {a}")));
+    }
+    if !b.areas.is_empty() && !crate::sovereign::has_key() {
+        return Err((StatusCode::BAD_REQUEST, "enter your API key first".into()));
+    }
+    if !b.model.is_empty() && !crate::sovereign::MODELS.contains(&b.model.as_str()) {
+        return Err((StatusCode::BAD_REQUEST, "not one of the models offered".into()));
+    }
+    let s = crate::sovereign::Settings { areas: b.areas.into_iter().collect(), model: if b.model.is_empty() { crate::sovereign::settings().model } else { b.model } };
+    crate::sovereign::save(&s).map_err(fail)?;
+    sovereign_get().await
+}
+
+#[derive(Deserialize)]
+struct StepOutside {
+    on: bool,
+}
+
+/// Marks a model step: it may go to the verified outside model first, where its area allows it.
+async fn step_outside(State(z): State<Zetlyn>, Path((id, block)): Path<(String, String)>, Json(o): Json<StepOutside>) -> ApiResult {
+    let mut f = domain::flow(&z, &id).await.map_err(fail)?.ok_or((StatusCode::NOT_FOUND, "this task has no flow".into()))?;
+    let b = f.segments.iter_mut().flat_map(|s| s.blocks.iter_mut()).find(|b| b.id == block).ok_or((StatusCode::NOT_FOUND, "no such step".into()))?;
+    if !flows::GUIDED.contains(&b.kind.as_str()) {
+        return Err((StatusCode::BAD_REQUEST, "only model steps can be marked".into()));
+    }
+    if o.on { b.settings["outside"] = json!(true); } else if let Some(m) = b.settings.as_object_mut() { m.remove("outside"); }
+    domain::set_flow(&z, &id, f).await.map_err(fail)?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// The largest bank statement taken (a year of PDF pages, or a long CSV export).

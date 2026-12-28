@@ -1831,6 +1831,8 @@ async function modelSettings() {
   b.innerHTML = `<div class="fr-mcard" id="frmcard" style="margin:0"></div>
     <p class="acts" style="margin-top:18px">${inUse ? `<span class="k">${esc(m.name)} is the model in use.</span>` : `<button type="button" id="frmuse" ${m.ready ? '' : 'disabled'}>Test it and use it</button><span class="k" id="frmusemsg"></span>`}<button class="quiet" type="button" data-go="/settings/models">Back</button></p>`;
   frModelPanel($('frmcard'), d, m, () => modelSettings());
+  b.insertAdjacentHTML('beforeend', '<div class="box" id="sovbox" style="max-width:none;margin-top:28px"></div>');
+  sovereignBox();
   if ($('frmuse')) $('frmuse').onclick = async () => {
     $('frmuse').disabled = true; $('frmusemsg').textContent = 'Reading the sample bill…';
     let t;
@@ -1840,6 +1842,49 @@ async function modelSettings() {
   };
 }
 
+document.addEventListener('click', async e => {
+  const o = e.target.closest('[data-doutside]'); if (!o) return;
+  e.preventDefault();
+  try { await post('/api/mandates/' + encodeURIComponent(current.mandate) + '/steps/' + encodeURIComponent(o.dataset.doutside) + '/outside', {on: o.dataset.on === '1'}); say(o.dataset.on === '1' ? 'Marked: where its area allows it, this step goes to the verified outside model first.' : 'This step stays on this computer.'); }
+  catch (err) { say(err.message); }
+  openMandate(current.mandate, 'description');
+});
+/// The verified outside model (sovereign inference, decided 2026-12-28): Tinfoil, checked by Zetlyn
+/// on this computer before anything is sent; off unless switched on per area of life.
+async function sovereignBox() {
+  const box = $('sovbox'); if (!box) return;
+  let d;
+  try { d = await get('/api/sovereign'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  const c = d.check;
+  const layer = {envelope: 'The report’s form', provenance: 'The published, signed code', quote: 'The hardware report (AMD or Intel, NVIDIA GPUs)', policy: 'Zetlyn’s rules for it'};
+  const checkHtml = c ? (c.ok ? `<div class="gd-read"><p class="overline" style="color:var(--good)">Checked ${esc(at(c.at))}</p>
+      <table class="gd-tab"><tbody>${c.steps.map(x => `<tr><td>${esc(layer[x.layer] || x.layer)}</td><td>${x.status === 'passed' ? '<span style="color:var(--good)">✓ passed</span>' : esc(x.status)}${x.message ? ` <span class="k">${esc(x.message)}</span>` : ''}</td></tr>`).join('')}</tbody></table>
+      <p class="k" style="margin:8px 0 0">It runs <b>${esc(c.code_repo)}${c.code_tag ? ' ' + esc(c.code_tag) : ''}</b>, code ${esc((c.code_digest || '').slice(0, 16))}…, at ${esc(c.enclave)}; every connection is pinned to its key ${esc((c.tls_key || '').slice(0, 16))}….</p></div>`
+      : `<p class="gd-doubt"><b>The check failed: nothing would be sent.</b> ${esc(c.error)}</p>`) : '';
+  const areas = Object.entries(AREAS).map(([id, a]) => `<label class="opt" style="margin:0 14px 6px 0;display:inline-flex"><input type="checkbox" data-sovarea="${esc(id)}" ${d.areas.includes(id) ? 'checked' : ''} ${d.has_key ? '' : 'disabled'}><span>${esc(a.name)}</span></label>`).join('');
+  const uses = d.uses.length ? `<table class="gd-tab" style="margin-top:6px"><tbody>${d.uses.slice(0, 10).map(u => `<tr><td class="k" style="white-space:nowrap">${esc(at(u.at))}</td><td>${esc(((AREAS[u.area] || {}).name) || u.area)} · step ${esc(u.step)}</td><td class="k">${u.why === 'marked' ? 'you marked it' : 'the model here failed'}</td><td>${u.ok ? 'sent' : `<span class="you">not sent</span> <span class="k">${esc(u.error)}</span>`}</td></tr>`).join('')}</tbody></table>` : '<p class="k">Nothing sent yet.</p>';
+  box.innerHTML = `<h2 style="margin-top:0">Verified outside model <span class="k" style="font-weight:400">· optional, off unless you switch it on</span></h2>
+    ${d.test ? '<p class="gd-doubt"><b>A test provider on this computer, not verified.</b> Only for Zetlyn’s own tests.</p>' : ''}
+    <p class="k" style="max-width:760px">For what the model on this computer cannot do well enough. Before anything is sent, Zetlyn checks here, itself: the provider’s hardware report, that it runs exactly its published and signed code, and it pins the connection to that code’s key. A failed check sends nothing. Only in the areas you switch on, only for steps you mark or that the model here failed; health and feelings never leave. Each step sent is listed below and in Tools, never its content.</p>
+    <p style="margin:12px 0 4px"><b>${esc(d.provider)}</b> <span class="k">· confidential computing; keeps no prompts or answers and trains on none</span></p>
+    <p class="acts" style="margin:6px 0"><button class="small quiet" id="sovcheck">Check now</button><span class="k" id="sovmsg">Sends nothing of yours: it only reads the provider’s report.</span></p>${checkHtml}
+    <h3 style="margin:18px 0 6px">Your API key</h3>
+    ${d.has_key ? `<p class="acts" style="margin:0"><span class="k">Saved, sealed on this computer.</span><button class="small quiet" id="sovforget">Forget the key</button></p>`
+      : `<p class="k" style="margin:0 0 6px">Create an account at tinfoil.sh and an API key there; you pay the provider for what you use.</p><p class="acts" style="margin:0"><input class="field" id="sovkey" type="password" autocomplete="off" placeholder="API key" style="max-width:360px"><button class="small" id="sovsave">Check and save</button></p>`}
+    <h3 style="margin:18px 0 6px">Model</h3><select id="sovmodel" style="width:auto">${d.models.map(x => `<option ${x === d.model ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+    <h3 style="margin:18px 0 6px">Switched on for</h3><div>${areas}</div>${d.has_key ? '' : '<p class="k">Enter your API key first.</p>'}
+    <p class="k" style="margin:6px 0 0">Mark a step on a mandate’s Description: “may use the verified outside model”.</p>
+    <h3 style="margin:18px 0 6px">Steps sent</h3>${uses}`;
+  const save = async () => {
+    try { await post('/api/sovereign/settings', {areas: [...box.querySelectorAll('[data-sovarea]:checked')].map(x => x.dataset.sovarea), model: $('sovmodel').value}); say('Saved.'); } catch (e) { say(e.message); }
+    sovereignBox();
+  };
+  box.querySelectorAll('[data-sovarea]').forEach(x => x.onchange = save);
+  $('sovmodel').onchange = save;
+  $('sovcheck').onclick = async () => { $('sovcheck').disabled = true; $('sovmsg').textContent = 'Checking…'; try { await post('/api/sovereign/check'); } catch (e) { say(e.message); } sovereignBox(); };
+  if ($('sovsave')) $('sovsave').onclick = async () => { $('sovsave').disabled = true; $('sovmsg').textContent = 'Checking the provider, then the key…'; try { await post('/api/sovereign/key', {key: $('sovkey').value}); say('Key saved. Switch it on for an area to use it.'); } catch (e) { say(e.message); } sovereignBox(); };
+  if ($('sovforget')) $('sovforget').onclick = async () => { if (!confirm('Forget the key? The outside model is then switched off in every area.')) return; try { await post('/api/sovereign/forget'); say('Forgotten: only the model on this computer from now on.'); } catch (e) { say(e.message); } sovereignBox(); };
+}
 /* ---------- dashboard ---------- */
 const EXAMPLES = [
   {job:'Brief me', name:'Morning briefing', kind:'ongoing', needs:[], template:'briefing', goal:'Every morning a short briefing: what came in, what is due, what needs me today.',
@@ -1995,6 +2040,12 @@ async function useStart(id) {
     } catch (e) { $('stmsg2').textContent = e.message; $('stgo').disabled = false; }
   };
 }
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-sovagain]'); if (!b) return;
+  b.disabled = true;
+  try { const c = await post('/api/sovereign/check'); say(c.ok ? 'Checked: the provider runs its published code again.' : 'The check failed again: still nothing is sent. ' + c.error); } catch (err) { say(err.message); }
+  renderNeeds();
+});
 /// Your word about what the bank statements say (MILESTONE M2 2.7b): it does not come back.
 document.addEventListener('click', async e => {
   const d = e.target.closest('[data-bkdecide]'), w = e.target.closest('[data-bkwatch]');
@@ -2371,7 +2422,7 @@ async function renderBriefing(refresh) {
 }
 
 /* ---------- needs you: everything that waits for you, from every mandate ---------- */
-const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', raise: 'More room?', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you', unusual: 'Worth a look', unpaid: 'Not paid yet', recurring: 'Recurring payments'};
+const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', raise: 'More room?', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you', unusual: 'Worth a look', unpaid: 'Not paid yet', recurring: 'Recurring payments', sovereign_failed: 'Check before sending failed'};
 /// Today stays calm (decided 2026-12-18): like things become one card, at most three show,
 /// the rest waits behind "Show all". Paths shrink to their last part.
 let needsAll = false;
@@ -2419,6 +2470,7 @@ async function renderNeeds() {
     if (n.kind === 'disagree') return pickButtons(r.key, r.field, r.options);
     if (n.kind === 'raise') return `<button class="small" data-raise="${esc(n.mandate)}" data-rkind="${esc(r.kind)}" data-rlevel="${r.level}">Yes, on its own</button><button class="small quiet" data-raiselater="${esc(n.mandate)}" data-rkind="${esc(r.kind)}">Not now</button><button class="small quiet" data-go="/mandates/${esc(n.mandate)}/settings">Look</button>`;
     if (n.kind === 'closed') return `${r.link ? `<a class="btn small quiet" href="${esc(r.link)}" target="_blank" rel="noopener">The mail</a>` : ''}<button class="small" data-wact="seen" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-wact="state" data-state="${esc(((STATE_MOVES[r.kind] || []).find(([st]) => !FINISHED.includes(st)) || ['open'])[0])}" data-wid="${esc(r.thing)}">Open again</button>`;
+    if (n.kind === 'sovereign_failed') return `<button class="small" data-sovagain="1">Check again</button><button class="small quiet" data-go="/settings/model">Settings</button>`;
     if (n.kind === 'unusual') return `<button class="small" data-bkdecide="${esc(r.key)}" data-what="fine">That’s right</button><button class="small quiet" data-go="/start/bank">Look</button>`;
     if (n.kind === 'unpaid') return `<button class="small" data-bkdecide="${esc(r.key)}" data-what="paid">Paid already</button><button class="small quiet" data-bkdecide="${esc(r.key)}" data-what="not_mine">Not mine</button><button class="small quiet" data-go="/start/bank">Look</button>`;
     if (n.kind === 'recurring') return `<button class="small" data-go="/start/bank">Look</button>`;
@@ -2533,7 +2585,8 @@ async function renderNeeds() {
   const sure = `<div class="needmore" id="needsure"><span class="k">${esc(also + (next ? ' ' + next : ''))}</span>${rest.length ? `<button class="small quiet" id="needsall">${needsAll ? 'Show fewer' : 'Show all'}</button>` : ''}</div>`;
   $('sit').innerHTML = sitHead(s, clusters.length);
   const anything = clusters.length || (s.close || []).length;
-  $('needs').innerHTML = anything ? `<div class="overline" style="margin-top:18px">Needs you${clusters.length && clusters.length <= 9 ? ' · ' + clusters.length : ''}</div>${clusters.length ? firstTip('needs') : ''}${shown.map(card).join('')}${close}${sure}` : s.care.mandates ? sure : '';
+  const sov = s.sovereign && s.sovereign.sent ? `<p class="k" style="margin:10px 0 0">Today ${s.sovereign.sent} step(s) went to the verified outside model, each after its check${s.sovereign.test ? ' (a test provider)' : ''}. <a href="/settings/model" data-go="/settings/model">See each</a></p>` : '';
+  $('needs').innerHTML = anything ? `<div class="overline" style="margin-top:18px">Needs you${clusters.length && clusters.length <= 9 ? ' · ' + clusters.length : ''}</div>${clusters.length ? firstTip('needs') : ''}${shown.map(card).join('')}${close}${sure}${sov}` : (s.care.mandates ? sure : '') + sov;
   // Next briefing: results and things learned, grouped the same way, behind one line.
   const brief = clusterOf(s.briefing.filter(n => inArea(n.area)));
   renderPersp(s, brief.length ? brief.map(card).join('') : '');
@@ -4322,8 +4375,9 @@ async function descriptionTab(body) {
         <p class="acts"><button class="small" data-dadd="${esc(l.id)}">Propose this step</button><button class="small quiet" data-dcancel="1">Cancel</button></p></div>`
       : editing && descEdit.what === 'how' ? `<div class="dedit"><label class="k">How this step should be done, in your words (Markdown; up to 2000 characters). Only this step's model reads it; it never lifts Zetlyn's rules.</label><textarea id="dhow" rows="5">${esc(l.instructions || '')}</textarea>
         <p class="acts"><button class="small" data-dhowsave="${esc(l.id.slice(5))}">Save</button><button class="small quiet" data-dcancel="1">Cancel</button><span class="k">Saved as it is: your own words need no translation.</span></p></div>` : '';
-    const how = l.guided && !(editing && descEdit.what === 'how') ? (l.instructions ? `<div class="dhow"><span class="k">How:</span> ${esc(l.instructions).replace(/\n/g, '<br>')}</div>` : '') : '';
-    const acts = editing || !ed ? '' : `<span class="dacts"><a href="#" data-dline="${esc(l.id)}">change</a>${l.guided ? ` · <a href="#" data-dhow="${esc(l.id)}">${l.instructions ? 'change how' : 'say how'}</a>` : ''}${when ? '' : ` · <a href="#" data-dafter="${esc(l.id)}">add a step after</a>`}</span>`;
+    const outside = l.outside ? '<div class="dhow"><span class="k">May use the verified outside model, where its area allows it (Settings → Model).</span></div>' : '';
+    const how = outside + (l.guided && !(editing && descEdit.what === 'how') ? (l.instructions ? `<div class="dhow"><span class="k">How:</span> ${esc(l.instructions).replace(/\n/g, '<br>')}</div>` : '') : '');
+    const acts = editing || !ed ? '' : `<span class="dacts"><a href="#" data-dline="${esc(l.id)}">change</a>${l.guided ? ` · <a href="#" data-dhow="${esc(l.id)}">${l.instructions ? 'change how' : 'say how'}</a> · <a href="#" data-doutside="${esc(l.id.slice(5))}" data-on="${l.outside ? '0' : '1'}" title="In an area where you switched on the verified outside model (Settings → Model), this step goes there first">${l.outside ? 'keep it on this computer' : 'may use the verified outside model'}</a>` : ''}${when ? '' : ` · <a href="#" data-dafter="${esc(l.id)}">add a step after</a>`}</span>`;
     return `<div class="dline ${when ? 'iswhen' : ''}">${head}${acts}${how}${edit}</div>`;
   }).join('');
   body.innerHTML = `<div class="acts" style="margin-top:14px;justify-content:space-between;align-items:flex-start;max-width:880px"><p class="k" style="margin:6px 0 0">${ed

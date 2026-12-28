@@ -68,10 +68,10 @@ jobs:
       - name: Python's cryptography (the phone test plays a phone's keys)
         run: python3 -m pip install --quiet --user --break-system-packages cryptography || python3 -m pip install --quiet --user cryptography
 
-      - name: e2e suites (connections, Google sign-in, relay, Today, backups, relief, always on, phone, open matters, matters from mail, levels, history, Outlook, contracts, ready starts, bank statements, A2A, narrow keys)
+      - name: e2e suites (connections, Google sign-in, relay, Today, backups, relief, always on, phone, open matters, matters from mail, levels, history, Outlook, contracts, ready starts, bank statements, verified outside model, A2A, narrow keys)
         run: |
           failed=""
-          for t in connections oauth relay today backup relief alwayson phone matters matters-mail levels history outlook contracts starts bank; do
+          for t in connections oauth relay today backup relief alwayson phone matters matters-mail levels history outlook contracts starts bank sovereign; do
             echo "== tests/$t-e2e.py"; python3 "tests/$t-e2e.py" || failed="$failed $t"
           done
           for t in a2a cards; do

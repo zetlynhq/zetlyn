@@ -37,6 +37,7 @@ fn rank(kind: &str) -> u8 {
         "closed" => 4,
         "disagree" => 2,
         "unusual" => 2,
+        "sovereign_failed" => 2,
         "unpaid" => 2,
         "recurring" => 4,
         "raise" => 5,
@@ -368,6 +369,15 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
                     mandate: mid.clone(),
                 });
             }
+        }
+    }
+    // The verified outside model could not be checked (sovereign inference): nothing was sent, the
+    // steps ran on this computer; said once, until a check passes.
+    if !crate::sovereign::settings().areas.is_empty() {
+        let t = crate::sovereign::today();
+        if let Some(f) = t["failed"].as_object() {
+            out.push(Need { area: String::new(), kind: "sovereign_failed", mandate: String::new(), mandate_name: String::new(), title: "The verified outside model could not be checked".into(),
+                detail: format!("Nothing was sent: the steps ran on this computer. {}", f.get("error").and_then(|e| e.as_str()).unwrap_or("")), at: f.get("at").and_then(|a| a.as_i64()).unwrap_or(0), refs: json!({}) });
         }
     }
     // What your bank statements say (MILESTONE M2 2.7b): unusual debits, bills still open after

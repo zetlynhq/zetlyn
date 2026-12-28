@@ -28,6 +28,8 @@ pub const MAIL: &str = "mail";
 pub const CALENDAR: &str = "calendar";
 pub const WEB: &str = "web";
 pub const FILES: &str = "files";
+/// The verified outside model (sovereign inference): each step sent, never its content.
+pub const SOVEREIGN: &str = "sovereign";
 pub const CLAUDE: &str = "claude-code";
 /// Other people's agents (A2A).
 pub const AGENTS: &str = "agents";
@@ -513,6 +515,21 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
         None,
         vec![],
     );
+    {
+        let s = crate::sovereign::settings();
+        let on = crate::sovereign::has_key() && !s.areas.is_empty();
+        push(
+            SOVEREIGN.into(),
+            "Verified outside model".into(),
+            "sends",
+            format!("Sends a model step's text to {} ({}) only after Zetlyn checked, on this computer, the hardware report and that the provider runs exactly its published code; a failed check sends nothing. Only in the areas you switched it on for, only for steps you marked or that the model on this computer failed; health and feelings never. Each step sent is listed here, never its content.", "Tinfoil", crate::sovereign::model(&s)),
+            "only for those steps; never in the background".into(),
+            on,
+            true,
+            None,
+            vec![],
+        );
+    }
     push(
         WEB.into(),
         "Web pages and feeds".into(),

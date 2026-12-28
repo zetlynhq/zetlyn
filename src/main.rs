@@ -22,6 +22,7 @@ mod corrections;
 mod contracts;
 mod starts;
 mod bank;
+mod sovereign;
 mod blockapps;
 mod blocks;
 mod briefing;
@@ -200,6 +201,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     corrections::set_dir(&ws.data_dir());
     starts::set_dir(&ws.data_dir());
     bank::set_dir(&ws.data_dir());
+    sovereign::set_dir(&ws.data_dir());
     outcomes::set_dir(&ws.data_dir());
     uptime::set_dir(&ws.data_dir());
     let started = domain::first_start(&zetlyn).await?;

@@ -61,6 +61,7 @@ pub fn route(n: &Need, loops: &HashMap<String, Loop>) -> (&'static str, String) 
         "stuck" => ("needs_you", "Two follow-ups and still nothing: only you decide what now.".into()),
         "closed" => ("needs_you", "A mail closed it; say so if it was wrong.".into()),
         "raise" => ("needs_you", "Only you give it more room.".into()),
+        "sovereign_failed" => ("needs_you", "A check before sending failed, so nothing left this computer; only you can fix the provider's settings.".into()),
         "unusual" => ("needs_you", "A debit worth a look in your bank statements; only you know whether it is right.".into()),
         "unpaid" => ("needs_you", "A bill's due date has passed and no booking pays it.".into()),
         "recurring" => ("next_briefing", "Found in your statements; nothing waits on it.".into()),
@@ -812,6 +813,7 @@ pub async fn situation(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
     let since = since_look(z).await;
     Ok(json!({
         "presence": { "mode": mode, "until": until, "away_since": away_since },
+        "sovereign": crate::sovereign::today(),
         "counts": { "interrupt": interrupt, "needs_you": needs, "next_briefing": briefing.iter().map(|r| if r.need.kind == "results" { r.need.refs["count"].as_u64().unwrap_or(1) as usize } else { 1 }).sum::<usize>(), "held_back": held, "appointments_today": today_appointments },
         "needs": shown,
         "briefing": briefing,

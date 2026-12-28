@@ -232,6 +232,26 @@ provider provably cannot see it (hardware attestation, confidential computing), 
 trains on nothing; off by default, switched on by you per area of life; local stays the default;
 Today and Activity show each use. Anything short of that stays excluded.
 
+**S1 done 2026-12-28 locally:** Tinfoil, checked by Zetlyn itself before every use (verified for
+real against Tinfoil's router enclave: report, signed code, pinned key); switched on per area, marked
+steps or local failure, health never; each use recorded without content and shown on Today, in Tools
+and in Settings; `tests/sovereign-e2e.py`, `tests/sovereign-model-e2e.py` (local model and a test
+provider on this computer). Open: Privatemode, when it can be checked by Zetlyn itself.
+
+Decided 2026-12-28 for building it (S1):
+- **Provider:** Tinfoil first: Zetlyn itself checks, on this computer and before anything is sent, the
+  hardware report (AMD SEV-SNP or Intel TDX, NVIDIA GPUs in confidential-computing mode), that the
+  code running is the one published and signed (Sigstore), and pins every connection to the attested
+  key (`tinfoil-rs`, Apache-2.0). Privatemode (Edgeless, Germany) later, once it offers a Rust SDK
+  or a headless proxy for macOS and Windows that Zetlyn can run and check itself; today its check
+  runs only in its own proxy (Docker or a desktop app that asks to trust a local certificate).
+- **When:** in an area where you switched it on, only when the local model is not enough: steps you
+  mark, or a step the local model failed. The local model stays first.
+- **When the check fails** (no valid report, other code, unreachable): nothing is sent; the step runs
+  with the local model and Today says the check failed and why.
+- **Account:** your own API key with the provider, sealed on this computer. Things about health and
+  feelings always stay with the local model, whatever the area.
+
 ## M3 · Family and friends ○
 
 Answers analysis 4.5, 10 (phase 03) and the row "coordination with people who use no Zetlyn".

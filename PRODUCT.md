@@ -1567,7 +1567,8 @@ M0 0.1): Settings → Backups writes one every day into a folder you choose, com
 (`kernable export` of the running kernel, Zetlyn's own files, a manifest), encrypted to a recovery key
 shown once (Zetlyn keeps only its public half and cannot read its backups); the newest of 7 days and
 4 weeks kept; `zetlyn restore` brings one back into an empty folder on any computer, checked before
-anything is written, also in the app into a new Zetlyn. Backup and export are one thing (founder,
-same day): every backup holds a readable copy of your world (Markdown, JSON, your documents as
-originals, no secret), opened with the recovery key and no Zetlyn (`zetlyn open`). See
+anything is written, also in the app, where a restore replaces this Zetlyn (what is newer than the
+backup is lost, wanted). The page offers three things: back up now into a folder you pick, the daily
+backup, restore; the recovery key is made the first time it is needed. Every backup also holds a
+readable copy of your world (Markdown, JSON, documents, no secret) for `zetlyn open`. See
 [docs/backups.md](docs/backups.md).

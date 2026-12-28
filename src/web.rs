@@ -90,10 +90,10 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/briefing", get(briefing_get))
         .route("/api/notifications", get(notifications_get).post(notifications_set))
         .route("/api/backup", get(backup_get))
-        .route("/api/backup/setup", post(backup_setup))
-        .route("/api/backup/folder", post(backup_folder))
+        .route("/api/backup/key", post(backup_key))
+        .route("/api/backup/daily", post(backup_daily))
+        .route("/api/pick", post(pick_path))
         .route("/api/backup/run", post(backup_run))
-        .route("/api/backup/open", post(backup_open))
         .route("/api/backup/restore", post(backup_restore))
         .route("/api/calendars", get(calendars_get))
         .route("/api/areas", post(area_create))
@@ -527,40 +527,40 @@ async fn briefing_get(State(z): State<Zetlyn>, axum::extract::Query(q): axum::ex
     Ok(Json(v))
 }
 
-/// Settings → Notifications: a notification when something cannot wait (the briefing's own
-/// notification is a setting of the briefing mandate).
-/// Backups (MILESTONE M0 0.1): where they go, how the last went, which there are.
+/// Backups (MILESTONE M0 0.1): the recovery key's mark, the daily backup, how the last went.
 async fn backup_get() -> ApiResult {
     Ok(Json(crate::backup::status()))
 }
 
-/// Sets backups up into a folder with a new recovery key: the answer holds the key, once; Zetlyn
+/// The recovery key, made when first needed (or anew: `renew`): the answer holds it, once; Zetlyn
 /// keeps only its public half.
-async fn backup_setup(Json(b): Json<Value>) -> ApiResult {
-    let folder = b["folder"].as_str().unwrap_or("");
-    let (key, s) = crate::backup::set_up(folder).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    Ok(Json(json!({ "ok": true, "recovery_key": key, "fingerprint": s.fingerprint })))
+async fn backup_key(Json(b): Json<Value>) -> ApiResult {
+    let (key, mark) = crate::backup::new_recovery_key(b["renew"].as_bool() == Some(true)).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true, "recovery_key": key, "fingerprint": mark })))
 }
 
-async fn backup_folder(Json(b): Json<Value>) -> ApiResult {
-    crate::backup::set_folder(b["folder"].as_str().unwrap_or("")).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+/// The daily backup into a folder (`folder`), or off (`off: true`).
+async fn backup_daily(Json(b): Json<Value>) -> ApiResult {
+    let folder = if b["off"].as_bool() == Some(true) { None } else { Some(b["folder"].as_str().unwrap_or("")) };
+    crate::backup::set_daily(folder).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     Ok(Json(json!({ "ok": true })))
 }
 
-/// Opens a backup's readable copy into a folder (new or empty), with its recovery key.
-async fn backup_open(Json(b): Json<Value>) -> ApiResult {
-    let key = crate::backup::parse_key(b["key"].as_str().unwrap_or("")).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    let (file, folder) = (b["file"].as_str().unwrap_or("").trim().to_string(), b["folder"].as_str().unwrap_or("").trim().to_string());
-    if !std::path::Path::new(&folder).is_absolute() {
-        return Err((StatusCode::BAD_REQUEST, "the folder needs its whole path".into()));
-    }
-    let n = tokio::task::spawn_blocking(move || crate::backup::open(std::path::Path::new(&file), &key, std::path::Path::new(&folder))).await.map_err(fail)?.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    Ok(Json(json!({ "ok": true, "files": n })))
+/// The system's own picker for a folder or a file (`kind`), so no path needs typing; only ever
+/// opened when you press "Choose…". The path chosen, or none if you cancelled.
+async fn pick_path(Json(b): Json<Value>) -> ApiResult {
+    let folder = b["kind"].as_str() != Some("file");
+    let path = tokio::task::spawn_blocking(move || crate::install::pick(folder)).await.map_err(fail)?.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
+    Ok(Json(json!({ "ok": true, "path": path })))
 }
 
-/// Restores a backup into this Zetlyn while it holds nothing yet; it takes effect as Zetlyn starts again.
-async fn backup_restore(State(z): State<Zetlyn>, Json(b): Json<Value>) -> ApiResult {
-    let restarts = crate::backup::restore_in_app(&z, b["file"].as_str().unwrap_or(""), b["key"].as_str().unwrap_or("")).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+/// Replaces this Zetlyn by a backup; it takes effect as Zetlyn starts again.
+async fn backup_restore(Json(b): Json<Value>) -> ApiResult {
+    // Replacing this Zetlyn is said out loud on the page first: without that yes, nothing happens.
+    if b["replace"].as_bool() != Some(true) {
+        return Err((StatusCode::BAD_REQUEST, "a restore replaces this Zetlyn: confirm that first".into()));
+    }
+    let restarts = crate::backup::restore_in_app(b["file"].as_str().unwrap_or(""), b["key"].as_str().unwrap_or("")).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     Ok(Json(json!({ "ok": true, "restarts": restarts })))
 }
 
@@ -570,8 +570,8 @@ async fn backup_run(State(z): State<Zetlyn>, body: axum::body::Bytes) -> ApiResu
     // body is optional ("Back up now" sends none).
     let b: Value = serde_json::from_slice(&body).unwrap_or_default();
     let to = b["folder"].as_str().map(str::trim).filter(|f| !f.is_empty()).map(String::from);
-    if crate::backup::settings().is_none() {
-        return Err((StatusCode::BAD_REQUEST, "backups are not set up yet".into()));
+    if !crate::backup::settings().is_some_and(|s| !s.recipient.is_empty()) {
+        return Err((StatusCode::BAD_REQUEST, "a backup needs your recovery key first".into()));
     }
     if crate::backup::running() {
         return Err((StatusCode::CONFLICT, "a backup is being made already".into()));
@@ -587,6 +587,8 @@ async fn backup_run(State(z): State<Zetlyn>, body: axum::body::Bytes) -> ApiResu
     Ok(Json(json!({ "ok": true, "started": true })))
 }
 
+/// Settings → Notifications: a notification when something cannot wait (the briefing's own
+/// notification is a setting of the briefing mandate).
 async fn notifications_get(State(z): State<Zetlyn>) -> ApiResult {
     let o = domain::overview(&z).await.map_err(fail)?;
     Ok(Json(json!({ "urgent": crate::briefing::urgent_notify(&o), "briefing_time": crate::briefing::mandate_time(&o) })))

@@ -1029,7 +1029,7 @@ header{transition:opacity .5s}
 <div class="k" id="modelssub">All run on this computer; nothing you hand over leaves it.</div>
 <div id="modelspage"></div></div>
 <div data-sec="backups"><h2>Backups</h2>
-<div class="k">Every day, a complete copy of Zetlyn into a folder you choose, encrypted to a recovery key only you keep. Each one restores Zetlyn completely and holds your world as readable files.</div>
+<div class="k">Everything Zetlyn keeps, in one file encrypted to your recovery key: restored, Zetlyn is exactly as it was.</div>
 <div id="backupcard"></div></div>
 <div data-sec="notifications"><h2>Notifications</h2>
 <div class="k">When Zetlyn may tell you something on this computer, outside Zetlyn.</div>
@@ -2552,28 +2552,31 @@ function untilText(a) {
 /* ---------- the demo: dinner with three friends, agent to agent ---------- */
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pause = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
-/// Restore Zetlyn from a backup (founder, 2026-12-28: backup and export are one thing, complete both
-/// ways): into this Zetlyn while it holds nothing yet, as it starts again; reachable before a model.
+/// Restore Zetlyn from a backup (founder, 2026-12-28): this Zetlyn is replaced by it, as it starts
+/// again; what is newer than the backup is lost, which is wanted. Reachable before a model.
 async function restorePage() {
   show('calm');
   crumbs([{label: 'Restore from a backup', go: ''}], 'a new mandate');
   const box = $('calmbody');
   box.innerHTML = `<div class="overline">Your backup</div><h1 style="margin:4px 0 8px">Restore Zetlyn from a backup</h1>
-    <p class="lead" style="margin-top:0;max-width:760px">Everything comes back as it was: what Zetlyn knows, mandates and their results, documents, connections with their passwords. Only into a new Zetlyn that holds nothing yet; what this one holds is kept aside, not deleted.</p>
-    <div class="setrow line" style="max-width:820px"><div style="flex:1"><b>The backup file</b><div class="k">Its whole path, like /Volumes/Backup/Zetlyn/zetlyn-backup-2026-12-28-102707.zbk</div><p class="acts" style="margin-top:8px"><input id="rsfile" class="mini" style="flex:1;min-width:300px"></p>
-      <b style="display:block;margin-top:12px">Your recovery key</b><div class="k">The one Zetlyn showed you when you set up backups. Case, spaces and dashes do not matter.</div><p class="acts" style="margin-top:8px"><input id="rskey" class="mini" style="flex:1;min-width:300px" autocomplete="off"></p>
-      <p class="acts" style="margin-top:12px"><button class="small" type="button" id="rsgo">Restore</button><button class="small quiet" type="button" data-go="/">Not now</button></p><div class="k" id="rsmsg" style="margin-top:8px"></div></div></div>`;
+    <p class="lead" style="margin-top:0;max-width:760px">This Zetlyn is replaced by the backup: everything is exactly as it was when the backup was made. What is newer than the backup is lost.</p>
+    <div class="setrow line" style="max-width:820px"><div style="flex:1"><b>The backup file</b><p class="acts" style="margin-top:8px"><input id="rsfile" class="mini" style="flex:1;min-width:300px" placeholder="/Volumes/Backup/Zetlyn/zetlyn-backup-….zbk"><button class="small quiet" type="button" id="rspick">Choose…</button></p>
+      <b style="display:block;margin-top:12px">Your recovery key</b><div class="k">The one Zetlyn showed you once. Case, spaces and dashes do not matter.</div><p class="acts" style="margin-top:8px"><input id="rskey" class="mini" style="flex:1;min-width:300px" autocomplete="off"></p>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="rsok"><span>Yes, replace this Zetlyn. What is newer than the backup is lost.</span></label>
+      <p class="acts" style="margin-top:12px"><button class="small" type="button" id="rsgo" disabled>Restore</button><button class="small quiet" type="button" data-go="/settings/backups">Not now</button></p><div class="k" id="rsmsg" style="margin-top:8px"></div></div></div>`;
+  $('rspick').onclick = async () => { try { const r = await post('/api/pick', {kind: 'file'}); if (r.path) $('rsfile').value = r.path; } catch (e) { say(e.message); } };
+  $('rsok').onchange = () => { $('rsgo').disabled = !$('rsok').checked; };
   $('rsgo').onclick = async () => {
     $('rsgo').disabled = true; $('rsmsg').textContent = 'Reading and checking the backup…';
     try {
-      const r = await post('/api/backup/restore', {file: $('rsfile').value, key: $('rskey').value});
+      const r = await post('/api/backup/restore', {file: $('rsfile').value, key: $('rskey').value, replace: true});
       $('rskey').value = '';
-      if (!r.restarts) { $('rsmsg').textContent = 'Checked. Zetlyn has stopped: start it again in this folder, and it starts with your backup.'; return; }
-      $('rsmsg').textContent = 'Checked. Zetlyn starts again with your backup…';
+      if (!r.restarts) { $('rsmsg').textContent = 'Checked. Zetlyn has stopped: start it again in this folder, and it starts as the backup.'; return; }
+      $('rsmsg').textContent = 'Checked. Zetlyn starts again as the backup…';
       await new Promise(res => setTimeout(res, 4000));
       for (let i = 0; i < 90; i++) { try { await get('/api/overview'); location.href = '/'; return; } catch { await new Promise(res => setTimeout(res, 2000)); } }
       $('rsmsg').textContent = 'Zetlyn has not come back yet: open it again.';
-    } catch (e) { $('rsmsg').textContent = e.message; $('rsgo').disabled = false; }
+    } catch (e) { $('rsmsg').textContent = e.message; $('rsgo').disabled = !$('rsok').checked; }
   };
 }
 async function demoPage() {
@@ -4390,57 +4393,64 @@ async function settings(sec) {
   if (sec === 'notifications') return notifCard();
   if (sec === 'backups') return backupCard();
 }
-/// Settings → Backups (MILESTONE M0 0.1, 2026-12-28): a folder, a recovery key shown once, every
-/// day a backup, "Back up now", the backups there are, and how to restore one.
-let BK_KEY = '', BK_MARK = '';
+/// Settings → Backups (MILESTONE M0 0.1; founder, 2026-12-28: three things, nothing else): back up
+/// now into a folder you pick; a daily backup into a folder; restore from a file, which replaces this
+/// Zetlyn. The recovery key is made the first time it is needed and shown once.
+let BK_KEY = '', BK_MARK = '', BK_THEN = null;
 async function backupCard() {
   const box = $('backupcard');
   let b;
   try { b = await get('/api/backup'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const when = t => { const d = new Date(t * 1000); return (new Date().toDateString() === d.toDateString() ? 'today' : d.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'})) + ', ' + d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); };
   const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round((n || 0) / 1e6)) + ' MB';
-  // The recovery key, right after setting up: shown this once.
+  // The recovery key, the moment it is made: shown this once, then on to what you were doing.
   if (BK_KEY) {
     box.innerHTML = `<div class="setrow line" style="border:2px solid var(--signal);padding:16px"><div style="flex:1"><b>Your recovery key</b>
-      <p style="font:600 18px var(--mono);letter-spacing:.04em;margin:10px 0;word-break:break-all" id="bkkey">${esc(BK_KEY)}</p>
-      <div class="k">Its mark, to label it: ${esc(BK_MARK)}. Write it down or put it in your password manager now. Zetlyn shows it only this once and keeps only its public half: without this key no backup can be read, by anyone, Zetlyn included. With it, any computer can restore your backups.</div>
-      <p class="acts" style="margin-top:10px"><button class="small" type="button" id="bkcopy">Copy</button><button class="small" type="button" id="bkstored">I have stored it</button></p></div></div>`;
+      <p style="font:600 18px var(--mono);letter-spacing:.04em;margin:10px 0;word-break:break-all">${esc(BK_KEY)}</p>
+      <div class="k">Its mark, to label it: ${esc(BK_MARK)}. Every backup is encrypted to this key: without it no backup can be read or restored, by anyone, Zetlyn included. Write it down or put it in your password manager now; Zetlyn shows it only this once.</div>
+      <p class="acts" style="margin-top:10px"><button class="small quiet" type="button" id="bkcopy">Copy</button><button class="small" type="button" id="bkstored">I have stored it, go on</button></p></div></div>`;
     $('bkcopy').onclick = () => navigator.clipboard?.writeText(BK_KEY).then(() => say('Copied. Paste it into your password manager.'));
-    $('bkstored').onclick = () => { BK_KEY = ''; backupCard(); };
+    $('bkstored').onclick = async () => { BK_KEY = ''; const then = BK_THEN; BK_THEN = null; if (then) await then(); backupCard(); };
     return;
   }
-  const folderForm = (label, id) => `<p class="acts" style="margin-top:8px"><input id="bkfolder" class="mini" style="flex:1;min-width:280px" placeholder="/Volumes/Backup/Zetlyn" value="${esc(b.folder || '')}"><button class="small" type="button" id="${id}">${label}</button></p>`;
-  // Backup and export are one thing (founder, 2026-12-28): complete both ways. A backup into
-  // another folder, its readable copy opened, or Zetlyn restored from one.
-  const otherRow = b.set_up ? `<div class="setrow line"><div style="flex:1"><b>Back up now into another folder</b><div class="k">The same complete backup, once, somewhere else: a USB stick, a folder to take along. Nothing is removed there. Its whole path:</div><p class="acts" style="margin-top:8px"><input id="bkother" class="mini" style="flex:1;min-width:280px" placeholder="/Volumes/USB"><button class="small quiet" type="button" id="bkotherrun">Back up there</button></p></div></div>` : '';
-  const openRow = `<div class="setrow line"><div style="flex:1"><b>Open a backup</b><div class="k">Every backup holds a readable copy: your world as Markdown and JSON, your documents as their files. Opened with the recovery key into a new or empty folder; no Zetlyn needed for it (<code>zetlyn open</code> does the same).</div>
-    <p class="acts" style="margin-top:8px"><input id="opfile" class="mini" style="flex:1;min-width:280px" placeholder="Backup file: /Volumes/Backup/Zetlyn/zetlyn-backup-….zbk"></p>
-    <p class="acts" style="margin-top:6px"><input id="opfolder" class="mini" style="flex:1;min-width:200px" placeholder="Into the folder: /Users/you/Documents/Zetlyn copy"><input id="opkey" class="mini" style="flex:1;min-width:200px" placeholder="Recovery key" autocomplete="off"><button class="small quiet" type="button" id="oprun">Open</button></p></div></div>`;
-  const restoreRow = `<div class="setrow"><div style="flex:1"><b>Restore from a backup</b><div class="k">Brings everything back: what Zetlyn knows, mandates, results, documents, connections. Only into a new Zetlyn that holds nothing yet.</div></div><button class="small quiet" type="button" data-go="/restore">Restore…</button></div>`;
-  const extraRows = otherRow + openRow + restoreRow;
-  const exportWire = () => {
-    if ($('bkotherrun')) $('bkotherrun').onclick = async () => { $('bkotherrun').disabled = true; $('bkotherrun').textContent = 'Backing up…'; try { const r = await post('/api/backup/run', {folder: $('bkother').value}); say(`Backed up there: ${r.file}.`); } catch (e) { say(e.message); } $('bkotherrun').disabled = false; $('bkotherrun').textContent = 'Back up there'; };
-    $('oprun').onclick = async () => { $('oprun').disabled = true; try { const r = await post('/api/backup/open', {file: $('opfile').value, folder: $('opfolder').value, key: $('opkey').value}); $('opkey').value = ''; say(`Opened: ${r.files} files.`); } catch (e) { say(e.message); } $('oprun').disabled = false; };
+  // First the key (if there is none yet), then what you asked for.
+  const withKey = async then => {
+    if (b.key) return then();
+    try { const r = await post('/api/backup/key', {}); BK_KEY = r.recovery_key; BK_MARK = r.fingerprint; BK_THEN = then; backupCard(); } catch (e) { say(e.message); }
   };
-  if (!b.set_up) {
-    box.innerHTML = `<div class="setrow line"><div style="flex:1"><b>Where backups go</b><div class="k">A folder on an external disk or a NAS is best: a copy on the same disk does not help when the disk fails. Its whole path, like /Volumes/Backup/Zetlyn.</div>${folderForm('Set up backups', 'bksetup')}</div></div>
-      <div class="setrow line"><div class="k">What a backup holds: everything Zetlyn keeps (what you told it, mandates and their results, documents, connections and their sealed passwords, the key), checked before it is written, and a readable copy of your world. Not the models: they download again.</div></div>${extraRows}`;
-    exportWire();
-    $('bksetup').onclick = async () => { try { const r = await post('/api/backup/setup', {folder: $('bkfolder').value}); BK_KEY = r.recovery_key; BK_MARK = r.fingerprint; backupCard(); } catch (e) { say(e.message); } };
-    return;
-  }
+  const pickInto = (btn, input, kind) => { $(btn).onclick = async () => { try { const r = await post('/api/pick', {kind}); if (r.path) $(input).value = r.path; } catch (e) { say(e.message); } }; };
+  const field = (id, value, ph, pick) => `<p class="acts" style="margin-top:8px"><input id="${id}" class="mini" style="flex:1;min-width:260px" value="${esc(value || '')}" placeholder="${esc(ph)}"><button class="small quiet" type="button" id="${pick}">Choose…</button></p>`;
   const l = b.last;
-  const last = b.running ? 'Backing up now…' : !l ? 'None yet: the first comes within the next half hour.' : l.ok ? `${when(l.at)} · ${size(l.bytes)}` : `Failed ${when(l.at)}: ${l.note}`;
-  box.innerHTML = `<div class="setrow"><div style="flex:1"><b>Last backup</b><div class="k" style="${l && !l.ok && !b.running ? 'color:var(--signal)' : ''}">${esc(last)}</div></div><button class="small" type="button" id="bkrun" ${b.running ? 'disabled' : ''}>${b.running ? 'Backing up…' : 'Back up now'}</button></div>
-    <div class="setrow line"><div style="flex:1"><b>Folder</b><div class="k">${esc(b.folder)}${b.reachable ? '' : ' · <span style="color:var(--signal)">not reachable now: is the disk connected?</span>'}</div>${folderForm('Change folder', 'bkmove')}</div></div>
-    <div class="setrow"><div style="flex:1"><b>Recovery key</b><div class="k">Its mark: ${esc(b.fingerprint)} (tells keys apart; not part of the key). Zetlyn keeps only its public half. Lost it? Set up a new one: backups from then on need the new key, older ones still the old.</div></div><button class="small quiet" type="button" id="bknew">New recovery key</button></div>
-    <div class="setrow line"><div style="flex:1"><b>Backups in the folder · ${b.backups.length}</b><div class="k">Every day one; the newest of each of the last 7 days and of the 4 weeks before them are kept.</div>
-      ${b.backups.length ? `<div class="bevs" style="margin-top:6px">${b.backups.map(x => `<div class="bev"><span class="k">${esc(when(x.at))}</span><span>${esc(x.name)} <span class="k">· ${esc(size(x.bytes))}</span></span></div>`).join('')}</div>` : ''}</div></div>
-    <div class="setrow line"><div class="k"><b>To restore</b> on this or another computer: install Zetlyn, then in an empty folder run <code>zetlyn restore</code> with the backup file, and type the recovery key. Start Zetlyn in that folder. Or, in a new Zetlyn, “Restore…” below.</div></div>${extraRows}`;
-  exportWire();
-  $('bkrun').onclick = async () => { try { await post('/api/backup/run', {}); backupCard(); const t = setInterval(async () => { const s = await get('/api/backup').catch(() => ({})); if (!s.running) { clearInterval(t); if (settings.sec === 'backups') backupCard(); say(s.last && s.last.ok ? 'Backed up.' : 'The backup did not work: ' + ((s.last || {}).note || '')); } }, 1500); } catch (e) { say(e.message); } };
-  $('bkmove').onclick = async () => { try { await post('/api/backup/folder', {folder: $('bkfolder').value}); say('Backups go there from now on.'); backupCard(); } catch (e) { say(e.message); } };
-  $('bknew').onclick = async () => { if (!confirm('Set up a new recovery key? Backups from now on need the new key; older ones still need the old one.')) return; try { const r = await post('/api/backup/setup', {folder: b.folder}); BK_KEY = r.recovery_key; BK_MARK = r.fingerprint; backupCard(); } catch (e) { say(e.message); } };
+  const daily = !b.daily
+    ? `<div class="k">Off. Once set up, Zetlyn backs up every day into the folder you choose and keeps the newest of each of the last 7 days and of the 4 weeks before them. An external disk or a NAS is best.</div>
+       ${field('bkdfolder', b.last_folder, '/Volumes/Backup/Zetlyn', 'bkdpick')}
+       <p class="acts" style="margin-top:8px"><button class="small" type="button" id="bkdon">Set up the daily backup</button></p>`
+    : `<div class="k">Into ${esc(b.folder)}${b.reachable ? '' : ' · <span style="color:var(--signal)">not reachable now: is the disk connected?</span>'}</div>
+       <div class="k" style="margin-top:4px;${l && !l.ok && !b.running ? 'color:var(--signal)' : ''}">${b.running ? 'Backing up now…' : !l ? 'The first one comes within the next half hour.' : l.ok ? `Last: ${esc(when(l.at))} · ${esc(size(l.bytes))} · next: ${esc(when(b.next))}` : `The last one failed ${esc(when(l.at))}: ${esc(l.note)}. Zetlyn tries again within the hour.`}</div>
+       ${b.backups.length ? `<details style="margin-top:6px"><summary class="k">${b.backups.length} backup${b.backups.length === 1 ? '' : 's'} there</summary><div class="bevs">${b.backups.map(x => `<div class="bev"><span class="k">${esc(when(x.at))}</span><span>${esc(x.name)} <span class="k">· ${esc(size(x.bytes))}</span></span></div>`).join('')}</div></details>` : ''}
+       <p class="acts" style="margin-top:8px"><button class="small quiet" type="button" id="bkdoff">Turn off</button></p>`;
+  box.innerHTML = `
+    <div class="setrow line"><div style="flex:1"><b>Back up now</b><div class="k">Everything Zetlyn keeps, in one encrypted file, into the folder you choose. Any time.</div>
+      ${field('bknfolder', b.last_folder, '/Volumes/USB', 'bknpick')}
+      <p class="acts" style="margin-top:8px"><button class="small" type="button" id="bknow" ${b.running ? 'disabled' : ''}>${b.running ? 'Backing up…' : 'Back up now'}</button></p></div></div>
+    <div class="setrow line"><div style="flex:1"><b>Daily backup${b.daily ? ' · on' : ''}</b>${daily}</div></div>
+    <div class="setrow line"><div style="flex:1"><b>Restore from a backup</b><div class="k">This Zetlyn is replaced by the backup: everything is as it was when the backup was made. What is newer than the backup is lost.</div>
+      <p class="acts" style="margin-top:8px"><button class="small quiet" type="button" data-go="/restore">Restore…</button></p></div></div>
+    ${b.key ? `<div class="setrow"><div style="flex:1"><b>Recovery key</b><div class="k">Its mark: ${esc(b.fingerprint)}. Lost it? A new one: backups from then on need the new key, older ones still the old.</div></div><button class="small quiet" type="button" id="bknew">New recovery key</button></div>` : ''}`;
+  pickInto('bknpick', 'bknfolder', 'folder');
+  // The folder is taken now: the key, if it comes first, replaces the page for a moment.
+  $('bknow').onclick = () => { const folder = $('bknfolder').value; withKey(async () => {
+    say('Backing up…');
+    try { const r = await post('/api/backup/run', {folder}); say(`Backed up: ${r.file}, ${size(r.bytes)}.`); } catch (e) { say(e.message); }
+    if (settings.sec === 'backups') backupCard();
+  }); };
+  if (b.daily) {
+    $('bkdoff').onclick = async () => { try { await post('/api/backup/daily', {off: true}); say('The daily backup is off.'); } catch (e) { say(e.message); } backupCard(); };
+  } else {
+    pickInto('bkdpick', 'bkdfolder', 'folder');
+    $('bkdon').onclick = () => { const folder = $('bkdfolder').value; withKey(async () => { try { await post('/api/backup/daily', {folder}); say('Zetlyn backs up there every day.'); } catch (e) { say(e.message); } }); };
+  }
+  if ($('bknew')) $('bknew').onclick = async () => { if (!confirm('Make a new recovery key? Backups from now on need the new key; older ones still need the old one.')) return; try { const r = await post('/api/backup/key', {renew: true}); BK_KEY = r.recovery_key; BK_MARK = r.fingerprint; backupCard(); } catch (e) { say(e.message); } };
 }
 /// Daily: the morning briefing's time and notification.
 /// Settings → Notifications (2026-12-22): one switch for what cannot wait. The morning briefing is

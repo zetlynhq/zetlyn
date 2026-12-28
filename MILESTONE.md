@@ -36,7 +36,7 @@ in 5.
 
 | # | What | There already | To build |
 |---|---|---|---|
-| 0.1 ✅ | **Backup, restore, export** (done 2026-12-28; backup and export are one thing, complete both ways: Settings → Backups, a daily backup encrypted to a recovery key shown once, restoring in the app or with `zetlyn restore`, the readable copy inside every backup opened with the key, `zetlyn open`; [docs/backups.md](docs/backups.md), `tests/backup-e2e.py`) | The data store and the event log, plain files | One click backs Zetlyn up to a folder or disk you choose; restoring onto a new computer, tested end to end; your world (people, contracts, deadlines) exported as readable files. Needs no migration. |
+| 0.1 ✅ | **Backup, restore, export** (done 2026-12-28; one encrypted file with everything, restored exactly as it was: Settings → Backups with three things, back up now, the daily backup, restore (replaces this Zetlyn); the recovery key made when first needed and shown once; `zetlyn restore`, `zetlyn open` for the readable copy inside; [docs/backups.md](docs/backups.md), `tests/backup-e2e.py`) | The data store and the event log, plain files | One click backs Zetlyn up to a folder or disk you choose; restoring onto a new computer, tested end to end; your world (people, contracts, deadlines) exported as readable files. Needs no migration. |
 | 0.2 | **Formats that survive updates** | Rule: formats stay at version 1 until the first release | Formats frozen from the first release; every later change with a migration, tested on old data. |
 | 0.3 | **Always on** | Linux packages; catch-up rules after sleep | "Zetlyn on a computer that is always on" (a Mac mini, a Linux box, a NAS) as a documented, tested setup. After time switched off, Today says what was checked late. |
 | 0.4 ✅ | **Today never hides anything** (done 2026-12-28: a date close at hand that no card shows, today, tomorrow or the day after, overdue too, shows as "Close at hand"; what is due never waits behind "Show all"; a line says what else there is and the next date; `tests/today-e2e.py`) | At most three things | A line that says "nothing else urgent" or "+2 more, nothing due before Friday"; the complete list one click away; a deadline close at hand always shown, even beyond three. The aim: you can be sure no fourth urgent thing was forgotten. |
@@ -50,8 +50,10 @@ Open questions:
   key Zetlyn shows you once (Zetlyn itself cannot read its backups; any computer restores with the
   key); restoring onto a new computer tested end to end. *Decided the same day:* backup and export are
   one thing, complete both ways: every backup holds the readable copy (Markdown and JSON, your
-  documents as their files), opened with the recovery key and no Zetlyn; restoring also in the app,
-  into a new Zetlyn.
+  documents as their files), opened with the recovery key and no Zetlyn; restoring also in the app.
+  *And:* the page offers three things only (back up now into a folder you pick, the daily backup,
+  restore); a restore replaces this Zetlyn, what is newer than the backup is lost (wanted); models
+  and the search index stay out.
 - **Formats from the first release:** *decided 2026-12-28:* backup and restore now; from the first
   release formats are frozen and every later change comes with a migration tested on old data. Until
   then formats stay at version 1.

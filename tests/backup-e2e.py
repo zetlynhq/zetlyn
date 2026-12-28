@@ -12,9 +12,10 @@ restore refuses a folder with files, a wrong key and a changed file; with the ke
 (the kernel's data store and Zetlyn's own files), and a calendar link whose sealed secret still opens
 and reads; the restored Zetlyn starts, runs as before and backs up to the same recovery key. Backup
 and export are one thing: every backup holds a readable copy (contracts and mandates in Markdown, all
-of it as JSON, documents as their original files, no secret), opened with the key in the app and by
-`zetlyn open` with no Zetlyn running; a backup once into another folder; restoring in the app into a
-new Zetlyn as it starts again (one that holds things refuses), what it held kept aside."""
+of it as JSON, documents as their original files, no secret), opened with the key by `zetlyn open` with
+no Zetlyn running; the recovery key made once, the daily backup set up apart from backing up now into
+a folder you pick; restoring in the app replaces this Zetlyn as it starts again (only with the yes to
+that): what was newer than the backup is gone, the replaced state kept aside."""
 import http.server, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.request
 
 from zproc import BIN, spawn, stop as stop_group
@@ -105,16 +106,18 @@ try:
     check("made-up data in place", tid and mid and doc.get("new") and link.get("ok"), (doc, link))
     docs_before = call("GET", "/api/archive").get("documents")
 
-    check("not set up: no backup", call("POST", "/api/backup/run").get("error") == 400 and call("GET", "/api/backup").get("set_up") is False)
-    check("a folder that is not there is refused", call("POST", "/api/backup/setup", {"folder": os.path.join(base, "nope")}).get("error") == 400)
-    check("a folder without its whole path is refused", "whole path" in call("POST", "/api/backup/setup", {"folder": "backups"}).get("text", ""))
-    made = call("POST", "/api/backup/setup", {"folder": dest})
+    check("no recovery key yet: no backup", "recovery key first" in call("POST", "/api/backup/run", {"folder": dest}).get("text", "") and call("GET", "/api/backup").get("key") is False)
+    check("no daily backup without the key", "recovery key comes first" in call("POST", "/api/backup/daily", {"folder": dest}).get("text", ""))
+    made = call("POST", "/api/backup/key", {})
     key = made.get("recovery_key", "")
-    check("setting up shows a recovery key once (55 characters in groups)", made.get("ok") and len(key.replace("-", "")) == 55 and made.get("fingerprint"), made)
+    check("the recovery key is made once and shown once (55 characters in groups)", made.get("ok") and len(key.replace("-", "")) == 55 and made.get("fingerprint"), made)
+    check("a second key is never made by accident", "already" in call("POST", "/api/backup/key", {}).get("text", ""))
     kept = open(os.path.join(here, "data", "backup.json")).read()
     check("Zetlyn keeps only the key's public half", key.replace("-", "") not in kept.replace("-", "") and "recipient" in kept and "recovery_key" not in kept, kept[:200])
     check("the answer never shows the key again", "recovery_key" not in json.dumps(call("GET", "/api/backup")))
-
+    check("a folder that is not there is refused", call("POST", "/api/backup/daily", {"folder": os.path.join(base, "nope")}).get("error") == 400)
+    check("a folder without its whole path is refused", "whole path" in call("POST", "/api/backup/daily", {"folder": "backups"}).get("text", ""))
+    check("the daily backup is set up", call("POST", "/api/backup/daily", {"folder": dest}).get("ok") and call("GET", "/api/backup").get("daily") is True)
     call("POST", "/api/backup/run")
     st = {}
     for _ in range(120):
@@ -128,19 +131,11 @@ try:
     body = open(backup, "rb").read() if backup else b""
     check("it is encrypted: nothing of it can be read", body[:4] == b"ZBK1" and not any(w in body for w in (b"Brightline", b"made-up-secret", b"Made-up invoices", b"Made-up policy", b"%PDF")), len(body))
     check("no work files are left behind", not os.path.exists(os.path.join(here, ".backup-tmp")) and not any(f.endswith(".part") for f in os.listdir(dest)))
-    # Once into another folder (a USB stick): the same complete backup.
+    # Back up now, into a folder you pick (a USB stick): the same complete backup.
     usb = os.path.join(base, "usb")
     os.makedirs(usb)
     once = call("POST", "/api/backup/run", {"folder": usb})
-    check("Back up now into another folder: the same backup there, the daily folder unchanged", once.get("ok") and os.listdir(usb) == [once.get("file")] and len([f for f in os.listdir(dest) if f.endswith(".zbk")]) == 1, (once, os.listdir(usb)))
-    check("an instance that holds things refuses a restore in the app", "holds things of yours" in call("POST", "/api/backup/restore", {"file": backup, "key": key}).get("text", ""))
-
-    # The readable copy inside the backup: opened with the key, in the app and without Zetlyn.
-    via_app = os.path.join(base, "opened-in-app")
-    op = call("POST", "/api/backup/open", {"file": backup, "key": key, "folder": via_app})
-    check("Open a backup in the app: its readable copy into a new folder", op.get("ok") and os.path.isfile(os.path.join(via_app, "README.md")), op)
-    check("opening with another key is refused", call("POST", "/api/backup/open", {"file": backup, "key": wrong_key(key), "folder": os.path.join(base, "x")}).get("error") == 400)
-    check("opening into a folder with files is refused", "empty folder" in call("POST", "/api/backup/open", {"file": backup, "key": key, "folder": via_app}).get("text", ""))
+    check("Back up now into a folder you pick: the same backup there, the daily folder unchanged", once.get("ok") and os.listdir(usb) == [once.get("file")] and len([f for f in os.listdir(dest) if f.endswith(".zbk")]) == 1, (once, os.listdir(usb)))
     stop_group(inst, 30)
 
     # The readable copy without any Zetlyn running: zetlyn open.
@@ -182,23 +177,23 @@ try:
     chk = call("POST", "/api/connections/%s/check" % cid) if cid else {}
     check("the calendar link is back, its sealed secret opens and it reads", cid and HITS[0] > n, (cid, chk, HITS[0], n))
     bs = call("GET", "/api/backup")
-    check("the restored Zetlyn backs up to the same recovery key", bs.get("set_up") is True and bs.get("fingerprint") == made.get("fingerprint"), bs)
+    check("the restored Zetlyn backs up to the same recovery key", bs.get("key") is True and bs.get("daily") is True and bs.get("fingerprint") == made.get("fingerprint"), bs)
     stop_group(inst, 30)
 
-    # Restoring in the app: a new Zetlyn takes the backup as it starts again.
-    fresh = os.path.join(base, "fresh")
-    os.makedirs(fresh)
-    inst = start(fresh)
-    check("a restore with a typo in the key is refused in the app", "typo" in call("POST", "/api/backup/restore", {"file": backup, "key": wrong_key(key)}).get("text", ""))
-    rs = call("POST", "/api/backup/restore", {"file": backup, "key": key})
-    check("a new Zetlyn checks the backup and stops to take it (not installed: you start it again)", rs.get("ok") and rs.get("restarts") is False, rs)
+    # Restoring in the app: this Zetlyn is replaced by the backup; what is newer is lost (wanted).
+    inst = start(here)
+    newer = call("POST", "/api/world/add", {"kind": "commitment", "name": "Made-up: newer than the backup", "area": "default"}).get("id")
+    check("a restore needs the yes to replacing this Zetlyn", "confirm" in call("POST", "/api/backup/restore", {"file": backup, "key": key}).get("text", ""))
+    check("a restore with a typo in the key is refused in the app", "typo" in call("POST", "/api/backup/restore", {"file": backup, "key": wrong_key(key), "replace": True}).get("text", ""))
+    rs = call("POST", "/api/backup/restore", {"file": backup, "key": key, "replace": True})
+    check("Zetlyn checks the backup and stops to take it (not installed: you start it again)", rs.get("ok") and rs.get("restarts") is False, rs)
     inst.wait(30)
-    inst = start(fresh)
+    inst = start(here)
     things = {t["id"]: t for t in call("GET", "/api/world").get("things", [])}
     ms = call("GET", "/api/overview").get("mandates", {})
-    check("started again, it holds everything from the backup", things.get(tid, {}).get("name") == "Made-up gym Brightline" and ms.get(mid, {}).get("name") == "Made-up invoices", (list(things)[:3], list(ms)[:3]))
-    aside = [d for d in os.listdir(fresh) if d.startswith(".before-restore-")]
-    check("what the new Zetlyn held is kept aside, not deleted", len(aside) == 1 and os.path.isfile(os.path.join(fresh, aside[0], ".keys", "instance.key")) and not os.path.exists(os.path.join(fresh, ".restore-pending")), os.listdir(fresh))
+    check("started again, it is exactly the backup: what was newer is gone", things.get(tid, {}).get("name") == "Made-up gym Brightline" and ms.get(mid, {}).get("name") == "Made-up invoices" and newer and newer not in things, (list(things)[:4], newer))
+    aside = [d for d in os.listdir(here) if d.startswith(".before-restore-")]
+    check("the replaced state is kept aside, hidden", len(aside) == 1 and not os.path.exists(os.path.join(here, ".restore-pending")), os.listdir(here))
 finally:
     stop_group(inst, 30)
     shutil.rmtree(base, ignore_errors=True)

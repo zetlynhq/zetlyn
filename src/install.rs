@@ -206,3 +206,28 @@ fn open_app_inner() -> Result<(), BoxError> {
     }
     Ok(())
 }
+
+/// The system's own picker for a folder (or a file): the path chosen, `None` if you cancelled.
+/// macOS: AppleScript's choose dialog; Linux: zenity or kdialog; Windows: the shell's dialogs.
+pub fn pick(folder: bool) -> Result<Option<String>, String> {
+    let out = if cfg!(target_os = "macos") {
+        let what = if folder { "choose folder with prompt \"Where Zetlyn's backup goes\"" } else { "choose file with prompt \"The Zetlyn backup to restore\"" };
+        Command::new("osascript").args(["-e", &format!("POSIX path of ({what})")]).output()
+    } else if cfg!(windows) {
+        let ps = if folder {
+            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }"
+        } else {
+            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Zetlyn backup (*.zbk)|*.zbk'; if ($d.ShowDialog() -eq 'OK') { $d.FileName }"
+        };
+        Command::new("powershell").args(["-NoProfile", "-STA", "-Command", ps]).output()
+    } else {
+        let mut args = vec!["--file-selection"];
+        if folder {
+            args.push("--directory");
+        }
+        Command::new("zenity").args(&args).output().or_else(|_| Command::new("kdialog").args(if folder { vec!["--getexistingdirectory"] } else { vec!["--getopenfilename"] }).output())
+    };
+    let out = out.map_err(|_| "this computer has no picker Zetlyn can open: type the path".to_string())?;
+    let path = String::from_utf8_lossy(&out.stdout).trim().trim_end_matches('/').to_string();
+    Ok((out.status.success() && !path.is_empty()).then_some(path))
+}

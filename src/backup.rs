@@ -77,14 +77,23 @@ fn place() -> Result<&'static Place, String> {
 /// What `data/backup.json` keeps: no secret, only where backups go and to which key.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Settings {
+    /// Where the daily backup goes; empty: no daily backup.
+    #[serde(default)]
     pub folder: String,
-    /// The recovery key's public half (hex).
+    /// The recovery key's public half (hex); empty: none made yet.
+    #[serde(default)]
     pub recipient: String,
     /// The first characters of its hash: shown so you can tell which key a backup needs.
+    #[serde(default)]
     pub fingerprint: String,
+    #[serde(default)]
     pub set_at: i64,
+    /// How the last daily backup went.
     #[serde(default)]
     pub last: Option<Last>,
+    /// Where you last backed up by hand (offered again).
+    #[serde(default)]
+    pub last_folder: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -130,22 +139,30 @@ fn check_folder(folder: &str) -> Result<PathBuf, String> {
     Ok(f)
 }
 
-/// Sets up backups into `folder` with a new recovery key, returned once to be shown once.
-pub fn set_up(folder: &str) -> Result<(String, Settings), String> {
-    check_folder(folder)?;
+/// The recovery key, made when first needed (a backup now, or the daily backup) or anew when you
+/// lost yours: returned once, to be shown once, with its mark. Zetlyn keeps only its public half.
+pub fn new_recovery_key(renew: bool) -> Result<(String, String), String> {
+    let old = settings().unwrap_or_default();
+    if !old.recipient.is_empty() && !renew {
+        return Err("there is a recovery key already".into());
+    }
     let (key, public) = new_key();
-    let s = Settings { folder: folder.trim().to_string(), recipient: hex::encode(public), fingerprint: fingerprint(&public), set_at: now(), last: settings().and_then(|s| s.last) };
+    let s = Settings { recipient: hex::encode(public), fingerprint: fingerprint(&public), set_at: now(), ..old };
     save(&s)?;
-    Ok((show_key(&key), s))
+    Ok((show_key(&key), s.fingerprint))
 }
 
-/// Another folder, the same recovery key.
-pub fn set_folder(folder: &str) -> Result<Settings, String> {
-    let mut s = settings().ok_or("backups are not set up yet")?;
-    check_folder(folder)?;
-    s.folder = folder.trim().to_string();
-    save(&s)?;
-    Ok(s)
+/// The daily backup into `folder`, or none (`None`). Needs the recovery key first.
+pub fn set_daily(folder: Option<&str>) -> Result<(), String> {
+    let mut s = settings().filter(|s| !s.recipient.is_empty()).ok_or("the recovery key comes first")?;
+    match folder {
+        Some(f) => {
+            check_folder(f)?;
+            s.folder = f.trim().to_string();
+        }
+        None => s.folder.clear(),
+    }
+    save(&s)
 }
 
 /* ---------- the recovery key ---------- */
@@ -440,7 +457,13 @@ pub async fn run(z: &Zetlyn, to: Option<&str>) -> Result<Last, String> {
         Ok((file, bytes)) => Last { at: now(), ok: true, file: file.clone(), bytes: *bytes, note: String::new() },
         Err(e) => Last { at: now(), ok: false, file: String::new(), bytes: 0, note: e.clone() },
     };
-    if to.is_some() {
+    if let Some(f) = to {
+        if result.is_ok() {
+            if let Some(mut s) = settings() {
+                s.last_folder = f.trim().to_string();
+                let _ = save(&s);
+            }
+        }
         return result.map(|_| last);
     }
     if let Some(mut s) = settings() {
@@ -461,8 +484,12 @@ pub async fn run(z: &Zetlyn, to: Option<&str>) -> Result<Last, String> {
 
 async fn make(z: &Zetlyn, to: Option<&str>) -> Result<(String, u64), String> {
     let p = place()?;
-    let s = settings().ok_or("backups are not set up yet: a backup needs your recovery key first")?;
-    let folder = check_folder(to.unwrap_or(&s.folder))?;
+    let s = settings().filter(|s| !s.recipient.is_empty()).ok_or("a backup needs your recovery key first")?;
+    let target = to.unwrap_or(&s.folder);
+    if target.trim().is_empty() {
+        return Err("choose the folder the backup goes to".into());
+    }
+    let folder = check_folder(target)?;
     let recipient: [u8; 32] = hex::decode(&s.recipient).ok().and_then(|b| b.try_into().ok()).ok_or("the recovery key's public half is damaged: set up a new key")?;
     // Work space inside the working folder (as plain as it, readable by you only), emptied after.
     let tmp = p.root.join(".backup-tmp");
@@ -639,14 +666,26 @@ pub fn start(z: Zetlyn) {
 
 /// What the settings page shows.
 pub fn status() -> Value {
-    let Some(s) = settings() else { return json!({ "set_up": false }) };
-    let backups: Vec<Value> = list(Path::new(&s.folder)).into_iter().map(|(name, at, bytes)| json!({ "name": name, "at": at, "bytes": bytes })).collect();
+    let s = settings().unwrap_or_default();
+    let daily = !s.folder.is_empty();
+    let backups: Vec<Value> = if daily { list(Path::new(&s.folder)).into_iter().map(|(name, at, bytes)| json!({ "name": name, "at": at, "bytes": bytes })).collect() } else { vec![] };
     let next = match &s.last {
         Some(l) if l.ok => l.at + 24 * 3600,
         Some(l) => l.at + 3600,
-        None => now(),
+        None => now() + 1800,
     };
-    json!({ "set_up": true, "folder": s.folder, "fingerprint": s.fingerprint, "set_at": s.set_at, "last": s.last, "running": running(), "backups": backups, "next": next, "reachable": Path::new(&s.folder).is_dir() })
+    json!({
+        "key": !s.recipient.is_empty(),
+        "fingerprint": s.fingerprint,
+        "daily": daily,
+        "folder": s.folder,
+        "reachable": daily && Path::new(&s.folder).is_dir(),
+        "last": s.last,
+        "next": if daily { next } else { 0 },
+        "running": running(),
+        "backups": backups,
+        "last_folder": if s.last_folder.is_empty() { s.folder.clone() } else { s.last_folder.clone() },
+    })
 }
 
 /* ---------- restoring and opening ---------- */
@@ -860,14 +899,13 @@ pub async fn restore_cli(file: &str) -> Result<(), kernable::BoxError> {
 /// Where a backup chosen in the app waits, checked, for Zetlyn to start again.
 const PENDING: &str = ".restore-pending";
 
-/// Restoring from the app (the first screen, or Settings → Backups while Zetlyn holds nothing yet):
-/// the backup is read and checked now, and put in place when Zetlyn starts again, before its kernel
-/// runs. Whether Zetlyn restarts by itself (installed) or you need to start it again.
-pub async fn restore_in_app(z: &Zetlyn, file: &str, key: &str) -> Result<bool, String> {
+/// Restoring from the app (the first screen, or Settings → Backups): this Zetlyn is replaced by the
+/// backup, and what it holds that the backup does not is gone (founder, 2026-12-28: wanted). The
+/// backup is read and checked now and put in place as Zetlyn starts again, before its kernel runs;
+/// the state it replaces is kept aside in `.before-restore-<time>/`. Whether Zetlyn restarts by itself
+/// (installed) or you need to start it again.
+pub async fn restore_in_app(file: &str, key: &str) -> Result<bool, String> {
     let p = place()?;
-    if !fresh(z).await {
-        return Err("this Zetlyn already holds things of yours: a backup is restored only into a new one (install Zetlyn in another folder, or run zetlyn restore in an empty folder)".into());
-    }
     let key = parse_key(key)?;
     let backup = PathBuf::from(file.trim());
     if !backup.is_file() {
@@ -891,8 +929,8 @@ pub async fn restore_in_app(z: &Zetlyn, file: &str, key: &str) -> Result<bool, S
     })
 }
 
-/// At start, before the kernel: a backup chosen in the app goes into place. What was there (a new,
-/// empty Zetlyn) is moved aside into `.before-restore-<time>/`; if anything fails, it is put back.
+/// At start, before the kernel: a backup chosen in the app goes into place. What was there is moved
+/// aside into `.before-restore-<time>/`; if anything fails, it is put back.
 pub async fn restore_pending(root: &Path) -> Result<bool, String> {
     let pending = root.join(PENDING);
     if !pending.join("READY").is_file() {
@@ -916,14 +954,6 @@ pub async fn restore_pending(root: &Path) -> Result<bool, String> {
             Err(e)
         }
     }
-}
-
-/// Whether this Zetlyn holds nothing of yours yet: no mandate, nothing in Your world, no connection.
-async fn fresh(z: &Zetlyn) -> bool {
-    let world = crate::world::get(z).await.map(|w| w.things.is_empty()).unwrap_or(false);
-    let mandates = crate::domain::overview(z).await.map(|o| o["mandates"].as_object().is_none_or(|m| m.is_empty())).unwrap_or(false);
-    let conns = crate::intake::connections(z).await.map(|c| c.is_empty()).unwrap_or(false);
-    world && mandates && conns
 }
 
 #[cfg(test)]

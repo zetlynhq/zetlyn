@@ -24,7 +24,7 @@ const MAX_FILE_BYTES: usize = 16 << 20;
 
 /// The built-in block types Zetlyn runs itself (the sources `mail_source` and `schedule` are not
 /// blocks in a flow's parts).
-pub const BUILT_IN: [&str; 17] = [
+pub const BUILT_IN: [&str; 18] = [
     "fetch_feed",
     "attachments",
     "bookings",
@@ -41,6 +41,7 @@ pub const BUILT_IN: [&str; 17] = [
     "briefing",
     "matters",
     "contracts",
+    "bank_statement",
     // A setting of the schedule ("for each person: …"), run as the start's only step.
     "for_each",
 ];
@@ -150,6 +151,7 @@ async fn run(z: &Zetlyn, kind: &str, item: &str, r: &BlockRequested) -> Result<B
         "briefing" => briefing(z, r).await?,
         "matters" => matters(z, r).await?,
         "contracts" => contracts(z, r).await?,
+        "bank_statement" => bank_statement(z, r).await?,
         "mcp_tool" => crate::mcp::run_tool(z, r).await.map_err(Retry)?,
         other => done(b, outcome::FAILED, json!({}), format!("Zetlyn does not run the block type {other}")),
     })
@@ -205,6 +207,31 @@ async fn contracts(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Ret
     let area = m["space"].as_str().unwrap_or(domain::PERSONAL).to_string();
     let (note, data) = crate::contracts::from_item(z, &model, &r.data, text, &pdf, take, &r.mandate, &area).await.map_err(Retry)?;
     Ok(plus(done(b, outcome::NEXT, data, note), &s.added))
+}
+
+/// A bank statement (MILESTONE M2 2.7): read, its bookings kept on this computer (`bank`).
+async fn bank_statement(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Retry> {
+    let b = r.block.as_str();
+    let (Some(key), Some(sha)) = (r.data["key"].as_str(), r.data["sha256"].as_str()) else {
+        return Ok(done(b, outcome::NEXT, json!({}), "Not a file: nothing to read"));
+    };
+    let bytes = match z.kernable.data().get(WORK, key).await.map_err(|e| Retry(e.to_string()))? {
+        Some(x) if x.sha256 == sha => x.data,
+        _ => return Ok(done(b, outcome::FAILED, json!({}), "The file is missing or changed in the data store")),
+    };
+    let name = r.data["name"].as_str().unwrap_or("statement").to_string();
+    let model = model_of(z).await.ok();
+    match crate::bank::read_file(model.as_deref(), &name, bytes).await {
+        Ok((format, bookings, account, notes)) => {
+            let s = crate::bank::statement(sha, &name, &format, bookings, account, &r.mandate, key, notes);
+            crate::bank::save(&s).map_err(Retry)?;
+            let unsure = s.bookings.iter().filter(|x| x.sure == "unsure").count();
+            let note = format!("{}: {} booking(s) read, {} to {}{}", name, s.bookings.len(), s.from, s.to, if unsure > 0 { format!(", {unsure} unsure") } else { String::new() });
+            Ok(done(b, outcome::NEXT, json!({ "statement": sha, "bookings": s.bookings.len(), "unsure": unsure, "from": s.from, "to": s.to }), note))
+        }
+        Err(e) if e.contains("set it up") => Err(Retry(e)),
+        Err(e) => Ok(done(b, outcome::FAILED, json!({}), format!("{name}: {e}"))),
+    }
 }
 
 /// The morning briefing (a mandate's step, 2026-12-22): made again from what is stored and kept in
@@ -425,6 +452,11 @@ fn setting(r: &BlockRequested, key: &str) -> String {
 }
 
 /// The space's model, or try again later.
+/// The model set up, if any (for a page that reads something to try).
+pub async fn model_name(z: &Zetlyn) -> Option<String> {
+    model_of(z).await.ok()
+}
+
 async fn model_of(z: &Zetlyn) -> Result<String, Retry> {
     let o = domain::overview(z).await.map_err(|e| Retry(e.to_string()))?;
     o["spaces"]["default"]["model"]["model"].as_str().map(String::from).ok_or_else(|| Retry("no model is set up".into()))

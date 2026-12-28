@@ -238,6 +238,12 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/mandates/{id}/delete", post(mandate_delete))
         .route("/api/mandates/{id}/save-start", post(start_save))
         .route("/api/starts", get(starts_list))
+        .route("/api/bank", get(bank_get))
+        .route("/api/bank/try", post(bank_try).layer(DefaultBodyLimit::max(BANK_MAX)))
+        .route("/api/bank/drop", post(bank_drop).layer(DefaultBodyLimit::max(BANK_MAX)))
+        .route("/api/bank/delete-all", post(bank_delete_all))
+        .route("/api/bank/{id}", get(bank_statement))
+        .route("/api/bank/{id}/delete", post(bank_delete))
         .route("/api/starts/file", post(start_from_file).layer(DefaultBodyLimit::max(crate::starts::MAX_BYTES + 1024)))
         .route("/api/starts/{id}", get(start_get))
         .route("/api/starts/{id}/file", get(start_file))
@@ -2299,7 +2305,11 @@ async fn mandate_open(State(z): State<Zetlyn>, Json(n): Json<NewMandate>) -> Api
     let words = format!("{} {}", n.name, n.goal).to_lowercase();
     let invoices = n.template.as_deref() == Some("invoices")
         || (needs.iter().any(|x| x == "mail") && ["invoice", "rechnung"].iter().any(|w| words.contains(w)));
-    let area = n.area.clone().filter(|a| !a.is_empty()).unwrap_or_else(|| domain::PERSONAL.into());
+    let mut area = n.area.clone().filter(|a| !a.is_empty()).unwrap_or_else(|| domain::PERSONAL.into());
+    // Bank statements are kept in Personal, never in a shared area (decided 2026-12-28).
+    if n.template.as_deref() == Some("bank") {
+        area = domain::PERSONAL.into();
+    }
     if domain::overview(&z).await.map_err(fail)?["spaces"][&area].is_null() {
         return Err((StatusCode::BAD_REQUEST, "no such area".into()));
     }
@@ -2316,6 +2326,9 @@ async fn mandate_open(State(z): State<Zetlyn>, Json(n): Json<NewMandate>) -> Api
     }
     if n.template.as_deref() == Some("open") {
         domain::set_flow(&z, &id, flows::open_flow()).await.map_err(fail)?;
+    }
+    if n.template.as_deref() == Some("bank") {
+        domain::set_flow(&z, &id, flows::bank_flow(folder.as_deref())).await.map_err(fail)?;
     }
     if n.template.as_deref() == Some("contracts") {
         domain::set_flow(&z, &id, flows::contracts_flow(folder.as_deref())).await.map_err(fail)?;
@@ -2570,6 +2583,102 @@ async fn mandate_pause(State(z): State<Zetlyn>, Path(id): Path<String>, Json(p):
 struct Delete {
     /// The mandate's name, typed again.
     confirm: String,
+}
+
+/// The largest bank statement taken (a year of PDF pages, or a long CSV export).
+const BANK_MAX: usize = 32 * 1024 * 1024;
+
+/// The mandate "My bank statements", if handed over: the one whose flow reads statements.
+async fn bank_mandate(z: &Zetlyn) -> Result<Option<(String, String)>, (StatusCode, String)> {
+    let o = domain::overview(z).await.map_err(fail)?;
+    Ok(o["mandates"].as_object().into_iter().flatten().find_map(|(id, m)| {
+        let f: flows::Flow = serde_json::from_value(m["flow"].clone()).ok()?;
+        let seg = f.segments.iter().find(|s| s.blocks.iter().any(|b| b.kind == "bank_statement"))?;
+        Some((id.clone(), seg.id.clone()))
+    }))
+}
+
+/// Your statements (without their bookings) and month by month (MILESTONE M2 2.7).
+async fn bank_get(State(z): State<Zetlyn>) -> ApiResult {
+    let all = crate::bank::list();
+    let list: Vec<Value> = all.iter().map(|s| json!({ "id": s.id, "name": s.name, "format": s.format, "account": s.account, "from": s.from, "to": s.to, "read_at": s.read_at,
+        "bookings": s.bookings.len(), "unsure": s.bookings.iter().filter(|b| b.sure == "unsure").count(), "notes": s.notes })).collect();
+    Ok(Json(json!({ "mandate": bank_mandate(&z).await?.map(|(id, _)| id), "statements": list, "months": crate::bank::months(&all) })))
+}
+
+async fn bank_statement(Path(id): Path<String>) -> ApiResult {
+    Ok(Json(serde_json::to_value(crate::bank::get(&id).ok_or((StatusCode::NOT_FOUND, "no such statement".to_string()))?).map_err(fail)?))
+}
+
+fn file_name(h: &axum::http::HeaderMap) -> String {
+    h.get("x-name").and_then(|v| v.to_str().ok()).map(crate::mail::percent_decode).map(|n| n.rsplit(['/', '\\']).next().unwrap_or(&n).chars().take(120).collect()).unwrap_or_else(|| "statement".into())
+}
+
+/// One statement read to try, nothing kept.
+async fn bank_try(State(z): State<Zetlyn>, h: axum::http::HeaderMap, body: axum::body::Bytes) -> ApiResult {
+    let name = file_name(&h);
+    let model = crate::blocks::model_name(&z).await;
+    match crate::bank::read_file(model.as_deref(), &name, body.to_vec()).await {
+        Ok((format, b, account, notes)) => {
+            let s = crate::bank::statement("", &name, &format, b, account, "", "", notes);
+            Ok(Json(json!({ "ok": true, "format": s.format, "account": s.account, "from": s.from, "to": s.to, "count": s.bookings.len(),
+                "unsure": s.bookings.iter().filter(|b| b.sure == "unsure").count(), "bookings": s.bookings.iter().take(8).collect::<Vec<_>>(), "notes": s.notes })))
+        }
+        Err(e) => Ok(Json(json!({ "ok": false, "note": e }))),
+    }
+}
+
+/// A statement dropped on the page: kept in the data store and read by "My bank statements".
+async fn bank_drop(State(z): State<Zetlyn>, h: axum::http::HeaderMap, body: axum::body::Bytes) -> ApiResult {
+    use sha2::Digest;
+    let (mid, seg) = bank_mandate(&z).await?.ok_or((StatusCode::CONFLICT, "hand “My bank statements” over first".to_string()))?;
+    if body.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "an empty file".into()));
+    }
+    let name = file_name(&h);
+    let sha = hex::encode(sha2::Sha256::digest(&body));
+    let key = format!("bank/{sha}");
+    let item = format!("bank-{}", &sha[..16]);
+    if crate::bank::get(&sha).is_some() || !flows::items(&z, json!({ "id": item })).await.map_err(fail)?.is_empty() {
+        return Ok(Json(json!({ "ok": true, "known": true, "id": sha })));
+    }
+    let ct = if body.starts_with(b"%PDF") { "application/pdf" } else { crate::folders::content_type(&name) };
+    z.kernable.data().put(WORK, &key, body.to_vec(), ct).await.map_err(fail)?;
+    let e = flows::ItemEntered { mandate: mid.clone(), segment: seg, part: 0, kind: "file".into(), data: json!({ "name": name, "key": key, "sha256": sha, "size": body.len(), "content_type": ct, "dropped": true }),
+        parent: None, at: crate::calendar::unix_now(), from: 0, retry_of: None, approved: vec![] };
+    flows::enter(&z, &item, &e).await.map_err(fail)?;
+    crate::access::record(&z, crate::access::FILES, "read a bank statement you added", vec![name], &mid).await;
+    Ok(Json(json!({ "ok": true, "id": sha })))
+}
+
+/// Deletes a statement's bookings (and the file, if you dropped it here).
+async fn bank_delete(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let s = crate::bank::delete(&id).map_err(|e| (StatusCode::NOT_FOUND, e))?;
+    if s.key.starts_with("bank/") {
+        let _ = z.kernable.data().delete(WORK, &s.key).await;
+    }
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct DeleteAll {
+    confirm: bool,
+}
+
+async fn bank_delete_all(State(z): State<Zetlyn>, Json(d): Json<DeleteAll>) -> ApiResult {
+    if !d.confirm {
+        return Err((StatusCode::BAD_REQUEST, "say confirm".into()));
+    }
+    let mut n = 0;
+    for s in crate::bank::list() {
+        if crate::bank::delete(&s.id).is_ok() {
+            n += 1;
+            if s.key.starts_with("bank/") {
+                let _ = z.kernable.data().delete(WORK, &s.key).await;
+            }
+        }
+    }
+    Ok(Json(json!({ "ok": true, "deleted": n })))
 }
 
 /// Ready starts (MILESTONE M2 2.6b): a mandate saved as one, only how it works.

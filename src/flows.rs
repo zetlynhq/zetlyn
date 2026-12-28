@@ -246,6 +246,19 @@ pub fn built_ins() -> Vec<BlockType> {
         ),
         group(
             bt(
+                "bank_statement",
+                "Bank statement",
+                "Reads a bank statement, a CSV export by rule or a PDF by the model with each booking checked against its text, and keeps its bookings on this computer for Month by month and for checking what was paid. Read only: no bank login, nothing is paid or moved",
+                "file",
+                "same",
+                false,
+                "30m",
+                json!({}),
+            ),
+            "Model",
+        ),
+        group(
+            bt(
                 "contracts",
                 "My contracts",
                 "Reads each mail (with its first PDF) or document for a contract, insurance, subscription, membership, lease or loan: its counterpart, end or renewal, notice period, term and fee. A new one is proposed to Your world; a known one gets what it lacked; another end than yours waits for you to decide. Reminders come four weeks and one week before the last day to give notice; nothing is sent or signed",
@@ -679,6 +692,29 @@ pub fn contracts_flow(folder: Option<&str>) -> Flow {
         segments.push(seg("folder", "folder", Some(f)));
     }
     Flow { segments }
+}
+
+/// "My bank statements" (MILESTONE M2 2.7): the statements in a folder you chose, and those you drop
+/// on the guide's page, read and kept.
+pub fn bank_flow(folder: Option<&str>) -> Flow {
+    Flow {
+        segments: vec![Segment {
+            folder: folder.map(String::from),
+            existing: folder.is_some(),
+            connections: vec![],
+            since: None,
+            look_back_months: 0,
+            inbox_only: false,
+            sent: false,
+            id: "statements".into(),
+            input: if folder.is_some() { "folder" } else { "file" }.into(),
+            blocks: vec![BlockSpec { id: "read".into(), kind: "bank_statement".into(), settings: json!({}) }],
+            every_minutes: None,
+            all_mail: false,
+            at: None,
+            weekdays_only: false,
+        }],
+    }
 }
 
 /// "Do it for me": documents from mail; invoices are read and checked, every document is kept.

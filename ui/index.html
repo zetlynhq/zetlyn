@@ -263,6 +263,7 @@ button.danger:disabled,button.danger:disabled:hover{background:transparent;borde
 .modenote{margin-top:12px;padding:10px 14px;border:1px solid var(--line);background:var(--card);font-size:14.5px}
 /* What I could take off your hands (the archive, 2026-12-27) */
 .ar-drop{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin-top:20px;padding:18px 20px;border:2px dashed var(--line-2);background:var(--card)}
+.gd-tab{border-collapse:collapse;width:100%;max-width:760px;font-size:14px}.gd-tab td,.gd-tab th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.gd-tab th{font:10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .ar-drop.over{border-color:var(--ink);background:var(--wash)}
 .ar-drop .grow{flex:1 1 360px;min-width:0}
 .ar-bar{height:8px;background:var(--line);margin-top:8px}.ar-bar>i{display:block;height:8px;background:var(--ink)}
@@ -679,8 +680,7 @@ header{transition:opacity .5s}
 .srcline{font-size:12.5px;color:var(--muted);margin-top:2px}.srcline q{font-style:italic}
 .srctext{white-space:pre-wrap;font:14px/1.6 var(--mono, ui-monospace, monospace);background:var(--paper, #fbfaf6);border:1px solid var(--line, #ddd);padding:16px 18px;max-height:70vh;overflow:auto}
 .srctext mark{background:#ffe08a;color:inherit;padding:1px 0;scroll-margin:120px}
-.fr-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-top:24px}
-@media(max-width:1300px){.fr-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.fr-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
 @media(max-width:1000px){.fr-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.fr-tiles{grid-template-columns:minmax(0,1fr)}}
 .fr-chat{margin-top:22px}
@@ -1287,6 +1287,7 @@ const FR_ICON = {
   cal: `<g><rect class="card" x="-22" y="-22" width="44" height="44"/><rect class="ink" x="-22" y="-22" width="44" height="12"/><text x="0" y="16" text-anchor="middle" style="font:700 18px var(--sans);fill:var(--ink)">14</text></g>`,
   chat: `<g><path class="card" d="M-24 -16h48v28h-30l-10 10v-10h-8z"/><path class="st-ink" d="M-14 -4h28M-14 4h18"/></g>`,
   pkg: `<g><rect class="card" x="-22" y="-18" width="44" height="36"/><path class="st-ink" d="M-22 -6h44M0 -18v12"/></g>`,
+  bank: `<g><rect class="card" x="-24" y="-24" width="48" height="48"/><path class="st-ink" d="M-16 -12h32M-16 -4h22M-16 4h28M-16 12h18"/></g>`,
   contract: `<g><rect class="card" x="-20" y="-26" width="40" height="52"/><path class="st-ink" d="M-12 -16h24M-12 -9h24M-12 -2h16"/><path class="st-ink" d="M-12 14c4 -6 7 4 11 -2s6 3 10 -1"/></g>`,
 };
 const FR_KINDS = Object.keys(FR_ICON);
@@ -1402,7 +1403,7 @@ function frRead(m, t, box) {
   frLater(() => { verdict.innerHTML = `Read in ${t.seconds.toFixed(1)} seconds. On your computer, without the internet.<small>That is how Zetlyn reads your mail and documents, every time.${t.seconds > 5 ? ' The first time includes loading the model; after that it is faster.' : ''}</small>`; }, frStill() ? 0 : 300 + keys.length * 600 + 200);
 }
 
-/// 4. The first question, on Today while nothing is handed over: five ways in, as pictures.
+/// 4. The first question, on Today while nothing is handed over: six ways in, as pictures.
 const FR_TILES = [
   ['mail', 'My mail', 'It sorts your mail and drafts answers; you only see what needs you.',
    `<g transform="translate(110 58)"><g transform="translate(-22 10) rotate(-8)">${FR_ICON.mail}</g><g transform="translate(18 -4) rotate(6) scale(1.2)">${FR_ICON.mail}</g><circle class="sig" cx="48" cy="-30" r="13"/><text x="48" y="-25" text-anchor="middle" style="font:800 14px var(--sans);fill:#fff">2</text></g>`],
@@ -1412,6 +1413,8 @@ const FR_TILES = [
    `<g transform="translate(110 58)"><g transform="translate(-20 4) rotate(-6)">${FR_ICON.mail}</g><circle cx="30" cy="-6" r="20" style="fill:none;stroke:var(--signal);stroke-width:4"/><path d="M21 -6 l7 7 l12 -14" style="fill:none;stroke:var(--signal);stroke-width:4"/></g>`],
   ['bills', 'My bills', 'It finds them, checks them and reminds you before they are due.',
    `<g transform="translate(110 58)"><g transform="translate(-24 4) rotate(-6)">${FR_ICON.bill}</g><g transform="translate(16 -2) rotate(5) scale(1.15)">${FR_ICON.bill}</g></g>`],
+  ['bank', 'My bank statements', 'It reads the statements you save: what was paid, what recurs, what is unusual. No bank login.',
+   `<g transform="translate(110 58)"><g transform="translate(-20 2) rotate(-4) scale(1.05)">${FR_ICON.bank}</g><text x="30" y="-6" text-anchor="middle" style="font:800 22px var(--sans);fill:var(--signal)">€</text></g>`],
   ['contracts', 'My contracts', 'It keeps your contracts’ notice dates and reminds you in time to keep or end them.',
    `<g transform="translate(110 58)"><g transform="translate(-18 2) rotate(-5) scale(1.1)">${FR_ICON.contract}</g><circle cx="30" cy="-14" r="16" style="fill:var(--signal)"/><path d="M30 -22v8l6 4" style="fill:none;stroke:#fff;stroke-width:3"/></g>`],
 ];
@@ -5992,6 +5995,7 @@ const GUIDES = {
   day: {title: 'My day', lead: 'Every morning a short briefing: what is coming, and what needs you today.'},
   mail: {title: 'My mail', lead: 'Zetlyn sorts your mail, sums each one up, and drafts the replies you check. Nothing is ever sent.'},
   bills: {title: 'My bills', lead: 'Zetlyn finds your bills, reads them out, checks them against their own text, and keeps each due date in view. It never pays.'},
+  bank: {title: 'My bank statements', lead: 'Zetlyn reads the bank statements you save, PDF or CSV, here on this computer: month by month what came in and went out. No bank login, nothing is paid or moved.'},
   contracts: {title: 'My contracts', lead: 'Zetlyn keeps your contracts, insurances and subscriptions with their notice dates, and reminds you in time to decide: keep it, or end it. To end one, it drafts the notice letter; you send it.'},
   open: {title: 'Open matters', lead: 'Zetlyn keeps track of what is asked of you, what you wait for and what you promised, until it is done: closed only with a mail as evidence or on your word. It prepares follow-ups; it never sends.'},
 };
@@ -6006,6 +6010,7 @@ function guideMandate(o, k) {
     bills: b => b.type === 'model_read' && /\bdue:date\b/.test((b.settings || {}).fields || ''),
     open: b => b.type === 'matters',
     contracts: b => b.type === 'contracts',
+    bank: b => b.type === 'bank_statement',
   }[k];
   return Object.entries(o.mandates || {}).find(([, m]) => blocks(m).some(is)) || null;
 }
@@ -6096,6 +6101,34 @@ async function guidePage(k) {
       made ? '<p class="k" style="margin:0">Handed over. Open matters are in Your world; follow-ups and what a mail closed appear under Needs you.</p>'
         : `<p class="k" style="margin-top:0">Follow-ups are prepared for you to send; Zetlyn never sends. You can always say a matter is done, or open it again.</p><p class="acts" style="margin:12px 0 0"><button type="button" id="gdgo">Hand it over</button><span class="err" id="gdmsg"></span></p>`);
   }
+  if (k === 'bank') {
+    const t = GUIDE_STATE.bank;
+    const eur = a => new Intl.NumberFormat(undefined, {style: 'currency', currency: 'EUR'}).format(a);
+    const money = (a, c) => `${a < 0 ? '−' : '+'}${new Intl.NumberFormat(undefined, {style: 'currency', currency: /^[A-Z]{3}$/.test(c || '') ? c : 'EUR'}).format(Math.abs(a))}`;
+    const acct = a => a ? a.slice(0, 4) + ' … ' + a.slice(-4) : '';
+    const tried = t ? (t.ok ? `<div class="gd-read"><p class="overline">What Zetlyn read from ${esc(GUIDE_STATE.bankFile)}</p>
+        <p style="margin:0 0 8px"><b>${t.count} booking(s)</b>, ${esc(arDay(t.from))} to ${esc(arDay(t.to))}${t.account ? ` · account ${esc(acct(t.account))}` : ''} · ${t.format === 'csv' ? 'a CSV export, read by rule' : 'read by the local model, each booking checked against the text'}</p>
+        <table class="gd-tab"><tbody>${t.bookings.map(b => `<tr><td>${esc(arDay(b.day))}</td><td>${esc(b.payee || b.purpose)}${b.sure === 'unsure' ? ` <span class="state" title="${esc(b.why)}">unsure</span>` : ''}</td><td style="text-align:right;white-space:nowrap">${esc(money(b.amount, b.currency))}</td></tr>`).join('')}</tbody></table>
+        ${t.count > t.bookings.length ? `<p class="k">and ${t.count - t.bookings.length} more.</p>` : ''}${t.unsure ? `<p class="gd-doubt">${t.unsure} booking(s) are not in the text as written: they would be marked unsure.</p>` : ''}
+        <p class="k">Nothing was kept.</p></div>` : `<p class="gd-doubt">${esc(t.note)}</p>`) : '';
+    html += step(1, 'Try it with one statement', 'Choose a statement from this computer: a CSV export from your online banking, or a PDF. Zetlyn reads it the way it will read every statement, and keeps nothing.', made ? 'done' : 'now',
+      `<p class="acts" style="margin:0"><label class="btn small" for="gdbank">Choose a statement…</label><input type="file" id="gdbank" accept=".csv,.txt,application/pdf,text/csv,image/*" hidden><span class="k" id="gdbankmsg"></span></p>${tried}`);
+    const seg = made ? (((made[1].flow || {}).segments || [])[0] || {}) : {};
+    html += step(2, 'Where your statements come in', 'A folder where you save them, or added on this page; or both.', made ? 'done' : 'now',
+      made ? `<p class="k" style="margin:0">${seg.folder ? `New statements in <b>${esc(seg.folder)}</b> are read, those there before too.` : 'The statements you add on this page.'}</p>`
+        : `<p style="margin:0"><label class="k" for="gdfolder">A folder (optional): its full path</label><input class="field" id="gdfolder" placeholder="/Users/you/Documents/Bank" style="max-width:520px" value="${esc(GUIDE_STATE.folder || '')}"></p><p class="k">Each statement in it is read once; Zetlyn never changes or moves a file. Without a folder, you add statements on this page.</p>`);
+    html += step(3, 'Hand it over', 'Its bookings stay on this computer, in Personal, until you delete them.', made ? 'done' : 'now',
+      made ? '<p class="k" style="margin:0">Handed over. Add statements below; month by month shows what came in and went out.</p>'
+        : `<p class="k" style="margin-top:0">Read only: Zetlyn never logs into your bank, never pays and never moves money.</p><p class="acts" style="margin:12px 0 0"><button type="button" id="gdgo">Hand it over</button><span class="err" id="gdmsg"></span></p>`);
+    if (made) {
+      const d = await get('/api/bank').catch(() => ({statements: [], months: []}));
+      html += `</div><h2 style="margin-top:28px">Your statements</h2>
+        <div class="ar-drop" id="bkdrop"><div class="grow"><b>Add statements: CSV exports or PDFs</b><div class="k">Dropped here or chosen. Read on this computer; nothing leaves it.</div><div class="k" id="bkmsg"></div></div><label class="btn small" for="bkfiles">Choose files…</label><input type="file" id="bkfiles" multiple accept=".csv,.txt,application/pdf,text/csv,image/*" hidden></div>
+        ${d.statements.length ? `<div class="ar-rows" style="margin-top:12px">${d.statements.map(x => `<div class="ar-row"><div class="what"><b>${esc(x.name)}</b><div class="k">${esc(arDay(x.from))} to ${esc(arDay(x.to))} · ${x.bookings} booking(s)${x.unsure ? ` · <span class="you">${x.unsure} unsure</span>` : ''}${x.account ? ' · account ' + esc(acct(x.account)) : ''} · ${x.format === 'csv' ? 'CSV' : 'PDF'}</div></div><div class="acts" style="margin:0"><button class="small quiet" data-bkdel="${esc(x.id)}">Delete</button></div></div>`).join('')}</div>
+          <p class="acts"><button class="small quiet danger" id="bkdelall">Delete all statements</button></p>` : '<p class="k">No statement read yet.</p>'}
+        ${d.months.length ? `<h2 style="margin-top:24px">Month by month</h2><table class="gd-tab bk-months"><thead><tr><th>Month</th><th style="text-align:right">In</th><th style="text-align:right">Out</th><th>Most money went to</th></tr></thead><tbody>${d.months.map(m => `<tr><td>${esc(new Date(m.month + '-15T12:00').toLocaleDateString(undefined, {month: 'long', year: 'numeric'}))}</td><td style="text-align:right;white-space:nowrap">${eur(m.in)}</td><td style="text-align:right;white-space:nowrap">${eur(m.out)}</td><td class="k">${m.payees.slice(0, 4).map(p => `${esc(p.payee)} ${eur(p.out)}`).join(' · ')}</td></tr>`).join('')}</tbody></table><p class="k">A booking in two statements that overlap counts once. No budgeting: just the numbers.</p>` : ''}<div>`;
+    }
+  }
   if (k === 'contracts') {
     html += connStep('Your mail', 'Your Google account (Gmail), Outlook, the Mail app or an account through IMAP. It reads new mail for renewals, price changes and confirmations; nothing is sent, moved or deleted.');
     let know = '';
@@ -6151,6 +6184,36 @@ async function guidePage(k) {
     } catch (e) { $('gdbillmsg').textContent = e.message; return; }
     guidePage(k);
   };
+  if ($('gdbank')) $('gdbank').onchange = async () => {
+    const f = $('gdbank').files[0]; if (!f) return;
+    $('gdbankmsg').textContent = `Reading ${f.name}…`;
+    try {
+      const r = await fetch('/api/bank/try', {method: 'POST', headers: {'Content-Type': 'application/octet-stream', 'X-Zetlyn': '1', 'X-Name': encodeURIComponent(f.name)}, body: f});
+      if (!r.ok) throw new Error(await r.text());
+      GUIDE_STATE.bank = await r.json(); GUIDE_STATE.bankFile = f.name;
+    } catch (e) { $('gdbankmsg').textContent = e.message; return; }
+    guidePage(k);
+  };
+  if ($('bkdrop')) {
+    const send = async files => {
+      let n = 0;
+      for (const f of files) {
+        $('bkmsg').textContent = `Adding ${f.name}…`;
+        try { const r = await fetch('/api/bank/drop', {method: 'POST', headers: {'Content-Type': 'application/octet-stream', 'X-Zetlyn': '1', 'X-Name': encodeURIComponent(f.name)}, body: f}); if (!r.ok) throw new Error(await r.text()); n++; }
+        catch (e) { $('bkmsg').textContent = `${f.name}: ${e.message}`; return; }
+      }
+      $('bkmsg').textContent = `${n} added: reading…`;
+      for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 1500)); if (current.view !== 'start') return; const d = await get('/api/bank').catch(() => null); if (d && d.statements.length >= n) break; }
+      guidePage(k);
+    };
+    $('bkfiles').onchange = () => send([...$('bkfiles').files]);
+    const z = $('bkdrop');
+    z.ondragover = e => { e.preventDefault(); z.classList.add('over'); };
+    z.ondragleave = () => z.classList.remove('over');
+    z.ondrop = e => { e.preventDefault(); z.classList.remove('over'); send([...e.dataTransfer.files]); };
+  }
+  box.querySelectorAll('[data-bkdel]').forEach(b => b.onclick = async () => { if (!confirm('Delete this statement’s bookings from Zetlyn? Your own file stays where it is.')) return; try { await post('/api/bank/' + b.dataset.bkdel + '/delete'); say('Deleted.'); } catch (e) { say(e.message); } guidePage(k); });
+  if ($('bkdelall')) $('bkdelall').onclick = async () => { if (!confirm('Delete every statement’s bookings from Zetlyn? Your own files stay where they are.')) return; try { const r = await post('/api/bank/delete-all', {confirm: true}); say(`Deleted ${r.deleted} statement(s).`); } catch (e) { say(e.message); } guidePage(k); };
   if ($('gdgo')) $('gdgo').onclick = () => guideGo(k, made, o, on);
 }
 /// Hands the guide's mandate over (or saves the briefing's time), in the area of its connection.
@@ -6175,6 +6238,12 @@ async function guideGo(k, made, o, on) {
     if (k === 'open') {
       id = (await post('/api/mandates', {name: 'Open matters', kind: 'ongoing', goal: 'What is open is followed until it is done: requests to me, what I wait for, what I promised. Closed only with a mail as evidence or on my word; nothing is sent.', needs: ['mail'], template: 'open', area})).id;
       say('Handed over: Zetlyn keeps track of what is open, in new mail and your sent mail.');
+    }
+    if (k === 'bank') {
+      const folder = (($('gdfolder') || {}).value || '').trim();
+      if (folder && !folder.startsWith('/') && !/^[A-Za-z]:\\/.test(folder)) throw new Error('Give the folder’s full path, starting with /.');
+      id = (await post('/api/mandates', {name: 'My bank statements', kind: 'ongoing', goal: 'My bank statements are read on this computer: what came in and went out, month by month. Nothing is paid or moved.', needs: [], template: 'bank', folder, area: 'default'})).id;
+      say('Handed over: add your statements on this page.');
     }
     if (k === 'contracts') {
       const folder = (($('gdfolder') || {}).value || '').trim();

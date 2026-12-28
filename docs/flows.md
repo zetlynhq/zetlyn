@@ -57,6 +57,17 @@ Zetlyn drafts the notice letter, in German or English, for you to complete and s
 it into your Gmail drafts where a Google connection may write. It never sends, cancels or signs
 (`contracts.rs`).
 
+The ready mandate **My bank statements** reads the statements you save to a folder or add on its
+page, read only: no bank login, nothing is paid or moved. A CSV export is read by rule: the header row
+is found below any lines before it, its columns recognised by name (the common German banks' and
+English ones), amounts in German or English notation, debit and credit columns or an S/H column,
+Windows-1252 files too. A PDF statement (or a scan, by text recognition) is read by the local model a
+part at a time, and each booking is checked against the text: its date and amount as written in one
+line make it checked, with that line as its source, and the sign written there wins; else it is
+unsure. The bookings stay in `data/bank/`, in Personal, until you delete a statement or all. Month by
+month shows money in and out and where most of it went; a booking in two overlapping statements
+counts once, a double charge twice (`bank.rs`).
+
 ## Ready starts
 
 Any mandate can be saved as a **ready start** (its Settings, "Save as a ready start"): only how it

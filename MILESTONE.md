@@ -187,6 +187,25 @@ Zetlyn takes over recurring work and learns what works. Answers analysis 4.2, 5.
   give notice, Keep it or End it with a drafted notice letter; `tests/contracts-e2e.py`,
   `tests/contracts-model-e2e.py` with the local model. 2.6b: any mandate saved as a ready start, used
   again or given as a file, limits from a file only narrow; `tests/starts-e2e.py`) (P2): "watch my contracts" as a ready start.
+- **2.7 Bank statements, read only** ◐ (2.7a done 2026-12-28 locally: "My bank statements" as a sixth
+  guided start, CSV by rule, PDF by the model with each booking checked, kept until you delete them,
+  month by month; `tests/bank-e2e.py`, `tests/bank-model-e2e.py` with the local model; open: 2.7b,
+  bills paid, recurring payments, unusual debits) (decided 2026-12-28, see below): statements you drop in or save
+  to a folder, PDF or CSV, read on this computer.
+
+Decided 2026-12-28 for 2.7:
+- **What Zetlyn does with them:** says which bills and debits in Your world were paid (and which are
+  still open after their due date); finds recurring payments (subscriptions, insurances, contracts)
+  not yet in Your world and proposes them; points out unusual debits on Today (a new payee
+  debiting, the same amount twice, a regular payment that rose); a monthly overview of money in and
+  out by payee, no budgeting.
+- **Reading:** CSV exports by rule (the columns of the common German banks recognised, a general
+  fallback); PDF statements by the local model, each booking checked against the text, doubtful ones
+  marked unsure.
+- **Where:** a sixth guided start, "My bank statements": a folder where you save them, or files
+  dropped on its page. Kept in Personal, never in a shared area.
+- **Keeping:** the bookings stay on this computer, plain like your other documents, until you delete
+  them (one statement or all).
 
 Decided 2026-12-28 for 2.6:
 - **What it is:** a fifth guided start, "My contracts", and any mandate saved as a ready start: only its

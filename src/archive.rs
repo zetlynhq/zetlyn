@@ -261,6 +261,7 @@ async fn read_piece(model: &str, p: Piece) -> bool {
             for (k, x) in with_deadline(with_cents(tidy(m), &text), &text) {
                 v[k] = x;
             }
+            v["sources"] = json!(finding_sources(&v, &text));
             true
         }
         Ok(_) => {
@@ -306,6 +307,34 @@ async fn read_sent(model: &str, p: Piece) -> bool {
     let mut st = state().lock().unwrap();
     if ok { st.read += 1 } else { st.failed += 1 }
     ok
+}
+
+/// Where a finding's dates, amount and notice period stand in the text, and how sure (MILESTONE M1
+/// 1.2): found as written and passing the rules, or unsure with why.
+fn finding_sources(v: &Value, text: &str) -> std::collections::BTreeMap<String, crate::reader::FieldSource> {
+    use crate::reader::{FieldSource, FieldType};
+    let fields: Vec<(String, FieldType)> = vec![("amount".into(), FieldType::Money), ("due_date".into(), FieldType::Date), ("end_or_renewal_date".into(), FieldType::Date)];
+    let kept: std::collections::BTreeMap<String, Value> = fields.iter().filter(|(k, _)| !v[k].is_null()).map(|(k, _)| (k.clone(), v[k].clone())).collect();
+    let mut out = crate::reader::sources(&kept, &fields, Some(text), &[]);
+    if let Some(days) = v["notice_days"].as_i64().filter(|d| *d > 0) {
+        // The notice period by rule: the line that names one, compared with the model's.
+        let said = text.lines().find_map(|l| crate::world::notice_in(l).map(|n| (l.split_whitespace().collect::<Vec<_>>().join(" "), n)));
+        out.insert("notice_days".into(), match said {
+            Some((line, n)) if crate::world::period_days(&n) == Some(days) => FieldSource { passage: line, sure: "checked".into(), why: String::new() },
+            Some((line, n)) => FieldSource { passage: line, sure: "unsure".into(), why: format!("The text says {n} notice, not {}.", notice_text(days)) },
+            None => FieldSource { passage: String::new(), sure: "unsure".into(), why: "The notice period is not in the text in a form the rules read; check it.".into() },
+        });
+    }
+    out
+}
+
+/// The text of a mail or document read from your archive, for its passages to be shown in place.
+pub fn text(key: &str) -> Result<Value, String> {
+    let db = index_db()?;
+    db.query_row("SELECT title, body, from_name, at, kind FROM texts WHERE key = ?1", [key], |r| {
+        Ok(json!({ "title": r.get::<_, String>(0)?, "text": r.get::<_, String>(1)?, "from": r.get::<_, String>(2)?, "at": r.get::<_, i64>(3)?, "kind": r.get::<_, String>(4)? }))
+    })
+    .map_err(|_| "this mail or document is not in what was read".to_string())
 }
 
 /// What the fields allow, by code: a kind of obligation only for an obligation, a counterpart and
@@ -751,6 +780,13 @@ fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
         }
         let kind = s(fs[0], "obligation_kind");
         let counterpart = s(fs.last().unwrap(), "counterpart");
+        // Where each value comes from: the newest finding that has it, its passage and how sure.
+        let from = |k: &str| fs.iter().rev().find(|f| !f[k].is_null()).map(|f| {
+            let src = &f["sources"][k];
+            json!({ "key": f["key"], "title": f["title"], "kind": f["kind"], "at": f["at"], "passage": src["passage"], "sure": src["sure"].as_str().unwrap_or("unsure"), "why": src["why"] })
+        });
+        let sources = json!({ "end": from("end_or_renewal_date"), "notice": from("notice_days"), "amount": from("amount") });
+        let unsure = term_assumed_of(end.is_some(), &said_term, &term) || ["end", "notice", "amount"].iter().any(|k| sources[k]["sure"] == "unsure");
         dates.push(json!({
             "key": key, "kind": kind_label(&kind), "title": counterpart,
             "next": next.map(crate::world::day_string), "deadline": deadline.map(crate::world::day_string), "missed": missed.map(crate::world::day_string),
@@ -759,6 +795,7 @@ fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
             "notice": notice_text(notice), "every": every_text(&term), "term_assumed": end.is_some() && said_term.is_none() && !term.is_empty(),
             "amount": newest("amount"), "currency": newest("currency"), "period": period,
             "found_in": fs.len(), "documents": fs.iter().filter(|f| f["kind"] == "document").count(), "last_seen": last_seen,
+            "sources": sources, "sure": if unsure { "unsure" } else { "checked" },
         }));
     }
     // Soonest first; those without a date last.
@@ -821,6 +858,11 @@ fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
     }
     open.sort_by_key(|o| -o["at"].as_i64().unwrap_or(0));
     json!({ "dates": dates, "offers": offers, "open": open })
+}
+
+/// A renewal term assumed (a year) rather than written: the card is unsure about it.
+fn term_assumed_of(has_end: bool, said: &Option<String>, term: &str) -> bool {
+    has_end && said.is_none() && !term.is_empty()
 }
 
 /// Your decision about a suggestion. Watching an obligation puts it into Your world (and so into

@@ -774,8 +774,9 @@ async fn model_read(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Re
             let full = if s.real { text_of(z, &json!({ "text_key": s.added["text_key"].as_str().or(r.data["text_key"].as_str()) })).await?.or(Some(item.clone())) } else { Some(item.clone()) };
             let required = reader::parse_list(&setting(r, "required"));
             let (kept, doubts) = reader::check(&v, &fields, full.as_deref(), &required);
+            let sources = reader::sources(&kept, &fields, full.as_deref(), &doubts);
             let note = if doubts.is_empty() { format!("{found} of {} field(s) found, no doubts", fields.len()) } else { format!("{found} of {} field(s) found, {} doubt(s)", fields.len(), doubts.len()) };
-            Ok(plus(with_call(done(b, outcome::NEXT, json!({ "extracted": v, "extract_fields": spec, "model": m, "fields": kept, "doubts": doubts }), note), call), &s.added))
+            Ok(plus(with_call(done(b, outcome::NEXT, json!({ "extracted": v, "extract_fields": spec, "model": m, "fields": kept, "doubts": doubts, "sources": sources }), note), call), &s.added))
         }
         Err(e) => model_failed(b, e, call).map(|d| plus(d, &s.added)),
     }
@@ -1317,6 +1318,7 @@ async fn keep_document(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted,
         chars: d["chars"].as_u64().unwrap_or(0) as usize,
         fields: serde_json::from_value(fields).unwrap_or_default(),
         doubts: d["doubts"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(),
+        sources: serde_json::from_value(d["sources"].clone()).unwrap_or_default(),
         model: d["model"].as_str().map(String::from),
         error: d["model_error"].as_str().or(d["text_error"].as_str()).map(String::from),
         read_at: now(),

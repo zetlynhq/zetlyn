@@ -95,7 +95,9 @@ analysis 3, 4.3, 5.1, 10 (phase 01) and the open-loop row of the table in 5.
   [USE-CASES.md](USE-CASES.md)), unanswered mail, refunds, deliveries, what was probably forgotten.
   After a time of waiting Zetlyn prepares a follow-up. Nothing is closed without evidence or your OK.
   A refund, for example, is done only when the money is seen or you confirm it.
-- **1.2 Findings you can rely on:** the source of each (the passage in the mail or document, one
+- **1.2 Findings you can rely on** ◐ (1.2a done 2026-12-28: each value with its passage and checked or
+  unsure with why, in flows, the first check and the archive; the whole text opens with the passage
+  marked; next 1.2b sources that disagree and your corrections): the source of each (the passage in the mail or document, one
   click away); how sure Zetlyn is, and "unsure" said openly; dates, amounts and notice periods checked
   by fixed rules (partly there for the archive: cents, deadlines, notice periods); two sources that
   disagree shown; your corrections kept and used to check later findings.
@@ -115,6 +117,14 @@ its text too (to know a request was answered and to find what you promised). Ope
 new mail, your archive and what you tell Zetlyn. Built in three parts: 1.1a the path to the end in
 Your world (waiting, follow-up, evidence, done; from what you tell Zetlyn and the archive), 1.1b new
 mail and sent mail, 1.1c the archive with sent mail.
+
+Decided 2026-12-28 for 1.2: each finding shows its exact passage, and one click opens the whole mail
+or document with the passage marked; how sure comes from fixed checks, never the model's own feeling:
+"checked" (found word for word and passing the rules), "unsure" (said openly, with why), "sources
+disagree"; when two sources disagree both are shown with their sources under Needs you and your
+choice is kept and used from then on; your corrections are kept per sender or counterpart and field,
+a later finding that differs is marked unsure instead of taken, and they are given to the local
+model as examples.
 
 Open question:
 - **Stronger models:** *decided 2026-12-28:* local models only (larger ones where they help), with

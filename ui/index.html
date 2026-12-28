@@ -674,6 +674,11 @@ header{transition:opacity .5s}
 .fr-verdict{margin-top:18px;font-size:clamp(20px,2.4vw,26px);line-height:1.2;letter-spacing:-.025em;font-weight:700}
 .fr-verdict small{display:block;font-size:15px;font-weight:400;color:var(--ink-2);letter-spacing:0;margin-top:6px}
 /* the first question (Today with nothing handed over) */
+.sure{display:inline-block;font-size:11.5px;line-height:1.3;padding:0 6px;border:1px solid currentColor;border-radius:9px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.sure.ok{color:var(--good)}.sure.un{color:var(--signal)}
+.srcline{font-size:12.5px;color:var(--muted);margin-top:2px}.srcline q{font-style:italic}
+.srctext{white-space:pre-wrap;font:14px/1.6 var(--mono, ui-monospace, monospace);background:var(--paper, #fbfaf6);border:1px solid var(--line, #ddd);padding:16px 18px;max-height:70vh;overflow:auto}
+.srctext mark{background:#ffe08a;color:inherit;padding:1px 0;scroll-margin:120px}
 .fr-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:24px}
 @media(max-width:1000px){.fr-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.fr-tiles{grid-template-columns:minmax(0,1fr)}}
@@ -2701,7 +2706,8 @@ async function archivePage(which) {
     <div>${d.missed ? `Renews ${esc(arDay(d.next))}: the notice for it ended ${esc(arDay(d.missed))}` : d.deadline ? `Last day for notice: ${esc(arDay(d.deadline))} <span class="k">· renews ${esc(arDay(d.next))}</span>` : d.next ? `Next: ${esc(arDay(d.next))}` : 'No date found'}</div>
     ${d.missed ? `<div>Next chance to end it: ${esc(arDay(d.deadline))}</div>` : ''}
     <div class="k">${[d.amount != null ? `${Number.isInteger(d.amount) ? d.amount : d.amount.toFixed(2)} ${d.currency || ''}${d.period === 'monthly' ? ' a month' : d.period === 'yearly' ? ' a year' : ''}` : '', d.notice ? d.notice + ' notice' : '', d.every ? (d.term_assumed ? 'renews ' + d.every.replace('every ', 'for ') + ' (assumed)' : 'renews ' + d.every.replace('every ', 'for ')) : ''].filter(Boolean).map(esc).join(' · ')}</div>
-    <div class="k">Found in ${d.found_in} ${d.found_in === 1 ? 'mail or document' : 'mails and documents'}</div>
+    <div class="k">Found in ${d.found_in} ${d.found_in === 1 ? 'mail or document' : 'mails and documents'}${sureMark({sure: d.sure, passage: '', why: d.sure === 'unsure' ? 'A value below is not found as written, or the renewal term is assumed.' : ''})}</div>
+    ${[['end', 'Date'], ['notice', 'Notice'], ['amount', 'Amount']].filter(([k]) => d.sources && d.sources[k]).map(([k, label]) => { const x = d.sources[k]; const go = '/source?' + new URLSearchParams({archive: x.key, mark: x.passage || ''}); return `<div class="srcline"><b>${label}</b>${sureMark(x)} ${x.passage ? `<q>${esc(x.passage)}</q>` : `<span class="you">${esc(x.why || '')}</span>`} <a href="${esc(go)}" data-go="${esc(go)}">Open</a></div>`; }).join('')}
     <p class="acts" style="margin:6px 0 0"><button class="small" data-ardo="${esc(d.key)}" data-arwhat="watch">Watch this</button><button class="small quiet" data-ardo="${esc(d.key)}" data-arwhat="not_mine">Not mine</button></p></div>`;
   const offer = o => `<div class="ar-row"><div class="what"><b>${esc(o.seen)}</b><div class="k">${esc(o.detail)}</div></div><div class="words">“${esc(o.words)}”</div>
     <div class="acts" style="margin:0"><button class="small" data-arhand="${esc(o.key)}" data-arwords="${esc(o.words)}">Hand over</button><button class="small quiet" data-ardo="${esc(o.key)}" data-arwhat="not_now">Not now</button></div></div>`;
@@ -3138,13 +3144,53 @@ function fieldValue(k, v) {
   if (typeof v === 'string' && /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(v)) return v.slice(0, 4) + ' … ' + v.slice(-4);
   return String(v);
 }
+/// How sure a value is, by the checks (MILESTONE M1 1.2): checked, or unsure with why.
+function sureMark(src) {
+  if (!src || !src.sure) return '';
+  return src.sure === 'checked'
+    ? `<span class="sure ok" title="${esc(src.passage ? 'Found as written: “' + src.passage + '”' : 'Checked')}">checked</span>`
+    : `<span class="sure un" title="${esc(src.why || 'Not found as written')}">unsure</span>`;
+}
+/// A value's passage, with the link that opens the whole text with it marked.
+function srcLine(src, go) {
+  if (!src) return '';
+  return `<div class="srcline">${src.passage ? `<q>${esc(src.passage)}</q> ` : ''}${src.sure === 'unsure' && src.why ? `<span class="you">${esc(src.why)}</span> ` : ''}${go ? `<a href="${esc(go)}" data-go="${esc(go)}">Open</a>` : ''}</div>`;
+}
+/// The whole text of a mail or document, the passage marked (MILESTONE M1 1.2).
+async function sourcePage(q) {
+  show('calm');
+  crumbs([{label: 'Today', go: '/'}, {label: 'Where it comes from', go: ''}], null);
+  const box = $('calmbody');
+  box.innerHTML = '<p class="k">Loading…</p>';
+  let t;
+  try { t = q.get('doc') ? await get('/api/documents/' + encodeURIComponent(q.get('doc')) + '/text') : await get('/api/archive/text?' + new URLSearchParams({key: q.get('archive') || ''})); }
+  catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  const field = q.get('field');
+  const src = field && t.sources ? t.sources[field] : null;
+  const passage = (q.get('mark') || (src && src.passage) || '').replace(/^… |\s…$/g, '').trim();
+  let html = esc(t.text || '');
+  let marked = false;
+  if (passage) {
+    const words = passage.split(/\s+/).map(w => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const re = new RegExp(words.join('\\s+'));
+    html = html.replace(re, m => { marked = true; return `<mark id="srcmark">${m}</mark>`; });
+  }
+  box.innerHTML = `<p class="overline">Where it comes from</p><h1 style="margin:4px 0 6px">${esc(t.title || '')}</h1>
+    <p class="k" style="margin-top:0">${[t.from, t.at ? new Date(t.at * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'}) : '', t.kind === 'document' ? 'document' : 'mail'].filter(Boolean).map(esc).join(' · ')}</p>
+    ${src ? `<p>${esc(field.replace(/_/g, ' '))}${sureMark(src)}${src.why ? ` <span class="k">${esc(src.why)}</span>` : ''}</p>` : ''}
+    ${passage && !marked ? '<p class="you">The passage is not in this text word for word.</p>' : ''}
+    <div class="srctext">${html}</div>${q.get('doc') ? `<p class="k"><a href="/api/documents/${esc(q.get('doc'))}" target="_blank" rel="noopener">Open the file itself</a></p>` : ''}`;
+  const m = $('srcmark'); if (m) m.scrollIntoView({block: 'center'});
+}
 function docRow(d) {
   const r = d.read, f = (r && r.fields) || {};
   const what = !r ? '<span class="k">reading…</span>' : `${esc(KINDS[r.kind] || r.kind)}${f.what ? `<div class="k">${esc(f.what)}</div>` : ''}`;
   const from = f.sender ? `${esc(f.sender)}<div class="k">${esc(d.source.sender)}</div>` : `${esc(d.source.sender_name || d.source.sender)}<div class="k">${esc(d.source.subject)}</div>`;
   // An amount with its currency first, then every other field the flow found out.
-  const amount = typeof f.amount === 'number' ? `<b>${esc(money(Math.round(f.amount * 100), f.currency))}</b>` : '';
-  const rest = Object.entries(f).filter(([k]) => !['amount', 'currency', 'sender', 'what'].includes(k)).map(([k, v]) => `<div class="k">${esc(k.replace(/_/g, ' '))}: ${esc(fieldValue(k, v))}</div>`).join('');
+  const srcs = (r && r.sources) || {};
+  const at = k => srcs[k] ? `<a href="/source?doc=${esc(d.sha256)}&field=${esc(k)}" data-go="/source?doc=${esc(d.sha256)}&field=${esc(k)}" style="text-decoration:none">${sureMark(srcs[k])}</a>` : '';
+  const amount = typeof f.amount === 'number' ? `<b>${esc(money(Math.round(f.amount * 100), f.currency))}</b>${at('amount')}` : '';
+  const rest = Object.entries(f).filter(([k]) => !['amount', 'currency', 'sender', 'what'].includes(k)).map(([k, v]) => `<div class="k">${esc(k.replace(/_/g, ' '))}: ${esc(fieldValue(k, v))}${at(k)}</div>`).join('');
   const doubts = r && (r.doubts.length || r.error) ? `<div class="you" style="font-size:12.5px;margin-top:4px">${[...r.doubts, ...(r.error ? [r.error] : [])].map(esc).join('<br>')}</div>` : '';
   return `<tr><td>${esc(day(d.source.received))}</td><td>${what}${doubts}</td><td>${from}</td><td>${amount}${rest}</td><td><a href="/api/documents/${esc(d.sha256)}" target="_blank" rel="noopener">${esc(d.name)}</a><div class="k">${esc(size(d.size))}</div></td></tr>`;
 }
@@ -5826,7 +5872,7 @@ async function guidePage(k) {
     const r = GUIDE_STATE.bill;
     const F = {sender: 'From', amount: 'Amount', due: 'Due', iban: 'IBAN', number: 'Number', date: 'Date', what: 'For'};
     const tried = r ? (r.ok ? `<div class="gd-read"><p class="overline">What Zetlyn read from ${esc(GUIDE_STATE.billFile)}${r.scanned ? ' (a scan)' : ''}</p>
-        <dl>${Object.keys(F).filter(f => r.fields[f] != null && r.fields[f] !== '').map(f => `<dt>${F[f]}</dt><dd>${esc(f === 'amount' && typeof r.fields[f] === 'number' ? r.fields[f].toFixed(2) + (r.fields.currency ? ' ' + r.fields.currency : '') : String(r.fields[f]))}</dd>`).join('')}</dl>
+        <dl>${Object.keys(F).filter(f => r.fields[f] != null && r.fields[f] !== '').map(f => `<dt>${F[f]}</dt><dd>${esc(f === 'amount' && typeof r.fields[f] === 'number' ? r.fields[f].toFixed(2) + (r.fields.currency ? ' ' + r.fields.currency : '') : String(r.fields[f]))}${sureMark((r.sources || {})[f])}${(r.sources || {})[f] && r.sources[f].passage ? `<div class="srcline"><q>${esc(r.sources[f].passage)}</q></div>` : ''}</dd>`).join('')}</dl>
         ${r.doubts.length ? `<p class="gd-doubt"><b>It would ask you:</b> ${r.doubts.map(esc).join(' · ')}</p>` : '<p class="k">Every value checked against the bill’s own text: no doubts.</p>'}
         <p class="k">Read in ${r.seconds.toFixed(1)} seconds on this computer. Nothing was kept.</p></div>` : `<p class="gd-doubt">${esc(r.note)}</p>`) : '';
     html += step(2, 'Try it with one bill', 'Choose a bill from this computer, a PDF or a photo. Zetlyn reads it out the way it will read every bill, and keeps nothing.', have ? 'now' : 'later',
@@ -6080,6 +6126,7 @@ async function route() {
   if (p[0] === 'start' && p.length <= 2) return guidePage(p[1] || '');
   if (p[0] === 'review' && p.length === 1) { history.replaceState({}, '', '/relief'); return calmPage('relief'); }
   if (['ahead', 'care', 'coverage', 'relief', 'did', 'activity'].includes(p[0]) && p.length === 1) return calmPage(p[0]);
+  if (p[0] === 'source' && p.length === 1) return sourcePage(new URLSearchParams(location.search));
   if (p[0] === 'archive' && p.length <= 2) return archivePage(p[1] === 'decisions' ? 'decisions' : undefined);
   if (p[0] === 'demo' && p.length === 1) return demoPage();
   if (p[0] === 'settings' && p[1] === 'agents' && p[2] === 'new' && p.length === 3) { await settings('conn'); return agentConnect(); }

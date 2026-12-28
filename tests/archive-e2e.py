@@ -98,6 +98,12 @@ try:
     import datetime
     passed = datetime.date.today() > datetime.date(2026, 12, 1)
     check("its next renewal, the last day for notice (a year on once passed) and the notice", ins and ins["next"] == "2027-03-01" and ins["deadline"] == ("2027-12-01" if passed else "2026-12-01") and ins["notice"] == "3 months", ins)
+    # Where each value comes from, and how sure (MILESTONE M1 1.2).
+    src = (ins or {}).get("sources", {})
+    check("the notice comes with its passage, checked by rule", (src.get("notice") or {}).get("sure") == "checked" and "three months" in (src.get("notice") or {}).get("passage", "").lower(), src.get("notice"))
+    check("the renewal date with its passage, checked", (src.get("end") or {}).get("sure") == "checked" and "01.03" in (src.get("end") or {}).get("passage", ""), src.get("end"))
+    whole = call("GET", "/api/archive/text?" + urllib.parse.urlencode({"key": (src.get("notice") or {}).get("key", "")}))
+    check("its whole text opens, the passage in it", (src.get("notice") or {}).get("passage", "").split()[0] in whole.get("text", ""), whole.get("title"))
     gym = next((d for k, d in dates.items() if "fithub" in k), None)
     check("the gym is a date too", gym and gym["next"] == "2027-02-07", sug["dates"])
     opened = {o["title"]: o for o in sug["open"]}

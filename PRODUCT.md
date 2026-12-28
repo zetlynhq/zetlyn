@@ -551,6 +551,13 @@ mail closed shows on Today once (Right, Open again). Tests `matters-mail-e2e.py`
 `matters-model-e2e.py` (local model). Since 1.1c reading your archive reads your sent mail too: requests
 your reply answered are no longer open, and what you promised in the last 60 days can be kept track of.
 
+**Findings you can rely on** (2026-12-28, MILESTONE.md M1 1.2a; decided: passage and one click, how
+sure by checks, never the model's own feeling): every value read out of a mail or document (in a flow,
+in the first check, in your archive) carries the line it stands in and **checked** or **unsure** with
+why; a due date worked out from "within 14 days" names that line; a notice period is read again by rule
+("three months") and compared; one click opens the whole text with the passage marked (`/source`;
+`reader::sources`, `archive::finding_sources`).
+
 **Your phone** (2026-12-28, MILESTONE.md M0 0.5, decided: in the browser through zetlyn.com; content
 leaves the computer only end to end encrypted, only to paired phones): Settings → Your phone pairs a
 phone with a QR code (a token for the relay, a secret only Zetlyn checks), allowed to watch (Today,

@@ -45,6 +45,10 @@ gets its cents back from the text ("39,99"), a request gets its deadline from "b
   unless your sent mail answers them; and what you promised in your sent mail in the same time,
   with its date from the text. **Keep track** puts either into Your world as an open matter, with
   whom; a tracked request is closed later by your reply to it ([Open matters](flows.md)).
+- **Where it comes from:** each date, notice period and amount on a card shows the passage it
+  stands in and whether it is **checked** (found as written and passing the rules, e.g. "three
+  months" read as a 3-month notice) or **unsure**, with why; **Open** shows the whole mail or
+  document with the passage marked. How sure comes from these checks, never from the model.
 - **Ask about your mail:** a question is answered by the local model from the best matching mails
   and documents, naming the ones it used.
 

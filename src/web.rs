@@ -204,6 +204,8 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/archive/decide", post(archive_decide))
         .route("/api/archive/undo", post(archive_undo))
         .route("/api/archive/ask", post(archive_ask))
+        .route("/api/archive/text", get(archive_text))
+        .route("/api/documents/{sha256}/text", get(document_text))
         .route("/api/archive/documents", post(archive_add).layer(DefaultBodyLimit::max(DOC_MAX)))
         .route("/api/model/use", post(model_use))
         .route("/api/search/model", get(search_model))
@@ -1811,6 +1813,25 @@ async fn archive_ask(State(z): State<Zetlyn>, Json(b): Json<ArchiveAsk>) -> ApiR
     Ok(Json(crate::archive::ask(&z, b.question.trim()).await.map_err(conflict)?))
 }
 
+#[derive(Deserialize)]
+struct KeyQuery {
+    key: String,
+}
+
+/// The text of a mail or document read from your archive (MILESTONE M1 1.2: a passage shown in place).
+async fn archive_text(Query(q): Query<KeyQuery>) -> ApiResult {
+    crate::archive::text(&q.key).map(Json).map_err(|e| (StatusCode::NOT_FOUND, e))
+}
+
+/// The text a kept document was read from, with what was read from it (MILESTONE M1 1.2).
+async fn document_text(State(z): State<Zetlyn>, Path(sha256): Path<String>) -> ApiResult {
+    let docs = domain::documents(&z, None).await.map_err(fail)?;
+    let d = docs.into_iter().find(|d| d.data.sha256 == sha256).ok_or((StatusCode::NOT_FOUND, "no such document".to_string()))?;
+    let key = d.read.as_ref().and_then(|r| r.text_key.clone()).ok_or((StatusCode::NOT_FOUND, "this document has no text (a scan not read yet?)".to_string()))?;
+    let t = z.kernable.data().get(WORK, &key).await.map_err(fail)?.ok_or((StatusCode::NOT_FOUND, "its text is gone".to_string()))?;
+    Ok(Json(json!({ "title": d.data.name, "text": String::from_utf8_lossy(&t.data), "at": d.data.source.received, "from": d.data.source.sender_name, "kind": "document", "sources": d.read.map(|r| r.sources) })))
+}
+
 /// The largest document taken (a scanned contract of many pages).
 const DOC_MAX: usize = 50 * 1024 * 1024;
 
@@ -1872,7 +1893,8 @@ async fn bills_try(State(z): State<Zetlyn>, headers: axum::http::HeaderMap, body
         v["amount"] = json!(named[0] as f64 / 100.0);
     }
     let (kept, doubts) = crate::reader::check(&v, &fields, Some(&text), &["amount".to_string()]);
-    Ok(Json(json!({ "ok": true, "fields": kept, "doubts": doubts, "scanned": scanned, "seconds": started.elapsed().as_secs_f64(), "model": m })))
+    let sources = crate::reader::sources(&kept, &fields, Some(&text), &doubts);
+    Ok(Json(json!({ "ok": true, "fields": kept, "doubts": doubts, "sources": sources, "scanned": scanned, "seconds": started.elapsed().as_secs_f64(), "model": m })))
 }
 
 async fn check_ocr() -> ApiResult {

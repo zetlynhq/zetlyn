@@ -56,6 +56,14 @@ The relay has its own repository, [zetlynhq/zetlyn-relay](https://github.com/zet
 another. Zetlyn uses the relay's library for the profile's form, signatures and sealing, and runs
 it for tests as `zetlyn relay [PORT] [FOLDER]` (7600 and `./relay` by default).
 
+## Proving who you are in the directory
+
+A public profile ("public": listed in the relay's directory; "by link only": not listed) can name
+your own website. Put a file at `https://<your-domain>/.well-known/zetlyn-agent.txt` with your
+agent's key (shown beside the field); when you publish, the relay checks that the file names that
+key, and the directory shows ✓ your domain beside your name. Proof by e-mail needs a mail service on
+zetlyn.com and comes once one is chosen (MILESTONE M5).
+
 ## Finding a time with people who have no Zetlyn
 
 Today → "Find a time": a title, your first name, a note, and the times you offer. Zetlyn suggests

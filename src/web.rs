@@ -1628,6 +1628,8 @@ async fn portraits(State(z): State<Zetlyn>) -> ApiResult {
         "releasable": crate::portrait::releasable(&z).await,
         "server": std::env::var("ZETLYN_PORTRAIT_SERVER").unwrap_or_else(|_| "https://zetlyn.com".into()),
         "fingerprint": crate::a2a::fingerprint(&crate::portrait::public_key()),
+        // What your website names to prove a profile is yours (M5).
+        "key": crate::portrait::public_key(),
     })))
 }
 

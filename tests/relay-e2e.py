@@ -62,7 +62,18 @@ if not os.path.isfile(BIN):
     sys.exit("build first: cargo build --release")
 tmp = tempfile.mkdtemp(prefix="zetlyn-relay-e2e-")
 os.makedirs(os.path.join(tmp, "a")); os.makedirs(os.path.join(tmp, "b"))
-relay = spawn([BIN, "relay", "7620", os.path.join(tmp, "relay")], cwd=tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+relay = spawn([BIN, "relay", "7620", os.path.join(tmp, "relay")], cwd=tmp, env={**os.environ, "ZETLYN_RELAY_TEST_HTTP": "1"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+# Alex's own website (M5): serves the file that proves the profile is Alex's.
+import http.server, socketserver, threading
+SITE = {"txt": ""}
+class Site(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        ok = self.path == "/.well-known/zetlyn-agent.txt"
+        b = SITE["txt"].encode() if ok else b""
+        self.send_response(200 if ok else 404); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+socketserver.ThreadingTCPServer.allow_reuse_address = True
+threading.Thread(target=socketserver.ThreadingTCPServer(("127.0.0.1", 7626 + 30), Site).serve_forever, daemon=True).start()
 pa, pb = start("a", 7380, tmp), start("b", 7384, tmp)
 res = {}
 try:
@@ -128,6 +139,17 @@ try:
     res["message at alex"] = "portrait_message" in json.dumps(call(A, "GET", "/api/situation"))
     res["private on the relay"] = [p for p in PRIVATE if p.encode() in relay_bytes(tmp)]
     res["page shows the released fact"] = b"I build Zetlyn, a personal agent" in urllib.request.urlopen(SRV + "/p/alex-example").read()
+    # A domain that proves who this is (M5): only when its file names the agent's key.
+    key = call(A, "GET", "/api/portraits")["key"]
+    SITE["txt"] = "someone-else-key\n"
+    call(A, "POST", f"/api/portraits/{pid}", {**base, "domain": "127.0.0.1:7656"})
+    res["domain unproved"] = call(A, "POST", f"/api/portraits/{pid}/publish").get("domain_proved")
+    res["no badge"] = next((p.get("verified") for p in call(SRV, "GET", "/api/portraits?q=talks") if p["handle"] == "alex-example"), "missing")
+    SITE["txt"] = "zetlyn-agent: " + key + "\n"
+    time.sleep(1.1)
+    res["domain proved"] = call(A, "POST", f"/api/portraits/{pid}/publish").get("domain_proved")
+    res["badge"] = next((p.get("verified") for p in call(SRV, "GET", "/api/portraits?q=talks") if p["handle"] == "alex-example"), {})
+    res["badge on the page"] = "✓ 127.0.0.1:7656" in urllib.request.urlopen(SRV + "/agents").read().decode()
     res["withdraw"] = call(A, "POST", f"/api/portraits/{pid}/withdraw")
     res["after withdraw"] = {"page": call(SRV, "GET", "/p/alex-example/.well-known/agent-card.json").get("status"), "tasks": os.path.exists(os.path.join(tmp, "relay", "tasks", "alex-example"))}
 finally:
@@ -159,6 +181,8 @@ checks = [
     ("it reaches Alex", res["message at alex"] is True),
     ("nothing private ever lies on the relay", res["private on the relay"] == []),
     ("the page shows what Alex released, as text", res["page shows the released fact"] is True),
+    ("a domain whose file does not name the key proves nothing", res["domain unproved"] is False and res["no badge"] is None),
+    ("a domain whose file names the agent's key proves it: ✓ in the directory", res["domain proved"] is True and (res["badge"] or {}).get("domain") == "127.0.0.1:7656" and res["badge on the page"] is True),
     ("withdrawn means gone, tasks too", res["withdraw"].get("ok") is True and res["after withdraw"] == {"page": 404, "tasks": False}),
 ]
 failed = 0

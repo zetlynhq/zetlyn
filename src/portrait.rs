@@ -102,6 +102,10 @@ pub struct PortraitSet {
     pub server: String,
     pub released: Vec<Released>,
     pub at: i64,
+    /// Your own website's domain, which proves who this is (M5): its
+    /// `/.well-known/zetlyn-agent.txt` names this agent's key. Empty: none.
+    #[serde(default)]
+    pub domain: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -181,6 +185,10 @@ pub fn validate(p: &PortraitSet) -> Result<(), String> {
     let local = p.server.starts_with("http://127.0.0.1:") || p.server.starts_with("http://localhost:");
     if !(p.server.is_empty() || p.server.starts_with("https://") || local) {
         return Err("the relay: https://…, or http://127.0.0.1:… on this computer".into());
+    }
+    let d = p.domain.trim();
+    if !d.is_empty() && (d.len() > 100 || !d.contains('.') && !d.starts_with("127.0.0.1:") || !d.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':')) || d.starts_with('.') || d.contains("://")) {
+        return Err("the domain: your own website's name, like example.com".into());
     }
     if p.released.iter().any(|r| !matches!(r.kind.as_str(), "statement" | "thing" | "document")) {
         return Err("only statements, things and documents can be released".into());
@@ -444,6 +452,7 @@ pub async fn publish(z: &Zetlyn, id: &str) -> Result<Value, kernable::BoxError> 
         published_at: now(),
         key: public_key(),
         drop_key: b64(&drop_public(&keys().drop)),
+        domain: p.domain.trim().to_lowercase(),
     };
     let env = sign(snapshot);
     verify(&env)?;
@@ -456,7 +465,7 @@ pub async fn publish(z: &Zetlyn, id: &str) -> Result<Value, kernable::BoxError> 
         return Err(format!("the relay refused: {}", body["error"].as_str().unwrap_or(status.as_str())).into());
     }
     submit(z, "portrait", id, "PublishPortrait", PortraitPublished { sha256: sha, entries: n, at: env.snapshot.published_at }).await?;
-    Ok(json!({ "ok": true, "url": body["url"], "entries": n }))
+    Ok(json!({ "ok": true, "url": body["url"], "entries": n, "domain_proved": body["domain_proved"] }))
 }
 
 /// Withdraws: the server deletes the portrait and its messages.
@@ -593,7 +602,7 @@ mod tests {
     #[test]
     fn a_snapshot_is_signed_and_a_changed_one_refused() {
         keys_for_tests();
-        let s = Snapshot { v: 1, handle: "alex".into(), name: "Alex".into(), intro: "Hi".into(), audience: "public".into(), entries: entries(), published_at: 1, key: public_key(), drop_key: b64(&drop_public(&keys().drop)), card: json!({}) };
+        let s = Snapshot { v: 1, handle: "alex".into(), name: "Alex".into(), intro: "Hi".into(), audience: "public".into(), entries: entries(), published_at: 1, key: public_key(), drop_key: b64(&drop_public(&keys().drop)), card: json!({}), domain: String::new() };
         let env = sign(s);
         assert!(verify(&env).is_ok());
         let mut bad = env.clone();
@@ -635,7 +644,9 @@ mod tests {
 
     #[test]
     fn portraits_are_checked_as_you_set_them() {
-        let ok = PortraitSet { name: "Alex".into(), handle: "alex-m".into(), audience: "public".into(), intro: String::new(), server: "https://zetlyn.com".into(), released: vec![], at: 0 };
+        let ok = PortraitSet { name: "Alex".into(), handle: "alex-m".into(), audience: "public".into(), intro: String::new(), server: "https://zetlyn.com".into(), released: vec![], at: 0, domain: String::new() };
+        assert!(validate(&PortraitSet { domain: "alex-example.de".into(), ..ok.clone() }).is_ok());
+        assert!(validate(&PortraitSet { domain: "https://alex-example.de/x".into(), ..ok.clone() }).is_err());
         assert!(validate(&ok).is_ok());
         assert!(validate(&PortraitSet { handle: "Alex M".into(), ..ok.clone() }).is_err());
         assert!(validate(&PortraitSet { server: "http://example.com".into(), ..ok.clone() }).is_err());

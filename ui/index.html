@@ -5636,6 +5636,8 @@ async function portraitsPage(id) {
     <p><label class="k">For whom</label></p><label class="opt" style="margin:2px 0"><input type="radio" name="paud" value="public" ${p.audience === 'public' ? 'checked' : ''}><span>Public: listed in the relay's directory, so people and agents can find you</span></label><label class="opt" style="margin:2px 0"><input type="radio" name="paud" value="link" ${p.audience === 'link' ? 'checked' : ''}><span>By link only: not listed; whoever has the address can still reach your agent</span></label>
     <p style="margin-top:12px"><label class="k" for="pintro">Introduction</label><textarea class="field" id="pintro" rows="3" style="max-width:720px" placeholder="A few sentences in your own words: who you are, what people may ask you about">${esc(p.intro)}</textarea></p>
     <p><label class="k" for="pserver">Relay</label><input class="field" id="pserver" value="${esc(p.server)}" style="max-width:360px" placeholder="https://zetlyn.com"></p>
+    <p><label class="k" for="pdomain">Your own website (optional): proves the profile is yours</label><input class="field" id="pdomain" value="${esc(p.domain || '')}" style="max-width:360px" placeholder="example.com"></p>
+    <p class="k" style="margin-top:0;max-width:760px">Put a file at <code>https://<i>your-domain</i>/.well-known/zetlyn-agent.txt</code> with this one line: <code style="user-select:all">${esc(d.key || '')}</code>. The relay checks it when you publish; the directory then shows ✓ your domain beside your name.</p>
     </section><section class="ab-card pt-sec"><h3>What the profile shows</h3><p class="k" style="margin-top:0">Only what you tick is shown on the profile page, as text; nothing else, ever. It can be nothing. Your agent itself answers from this computer, with your consent. Sensitive things are marked: think twice.</p>
     ${group('About you', d.releasable.statements, 'Things about you that you confirmed.')}
     ${group('Your world', d.releasable.things, '')}
@@ -5660,7 +5662,7 @@ async function portraitsPage(id) {
 }
 function portraitForm() {
   const {p} = PORTRAIT, box = $('portraitbody');
-  return {...p, name: $('pname').value.trim(), handle: $('phandle').value.trim().toLowerCase(), audience: (box.querySelector('[name=paud]:checked') || {}).value || 'public', intro: $('pintro').value.trim(), server: $('pserver').value.trim(),
+  return {...p, name: $('pname').value.trim(), handle: $('phandle').value.trim().toLowerCase(), audience: (box.querySelector('[name=paud]:checked') || {}).value || 'public', intro: $('pintro').value.trim(), server: $('pserver').value.trim(), domain: ($('pdomain') || {}).value ? $('pdomain').value.trim() : '',
     released: [...box.querySelectorAll('[data-rel]:checked')].map(c => ({kind: c.dataset.rel, id: c.dataset.relid})), at: 0};
 }
 async function portraitSave() {
@@ -5686,7 +5688,7 @@ async function portraitCheck() {
     <p class="acts" style="margin-top:12px"><button id="ppublish">Publish the profile</button></p></div>`;
   $('ppublish').onclick = async () => {
     if (!confirm(`Publish the profile to ${portraitForm().server || 'the relay'}, with ${c.entries.length} piece(s)? It is public from now on${f.length ? `, including ${f.length} thing(s) that look private` : ''}, and your agent can be reached there.`)) return;
-    try { const r = await post('/api/portraits/' + encodeURIComponent(PORTRAIT.id) + '/publish'); say(`Published: ${r.url || ''}`); } catch (err) { $('pmsg').textContent = err.message; return; }
+    try { const r = await post('/api/portraits/' + encodeURIComponent(PORTRAIT.id) + '/publish'); say(`Published: ${r.url || ''}${r.domain_proved === true ? ' · your domain proves it ✓' : r.domain_proved === false ? ' · your domain does not prove it yet (its file does not name your key)' : ''}`); } catch (err) { $('pmsg').textContent = err.message; return; }
     portraitsPage(PORTRAIT.id);
   };
 }

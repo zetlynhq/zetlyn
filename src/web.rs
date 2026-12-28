@@ -1149,8 +1149,9 @@ async fn connections(State(z): State<Zetlyn>) -> ApiResult {
         if let Some((title, events, at)) = c["id"].as_str().and_then(crate::ical::about) {
             c["link"] = json!({ "title": title, "events": events, "read_at": at });
         }
-        // A Google account (Gmail): its address.
-        if c["type"] == crate::connections::GMAIL {
+        // A Google account (Gmail) or a Microsoft account (Outlook): its address (under "google",
+        // the key the page reads for an account signed in with).
+        if c["type"] == crate::connections::GMAIL || c["type"] == crate::connections::OUTLOOK {
             let id = c["id"].as_str().unwrap_or("").to_string();
             c["google"] = json!({ "account": crate::oauth::account(&id), "level": crate::oauth::level(&id) });
         }
@@ -1215,21 +1216,22 @@ async fn connection_new(State(z): State<Zetlyn>, Json(f): Json<ConnectionForm>) 
     if let Some(s) = &secret {
         try_secret(&f.set, s).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     }
-    let google = matches!(f.set.type_.as_str(), crate::connections::GOOGLE_CALENDAR | crate::connections::GMAIL);
+    let outlook = f.set.type_ == crate::connections::OUTLOOK;
+    let google = matches!(f.set.type_.as_str(), crate::connections::GOOGLE_CALENDAR | crate::connections::GMAIL) || outlook;
     let purpose = if f.set.kind == "mail" { "mail" } else { "calendar" };
     let sign_in = f.sign_in.clone().filter(|s| !s.is_empty());
     if google && sign_in.is_none() {
-        return Err((StatusCode::BAD_REQUEST, "sign in with Google first".into()));
+        return Err((StatusCode::BAD_REQUEST, if outlook { "sign in with Microsoft first" } else { "sign in with Google first" }.into()));
     }
-    // One Google account, one Gmail connection (as for every mail account).
-    if f.set.type_ == crate::connections::GMAIL {
+    // One account, one mail connection (as for every mail account).
+    if matches!(f.set.type_.as_str(), crate::connections::GMAIL | crate::connections::OUTLOOK) {
         if let Some((account, _)) = sign_in.as_deref().and_then(crate::oauth::pending) {
-            if let Some(o) = intake::of_kind(&z, "mail").await.map_err(fail)?.into_iter().find(|o| o.set.type_ == crate::connections::GMAIL && crate::oauth::account(&o.id).is_some_and(|a| a.eq_ignore_ascii_case(&account))) {
+            if let Some(o) = intake::of_kind(&z, "mail").await.map_err(fail)?.into_iter().find(|o| o.set.type_ == f.set.type_ && crate::oauth::account(&o.id).is_some_and(|a| a.eq_ignore_ascii_case(&account))) {
                 return Err((StatusCode::CONFLICT, format!("{account} is already read by the connection “{}”", o.set.name)));
             }
         }
     }
-    let gmail = f.set.type_ == crate::connections::GMAIL;
+    let gmail = matches!(f.set.type_.as_str(), crate::connections::GMAIL | crate::connections::OUTLOOK);
     let set = f.set.clone();
     let id = intake::set(&z, None, f.set).await.map_err(conflict)?;
     let note: Option<String> = None;
@@ -1392,14 +1394,16 @@ async fn connection_remove(State(z): State<Zetlyn>, Path(id): Path<String>) -> A
         Ok(d) => (d, None),
         Err(e) => (Some(format!("could not withdraw the access: {e}")), Some(e)),
     };
-    if let Some(d) = done {
+    if let Some(d) = &done {
         let tool = if gone_kind == "mail" { crate::access::MAIL } else { crate::access::CALENDAR };
-        crate::access::record_for(&z, tool, &id, &d, Some(0), vec![], "you").await;
+        crate::access::record_for(&z, tool, &id, d, Some(0), vec![], "you").await;
     }
     crate::secrets::remove(&id).map_err(fail)?;
     crate::ical::forget(&id);
     crate::gcal::forget(&id);
     crate::activity::forget(&id);
+    // Where you must still act (Microsoft has no revocation for Zetlyn's app): said on the page too.
+    let note = note.or_else(|| done.filter(|d| d.contains("withdraw Zetlyn in your")));
     Ok(Json(json!({ "ok": true, "note": note })))
 }
 

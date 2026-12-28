@@ -16,6 +16,7 @@ mod backup;
 mod autonomy;
 mod banner;
 mod outcomes;
+mod outlook;
 mod corrections;
 mod blockapps;
 mod blocks;

@@ -230,7 +230,7 @@ pub fn appointment_line(title: &str, start: i64, all_day: bool) -> String {
 /// Everything a connection's page says about what Zetlyn does with it: live state, what it holds,
 /// where that sits, whom it asks outside, and the log.
 pub async fn page(z: &Zetlyn, c: &crate::connections::ConnectionView) -> Result<serde_json::Value, kernable::BoxError> {
-    use crate::connections::{GMAIL, GOOGLE_CALENDAR, ICS, IMAP, MACOS_CALENDAR, MACOS_MAIL};
+    use crate::connections::{GMAIL, GOOGLE_CALENDAR, ICS, IMAP, MACOS_CALENDAR, MACOS_MAIL, OUTLOOK};
     let mut holds: Vec<String> = vec![];
     let (where_, outside): (Vec<&str>, &str) = match c.set.type_.as_str() {
         GOOGLE_CALENDAR => {
@@ -273,7 +273,7 @@ pub async fn page(z: &Zetlyn, c: &crate::connections::ConnectionView) -> Result<
                 "None: the Calendar app's data is read on this Mac. The Calendar app itself syncs with its accounts, as always.",
             )
         }
-        kind @ (IMAP | MACOS_MAIL | GMAIL) => {
+        kind @ (IMAP | MACOS_MAIL | GMAIL | OUTLOOK) => {
             let mut seen = std::collections::HashSet::new();
             for i in crate::flows::items(z, serde_json::json!({ "kind": "mail" })).await.unwrap_or_default() {
                 if i.data["connection"].as_str() == Some(c.id.as_str()) {

@@ -37,6 +37,7 @@ fn built_in(provider: &str, key: &str) -> Option<&'static str> {
         ("google-readonly", "CLIENT_SECRET") => option_env!("ZETLYN_GOOGLE_READONLY_CLIENT_SECRET"),
         ("google-readwrite", "CLIENT_ID") => option_env!("ZETLYN_GOOGLE_READWRITE_CLIENT_ID"),
         ("google-readwrite", "CLIENT_SECRET") => option_env!("ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET"),
+        ("microsoft", "CLIENT_ID") => option_env!("ZETLYN_MICROSOFT_CLIENT_ID"),
         _ => None,
     }
 }
@@ -78,6 +79,12 @@ const GOOGLE_MAIL_WRITE_SCOPES: &[&str] = &["openid", "email", "https://www.goog
 // Reading stays granted on its own when you untick writing at Google.
 const GOOGLE_CALENDAR_WRITE_SCOPES: &[&str] = &["openid", "email", "https://www.googleapis.com/auth/calendar.calendarlist.readonly", "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.events"];
 
+/// Microsoft 365 and Outlook (MILESTONE M2 2.5, decided 2026-12-28): reading only. `Mail.Read` reads
+/// whole messages and nothing else (never `Mail.ReadWrite` or `Mail.Send`); `Calendars.Read` reads
+/// calendars; `User.Read` gives the account's address; `offline_access` a lasting access.
+const MICROSOFT_MAIL_SCOPES: &[&str] = &["openid", "email", "offline_access", "User.Read", "Mail.Read"];
+const MICROSOFT_CALENDAR_SCOPES: &[&str] = &["openid", "email", "offline_access", "User.Read", "Calendars.Read"];
+
 /// The scope that makes a sign-in one that may write, per purpose.
 fn write_scope(purpose: &str) -> &'static str {
     if purpose == "mail" { "https://www.googleapis.com/auth/gmail.compose" } else { "https://www.googleapis.com/auth/calendar.events" }
@@ -91,6 +98,8 @@ pub fn scopes(provider: &str, purpose: &str, level: &str) -> Option<&'static [&'
         ("google-readonly", "mail", "read") => Some(GOOGLE_MAIL_SCOPES),
         ("google-readwrite", "calendar", "write") => Some(GOOGLE_CALENDAR_WRITE_SCOPES),
         ("google-readwrite", "mail", "write") => Some(GOOGLE_MAIL_WRITE_SCOPES),
+        ("microsoft", "mail", "read") => Some(MICROSOFT_MAIL_SCOPES),
+        ("microsoft", "calendar", "read") => Some(MICROSOFT_CALENDAR_SCOPES),
         _ => None,
     }
 }
@@ -145,6 +154,19 @@ pub fn provider(id: &str) -> Option<Provider> {
             token: at("https://oauth2.googleapis.com/token", "/token"),
             revoke: at("https://oauth2.googleapis.com/revoke", "/revoke"),
             userinfo: at("https://openidconnect.googleapis.com/v1/userinfo", "/userinfo"),
+            client_id: client("client_id"),
+            client_secret: client("client_secret"),
+        }),
+        // Microsoft (M2 2.5): a public desktop app, no secret; one address for work and personal
+        // accounts (`common`). It has no revocation address for such an app: removing a connection
+        // forgets its access here, and you withdraw it in your Microsoft account.
+        "microsoft" => Some(Provider {
+            id: "microsoft",
+            name: "Microsoft",
+            auth: at("https://login.microsoftonline.com/common/oauth2/v2.0/authorize", "/auth"),
+            token: at("https://login.microsoftonline.com/common/oauth2/v2.0/token", "/token"),
+            revoke: String::new(),
+            userinfo: at("https://graph.microsoft.com/v1.0/me", "/v1.0/me"),
             client_id: client("client_id"),
             client_secret: client("client_secret"),
         }),
@@ -251,9 +273,11 @@ pub fn start(provider_id: &str, purpose: &str, level: &str, hint: Option<&str>) 
             .append_pair("state", &state)
             .append_pair("code_challenge", &challenge(&verifier))
             .append_pair("code_challenge_method", "S256")
-            // A refresh token every time, also when signing in again.
-            .append_pair("access_type", "offline")
-            .append_pair("prompt", "consent");
+            .append_pair("prompt", if p.id == "microsoft" { "select_account" } else { "consent" });
+        // Google: a refresh token every time, also when signing in again (Microsoft: offline_access).
+        if p.id != "microsoft" {
+            q.append_pair("access_type", "offline");
+        }
         if let Some(h) = hint.filter(|h| h.contains('@')) {
             q.append_pair("login_hint", h);
         }
@@ -344,14 +368,12 @@ async fn finish(provider_id: &str, q: &HashMap<String, String>, verifier: &str) 
     }
     let code = q.get("code").filter(|c| !c.is_empty()).ok_or("The provider sent no code back.")?;
     let c = client()?;
-    let form = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", &redirect_uri()),
-        ("client_id", &p.client_id),
-        ("client_secret", &p.client_secret),
-        ("code_verifier", verifier),
-    ];
+    let redirect = redirect_uri();
+    let mut form = vec![("grant_type", "authorization_code"), ("code", code.as_str()), ("redirect_uri", redirect.as_str()), ("client_id", p.client_id.as_str()), ("code_verifier", verifier)];
+    // A public app (Microsoft's desktop app) sends no secret at all: Microsoft refuses one.
+    if !p.client_secret.is_empty() {
+        form.push(("client_secret", p.client_secret.as_str()));
+    }
     let r = c.post(&p.token).header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded").body(form_body(&form)).send().await.map_err(|_| format!("{} cannot be reached", p.name))?;
     let st = r.status().as_u16();
     let body = r.text().await.map_err(|e| e.to_string())?;
@@ -361,7 +383,9 @@ async fn finish(provider_id: &str, q: &HashMap<String, String>, verifier: &str) 
     let t: Tokens = serde_json::from_str(&body).map_err(|_| format!("{} answered something unexpected", p.name))?;
     let refresh = t.refresh_token.filter(|r| !r.is_empty()).ok_or_else(|| format!("{} gave no lasting access: sign in again", p.name))?;
     let me: Value = c.get(&p.userinfo).bearer_auth(&t.access_token).send().await.map_err(|_| format!("{} cannot be reached", p.name))?.json().await.map_err(|e| e.to_string())?;
-    let account = me["email"].as_str().filter(|e| e.contains('@')).ok_or("The account's address did not come back.")?.to_string();
+    // Google's userinfo says `email`; Microsoft's /me says `mail`, or `userPrincipalName` for an
+    // account without a mailbox address of its own.
+    let account = ["email", "mail", "userPrincipalName"].iter().find_map(|k| me[*k].as_str().filter(|e| e.contains('@'))).ok_or("The account's address did not come back.")?.to_string();
     let granted = t.scope.unwrap_or_default().split_whitespace().map(String::from).collect();
     Ok((account, refresh, t.access_token, granted))
 }
@@ -455,7 +479,10 @@ pub async fn access_token(connection: &str) -> Result<String, String> {
     }
     let k: Kept = crate::secrets::get(connection).and_then(|s| serde_json::from_str(&s).ok()).ok_or("not signed in: sign in again")?;
     let p = provider(&k.provider).ok_or("no such provider")?;
-    let form = [("grant_type", "refresh_token"), ("refresh_token", k.refresh.as_str()), ("client_id", &p.client_id), ("client_secret", &p.client_secret)];
+    let mut form = vec![("grant_type", "refresh_token"), ("refresh_token", k.refresh.as_str()), ("client_id", p.client_id.as_str())];
+    if !p.client_secret.is_empty() {
+        form.push(("client_secret", p.client_secret.as_str()));
+    }
     let r = client()?.post(&p.token).header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded").body(form_body(&form)).send().await.map_err(|_| format!("{} cannot be reached", p.name))?;
     let st = r.status().as_u16();
     let body = r.text().await.map_err(|e| e.to_string())?;
@@ -493,6 +520,12 @@ pub async fn revoke(connection: &str, others: &[String]) -> Result<Option<String
     if shared {
         crate::secrets::remove(connection)?;
         return Ok(Some(format!("forgot the access to {} here; not withdrawn at {name}, as another connection reads the same account", k.account)));
+    }
+    if let Some(p) = provider(&k.provider).filter(|p| p.revoke.is_empty()) {
+        // No revocation address (Microsoft): forgotten here; you withdraw it at the provider.
+        crate::secrets::remove(connection)?;
+        let _ = p;
+        return Ok(Some(format!("forgot the access to {} here; withdraw Zetlyn in your Microsoft account too (account.microsoft.com → Privacy → Apps and services, or for work myapps.microsoft.com)", k.account)));
     }
     if let Some(p) = provider(&k.provider) {
         let r = match client() {

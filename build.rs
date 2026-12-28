@@ -11,6 +11,9 @@
 //!
 //! Two apps at Google (2026-12-24, founder): one that only reads, one that reads and writes
 //! (drafts, appointments); without the second, "read and write" is not offered.
+//!
+//!     ZETLYN_MICROSOFT_CLIENT_ID=…   (Microsoft 365 and Outlook, MILESTONE M2 2.5: a public desktop
+//!                                     app, no secret; read only)
 
 fn main() {
     // Windows (2026-12-26): onnxruntime's prebuilt library always comes with DirectML, so Windows
@@ -23,7 +26,7 @@ fn main() {
         println!("cargo:rustc-link-arg-bin=zetlyn=delayimp.lib");
     }
     const FILE: &str = "oauth-clients.local.env";
-    const KEYS: [&str; 4] = ["ZETLYN_GOOGLE_READONLY_CLIENT_ID", "ZETLYN_GOOGLE_READONLY_CLIENT_SECRET", "ZETLYN_GOOGLE_READWRITE_CLIENT_ID", "ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET"];
+    const KEYS: [&str; 5] = ["ZETLYN_GOOGLE_READONLY_CLIENT_ID", "ZETLYN_GOOGLE_READONLY_CLIENT_SECRET", "ZETLYN_GOOGLE_READWRITE_CLIENT_ID", "ZETLYN_GOOGLE_READWRITE_CLIENT_SECRET", "ZETLYN_MICROSOFT_CLIENT_ID"];
     println!("cargo:rerun-if-changed={FILE}");
     for k in KEYS {
         println!("cargo:rerun-if-env-changed={k}");

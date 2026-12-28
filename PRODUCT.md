@@ -598,6 +598,14 @@ settled), your OK, state changes, follow-ups, evidence, savings, a move to anoth
 decisions about it join the timeline; since when and until when it holds. Forgetting it erases its
 history too. On the thing's page, "Over time" (`world::Change`, test `history-e2e.py`).
 
+**Outlook and Microsoft 365 mail** (2026-12-28, MILESTONE.md M2 2.5a; decided: Microsoft first, read
+only): a Microsoft account signs in in the browser (a public desktop app, PKCE, no secret) with
+`Mail.Read` only; Graph lists new mail, each message fetched whole and handled as Gmail's; inbox and
+other incoming folders, never drafts, junk or deleted, sent items only when a mandate wants them;
+removing the connection forgets the access and says where to withdraw it at Microsoft
+(`outlook.rs`, `tests/outlook-e2e.py`). The founder registers Zetlyn's app at Microsoft once; until
+then the Microsoft card says Zetlyn was built without it.
+
 **Sovereign inference, as an exception** (decided 2026-12-28, built after M2): private data stays on
 your computer; the only further exceptions are the phone (end to end encrypted, 0.5) and, once built,
 verified sovereign inference: a model elsewhere whose provider provably cannot see the data (hardware

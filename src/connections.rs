@@ -28,7 +28,7 @@ pub struct Type {
     pub available: bool,
 }
 
-pub const TYPES: [Type; 7] = [
+pub const TYPES: [Type; 8] = [
     Type {
         kind: "mail",
         id: MACOS_MAIL,
@@ -48,6 +48,13 @@ pub const TYPES: [Type; 7] = [
         id: GMAIL,
         name: "Google account (Gmail)",
         description: "Signs in with your Google account in the browser and reads your Gmail, read-only: Google gives Zetlyn only the right to read (gmail.readonly), never to send, change or delete. No password is kept; you can withdraw it at any time.",
+        available: true,
+    },
+    Type {
+        kind: "mail",
+        id: OUTLOOK,
+        name: "Microsoft account (Outlook, Microsoft 365)",
+        description: "Signs in with your Microsoft account in the browser (Outlook.com, Hotmail, Microsoft 365 at work) and reads your mail, read-only: Microsoft gives Zetlyn only the right to read (Mail.Read), never to send, change or delete. No password is kept; you can withdraw it at any time.",
         available: true,
     },
     Type {
@@ -86,6 +93,8 @@ pub const GOOGLE_CALENDAR: &str = "google-calendar";
 pub const IMAP: &str = "imap";
 /// Gmail through a Google account (2026-12-24, founder): the Gmail API with `gmail.readonly`.
 pub const GMAIL: &str = "gmail";
+/// Outlook and Microsoft 365 mail through a Microsoft account (MILESTONE M2 2.5): Graph with `Mail.Read`.
+pub const OUTLOOK: &str = "outlook";
 pub const ICS: &str = "ics";
 
 /// Where an IMAP connection reads: the server and the login name. Its password is not here but

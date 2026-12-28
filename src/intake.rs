@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::{
-    connections::{self, ConnectionSet, ConnectionView, GMAIL, IMAP, MACOS_MAIL, SenderRuleSet},
+    connections::{self, ConnectionSet, ConnectionView, GMAIL, IMAP, MACOS_MAIL, OUTLOOK, SenderRuleSet},
     domain::{self, WORK, TOOLS, Zetlyn},
     flows::{self, Flow, ItemAnswered, ItemEntered},
     mail::{self, Problem},
@@ -122,7 +122,7 @@ pub async fn of_kind(z: &Zetlyn, kind: &str) -> Result<Vec<ConnectionView>, kern
 /// Why a Google connection must sign in again, if it must: it holds no access any more, or Google
 /// refuses the one it holds (withdrawn, expired, from an older Zetlyn app). `None`: not Google, or fine.
 pub fn signed_out(c: &ConnectionView) -> Option<String> {
-    if !matches!(c.set.type_.as_str(), connections::GMAIL | connections::GOOGLE_CALENDAR) {
+    if !matches!(c.set.type_.as_str(), connections::GMAIL | connections::GOOGLE_CALENDAR | connections::OUTLOOK) {
         return None;
     }
     if crate::oauth::account(&c.id).is_none() {
@@ -300,7 +300,7 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
         }
     }
     own.extend(conns.iter().filter_map(|c| c.set.server.as_ref()).map(|s| s.user.to_lowercase()));
-    own.extend(conns.iter().filter(|c| c.set.type_ == GMAIL).filter_map(|c| crate::oauth::account(&c.id)).map(|a| a.to_lowercase()));
+    own.extend(conns.iter().filter(|c| c.set.type_ == GMAIL || c.set.type_ == OUTLOOK).filter_map(|c| crate::oauth::account(&c.id)).map(|a| a.to_lowercase()));
     if due.is_empty() {
         return Ok(0);
     }
@@ -313,7 +313,7 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
         let mut names: HashMap<String, String> = c.set.accounts.iter().map(|a| (a.id.clone(), a.name.clone())).collect();
         let accounts: HashSet<String> = names.keys().cloned().collect();
         // Read straight from the provider: an IMAP account or a Google account (Gmail).
-        let imap = matches!(c.set.type_.as_str(), IMAP | GMAIL);
+        let imap = matches!(c.set.type_.as_str(), IMAP | GMAIL | OUTLOOK);
         if accounts.is_empty() && !imap {
             continue;
         }
@@ -347,19 +347,24 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
                     gmail_links = links;
                     found
                 })
+            } else if c.set.type_ == OUTLOOK {
+                outlook_read(z, c, from, inbox_only, sent, &known, &own).await.map(|(found, links)| {
+                    gmail_links = links;
+                    found
+                })
             } else {
                 crate::activity::requests(&c.id, 1);
                 imap_read(z, c, from, inbox_only, sent, &known, &own, all_wanted).await
             };
             match read {
                 Ok(f) => {
-                    let who = if c.set.type_ == GMAIL { crate::oauth::account(&c.id) } else { c.set.server.as_ref().map(|s| s.user.clone()) };
+                    let who = if c.set.type_ == GMAIL || c.set.type_ == OUTLOOK { crate::oauth::account(&c.id) } else { c.set.server.as_ref().map(|s| s.user.clone()) };
                     names.insert(c.id.clone(), who.unwrap_or_default());
                     from_imap = Some(f);
                 }
                 Err(e) => {
                     crate::activity::read(z, crate::access::MAIL, &c.id, Err(e.clone()), "", next_read).await;
-                    let p = Problem::new(if c.set.type_ == GMAIL { "gmail" } else { "imap" }, e);
+                    let p = Problem::new(match c.set.type_.as_str() { GMAIL => "gmail", OUTLOOK => "outlook", _ => "imap" }, e);
                     let _ = z.submit(Submit::new(TOOLS, "connection", &c.id, "RecordCheck").data(json!({ "ok": false, "problems": [p], "at": t }))).await;
                     continue;
                 }
@@ -496,6 +501,24 @@ async fn gmail_read(z: &Zetlyn, c: &ConnectionView, readers: &str, since: i64, i
         z.kernable.data().put(WORK, &format!("imapmail/{}", f.message), f.raw, "message/rfc822").await.map_err(|e| e.to_string())?;
         // Its Gmail thread: a reply draft, if you ask for one, goes into it.
         z.kernable.data().put(WORK, &format!("gmailthread/{}", f.message), thread.into_bytes(), "text/plain").await.map_err(|e| e.to_string())?;
+        out.push(mail::MailInfo { message: f.message, account_id: c.id.clone(), mailbox: f.mailbox, sender: f.sender, sender_name: f.sender_name, subject: f.subject, received: f.received, pdf_names: f.pdf_names, bulk: f.bulk });
+    }
+    out.sort_by_key(|m| m.received);
+    Ok((out, links))
+}
+
+/// Outlook (MILESTONE M2 2.5): new mail from Microsoft Graph, kept in the data store as an IMAP
+/// account's is; where each opens in Outlook on the web.
+async fn outlook_read(z: &Zetlyn, c: &ConnectionView, since: i64, inbox_only: bool, sent: bool, known: &HashSet<i64>, own: &HashSet<String>) -> Result<(Vec<mail::MailInfo>, HashMap<i64, String>), String> {
+    let (found, counts) = crate::outlook::find(&c.id, since, inbox_only, sent, known, own, 200).await?;
+    synced(&c.id, counts, since);
+    let mut out = vec![];
+    let mut links = HashMap::new();
+    for (f, link) in found {
+        if !link.is_empty() {
+            links.insert(f.message, link);
+        }
+        z.kernable.data().put(WORK, &format!("imapmail/{}", f.message), f.raw, "message/rfc822").await.map_err(|e| e.to_string())?;
         out.push(mail::MailInfo { message: f.message, account_id: c.id.clone(), mailbox: f.mailbox, sender: f.sender, sender_name: f.sender_name, subject: f.subject, received: f.received, pdf_names: f.pdf_names, bulk: f.bulk });
     }
     out.sort_by_key(|m| m.received);

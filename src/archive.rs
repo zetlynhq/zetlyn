@@ -21,7 +21,7 @@ use std::sync::{Mutex, OnceLock};
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::connections::{GMAIL, IMAP, MACOS_MAIL};
+use crate::connections::{GMAIL, IMAP, MACOS_MAIL, OUTLOOK};
 use crate::domain::{Zetlyn, WORK};
 
 /// The fixed fields asked for each mail (v2, 2026-12-27, founder: only what changes what Zetlyn
@@ -579,6 +579,7 @@ async fn run(z: &Zetlyn) -> Result<(), String> {
             let r = match c.set.type_.as_str() {
                 MACOS_MAIL => mail_app(&model, c, since).await,
                 GMAIL => gmail(&model, c, since).await,
+                OUTLOOK => outlook(&model, c, since).await,
                 IMAP => imap(&model, c, since).await,
                 _ => Ok(()),
             };
@@ -639,6 +640,28 @@ async fn gmail(model: &str, c: &crate::connections::ConnectionView, since: i64) 
         let done = done_keys();
         let skip: HashSet<i64> = done.iter().filter_map(|k| k.strip_prefix(&format!("{}:", c.id)).and_then(|m| m.parse().ok())).collect();
         let (found, counts) = crate::gmail::find(&c.id, None, since, false, true, &skip, &own, 20).await?;
+        if found.is_empty() {
+            return Ok(());
+        }
+        for (i, (f, _)) in found.into_iter().enumerate() {
+            if !may_read(since == 0).await {
+                return Ok(());
+            }
+            at(&c.set.name, Some(counts.left + 20 - i.min(20)));
+            let sent = f.mailbox == crate::imap::SENT;
+            let p = piece_of_raw(format!("{}:{}", c.id, f.message), &c.id, &f.raw, f.received, f.sender, f.sender_name, f.subject, sent);
+            read_piece(model, p).await;
+        }
+    }
+}
+
+/// Outlook (M2 2.5): every message but drafts, junk and deleted items, your sent mail included, whole.
+async fn outlook(model: &str, c: &crate::connections::ConnectionView, since: i64) -> Result<(), String> {
+    let own: HashSet<String> = crate::oauth::account(&c.id).into_iter().map(|a| a.to_lowercase()).collect();
+    loop {
+        let done = done_keys();
+        let skip: HashSet<i64> = done.iter().filter_map(|k| k.strip_prefix(&format!("{}:", c.id)).and_then(|m| m.parse().ok())).collect();
+        let (found, counts) = crate::outlook::find(&c.id, since, false, true, &skip, &own, 20).await?;
         if found.is_empty() {
             return Ok(());
         }

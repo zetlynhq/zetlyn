@@ -37,6 +37,21 @@ longer knows where Zetlyn stood. However many mandates read one connection, its 
 Google one at a time, and when Google asks Zetlyn to wait, it waits and the connection's page says
 until when.
 
+## Microsoft account (Outlook, Microsoft 365)
+
+You sign in with your Microsoft account in the browser: Outlook.com and Hotmail, or Microsoft 365 at
+work. Microsoft then gives Zetlyn the right to read your mail (`Mail.Read`) and nothing else: no
+sending, no changes, no deleting. No password is kept. Zetlyn lists new mail through Microsoft Graph
+and fetches each message whole (its MIME), as it does for Gmail; it reads the inbox and the other
+folders of incoming mail, never drafts, junk or deleted items, and your sent items only for a mandate
+that wants your sent mail. Microsoft has no way for Zetlyn's app to withdraw its own access: removing
+the connection forgets it here, and the page says where to withdraw it in your Microsoft account
+(account.microsoft.com → Privacy → Apps and services; at work myapps.microsoft.com). The Outlook
+calendar follows.
+
+Zetlyn's app at Microsoft is a public desktop app without a secret; its client id is built in from
+`oauth-clients.local.env` (`ZETLYN_MICROSOFT_CLIENT_ID=…`), like Google's.
+
 ## Mail account (IMAP)
 
 Settings → Connections → Add a mail connection → **Mail account (IMAP)**.
@@ -67,4 +82,5 @@ On this computer, in one sealed file (`data/secrets.sealed`), and never in the l
 
 `tests/connections-e2e.py` checks the IMAP account and the calendar link against a fake server with
 made-up mail. `tests/matters-mail-e2e.py` checks reading sent mail from an IMAP account and a reply
-closing what it answers. `tests/oauth-e2e.py` checks signing in and access against a fake Google. Build first.
+closing what it answers. `tests/outlook-e2e.py` checks the Microsoft sign-in and Outlook mail against a fake Microsoft.
+`tests/oauth-e2e.py` checks signing in and access against a fake Google. Build first.

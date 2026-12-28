@@ -179,7 +179,9 @@ Zetlyn takes over recurring work and learns what works. Answers analysis 4.2, 5.
 - **2.4 Your world over time** ✅ (done 2026-12-28 locally: each thing's history from the event log,
   old → new values, other sources, your decisions, valid since/until, on its page; `tests/history-e2e.py`): how long something is valid, its history (example in 5.3), its
   sources, what contradicts it, earlier decisions and what came of them. The event log is the base.
-- **2.5 More sources:** Microsoft 365, iCloud, Outlook (already shown as "coming").
+- **2.5 More sources** ◐ (2.5a done 2026-12-28 locally: Outlook and Microsoft 365 mail, read only,
+  tested against a fake Microsoft; open: 2.5b the Outlook calendar, and the founder's app registration
+  at Microsoft, `ZETLYN_MICROSOFT_CLIENT_ID`): Microsoft 365, iCloud, Outlook (already shown as "coming").
 - **2.6 Mandates to reuse** (P2): "watch my contracts" as a ready start.
 
 Decided 2026-12-28:

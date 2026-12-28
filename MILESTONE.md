@@ -238,6 +238,9 @@ steps or local failure, health never; each use recorded without content and show
 and in Settings; `tests/sovereign-e2e.py`, `tests/sovereign-model-e2e.py` (local model and a test
 provider on this computer). Open: Privatemode, when it can be checked by Zetlyn itself.
 
+The cloud models offered since 2026-12-22 (OpenAI, Anthropic, Mistral, each behind a consent warning
+and the data rule "leaves-this-computer") stay, as they are (founder, 2026-12-28).
+
 Decided 2026-12-28 for building it (S1):
 - **Provider:** Tinfoil first: Zetlyn itself checks, on this computer and before anything is sent, the
   hardware report (AMD SEV-SNP or Intel TDX, NVIDIA GPUs in confidential-computing mode), that the

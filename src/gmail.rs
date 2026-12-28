@@ -356,6 +356,36 @@ pub fn reply_message(to: &str, subject: &str, in_reply_to: Option<&str>, text: &
     m.into_bytes()
 }
 
+/// A new mail (not a reply) as Gmail takes it: to one address, plain text.
+pub fn new_message(to: &str, subject: &str, text: &str) -> Vec<u8> {
+    let mut m = format!("To: {}\r\nSubject: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: base64\r\n\r\n", header_text(to), header_text(subject.trim()));
+    let body = b64(text.replace("\r\n", "\n").replace('\n', "\r\n").as_bytes());
+    for chunk in body.as_bytes().chunks(76) {
+        m.push_str(std::str::from_utf8(chunk).unwrap_or(""));
+        m.push_str("\r\n");
+    }
+    m.into_bytes()
+}
+
+/// Sends one mail you approved (MILESTONE M4 4.2: each mail its own OK, never alone), through a
+/// connection you allowed to write (`gmail.compose` includes sending). Its message id.
+pub async fn send(connection: &str, message: &[u8]) -> Result<String, String> {
+    let token = crate::oauth::access_token(connection).await?;
+    crate::turns::request(connection, || send_now(connection, &token, message)).await
+}
+
+async fn send_now(connection: &str, token: &str, message: &[u8]) -> Result<String, String> {
+    let raw = b64(message).replace('+', "-").replace('/', "_");
+    crate::activity::requests(connection, 1);
+    let r = client()?.post(format!("{}/messages/send", api())).bearer_auth(token).json(&serde_json::json!({ "raw": raw })).send().await.map_err(|_| "Google cannot be reached".to_string())?;
+    let st = r.status().as_u16();
+    if !(200..300).contains(&st) {
+        return Err(status_note(st, &r.text().await.unwrap_or_default()));
+    }
+    let v: Value = r.json().await.map_err(|e| e.to_string())?;
+    Ok(v["id"].as_str().unwrap_or("").to_string())
+}
+
 /// Puts a reply draft into the connection's Gmail drafts (never sends). Its draft id.
 pub async fn create_draft(connection: &str, message: &[u8], thread: &str) -> Result<String, String> {
     let token = crate::oauth::access_token(connection).await?;

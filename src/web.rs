@@ -248,6 +248,10 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/meet", get(meet_list).post(meet_create))
         .route("/api/meet/suggest", get(meet_suggest))
         .route("/api/meet/{id}/{act}", post(meet_act))
+        .route("/api/cases", get(cases_list).post(cases_prepare))
+        .route("/api/cases/{id}/letter.pdf", get(case_letter))
+        .route("/api/cases/{id}/{act}", post(case_act))
+        .route("/api/world/{id}/send-reminder", post(world_send_reminder))
         .route("/api/websites", get(websites_list).post(websites_add))
         .route("/api/websites/{id}/{act}", post(websites_act))
         .route("/api/sovereign", get(sovereign_get))
@@ -2819,6 +2823,76 @@ async fn meet_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, String
         _ => return Err(bad("take, seen, confirm, cancel, withdraw or gmail".into())),
     }
     Ok(Json(json!({ "ok": true, "state": i.state })))
+}
+
+/// Dealing with companies (MILESTONE M4 4.2): your cases, and whether Zetlyn may send for you.
+async fn cases_list(State(z): State<Zetlyn>) -> ApiResult {
+    Ok(Json(json!({ "cases": crate::cases::list(), "can_send": crate::cases::sender(&z).await.is_some() })))
+}
+
+#[derive(Deserialize)]
+struct CaseNew {
+    kind: String,
+    #[serde(default)]
+    company: String,
+    #[serde(default)]
+    to: String,
+    #[serde(default)]
+    words: String,
+    #[serde(default)]
+    contract: String,
+}
+
+/// Prepares a letter; nothing goes out. What it names that your words do not, is said.
+async fn cases_prepare(State(z): State<Zetlyn>, Json(n): Json<CaseNew>) -> ApiResult {
+    let (c, odd) = crate::cases::prepare(&z, &n.kind, &n.company, &n.to, &n.words, &n.contract).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "case": c, "not_in_your_words": odd })))
+}
+
+/// The letter as a PDF to print and sign by hand.
+async fn case_letter(Path(id): Path<String>) -> Response {
+    let Some(c) = crate::cases::get(&id) else { return (StatusCode::NOT_FOUND, "no such case").into_response() };
+    ([(header::CONTENT_TYPE, "application/pdf".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"letter-{}.pdf\"", c.company.chars().filter(|c| c.is_alphanumeric()).collect::<String>()))], crate::cases::letter_pdf(&c)).into_response()
+}
+
+/// send {subject, text, to, wait_days} (your OK: it goes now), save {subject, text, to}, posted / yourself {wait_days}, done, gmail-draft {subject, text, to}.
+async fn case_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, String)>, body: Option<Json<Value>>) -> ApiResult {
+    let b = body.map(|Json(b)| b).unwrap_or(json!({}));
+    let mut c = crate::cases::get(&id).ok_or((StatusCode::NOT_FOUND, "no such case".to_string()))?;
+    let bad = |e: String| (StatusCode::BAD_REQUEST, e);
+    let s = |k: &str| b[k].as_str().unwrap_or("").to_string();
+    let wait = b["wait_days"].as_u64().unwrap_or(14) as u32;
+    match act.as_str() {
+        "send" => {
+            crate::cases::send(&z, &mut c, &s("subject"), &s("text"), &s("to"), wait).await.map_err(bad)?;
+            let _ = spent(&z, "you", "", "", "confirmed").await;
+        }
+        "save" => {
+            if c.state != "prepared" { return Err(bad("it went out already".into())); }
+            c.subject = s("subject").trim().chars().take(200).collect();
+            c.text = s("text").chars().take(20_000).collect();
+            if !s("to").is_empty() { c.to = s("to").trim().into(); }
+            crate::cases::save(&c).map_err(fail)?;
+        }
+        "posted" | "yourself" => crate::cases::sent_by_you(&z, &mut c, if act == "posted" { "letter" } else { "yourself" }, wait).await.map_err(bad)?,
+        "done" => { c.state = "done".into(); crate::cases::save(&c).map_err(fail)?; }
+        "gmail-draft" => {
+            let to = s("to");
+            if !to.contains('@') { return Err(bad("the company's mail address".into())); }
+            let conn = crate::cases::sender(&z).await.ok_or(bad("no Google connection that may write drafts".into()))?;
+            crate::gmail::create_draft(&conn, &crate::gmail::new_message(&to, &s("subject"), &s("text")), "").await.map_err(bad)?;
+            crate::access::record_for(&z, crate::access::MAIL, &conn, "put a letter into your Gmail drafts (not sent)", None, vec![format!("to {to} · {}", s("subject"))], "you").await;
+        }
+        _ => return Err(bad("send, save, posted, yourself, done or gmail-draft".into())),
+    }
+    Ok(Json(json!({ "case": c })))
+}
+
+/// A matter's prepared reminder, sent after your OK (4.2).
+async fn world_send_reminder(State(z): State<Zetlyn>, Path(id): Path<String>, body: Option<Json<Value>>) -> ApiResult {
+    let b = body.map(|Json(b)| b).unwrap_or(json!({}));
+    crate::cases::send_reminder(&z, &id, b["text"].as_str().unwrap_or("")).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// Websites under control (MILESTONE M4 4.1): your sites, whether a browser is here.

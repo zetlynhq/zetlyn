@@ -27,6 +27,7 @@ mod meet;
 mod shared;
 mod browser;
 mod websites;
+mod cases;
 mod blockapps;
 mod blocks;
 mod briefing;
@@ -209,6 +210,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     meet::set_dir(&ws.data_dir());
     shared::set_dir(&ws.data_dir());
     websites::set_dir(&ws.data_dir());
+    cases::set_dir(&ws.data_dir());
     browser::set_dir(&ws.root_dir());
     outcomes::set_dir(&ws.data_dir());
     uptime::set_dir(&ws.data_dir());

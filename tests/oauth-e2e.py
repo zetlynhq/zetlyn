@@ -9,7 +9,8 @@ Checks: the sign-in asks for reading only, with PKCE; the browser's way back to 
 the account; a state counts once and a made-up one is refused; saying no at Google is said in
 words; the lasting token is never in the folder in plain; a Google account's calendars become a
 connection whose appointments Zetlyn knows; an ended access is renewed, a withdrawn one is said;
-removing the connection withdraws the access at Google; Gmail read only, then read and write: a reply draft and appointments only on your press, never into a calendar you did not pick; nothing ever sent, changed or deleted."""
+removing the connection withdraws the access at Google; Gmail read only, then read and write: a reply draft and appointments only on your press, never into a calendar you did not pick; a letter to a company and its reminder sent only after
+your press (M4 4.2), nothing sent before; nothing changed or deleted."""
 import base64, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -430,6 +431,15 @@ try:
     prog = pg["live"].get("progress") or {}
     check("its page says it may write, logs the draft, and shows how much it has read", any("put a reply draft into your Gmail drafts (not sent)" in e["what"] for e in pg["log"]["entries"])
           and any("read and write" in h for h in pg["holds"]) and prog.get("total") and prog.get("done") == prog.get("total") and "since" in prog.get("what", ""), (pg["holds"], prog))
+    # A letter to a company (M4 4.2): prepared, nothing sent; sent on your press only.
+    case = call("POST", "/api/cases", {"kind": "enquiry", "company": "Made-up Stadtwerke", "to": "kunden@stadtwerke.example", "words": "When does my made-up electricity contract 4711 end?"}).get("case", {})
+    check("a letter to a company is prepared; nothing is sent", case.get("state") == "prepared" and g.sent == [], (case, g.sent))
+    sent = call("POST", "/api/cases/%s/send" % case.get("id"), {"to": "kunden@stadtwerke.example", "subject": "Anfrage: Vertrag 4711", "text": "Sehr geehrte Damen und Herren, wann endet mein Vertrag 4711? [Ihr Name]", "wait_days": 14})
+    sraw = base64.urlsafe_b64decode(g.sent[-1]["raw"] + "==").decode() if g.sent else ""
+    check("on your press it is sent, to the company, as you saw it", sent.get("case", {}).get("state") == "sent" and len(g.sent) == 1 and "To: kunden@stadtwerke.example" in sraw and "Subject: Anfrage: Vertrag 4711" in sraw, (sent, sraw[:300]))
+    waiting = next((t for t in call("GET", "/api/world")["things"] if t["id"] == sent.get("case", {}).get("thing")), {})
+    check("… and Your world waits for the answer, with the company's address", waiting.get("kind") == "waiting" and waiting.get("contact") == "kunden@stadtwerke.example" and waiting.get("wait_days") == 14, waiting)
+    check("sent once only", call("POST", "/api/cases/%s/send" % case.get("id"), {"to": "kunden@stadtwerke.example", "subject": "x", "text": "y"}).get("error") == 400 and len(g.sent) == 1)
     n_revoked = len(g.revoked)
     call("POST", "/api/connections/" + gwid + "/remove")
     check("removing it withdraws the write app's access at Google", len(g.revoked) == n_revoked + 1, g.revoked)
@@ -476,9 +486,9 @@ try:
         call("POST", "/api/connections/" + x + "/remove")
 
     allowed = {("GET", "/auth"), ("POST", "/token"), ("GET", "/userinfo"), ("POST", "/revoke"), ("GET", "/calendar/v3/users/me/calendarList"), ("GET", "/gmail/v1/users/me/messages"), ("GET", "/gmail/v1/users/me/profile"), ("GET", "/gmail/v1/users/me/history"),
-               ("POST", "/gmail/v1/users/me/drafts"), ("POST", "/calendar/v3/calendars/tester%40example.com/events")}
-    check("nothing was ever sent, changed or deleted at Google", not any(r[0] in ("DELETE", "PUT", "PATCH") or "/send" in r[1] for r in g.requests), [r for r in g.requests if r[0] != "GET"])
-    check("only signing in, reading, and the draft and appointments you pressed for reached Google", all(r in allowed or (r[0] == "GET" and (r[1].startswith("/calendar/v3/calendars/") and r[1].endswith("/events") or r[1].startswith("/gmail/v1/users/me/messages/"))) for r in g.requests), g.requests)
+               ("POST", "/gmail/v1/users/me/drafts"), ("POST", "/gmail/v1/users/me/messages/send"), ("POST", "/calendar/v3/calendars/tester%40example.com/events")}
+    check("nothing changed or deleted at Google; sent only the one mail you pressed Send for", not any(r[0] in ("DELETE", "PUT", "PATCH") for r in g.requests) and sum(1 for r in g.requests if "/send" in r[1]) == 1 == len(g.sent), [r for r in g.requests if r[0] != "GET"])
+    check("only signing in, reading, and the draft, mail and appointments you pressed for reached Google", all(r in allowed or (r[0] == "GET" and (r[1].startswith("/calendar/v3/calendars/") and r[1].endswith("/events") or r[1].startswith("/gmail/v1/users/me/messages/"))) for r in g.requests), g.requests)
     check("an unknown provider is refused", call("POST", "/api/oauth/start", {"provider": "nobody"}).get("error") == 400)
 finally:
     stop_group(inst, 20)

@@ -2059,6 +2059,14 @@ document.addEventListener('click', async e => {
     say('Joined.'); go('/start/shared?m=' + m.id);
   } catch (err) { say(err.message); b.disabled = false; }
 });
+/// Sending a prepared reminder after your OK (M4 4.2).
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-sendrem]'); if (!b) return;
+  if (!confirm(`Send this reminder now to ${b.dataset.to}?`)) return;
+  b.disabled = true;
+  try { await post('/api/world/' + b.dataset.sendrem + '/send-reminder', {}); say('Sent. Zetlyn waits again.'); } catch (err) { say(err.message); b.disabled = false; return; }
+  if (current.view === 'home') renderNeeds();
+});
 /// A shared matter's reminder on Today (M3 3.2c): done, or "Got it".
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-shnd]'); if (!b) return;
@@ -2123,7 +2131,7 @@ async function noticeLetter(id, lang) {
     <p><label class="k" for="ntsubject">Subject</label><input class="field" id="ntsubject" value="${esc(n.subject)}" maxlength="200"></p>
     <p><label class="k" for="nttext">Letter</label><textarea class="field" id="nttext" rows="13" style="width:100%;font:inherit">${esc(n.text)}</textarea></p>
     ${n.gmail.length ? `<p><label class="k" for="ntto">To (the provider’s address, for a Gmail draft)</label><input class="field" id="ntto" value="${esc(n.to || '')}" placeholder="kuendigung@example.com"></p>` : ''}
-    <p class="acts" style="margin-top:14px"><button type="button" id="ntcopy">Copy the letter</button>${n.gmail.length ? `<button class="quiet" type="button" id="ntgmail" title="Into the drafts of ${esc(n.gmail[0].account || n.gmail[0].name)}; not sent">Put into Gmail drafts</button>` : ''}<button class="quiet" type="button" id="ntsent">I sent it</button><button class="quiet" type="button" id="ntclose">Close</button><span class="err" id="ntmsg"></span></p>`;
+    <p class="acts" style="margin-top:14px"><button type="button" id="ntcopy">Copy the letter</button>${n.gmail.length ? `<button class="quiet" type="button" id="ntgmail" title="Into the drafts of ${esc(n.gmail[0].account || n.gmail[0].name)}; not sent">Put into Gmail drafts</button>` : ''}<button class="quiet" type="button" id="ntcase">Send or print it…</button><button class="quiet" type="button" id="ntsent">I sent it</button><button class="quiet" type="button" id="ntclose">Close</button><span class="err" id="ntmsg"></span></p>`;
   if (!dlg.open) dlg.showModal();
   $('ntclose').onclick = () => dlg.close();
   $('ntlang').onclick = e => { e.preventDefault(); noticeLetter(id, other[0]); };
@@ -2132,6 +2140,10 @@ async function noticeLetter(id, lang) {
     $('ntgmail').disabled = true;
     try { const r = await post('/api/world/' + encodeURIComponent(id) + '/notice-gmail', {to: $('ntto').value.trim(), subject: $('ntsubject').value, text: $('nttext').value}); $('ntmsg').innerHTML = `In your Gmail drafts, not sent. <a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">Open Gmail ↗</a>`; }
     catch (err) { $('ntmsg').textContent = err.message; $('ntgmail').disabled = false; }
+  };
+  $('ntcase').onclick = async () => {
+    try { const r = await post('/api/cases', {kind: 'cancel', contract: id, to: ($('ntto') || {}).value || ''}); dlg.close(); go('/start/cases?c=' + encodeURIComponent(r.case.id)); }
+    catch (err) { $('ntmsg').textContent = err.message; }
   };
   $('ntsent').onclick = async () => {
     if (!confirm('Did you send the notice yourself? The contract is then marked as cancelled in Your world.')) return;
@@ -2489,7 +2501,7 @@ async function renderNeeds() {
     if (n.kind === 'answer') return `<button class="small" data-needanswer="${esc(r.item)}" data-take="1">Take</button><button class="small quiet" data-needanswer="${esc(r.item)}" data-take="0">Not needed</button>${r.sender ? `<button class="small quiet" data-needanswer="${esc(r.item)}" data-take="0" data-always="1" title="Never ask about this sender again">Never from them</button>` : ''}`;
     if (n.kind === 'approve') return `<button class="small" data-go="${esc(r.go || '/settings/tools')}">Look and approve</button>`;
     // What you wait for (MILESTONE M1 1.1): a follow-up ready (you send it), or still nothing after two.
-    if (n.kind === 'follow_up') return `<button class="small" data-copytext="${esc(r.text)}">Copy text</button>${r.draft ? `<a class="btn small quiet" href="${esc(r.draft)}" target="_blank" rel="noopener">Open the draft</a>` : ''}<button class="small quiet" data-wact="sent" data-wid="${esc(r.thing)}">I sent it</button><button class="small quiet" data-wact="state" data-state="arrived" data-wid="${esc(r.thing)}">It came</button><button class="small quiet" data-wact="later" data-days="3" data-wid="${esc(r.thing)}">Later</button>`;
+    if (n.kind === 'follow_up') return `${(r.to || '').includes('@') ? `<button class="small" data-sendrem="${esc(r.thing)}" data-to="${esc(r.to)}">Send it</button>` : ''}<button class="small${(r.to || '').includes('@') ? ' quiet' : ''}" data-copytext="${esc(r.text)}">Copy text</button>${r.draft ? `<a class="btn small quiet" href="${esc(r.draft)}" target="_blank" rel="noopener">Open the draft</a>` : ''}<button class="small quiet" data-wact="sent" data-wid="${esc(r.thing)}">I sent it</button><button class="small quiet" data-wact="state" data-state="arrived" data-wid="${esc(r.thing)}">It came</button><button class="small quiet" data-wact="later" data-days="3" data-wid="${esc(r.thing)}">Later</button>`;
     if (n.kind === 'disagree') return pickButtons(r.key, r.field, r.options);
     if (n.kind === 'raise') return `<button class="small" data-raise="${esc(n.mandate)}" data-rkind="${esc(r.kind)}" data-rlevel="${r.level}">Yes, on its own</button><button class="small quiet" data-raiselater="${esc(n.mandate)}" data-rkind="${esc(r.kind)}">Not now</button><button class="small quiet" data-go="/mandates/${esc(n.mandate)}/settings">Look</button>`;
     if (n.kind === 'closed') return `${r.link ? `<a class="btn small quiet" href="${esc(r.link)}" target="_blank" rel="noopener">The mail</a>` : ''}<button class="small" data-wact="seen" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-wact="state" data-state="${esc(((STATE_MOVES[r.kind] || []).find(([st]) => !FINISHED.includes(st)) || ['open'])[0])}" data-wid="${esc(r.thing)}">Open again</button>`;
@@ -2697,6 +2709,7 @@ function renderPersp(s, briefCards) {
     ${nb ? `<details class="persp" data-persp="brief"><summary><b>For your next briefing</b><span class="k">${nb} thing${nb === 1 ? '' : 's'} to look at when you have a moment</span></summary><div class="pbody">${briefCards}</div></details>` : ''}
     ${s.relief_day ? `<a class="persp plain" href="/relief" data-go="/relief" id="reliefline"><b>What Zetlyn took off your hands last week</b><span class="k">Responsibilities, time, deadlines kept ›</span></a>` : ''}
     <a class="persp plain" href="/archive" data-go="/archive" id="arline"><b>From your mail</b><span class="k">Contracts, bills and what you could hand over, read once ›</span></a>
+    <a class="persp plain" href="/start/cases" data-go="/start/cases"><b>Write to a company</b><span class="k">Cancel, complain, ask: sent after your OK, followed until done ›</span></a>
     <a class="persp plain" href="/start/websites" data-go="/start/websites"><b>Websites</b><span class="k">Portals you log into: documents and values fetched in Zetlyn's own window ›</span></a>
     <a class="persp plain" href="/start/shared" data-go="/start/shared"><b>Shared matters</b><span class="k">With your family: dates, tasks, notes, for everyone in it ›</span></a>
     <a class="persp plain" href="/start/meet" data-go="/start/meet"><b>Find a time</b><span class="k">With people who have no Zetlyn: a link they answer ›</span></a>`;
@@ -6097,6 +6110,7 @@ const GUIDES = {
   day: {title: 'My day', lead: 'Every morning a short briefing: what is coming, and what needs you today.'},
   mail: {title: 'My mail', lead: 'Zetlyn sorts your mail, sums each one up, and drafts the replies you check. Nothing is ever sent.'},
   bills: {title: 'My bills', lead: 'Zetlyn finds your bills, reads them out, checks them against their own text, and keeps each due date in view. It never pays.'},
+  cases: {title: 'Write to a company', lead: 'A cancellation, a complaint, an enquiry: Zetlyn writes the letter from your words, you check it, and it goes out only when you press Send (or you print it). Then Zetlyn waits for the answer; if none comes, a reminder is ready for your OK.'},
   websites: {title: 'Websites', lead: 'Your portals (insurance, utilities, tax office, bank): say in words what Zetlyn should fetch, and it does it in its own browser window, where you log in yourself. It never sees a password, never pays, signs, deletes, cancels or sends a form, and only goes to the sites you add here.'},
   shared: {title: 'Shared matters', lead: 'A matter of several people: moving house, a birthday, the school year. Dates, tasks with who does them, and notes; everyone in it can change everything, and each change shows who made it. Members join with their own Zetlyn or simply open the link. Everything is encrypted with the key in the link: the relay on zetlyn.com sees nothing readable, and nothing else of yours goes in.'},
   meet: {title: 'Find a time', lead: 'With people who have no Zetlyn: you pick times from your free ones, send a link yourself, and each person ticks what suits them. Their answers are encrypted in their browser for this Zetlyn; the relay on zetlyn.com sees neither the times nor the answers.'},
@@ -6134,6 +6148,7 @@ async function guidePage(k) {
   if (k === 'meet') return meetPage(box);
   if (k === 'shared') return sharedPage(box);
   if (k === 'websites') return websitesPage(box);
+  if (k === 'cases') return casesPage(box);
   const made = guideMandate(o, k);
   // Bills handed over from a folder: the page shows that folder, not the mail form.
   const seg0 = made ? (((made[1].flow || {}).segments || [])[0] || {}) : {};
@@ -6326,6 +6341,61 @@ async function guidePage(k) {
   box.querySelectorAll('[data-bkdel]').forEach(b => b.onclick = async () => { if (!confirm('Delete this statement’s bookings from Zetlyn? Your own file stays where it is.')) return; try { await post('/api/bank/' + b.dataset.bkdel + '/delete'); say('Deleted.'); } catch (e) { say(e.message); } guidePage(k); });
   if ($('bkdelall')) $('bkdelall').onclick = async () => { if (!confirm('Delete every statement’s bookings from Zetlyn? Your own files stay where they are.')) return; try { const r = await post('/api/bank/delete-all', {confirm: true}); say(`Deleted ${r.deleted} statement(s).`); } catch (e) { say(e.message); } guidePage(k); };
   if ($('gdgo')) $('gdgo').onclick = () => guideGo(k, made, o, on);
+}
+/// Dealing with companies (MILESTONE M4 4.2): prepare, check, send after your OK or print; followed.
+const CASE = {open: null, odd: []};
+async function casesPage(box) {
+  let d;
+  try { [d] = await Promise.all([get('/api/cases'), loadWorld()]); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  if (current.view !== 'start' || box.dataset.guide !== 'cases') return;
+  const asked = new URLSearchParams(location.search).get('c');
+  if (asked) { CASE.open = asked; history.replaceState({}, '', '/start/cases'); }
+  const contracts = WORLD.things.filter(t => t.kind === 'agreement' && !FINISHED.includes(t.state));
+  const kindName = {cancel: 'Cancellation', claim: 'Complaint', enquiry: 'Enquiry'};
+  const stateName = {prepared: 'prepared, not sent', sent: 'sent, waiting for the answer', posted: 'posted, waiting for the answer', done: 'done'};
+  const c = d.cases.find(x => x.id === CASE.open);
+  let html = `<p class="overline">Write to a company</p><h1 style="margin:4px 0 8px">${esc(GUIDES.cases.title)}</h1><p class="lead" style="margin-top:0;max-width:760px">${esc(GUIDES.cases.lead)}</p>`;
+  if (c) {
+    const open = c.state === 'prepared';
+    html += `<p class="acts"><button class="small quiet" id="csback">← All letters</button></p><section class="ab-card"><p class="overline">${esc(kindName[c.kind] || c.kind)} · ${esc(c.company)} · ${esc(stateName[c.state] || c.state)}</p>
+      ${CASE.odd.length && open ? `<p class="gd-doubt">The letter names ${CASE.odd.map(esc).join(', ')}, which is not in what you said: check it before it goes out.</p>` : ''}
+      <p><label class="k" for="csto">To (their mail address)</label><input class="field" id="csto" value="${esc(c.to)}" ${open ? '' : 'readonly'} placeholder="kundenservice@example.com"></p>
+      <p><label class="k" for="cssubj">Subject</label><input class="field" id="cssubj" value="${esc(c.subject)}" ${open ? '' : 'readonly'}></p>
+      <p><label class="k" for="cstext">Letter</label><textarea class="field" id="cstext" rows="14" style="width:100%;font:inherit" ${open ? '' : 'readonly'}>${esc(c.text)}</textarea></p>
+      ${open ? `<p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="k">Wait for the answer</span><select id="cswait" style="width:auto"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select><span class="k">then a reminder is ready for your OK</span></p>
+        <p class="acts">${d.can_send ? '<button id="cssend">Send it now</button>' : '<span class="k">To send from here, allow writing for a Google connection (Settings → Connections).</span>'}<a class="btn small quiet" href="/api/cases/${esc(c.id)}/letter.pdf" download id="cspdf">Letter to print (PDF)</a><button class="small quiet" id="csposted">I posted it</button><button class="small quiet" id="csyourself">I sent it myself</button>${d.can_send ? '<button class="small quiet" id="csdraft">Gmail draft</button>' : ''}<button class="small quiet" id="cscopy">Copy</button><span class="err" id="csmsg"></span></p>
+        <p class="k">Nothing goes out until you press Send. Zetlyn never signs: a printed letter you sign by hand.</p>`
+        : `<p class="k">${c.thing ? `Your world waits for the answer: <a href="/world/${esc(c.thing)}" data-go="/world/${esc(c.thing)}">see it</a>.` : ''} ${c.state !== 'done' ? '<button class="small quiet" id="csdone">It is settled</button>' : ''}</p>`}</section>`;
+    box.innerHTML = html;
+    $('csback').onclick = () => { CASE.open = null; CASE.odd = []; casesPage(box); };
+    const body = () => ({to: $('csto').value, subject: $('cssubj').value, text: $('cstext').value, wait_days: +($('cswait') || {value: 14}).value});
+    const act = async (a, msg) => { try { await post('/api/cases/' + c.id + '/' + a, body()); say(msg); CASE.odd = []; casesPage(box); } catch (e) { $('csmsg').textContent = e.message; } };
+    if ($('cssend')) $('cssend').onclick = () => { const b = body(); if (!confirm(`Send this mail now to ${b.to}?\n\n${b.subject}`)) return; act('send', 'Sent. Zetlyn waits for the answer.'); };
+    if ($('csposted')) $('csposted').onclick = () => act('posted', 'Noted as posted. Zetlyn waits for the answer.');
+    if ($('csyourself')) $('csyourself').onclick = () => act('yourself', 'Noted as sent. Zetlyn waits for the answer.');
+    if ($('csdraft')) $('csdraft').onclick = () => act('gmail-draft', 'In your Gmail drafts, not sent.');
+    if ($('cspdf')) $('cspdf').onclick = () => { post('/api/cases/' + c.id + '/save', body()).catch(() => {}); };
+    if ($('cscopy')) $('cscopy').onclick = async () => { try { await navigator.clipboard.writeText($('cssubj').value + '\n\n' + $('cstext').value); say('Copied.'); } catch {} };
+    if ($('csdone')) $('csdone').onclick = () => act('done', 'Settled.');
+    return;
+  }
+  html += `<section class="ab-card"><h3 style="margin-top:0">A new letter</h3>
+    <p><label class="k" for="cskind">What</label><select id="cskind"><option value="cancel">Cancel a contract</option><option value="claim">A complaint or claim (a refund, a wrong bill, a defect)</option><option value="enquiry">An enquiry (a question)</option></select></p>
+    <p id="cscontractp"><label class="k" for="cscontract">Which contract</label><select id="cscontract">${contracts.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('') || '<option value="">(none in Your world yet)</option>'}</select></p>
+    <p id="cscompanyp" hidden><label class="k" for="cscompany">The company</label><input class="field" id="cscompany" placeholder="Made-up Shop GmbH"></p>
+    <p><label class="k" for="csto2">Their mail address (optional)</label><input class="field" id="csto2" placeholder="kundenservice@example.com"></p>
+    <p id="cswordsp" hidden><label class="k" for="cswords">In your words: what happened, what you want</label><textarea class="field" id="cswords" rows="4" style="width:100%;font:inherit" placeholder="I returned order 1234 on 2 December; the refund of 49,90 € has not come."></textarea></p>
+    <p class="acts"><button id="csprep">Prepare the letter</button><span class="err" id="csprepmsg"></span></p></section>
+    ${d.cases.length ? `<h2 style="margin-top:24px">Your letters</h2><div class="ar-rows">${d.cases.map(x => `<div class="ar-row" data-csopen="${esc(x.id)}" style="cursor:pointer"><div class="what"><b>${esc(kindName[x.kind] || x.kind)}: ${esc(x.company)}</b><div class="k">${esc(x.subject)} · ${esc(stateName[x.state] || x.state)}</div></div><span class="chev">›</span></div>`).join('')}</div>` : ''}`;
+  box.innerHTML = html;
+  const kindSel = () => { const k = $('cskind').value; $('cscontractp').hidden = k !== 'cancel'; $('cscompanyp').hidden = $('cswordsp').hidden = k === 'cancel'; };
+  $('cskind').onchange = kindSel; kindSel();
+  $('csprep').onclick = async () => {
+    $('csprep').disabled = true; $('csprepmsg').textContent = '';
+    try { const r = await post('/api/cases', {kind: $('cskind').value, contract: $('cscontract').value, company: $('cscompany').value, to: $('csto2').value, words: $('cswords').value}); CASE.open = r.case.id; CASE.odd = r.not_in_your_words || []; casesPage(box); }
+    catch (e) { $('csprepmsg').textContent = e.message; $('csprep').disabled = false; }
+  };
+  box.onclick = e => { const o = e.target.closest('[data-csopen]'); if (o) { CASE.open = o.dataset.csopen; casesPage(box); } };
 }
 /// Websites under control (MILESTONE M4 4.1): your sites, logging in in Zetlyn's window, a try in
 /// words with what happened step by step, and handing it over.

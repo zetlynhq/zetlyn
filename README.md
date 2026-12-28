@@ -115,6 +115,7 @@ Every read of mail, files and the web is recorded. [PRODUCT.md](PRODUCT.md) has 
   - [Other people's agents](docs/agents.md): A2A, consent, your public agent and the relay.
   - [Your phone](docs/phone.md): Today and your decisions on a paired phone, end to end encrypted through the relay.
   - [Always on](docs/always-on.md): a Mac mini, a Linux server or a NAS with Docker; what Zetlyn says about time it was off.
+  - [Writing to companies](docs/companies.md): cancellations, complaints, enquiries; sent only when you press Send, followed until done.
   - [Websites](docs/websites.md): your portals, in Zetlyn's own browser window; documents and values fetched, never a password, payment or form sent.
   - [The verified outside model](docs/sovereign.md): optional; only a provider Zetlyn itself verifies cannot see what it reads.
   - [Backups](docs/backups.md): a daily encrypted backup that restores Zetlyn completely and holds your world as readable files.

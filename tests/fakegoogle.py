@@ -42,6 +42,7 @@ class FakeGoogle:
         self.mails = []         # Gmail: {"id", "labels", "date" (unix), "raw" (bytes)}
         self.queries = []       # Gmail searches Zetlyn sent
         self.drafts = []        # Gmail drafts Zetlyn put in (the JSON it sent)
+        self.sent = []          # mails Zetlyn sent after your OK (M4 4.2)
         self.untick = False     # the person unticks the writing permissions at Google (granular consent)
         self.busy = 0           # the next so many API requests are answered 429 (too many requests)
         self.delay = 0.0        # each API request is held this long, so requests at once would overlap
@@ -207,6 +208,12 @@ class FakeGoogle:
                 u = urllib.parse.urlparse(self.path)
                 fake.requests.append(("POST", u.path))
                 # Writing (read and write connections only): a Gmail draft, a calendar event.
+                if u.path == "/gmail/v1/users/me/messages/send":
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                    if not self.bearer_ok("gmail.compose"):
+                        return self.send(403, {"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}]}})
+                    fake.sent.append(body)
+                    return self.send(200, {"id": "sent-%d" % len(fake.sent), "threadId": "t-sent"})
                 if u.path == "/gmail/v1/users/me/drafts" or (u.path.startswith("/calendar/v3/calendars/") and u.path.endswith("/events")):
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
                     if not self.bearer_ok():

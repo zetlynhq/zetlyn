@@ -284,7 +284,7 @@ Answers analysis 4.5, 10 (phase 03) and the row "coordination with people who us
   can send). Built as one log of signed changes per matter, sealed with the key in the link and kept
   at the relay as a sealed mailbox; every member holds a full copy; no readable central store.
 
-## M4 · Personal representative ○
+## M4 · Personal representative ✅ (locally, 2026-12-28)
 
 Answers analysis 10 (phase 04) and the row "controlled browser automation".
 
@@ -303,7 +303,10 @@ Answers analysis 10 (phase 04) and the row "controlled browser automation".
   steps); reading first: documents from portals into My bills, My contracts or My bank statements,
   and values from a page into Your world, checked like everything else; forms are filled in Zetlyn's
   window and you press the site's Send yourself.
-- **4.2 Dealing with companies:** cancellations, claims and enquiries prepared, sent after your OK,
+- **4.2 Dealing with companies** ✅ (done 2026-12-28 locally: "Write to a company", cancellations from
+  My contracts, complaints and enquiries from your words with added numbers pointed out, sent after
+  each OK through a Google connection that may write, or a PDF letter to print, followed until done
+  with reminders after your OK; `tests/cases-e2e.py`, sending in `tests/oauth-e2e.py`): cancellations, claims and enquiries prepared, sent after your OK,
   followed until done (closes the loop of 1.1).
 
   Decided 2026-12-28: Zetlyn sends after each OK of yours, through a Google connection you allowed to

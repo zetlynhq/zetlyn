@@ -2396,6 +2396,11 @@ function sitHead(s, n) {
   // Away (USE-CASES X01): what falls into the absence, so nothing is left lying.
   const wa = s.while_away || {};
   const waLine = mode === 'away' && ((wa.items || []).length || (wa.will_ask || []).length) ? `<div class="modenote" style="margin-top:6px"><b>Falls into your absence:</b> ${(wa.items || []).slice(0, 8).map(i => `${esc(new Date(i.at * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short'}))} ${esc(i.title)}`).join(' · ') || 'no dates'}${(wa.will_ask || []).length ? `. <span class="k">These will wait for your answer: ${wa.will_ask.map(esc).join(', ')}.</span>` : ''}</div>` : '';
+  // Zetlyn was off, or the computer slept (MILESTONE M0 0.3): how long, and what it checked late.
+  const wo = s.was_off;
+  const offSpan = wo ? (() => { const f = new Date(wo.from * 1000), t = new Date(wo.to * 1000), same = f.toDateString() === t.toDateString(), d = x => x.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'}), h = x => x.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); return same ? `${d(f)}, ${h(f)} – ${h(t)}` : `${d(f)} ${h(f)} – ${d(t)} ${h(t)}`; })() : '';
+  const lateBits = wo ? [[wo.runs, 'scheduled runs, made now'], [wo.mail, 'mail, looked at now'], [wo.dates, 'dates that came']].filter(([l]) => (l || []).length).map(([l, what]) => `${what}: ${l.slice(0, 4).map(esc).join(', ')}${l.length > 4 ? ` and ${l.length - 4} more` : ''}`) : [];
+  const offLine = wo ? `<div class="modenote" style="margin-top:6px" id="offnote"><b>${wo.kind === 'asleep' ? 'This computer slept' : 'Zetlyn was not running'}: ${esc(offSpan)} (${esc(hrs(wo.to - wo.from))}).</b> ${lateBits.length ? 'Checked late: ' + lateBits.join(' · ') + '.' : 'Nothing was due meanwhile.'}${wo.kind === 'off' ? ' On a computer that should always be on: Settings → About → Keep this computer awake.' : ''} <button class="small quiet" type="button" id="offseen">Got it</button></div>` : '';
   const greet = n === 0 ? 'Enjoy your day.' : hour < 11 ? 'Good morning.' : hour < 17 ? 'Hello.' : 'Good evening.';
   const appts = s.counts.appointments_today;
   const sentence = [appts ? `You have ${appts} appointment${appts > 1 ? 's' : ''} today.` : '',
@@ -2407,7 +2412,7 @@ function sitHead(s, n) {
   if (mode === 'focus') note = `<div class="modenote"><b>Focused work.</b> Only problems and what is due come through${held ? `; ${held} thing(s) wait until you are done` : ''}. <button class="small quiet" data-mode="normal">Back to a normal day</button></div>`;
   if (mode === 'away') note = `<div class="modenote"><b>Away${s.presence.until ? ' until ' + esc(new Date(s.presence.until + 'T12:00').toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})) : ''}.</b> Only what cannot wait comes through${held ? `; ${held} thing(s) wait for you` : ''}. Deadlines stay deadlines. <button class="small quiet" data-mode="normal">I am back</button></div>`;
   if (mode === 'back') { const a = s.away || {}; note = `<div class="modenote"><b>Welcome back.</b> While you were away, Zetlyn handled ${a.processed || 0} thing(s), kept ${a.results || 0} result(s) and finished ${a.done || 0} case(s).${(a.next || []).length ? ' Coming up: ' + a.next.slice(0, 3).map(esc).join(' · ') + '.' : ''} <button class="small quiet" data-mode="normal">Got it</button></div>`; }
-  return `<div class="acts" style="margin:0;justify-content:space-between;align-items:center"><h1 style="margin:0">${greet}</h1>${sel}</div><p class="lead" style="margin:6px 0 0;max-width:820px">${esc(sentence)}</p>${sinceLine}${note}${waLine}<div id="awaypick"></div>`;
+  return `<div class="acts" style="margin:0;justify-content:space-between;align-items:center"><h1 style="margin:0">${greet}</h1>${sel}</div><p class="lead" style="margin:6px 0 0;max-width:820px">${esc(sentence)}</p>${sinceLine}${offLine}${note}${waLine}<div id="awaypick"></div>`;
 }
 /// Ahead, Taken care of, the next briefing: perspectives you open, not lists you have to read.
 function renderPersp(s, briefCards) {
@@ -2462,6 +2467,7 @@ $('needs').addEventListener('click', async e => {
     say('Noted as right.'); setTimeout(renderNeeds, 600); return;
   }
   if (e.target.id === 'needsall') { needsAll = !needsAll; renderNeeds(); return; }
+  if (e.target.id === 'offseen') { post('/api/off/seen', {}).catch(() => {}); const n = $('offnote'); if (n) n.remove(); return; }
   const agdate = e.target.closest('[data-agdate]');
   if (agdate) {
     agdate.closest('.need').querySelectorAll('button').forEach(b => b.disabled = true);
@@ -4538,6 +4544,7 @@ async function aboutCard() {
       ${row(true, 'Kernel', `${esc(a.kernable || 'kernable')}${a.kernel_ui ? ` · <a href="${esc(a.kernel_ui)}" target="_blank" rel="noopener">its dashboard ↗</a>` : ''}`)}
       ${a.installed ? row(a.autostart, 'Start at login', a.autostart ? 'on: starts when you log in' : (windows ? 'off: starts when you open Zetlyn from the Start menu' : linux ? 'off: starts when you run the install command or systemctl --user start zetlyn' : 'off: starts when you open Zetlyn'), `<button class="small quiet" type="button" id="autosw">${a.autostart ? 'Switch off' : 'Switch on'}</button>`)
         + row(true, 'Restart', linux || windows ? 'ends Zetlyn and starts it again' : 'for example after you gave it Full Disk Access', '<button class="small quiet" type="button" id="restartz">Restart</button>') : ''}
+      ${row(a.awake && a.awake.on, 'Keep this computer awake', a.awake && a.awake.on ? (a.awake.holding ? 'on: it does not go to sleep by itself while Zetlyn runs (the screen may still turn off)' : 'on, but this computer cannot be held awake: check its energy settings') : 'off: the computer sleeps as its energy settings say, and Zetlyn checks late what fell into that time. On a computer that should always be on, switch it on', `<button class="small quiet" type="button" id="awakesw">${a.awake && a.awake.on ? 'Switch off' : 'Switch on'}</button>`)}
       ${row(true, 'Stop', windows && a.installed ? 'ends Zetlyn until you open it again from the Start menu' : a.installed && !linux ? 'ends Zetlyn until you open the Zetlyn app again' : 'ends Zetlyn until you start it again', '<button class="small quiet" type="button" id="stopz">Stop</button>')}
       ${a.log ? row(true, 'Log', 'what Zetlyn writes while it runs', reveal('log')) : ''}`],
     ['Update and remove', a.installed ? `
@@ -4560,6 +4567,7 @@ async function aboutCard() {
     try { await navigator.clipboard.writeText(t); x.textContent = 'Copied'; setTimeout(() => { x.textContent = 'Copy'; }, 1500); }
     catch { const r = document.createRange(); r.selectNodeContents($(x.dataset.copy)); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); say('Selected: press ⌘C to copy.'); }
   });
+  if ($('awakesw')) $('awakesw').onclick = async () => { try { await post('/api/awake', {on: !(a.awake && a.awake.on)}); } catch (e) { say(e.message); } aboutCard(); };
   if ($('autosw')) $('autosw').onclick = async () => { try { await post('/api/autostart', {on: !a.autostart}); } catch (e) { say(e.message); } aboutCard(); };
   if ($('restartz')) $('restartz').onclick = () => restartZetlyn();
   if ($('stopz')) $('stopz').onclick = () => stopZetlyn(a.installed, a.service, windows);

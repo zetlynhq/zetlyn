@@ -40,6 +40,8 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/about", get(about))
         .route("/api/about/reveal", post(about_reveal))
         .route("/api/autostart", get(autostart_get).post(autostart_set))
+        .route("/api/awake", get(awake_get).post(awake_set))
+        .route("/api/off/seen", post(off_seen))
         .route("/api/restart", post(restart))
         .route("/api/stop", post(stop))
         .route("/mark.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], MARK) }))
@@ -2479,6 +2481,7 @@ async fn about() -> ApiResult {
         "installed": crate::install::installed(),
         "service": crate::install::unit(),
         "autostart": crate::install::autostart()["on"],
+        "awake": crate::uptime::status(),
     })))
 }
 
@@ -2508,6 +2511,23 @@ async fn about_reveal(Json(b): Json<Value>) -> ApiResult {
             return Err((StatusCode::CONFLICT, format!("no file manager to open here: it is {}", path.display())));
         }
     }
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// Keep this computer awake while Zetlyn runs (MILESTONE M0 0.3): off unless switched on here.
+async fn awake_get() -> ApiResult {
+    Ok(Json(crate::uptime::status()))
+}
+
+async fn awake_set(Json(b): Json<Value>) -> ApiResult {
+    let on = b["on"].as_bool().ok_or((StatusCode::BAD_REQUEST, "on: true or false".to_string()))?;
+    crate::uptime::set_awake(on).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    Ok(Json(crate::uptime::status()))
+}
+
+/// "Got it" on Today's note that Zetlyn was off.
+async fn off_seen() -> ApiResult {
+    crate::uptime::seen();
     Ok(Json(json!({ "ok": true })))
 }
 

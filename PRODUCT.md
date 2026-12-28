@@ -534,6 +534,14 @@ Take all / None needed, approvals, learned things with All right, new results ac
 behind "Show all"; the headline says how many things need you. Your day: the date and at most
 three appointments still ahead, the whole day and reminders one click away; the model's sentence
 only in the notification (it repeated the list). Errors in one plain line, paths shortened.
+**Always on** (2026-12-28, MILESTONE.md M0 0.3): every minute Zetlyn notes that it runs; started
+again after being off, or finding that the computer slept, for 15 minutes or more, Today says once
+from when to when and what it checked late (scheduled runs made now, mail looked at now, dates that
+came). Settings → About → *Keep this computer awake* (off by default) keeps the computer from sleeping
+by itself while Zetlyn runs (`uptime.rs`). Tested setups for a Mac mini, a Linux server (systemd,
+linger) and a NAS with Docker (`docker/`), the page reached from elsewhere through an SSH tunnel until
+paired devices exist ([docs/always-on.md](docs/always-on.md)).
+
 **What Zetlyn took off your hands** (2026-12-28, MILESTONE.md M0 0.6): a page (`/relief`, from
 Taken care of, and on Monday a line on Today instead of Saturday's review), week by week, Monday to
 Sunday, measured by what you no longer had to do: the main number, *responsibilities you handed over*

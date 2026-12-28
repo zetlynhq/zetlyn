@@ -56,4 +56,4 @@ llama-cpp-2 = { version = "=0.1.161", features = ["static-openmp", "static-stdcx
 llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["common"] }
 # Local time from Windows' zone (macOS and Linux use the C library's localtime).
 jiff = "0.2"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_Power", "Win32_UI_WindowsAndMessaging"] }

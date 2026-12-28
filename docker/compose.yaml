@@ -1,0 +1,14 @@
+# Zetlyn always on, in Docker (docs/always-on.md). Started again after a crash or a restart of the
+# computer; its working folder in ./zetlyn-data next to this file.
+services:
+  zetlyn:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: zetlyn:local
+    # The page listens on 127.0.0.1 only: in the host's network it is the host's 127.0.0.1, reached
+    # from elsewhere only through an SSH tunnel (until paired devices, MILESTONE.md M0 0.5).
+    network_mode: host
+    volumes:
+      - ./zetlyn-data:/data
+    restart: unless-stopped

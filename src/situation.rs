@@ -818,6 +818,8 @@ pub async fn situation(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
         "since": since,
         // Monday: what Zetlyn took off your hands last week (MILESTONE M0 0.6), instead of Saturday's review.
         "relief_day": weekday() == 0,
+        // Zetlyn was off (or the computer slept) and what was checked late (MILESTONE M0 0.3).
+        "was_off": crate::uptime::unseen(),
     }))
 }
 

@@ -49,6 +49,7 @@ mod onboarding;
 mod pdftext;
 mod scan;
 mod turns;
+mod uptime;
 mod portrait;
 mod a2a;
 mod archive;
@@ -185,6 +186,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     normalize::set_log(&ws.data_dir());
     situation::set_dir(&ws.data_dir());
     archive::set_dir(&ws.data_dir());
+    uptime::set_dir(&ws.data_dir());
     let started = domain::first_start(&zetlyn).await?;
     access::load(&zetlyn, started).await?;
     if let Err(e) = blockapps::start_all(&zetlyn, started).await {
@@ -207,6 +209,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     a2a::start(domain::card("a2a"));
     portrait::start(domain::card("portrait"));
     backup::start(zetlyn.clone());
+    uptime::start(zetlyn.clone());
     until_stopped().await?;
     println!("\nstopping Zetlyn…");
     // Today's reads of each connection go into its log so far.

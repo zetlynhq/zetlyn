@@ -1,0 +1,7 @@
+# What the Docker image needs is the source; never builds, packages, data or local secrets.
+target
+dist
+experiments/usecases/run
+**/__pycache__
+.git
+*.local.env

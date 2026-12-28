@@ -1562,4 +1562,10 @@ See it in the demo (`/demo`): three made-up friends' agents and yours arrange a 
 ### 6. Where your data is
 
 In one working folder on this Mac: `data/` (the signed record and the documents), `models/`
-(downloaded on request) and `.keys/instance.key` (the one key). Back up the folder and that key.
+(downloaded on request) and `.keys/instance.key` (the one key). **Backups** (2026-12-28, MILESTONE.md
+M0 0.1): Settings → Backups writes one every day into a folder you choose, complete and checked
+(`kernable export` of the running kernel, Zetlyn's own files, a manifest), encrypted to a recovery key
+shown once (Zetlyn keeps only its public half and cannot read its backups); the newest of 7 days and
+4 weeks kept; `zetlyn restore` brings one back into an empty folder on any computer, checked before
+anything is written. The **export of your world** writes it as readable files (Markdown, JSON, your
+documents as originals), no secret in it. See [docs/backups.md](docs/backups.md).

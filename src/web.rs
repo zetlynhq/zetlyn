@@ -89,6 +89,11 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/attention/{id}/reason", post(attention_reason))
         .route("/api/briefing", get(briefing_get))
         .route("/api/notifications", get(notifications_get).post(notifications_set))
+        .route("/api/backup", get(backup_get))
+        .route("/api/backup/setup", post(backup_setup))
+        .route("/api/backup/folder", post(backup_folder))
+        .route("/api/backup/run", post(backup_run))
+        .route("/api/export", post(export_world))
         .route("/api/calendars", get(calendars_get))
         .route("/api/areas", post(area_create))
         .route("/api/areas/{id}", post(area_change))
@@ -523,6 +528,44 @@ async fn briefing_get(State(z): State<Zetlyn>, axum::extract::Query(q): axum::ex
 
 /// Settings → Notifications: a notification when something cannot wait (the briefing's own
 /// notification is a setting of the briefing mandate).
+/// Backups (MILESTONE M0 0.1): where they go, how the last went, which there are.
+async fn backup_get() -> ApiResult {
+    Ok(Json(crate::backup::status()))
+}
+
+/// Sets backups up into a folder with a new recovery key: the answer holds the key, once; Zetlyn
+/// keeps only its public half.
+async fn backup_setup(Json(b): Json<Value>) -> ApiResult {
+    let folder = b["folder"].as_str().unwrap_or("");
+    let (key, s) = crate::backup::set_up(folder).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true, "recovery_key": key, "fingerprint": s.fingerprint })))
+}
+
+async fn backup_folder(Json(b): Json<Value>) -> ApiResult {
+    crate::backup::set_folder(b["folder"].as_str().unwrap_or("")).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// The export of your world as readable files (Markdown, JSON, your documents) into a folder.
+async fn export_world(State(z): State<Zetlyn>, Json(b): Json<Value>) -> ApiResult {
+    let (name, files) = crate::export::write(&z, b["folder"].as_str().unwrap_or("")).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true, "folder": name, "files": files })))
+}
+
+/// "Back up now": made in the background; the page follows it through `/api/backup`.
+async fn backup_run(State(z): State<Zetlyn>) -> ApiResult {
+    if crate::backup::settings().is_none() {
+        return Err((StatusCode::BAD_REQUEST, "backups are not set up yet".into()));
+    }
+    if crate::backup::running() {
+        return Err((StatusCode::CONFLICT, "a backup is being made already".into()));
+    }
+    tokio::spawn(async move {
+        let _ = crate::backup::run(&z).await;
+    });
+    Ok(Json(json!({ "ok": true, "started": true })))
+}
+
 async fn notifications_get(State(z): State<Zetlyn>) -> ApiResult {
     let o = domain::overview(&z).await.map_err(fail)?;
     Ok(Json(json!({ "urgent": crate::briefing::urgent_notify(&o), "briefing_time": crate::briefing::mandate_time(&o) })))

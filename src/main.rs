@@ -12,6 +12,7 @@ pub const VERSION: &str = match option_env!("ZETLYN_BUILD_VERSION") {
 mod activity;
 #[cfg(windows)]
 mod win;
+mod backup;
 mod banner;
 mod blockapps;
 mod blocks;
@@ -23,6 +24,7 @@ mod connections;
 mod conversations;
 mod domain;
 mod effects;
+mod export;
 mod feed;
 mod gcal;
 mod flows;
@@ -106,6 +108,7 @@ async fn run() -> ExitCode {
         ["relay"] => zetlyn_relay::server::run(None, None).await,
         ["relay", port] => zetlyn_relay::server::run(Some(port), None).await,
         ["relay", port, dir] => zetlyn_relay::server::run(Some(port), Some(dir)).await,
+        ["restore", file] => backup::restore_cli(file).await,
         ["block", "pack", src] => blockapps::pack_cli(src, None).await,
         ["block", "pack", src, out] => blockapps::pack_cli(src, Some(out)).await,
         // The installer runs this to see that the program runs on this computer at all.
@@ -144,6 +147,8 @@ const USAGE: &str = "usage:
                          run the relay for public agents (what zetlyn.com runs): profiles,
                          a directory, requests and answers kept sealed; no model, no key of
                          anyone's; 7600, ./relay
+  zetlyn restore BACKUP  restore a backup (zetlyn-backup-….zbk) into the current folder, which must
+                         be empty; asks for the recovery key (or ZETLYN_RECOVERY_KEY)
   zetlyn block pack PROJECT [PACKAGE]
                          build a block app's Rust project into a package (block.json, bin/,
                          source/) that Zetlyn installs; Zetlyn never compiles on its own";
@@ -158,6 +163,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
         seed: kernel.seed,
     });
     let zetlyn = domain::connect(&ws, &kernel).await?;
+    backup::init(&ws.root, &kernel)?;
     sealed::init(&kernel.seed);
     portrait::init(&kernel.seed);
     a2a::init(&kernel.seed, std::env::var("ZETLYN_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(7240));
@@ -188,6 +194,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     situation::start(zetlyn.clone());
     a2a::start(domain::card("a2a"));
     portrait::start(domain::card("portrait"));
+    backup::start(zetlyn.clone());
     until_stopped().await?;
     println!("\nstopping Zetlyn…");
     // Today's reads of each connection go into its log so far.

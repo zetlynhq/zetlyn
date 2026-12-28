@@ -19,7 +19,9 @@ The `-wal`, `-shm` and `.lock` files in `data/` belong to SQLite and kernable.
 - the root key that signs grants stays in memory;
 - `root.pub`, `app.key`/`app.grant` and `blocks/…` are written again at every start.
 
-**Back up `data/` and this one file. Never replace the key.**
+**Never replace the key.** To back up, use Settings → Backups ([Backups](backups.md)): every day a
+complete, checked copy, encrypted to your recovery key. Copying `data/` by hand while Zetlyn runs
+can catch its records halfway; stop Zetlyn first if you do.
 
 ## Where Zetlyn starts
 

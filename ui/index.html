@@ -940,7 +940,7 @@ header{transition:opacity .5s}
 <div class="hw-part"><h2>What leaves this computer</h2><div id="hwleaves"></div></div>
 <div class="hw-part"><h2>Back up, update, remove</h2>
 <div class="hw-words" style="border-top:1px solid var(--ink)">
-<div><b>Back up</b><span>Copy the Zetlyn folder, with the key in it. Without the key the record cannot be read.</span></div>
+<div><b>Back up</b><span>Settings → Backups: every day a complete copy into a folder you choose, encrypted to a recovery key only you keep. <code>zetlyn restore</code> brings it back on any computer.</span></div>
 <div><b>Update</b><span>Run the install line again: <code>curl -fsSL https://zetlyn.com/install.sh | sh</code>. Your data stays.</span></div>
 <div><b>Remove</b><span><code>curl -fsSL https://zetlyn.com/install.sh | sh -s uninstall</code> removes the app and its login item. Your folder stays until you delete it yourself.</span></div>
 </div></div>
@@ -1028,6 +1028,9 @@ header{transition:opacity .5s}
 <div data-sec="models"><h2>Models</h2>
 <div class="k" id="modelssub">All run on this computer; nothing you hand over leaves it.</div>
 <div id="modelspage"></div></div>
+<div data-sec="backups"><h2>Backups</h2>
+<div class="k">Every day, a complete copy of Zetlyn into a folder you choose, encrypted to a recovery key only you keep. And your world as readable files, whenever you like.</div>
+<div id="backupcard"></div></div>
 <div data-sec="notifications"><h2>Notifications</h2>
 <div class="k">When Zetlyn may tell you something on this computer, outside Zetlyn.</div>
 <div id="notifcard"></div></div>
@@ -4337,7 +4340,7 @@ $('areas').addEventListener('click', async e => {
   }
 });
 $('areas').addEventListener('change', e => { if (e.target.id === 'ak') { $('agoal').hidden = e.target.value !== 'goal'; $('afam').hidden = e.target.value !== 'family'; } });
-const SETTINGS = [['connections', 'Connections'], ['agent', 'Your agent'], ['portraits', 'Public agent'], ['tools', 'Tools'], ['areas', 'Areas'], ['models', 'Models'], ['notifications', 'Notifications'], ['about', 'About']];
+const SETTINGS = [['connections', 'Connections'], ['agent', 'Your agent'], ['portraits', 'Public agent'], ['tools', 'Tools'], ['areas', 'Areas'], ['models', 'Models'], ['backups', 'Backups'], ['notifications', 'Notifications'], ['about', 'About']];
 /// Old addresses still lead somewhere (2026-12-18: Access → Connections and Tools, Advanced → Models and About).
 const SETTINGS_ALIAS = {access: 'connections', blocks: 'tools', advanced: 'models'};
 /// Settings: one section at a time, each with its own address (/settings/<section>).
@@ -4361,6 +4364,50 @@ async function settings(sec) {
   if (sec === 'models') return modelsPage();
   if (sec === 'about') return aboutCard();
   if (sec === 'notifications') return notifCard();
+  if (sec === 'backups') return backupCard();
+}
+/// Settings → Backups (MILESTONE M0 0.1, 2026-12-28): a folder, a recovery key shown once, every
+/// day a backup, "Back up now", the backups there are, and how to restore one.
+let BK_KEY = '', BK_MARK = '';
+async function backupCard() {
+  const box = $('backupcard');
+  let b;
+  try { b = await get('/api/backup'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  const when = t => { const d = new Date(t * 1000); return (new Date().toDateString() === d.toDateString() ? 'today' : d.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'})) + ', ' + d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); };
+  const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round((n || 0) / 1e6)) + ' MB';
+  // The recovery key, right after setting up: shown this once.
+  if (BK_KEY) {
+    box.innerHTML = `<div class="setrow line" style="border:2px solid var(--signal);padding:16px"><div style="flex:1"><b>Your recovery key</b>
+      <p style="font:600 18px var(--mono);letter-spacing:.04em;margin:10px 0;word-break:break-all" id="bkkey">${esc(BK_KEY)}</p>
+      <div class="k">Its mark, to label it: ${esc(BK_MARK)}. Write it down or put it in your password manager now. Zetlyn shows it only this once and keeps only its public half: without this key no backup can be read, by anyone, Zetlyn included. With it, any computer can restore your backups.</div>
+      <p class="acts" style="margin-top:10px"><button class="small" type="button" id="bkcopy">Copy</button><button class="small" type="button" id="bkstored">I have stored it</button></p></div></div>`;
+    $('bkcopy').onclick = () => navigator.clipboard?.writeText(BK_KEY).then(() => say('Copied. Paste it into your password manager.'));
+    $('bkstored').onclick = () => { BK_KEY = ''; backupCard(); };
+    return;
+  }
+  const folderForm = (label, id) => `<p class="acts" style="margin-top:8px"><input id="bkfolder" class="mini" style="flex:1;min-width:280px" placeholder="/Volumes/Backup/Zetlyn" value="${esc(b.folder || '')}"><button class="small" type="button" id="${id}">${label}</button></p>`;
+  // The export of your world (readable files, never locked into Zetlyn): with or without backups.
+  const exportRow = `<div class="setrow line"><div style="flex:1"><b>Export your world</b><div class="k">Everything Zetlyn knows and keeps for you as readable files: Markdown and JSON, your documents as their original files. Not a backup: Zetlyn cannot be restored from it. A folder's whole path:</div><p class="acts" style="margin-top:8px"><input id="exfolder" class="mini" style="flex:1;min-width:280px" placeholder="/Users/you/Documents"><button class="small quiet" type="button" id="exrun">Export</button></p></div></div>`;
+  const exportWire = () => { $('exrun').onclick = async () => { $('exrun').disabled = true; try { const r = await post('/api/export', {folder: $('exfolder').value}); say(`Exported: ${r.folder}, ${r.files} files.`); } catch (e) { say(e.message); } $('exrun').disabled = false; }; };
+  if (!b.set_up) {
+    box.innerHTML = `<div class="setrow line"><div style="flex:1"><b>Where backups go</b><div class="k">A folder on an external disk or a NAS is best: a copy on the same disk does not help when the disk fails. Its whole path, like /Volumes/Backup/Zetlyn.</div>${folderForm('Set up backups', 'bksetup')}</div></div>
+      <div class="setrow line"><div class="k">What a backup holds: everything Zetlyn keeps (what you told it, mandates and their results, documents, connections and their sealed passwords, the key), checked before it is written. Not the models: they download again.</div></div>${exportRow}`;
+    exportWire();
+    $('bksetup').onclick = async () => { try { const r = await post('/api/backup/setup', {folder: $('bkfolder').value}); BK_KEY = r.recovery_key; BK_MARK = r.fingerprint; backupCard(); } catch (e) { say(e.message); } };
+    return;
+  }
+  const l = b.last;
+  const last = b.running ? 'Backing up now…' : !l ? 'None yet: the first comes within the next half hour.' : l.ok ? `${when(l.at)} · ${size(l.bytes)}` : `Failed ${when(l.at)}: ${l.note}`;
+  box.innerHTML = `<div class="setrow"><div style="flex:1"><b>Last backup</b><div class="k" style="${l && !l.ok && !b.running ? 'color:var(--signal)' : ''}">${esc(last)}</div></div><button class="small" type="button" id="bkrun" ${b.running ? 'disabled' : ''}>${b.running ? 'Backing up…' : 'Back up now'}</button></div>
+    <div class="setrow line"><div style="flex:1"><b>Folder</b><div class="k">${esc(b.folder)}${b.reachable ? '' : ' · <span style="color:var(--signal)">not reachable now: is the disk connected?</span>'}</div>${folderForm('Change folder', 'bkmove')}</div></div>
+    <div class="setrow"><div style="flex:1"><b>Recovery key</b><div class="k">Its mark: ${esc(b.fingerprint)} (tells keys apart; not part of the key). Zetlyn keeps only its public half. Lost it? Set up a new one: backups from then on need the new key, older ones still the old.</div></div><button class="small quiet" type="button" id="bknew">New recovery key</button></div>
+    <div class="setrow line"><div style="flex:1"><b>Backups in the folder · ${b.backups.length}</b><div class="k">Every day one; the newest of each of the last 7 days and of the 4 weeks before them are kept.</div>
+      ${b.backups.length ? `<div class="bevs" style="margin-top:6px">${b.backups.map(x => `<div class="bev"><span class="k">${esc(when(x.at))}</span><span>${esc(x.name)} <span class="k">· ${esc(size(x.bytes))}</span></span></div>`).join('')}</div>` : ''}</div></div>
+    <div class="setrow line"><div class="k"><b>To restore</b> on this or another computer: install Zetlyn, then in an empty folder run <code>zetlyn restore</code> with the backup file, and type the recovery key. Start Zetlyn in that folder.</div></div>${exportRow}`;
+  exportWire();
+  $('bkrun').onclick = async () => { try { await post('/api/backup/run', {}); backupCard(); const t = setInterval(async () => { const s = await get('/api/backup').catch(() => ({})); if (!s.running) { clearInterval(t); if (settings.sec === 'backups') backupCard(); say(s.last && s.last.ok ? 'Backed up.' : 'The backup did not work: ' + ((s.last || {}).note || '')); } }, 1500); } catch (e) { say(e.message); } };
+  $('bkmove').onclick = async () => { try { await post('/api/backup/folder', {folder: $('bkfolder').value}); say('Backups go there from now on.'); backupCard(); } catch (e) { say(e.message); } };
+  $('bknew').onclick = async () => { if (!confirm('Set up a new recovery key? Backups from now on need the new key; older ones still need the old one.')) return; try { const r = await post('/api/backup/setup', {folder: b.folder}); BK_KEY = r.recovery_key; BK_MARK = r.fingerprint; backupCard(); } catch (e) { say(e.message); } };
 }
 /// Daily: the morning briefing's time and notification.
 /// Settings → Notifications (2026-12-22): one switch for what cannot wait. The morning briefing is
@@ -4411,7 +4458,7 @@ async function aboutCard() {
     ['Your data', `
       <div class="ab-line"><div><b>Working folder</b><code>${esc(home(a.folder))}</code></div>${reveal('folder')}</div>
       <div class="ab-figs"><div><b>${size(a.bytes?.data)}</b><span>your data</span></div><div><b>${size(a.bytes?.models)}</b><span>models${a.bytes?.models_linked ? ', plus Ollama’s copy' : ''}</span></div></div>
-      <p class="ab-note"><b>Back up these two</b>, together: the folder <code>data</code> and the key <code>instance.key</code>. Every other key comes from it; without it, the backup cannot be opened. Never replace it.</p>
+      <p class="ab-note"><b>Backups:</b> <a href="/settings/backups" data-go="/settings/backups">Settings → Backups</a> makes one every day, complete and checked, encrypted to your recovery key. Copying the folder by hand while Zetlyn runs can catch its records halfway. Never replace the key <code>instance.key</code>.</p>
       <p class="acts" style="margin:8px 0 0">${reveal('data', 'Show data')}${reveal('key', 'Show the key')}</p>`],
     ['Running', `
       ${row(true, 'Zetlyn ' + esc(a.version || ''), 'running since ' + esc(since(a.started_at)))}

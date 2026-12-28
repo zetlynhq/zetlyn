@@ -113,7 +113,8 @@ analysis 3, 4.3, 5.1, 10 (phase 01) and the open-loop row of the table in 5.
   Setup; the disk image checked here, the first opening and the installer tested in the release and
   Windows workflows at the next push): a Mac app to drag in, a Windows installer (signing later, as
   decided).
-- **1.5 Said simply:** README and website lead with the autopilot for personal administration;
+- **1.5 Said simply** ✅ (done 2026-12-28 locally: README, the app's texts; the website prepared in its
+  repo, deployed on the founder's OK once a release has the .dmg and setup.exe): README and website lead with the autopilot for personal administration;
   mandates, agents and kernable come later. *Decided 2026-12-28* (from an outside product note the
   founder brought): the lead is the hand-off, with honest edges: "Give it to Zetlyn": the matters that
   drag on are kept track of until they are done and closed with evidence; Zetlyn prepares every outward

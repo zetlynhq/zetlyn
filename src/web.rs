@@ -2850,9 +2850,18 @@ async fn websites_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, St
             let goal = b["goal"].as_str().unwrap_or("").trim().to_string();
             if goal.is_empty() { return Err(bad("say in words what to do".into())); }
             let model = crate::blocks::model_name(&z).await.ok_or(bad("the model is not set up".into()))?;
-            let rep = crate::websites::run(&z, &site, &goal, &model, "you").await;
+            let rep = crate::websites::run(&z, &site, &goal, &model, "you", crate::websites::Mode::Read).await;
             // A try keeps nothing: the files it downloaded are named, then removed.
             for f in &rep.files { let _ = std::fs::remove_file(&f.path); }
+            return Ok(Json(serde_json::to_value(rep).map_err(fail)?));
+        }
+        // A form filled with your words in the window you see; you press Send yourself (4.1b).
+        "fill" => {
+            let site = crate::websites::get(&id).ok_or(bad("no such site".into()))?;
+            let goal = b["goal"].as_str().unwrap_or("").trim().to_string();
+            if goal.is_empty() { return Err(bad("say in words which form and what to fill in".into())); }
+            let model = crate::blocks::model_name(&z).await.ok_or(bad("the model is not set up".into()))?;
+            let rep = crate::websites::run(&z, &site, &goal, &model, "you", crate::websites::Mode::Fill).await;
             return Ok(Json(serde_json::to_value(rep).map_err(fail)?));
         }
         "hand-over" => {
@@ -2865,7 +2874,7 @@ async fn websites_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, St
             domain::set_flow(&z, &mid, flows::web_flow(&site.id, &goal, days)).await.map_err(fail)?;
             return Ok(Json(json!({ "ok": true, "id": mid })));
         }
-        _ => return Err(bad("login, remove, try or hand-over".into())),
+        _ => return Err(bad("login, remove, try, fill or hand-over".into())),
     }
     websites_list().await
 }

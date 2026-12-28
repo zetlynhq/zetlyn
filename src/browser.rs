@@ -283,8 +283,17 @@ pub struct Page {
 impl Page {
     /// Opens a hidden window (waiting while you log in), with the sessions kept for your sites.
     pub async fn open(keep: Keep) -> Result<Page, String> {
+        Page::start(keep, false).await
+    }
+
+    /// Opens a window you see (a form to fill, which you then send yourself; hidden in tests).
+    pub async fn open_visible(keep: Keep) -> Result<Page, String> {
+        Page::start(keep, true).await
+    }
+
+    async fn start(keep: Keep, visible: bool) -> Result<Page, String> {
         let guard = tokio::time::timeout(Duration::from_secs(600), BUSY.lock()).await.map_err(|_| "Zetlyn's browser window stayed in use")?;
-        let mut child = launch("about:blank", false)?;
+        let mut child = launch("about:blank", visible)?;
         let conn = match Conn::to(&mut child).await {
             Ok(c) => c,
             Err(e) => {
@@ -349,6 +358,25 @@ impl Page {
     pub async fn downloads_to(&self, to: &Path) -> Result<(), String> {
         std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
         self.call("Browser.setDownloadBehavior", json!({ "behavior": "allow", "downloadPath": to.to_string_lossy(), "eventsEnabled": true })).await.map(|_| ())
+    }
+
+    /// Leaves the window to you: it stays until you close it (at most half an hour; a few seconds
+    /// when hidden in tests), and the session is kept meanwhile.
+    pub fn hand_to_you(self) {
+        tokio::spawn(async move {
+            let limit = if headless(true) { 8 } else { 1800 };
+            let mut page = self;
+            for n in 0..limit {
+                if matches!(page.child.try_wait(), Ok(Some(_))) {
+                    return;
+                }
+                if n % 5 == 4 {
+                    save_jar(&page.conn, &page.keep).await;
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            page.close().await;
+        });
     }
 
     pub async fn close(mut self) {

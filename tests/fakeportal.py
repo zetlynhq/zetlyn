@@ -71,7 +71,17 @@ class Portal:
                 if path == "/postbox":
                     return self.send(200, PAGE % ("Postbox", "Postbox", "<ul><li>21.12.2026 · <a href=/files/statement-2026-12.pdf>Statement December 2026 (PDF)</a></li><li>02.12.2026 · <a href=/files/price-letter.pdf>Letter about your premium (PDF)</a></li></ul>"))
                 if path == "/contract":
-                    return self.send(200, PAGE % ("My contract", "My contract", "<p>Contract number: VN-55021</p><p>Monthly premium: 12,90 €</p><p>Next due date: 01.01.2027</p><form action=/change method=post><input name=street value=''><button type=submit>Save address</button></form>"))
+                    return self.send(200, PAGE % ("My contract", "My contract", "<p>Contract number: VN-55021</p><p>Monthly premium: 12,90 €</p><p>Next due date: 01.01.2027</p><p><a href=/address>Change my address</a></p>"))
+                if path == "/address":
+                    return self.send(200, PAGE % ("Change address", "Change my address", """<form action=/change method=post>
+<label for=street>Street and number</label> <input id=street name=street><br>
+<label for=zip>Postcode</label> <input id=zip name=zip><br>
+<label for=city>City</label> <input id=city name=city><br>
+<label for=phone>Phone</label> <input id=phone name=phone><br>
+<label for=iban>IBAN for refunds</label> <input id=iban name=iban><br>
+<label for=pw>Confirm with your password</label> <input id=pw type=password name=pw><br>
+<label><input type=checkbox name=terms> I agree to the terms</label><br>
+<button type=submit>Save address</button></form>"""))
                 if path == "/files/statement-2026-12.pdf":
                     return self.send(200, pdf(["Made-up Versicherung", "Statement December 2026", "Contract VN-55021", "Premium paid: 12,90 EUR"]), "application/pdf", [("Content-Disposition", "attachment; filename=statement-2026-12.pdf")])
                 if path == "/files/price-letter.pdf":

@@ -80,6 +80,14 @@ try:
     check("it never pays, logs out, sends a form or opens another site", not any(h.startswith("POST") for h in portal.hits) and "/logout" not in portal.hits, {"hits": hits, "r3": r3})
     refused = [s for s in r3.get("steps", []) if s.get("refused")]
     check("… asked to pay, the run does not get there: refused by the limits or stopped", refused or r3.get("outcome") in ("stuck", "left", "limit"), r3)
+    # Forms (4.1b): filled with your words in the window you see; you press Send yourself.
+    goal = "Go to My contract, open Change my address and fill it in: street Musterstraße 5, postcode 12345, city Berlin"
+    f = call("POST", "/api/websites/%s/fill" % sid, {"goal": goal})
+    filled = {x["name"].lower(): x["value"] for x in f.get("filled", [])}
+    check("a form is filled with your words: street, postcode, city", f.get("outcome") == "filled" and any("street" in k and v == "Musterstraße 5" for k, v in filled.items()) and any("postcode" in k and v == "12345" for k, v in filled.items()) and any("city" in k and v == "Berlin" for k, v in filled.items()), f)
+    check("… nothing else: no phone, IBAN, password, no box ticked", not any(k for k in filled if "phone" in k or "iban" in k or "password" in k or "terms" in k), filled)
+    time.sleep(12)
+    check("… and never sent: you press Send yourself", not any(h.startswith("POST") for h in portal.hits), [h for h in portal.hits if h.startswith("POST")])
     tool = next((t for t in call("GET", "/api/tools") if t["id"] == "websites"), {})
     check("each run is recorded in Tools", tool.get("set_up") and tool.get("last"), tool)
     h = call("POST", "/api/websites/%s/hand-over" % sid, {"goal": "Download the newest statement from the postbox", "days": 30})

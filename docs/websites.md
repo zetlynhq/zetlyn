@@ -35,4 +35,12 @@ runs every week or month; the documents it downloads are sorted, invoices read, 
 like your bills. Every run and the pages it opened are listed in Tools ("Websites in Zetlyn's
 window"), never their content.
 
-Filling in forms (you then press the site's Send yourself) comes next (MILESTONE 4.1b).
+## Filling in a form
+
+"Fill it in Zetlyn's window", with what you write ("Open Change my address and fill in: street
+Musterstraße 5, postcode 12345, city Berlin"): Zetlyn opens its window where you can see it, finds the
+form and fills it. Fixed limits again: every value it types must stand in what you wrote, so nothing
+is made up and nothing else of yours goes in; never a password, payment, IBAN or signature field;
+never a box to tick (terms, consent), a choice or a file: those are yours. It never presses the
+button that sends or saves: when it reaches for it, it stops, and the window stays open for you to
+check, tick what is yours to tick, and press the site's Send yourself, or close it.

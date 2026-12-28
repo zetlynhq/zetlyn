@@ -225,7 +225,7 @@ async fn web_task(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Retr
         return Ok(done(b, outcome::FAILED, json!({}), crate::access::off_note("websites")));
     }
     let model = model_of(z).await?;
-    let rep = crate::websites::run(z, &site, &goal, &model, &r.mandate).await;
+    let rep = crate::websites::run(z, &site, &goal, &model, &r.mandate, crate::websites::Mode::Read).await;
     let values = json!(rep.values);
     let mut items = vec![];
     for f in &rep.files {

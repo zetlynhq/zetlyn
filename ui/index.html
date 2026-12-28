@@ -6329,7 +6329,7 @@ async function guidePage(k) {
 }
 /// Websites under control (MILESTONE M4 4.1): your sites, logging in in Zetlyn's window, a try in
 /// words with what happened step by step, and handing it over.
-const WEBT = {report: {}, busy: null};
+const WEBT = {report: {}, fill: {}, busy: null};
 async function websitesPage(box) {
   let d;
   try { d = await get('/api/websites'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
@@ -6346,7 +6346,10 @@ async function websitesPage(box) {
       <p class="acts" style="margin:8px 0"><button class="small" data-wslogin="${esc(x.id)}">Log in in Zetlyn's window</button><button class="small quiet" data-wsrm="${esc(x.id)}">Remove</button></p>
       <p style="margin:8px 0 0"><label class="k" for="wsgoal-${esc(x.id)}">What should Zetlyn do there?</label><input class="field" id="wsgoal-${esc(x.id)}" placeholder="Download the newest statement from the postbox" value="${esc((WEBT.report[x.id] || {}).goal || '')}"></p>
       <p class="acts" style="margin:8px 0 0"><button class="small" data-wstry="${esc(x.id)}" ${WEBT.busy ? 'disabled' : ''}>${WEBT.busy === x.id ? 'Trying…' : 'Try it now'}</button><select id="wsdays-${esc(x.id)}" style="width:auto"><option value="7">every week</option><option value="30" selected>every month</option></select><button class="small quiet" data-wsgo="${esc(x.id)}">Hand it over</button><span class="k">A try keeps nothing; handed over, what it downloads is read and kept like your bills.</span></p>
-      ${report(x.id)}</section>`;
+      ${report(x.id)}
+      <p style="margin:14px 0 0"><label class="k" for="wsfill-${esc(x.id)}">Fill in a form there, with your words (you then press the site's Send yourself)</label><input class="field" id="wsfill-${esc(x.id)}" placeholder="Open Change my address and fill in: street Musterstraße 5, postcode 12345, city Berlin"></p>
+      <p class="acts" style="margin:8px 0 0"><button class="small quiet" data-wsfill="${esc(x.id)}" ${WEBT.busy ? 'disabled' : ''}>${WEBT.busy === 'fill-' + x.id ? 'Filling…' : 'Fill it in Zetlyn\'s window'}</button><span class="k">Only your own words go in; never a password, payment, signature or a box to tick; Zetlyn never presses Send.</span></p>
+      ${WEBT.fill[x.id] ? `<div class="gd-read"><p class="overline" style="${WEBT.fill[x.id].outcome === 'filled' ? 'color:var(--good)' : ''}">${esc(WEBT.fill[x.id].outcome === 'filled' ? 'Filled: it waits for you in Zetlyn\'s window' : outcome[WEBT.fill[x.id].outcome] || WEBT.fill[x.id].outcome)}</p><p style="margin:0 0 6px">${esc(WEBT.fill[x.id].note || '')}</p>${(WEBT.fill[x.id].filled || []).length ? `<table class="gd-tab"><tbody>${WEBT.fill[x.id].filled.map(f => `<tr><td>${esc(f.name)}</td><td><b>${esc(f.value)}</b></td></tr>`).join('')}</tbody></table>` : ''}</div>` : ''}</section>`;
   box.innerHTML = `<p class="overline">Websites</p><h1 style="margin:4px 0 8px">${esc(GUIDES.websites.title)}</h1><p class="lead" style="margin-top:0;max-width:760px">${esc(GUIDES.websites.lead)}</p>
     ${d.browser ? `<p class="k">Zetlyn uses its own window of ${esc(d.browser)} on this computer; your everyday browser is not touched.</p>` : '<p class="gd-doubt">No Chrome or Edge on this computer: install one, and Zetlyn uses its own window of it.</p>'}
     <section class="ab-card"><h3 style="margin-top:0">Add a site</h3><p class="acts" style="margin:0"><input class="field" id="wsname" placeholder="Name (e.g. My insurance)" style="max-width:220px"><input class="field" id="wsurl" placeholder="https://… (where you log in)" style="flex:1;min-width:260px"><button class="small" id="wsadd">Add</button><span class="err" id="wsmsg"></span></p>
@@ -6363,6 +6366,13 @@ async function websitesPage(box) {
         if (!goal) { say('Say in words what Zetlyn should do there.'); return; }
         WEBT.busy = id; websitesPage(box);
         try { const r = await post('/api/websites/' + id + '/try', {goal}); WEBT.report[id] = {...r, goal}; } catch (err) { say(err.message); }
+        WEBT.busy = null; return websitesPage(box);
+      }
+      if (t.dataset.wsfill) {
+        const id = t.dataset.wsfill, goal = $('wsfill-' + id).value.trim();
+        if (!goal) { say('Say which form and what to fill in.'); return; }
+        WEBT.busy = 'fill-' + id; websitesPage(box);
+        try { WEBT.fill[id] = await post('/api/websites/' + id + '/fill', {goal}); } catch (err) { say(err.message); }
         WEBT.busy = null; return websitesPage(box);
       }
       if (t.dataset.wsgo) {

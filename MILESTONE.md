@@ -288,10 +288,11 @@ Answers analysis 4.5, 10 (phase 03) and the row "coordination with people who us
 
 Answers analysis 10 (phase 04) and the row "controlled browser automation".
 
-- **4.1 Websites, under control** ◐ (4.1a done 2026-12-28 locally: Zetlyn's own browser window, your
+- **4.1 Websites, under control** ✅ (done 2026-12-28 locally. 4.1a: Zetlyn's own browser window, your
   site list, you log in yourself, the local model finds its way within fixed limits, documents and
-  values; `tests/websites-e2e.py`, `tests/websites-model-e2e.py` with the local model and Chrome on a
-  made-up portal; open: 4.1b forms): reading portals and statements first, then forms filled in for your
+  values. 4.1b: forms filled only with your own words in the window you see, never a password,
+  payment, signature or box to tick, you press Send; `tests/websites-e2e.py`,
+  `tests/websites-model-e2e.py` with the local model and Chrome on a made-up portal): reading portals and statements first, then forms filled in for your
   OK, never sent on its own.
 
   Decided 2026-12-28: Zetlyn's own browser window (a separate profile of the Chrome or Edge on the
@@ -305,6 +306,14 @@ Answers analysis 10 (phase 04) and the row "controlled browser automation".
 - **4.2 Dealing with companies:** cancellations, claims and enquiries prepared, sent after your OK,
   followed until done (closes the loop of 1.1).
 
+  Decided 2026-12-28: Zetlyn sends after each OK of yours, through a Google connection you allowed to
+  send (Gmail's send permission, asked once at Google); without one, a draft as before; never alone.
+  First cases: cancellations (from My contracts, followed until the end date is confirmed), claims
+  and complaints (a refund, a wrong bill, a defect), enquiries (the answer read into Your world).
+  Letters by post as a PDF to print and sign by hand; you post it and say "sent". When a company does
+  not answer: after 14 days (or your time) a reminder is prepared and goes after your OK; after two,
+  Today asks you what now.
+
 ## M5 · Ecosystem ○
 
 Answers analysis 8, 10 (phase 05), 12 and the row "agent marketplace".
@@ -314,10 +323,18 @@ Answers analysis 8, 10 (phase 05), 12 and the row "agent marketplace".
   part where a network effect of Zetlyn's own can arise (analysis 8).
 - A place to find mandates and extensions (P3).
 
-Open question:
-- **How Zetlyn earns money** (analysis 12): paid for availability, coordination and infrastructure,
-  never for your data. "Managed private hosting" would keep your data at Zetlyn, off your computer:
-  (a) dropped; (b) your own server, with Zetlyn's help to set it up; (c) decided later.
+Decided 2026-12-28:
+- **Directory:** opt-in; your agent's key shown with what proves it: a code on your own website's
+  domain, or a confirmed e-mail address; searchable by name, nothing else of you.
+- **Mandates and extensions to find:** a list on zetlyn.com of ready starts and block apps, each signed
+  by its author's key, listed only after the founder approved it; installing still asks the user to
+  approve, as today. No payments.
+- **How Zetlyn earns money** (analysis 12; never with your data): (c) decided later; nothing built for
+  it now. Managed private hosting stays out.
+
+End of the run (founder, 2026-12-28): after all milestones, all suites and the Windows and Linux
+builds pass: push zetlyn-relay, set Zetlyn's pin to it and drop the local patch, push Zetlyn, deploy
+the relay and the website on zetlyn.com (on top of the live files).
 
 ---
 

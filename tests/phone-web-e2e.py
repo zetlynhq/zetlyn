@@ -16,7 +16,8 @@ import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 
 from zproc import BIN, spawn, stop as stop_group
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-R, U = "http://localhost:7371", "http://127.0.0.1:7372"
+# ZETLYN_TEST_RELAY=https://zetlyn.com: the same against a running relay (none is started then).
+R, U = os.environ.get("ZETLYN_TEST_RELAY") or "http://localhost:7371", "http://127.0.0.1:7372"
 
 DRIVER = r"""
 const [, , url, zetlyn] = process.argv;
@@ -91,7 +92,7 @@ if not os.path.isfile(BIN) or not os.path.exists(CHROME):
 base = tempfile.mkdtemp(prefix="zetlyn-phone-web-e2e-")
 zdir = os.path.join(base, "z")
 os.makedirs(zdir)
-relay = spawn([BIN, "relay", "7371", os.path.join(base, "relay")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+relay = None if os.environ.get("ZETLYN_TEST_RELAY") else spawn([BIN, "relay", "7371", os.path.join(base, "relay")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 inst = spawn([BIN], cwd=zdir, env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": "7372", "ZETLYN_KERNEL_UI": "7373", "ZETLYN_RELAY_URL": R}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 chrome = spawn([CHROME, "--headless=new", "--remote-debugging-port=9336", "--user-data-dir=" + os.path.join(base, "chrome"), "--no-first-run", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
@@ -130,7 +131,8 @@ try:
 finally:
     stop_group(chrome, 10)
     stop_group(inst, 20)
-    stop_group(relay, 10)
+    if relay:
+        stop_group(relay, 10)
     shutil.rmtree(base, ignore_errors=True)
 
 print(f"{sum(checks)}/{len(checks)} passed")

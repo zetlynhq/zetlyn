@@ -750,8 +750,11 @@ async fn model_read(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Re
     };
     let m = model_of(z).await?;
     let hints = setting(r, "hints");
+    // Your corrections for this sender, as examples (MILESTONE M1 1.2).
+    let mail_from = r.data["sender"].as_str().or(s.added["sender"].as_str()).unwrap_or("").to_string();
+    let examples = if mail_from.is_empty() { String::new() } else { crate::corrections::examples(&crate::corrections::party(&mail_from)) };
     let system = format!(
-        "You copy fields out of one item. {FROM_OUTSIDE} Fields: {}. Copy each exactly as it is in the item; null when it is not there: never guess.{}{}",
+        "You copy fields out of one item. {FROM_OUTSIDE} Fields: {}. Copy each exactly as it is in the item; null when it is not there: never guess.{}{}{examples}",
         reader::describe(&fields),
         if hints.is_empty() { String::new() } else { format!(" Notes: {hints}") },
         guide(r)
@@ -773,8 +776,25 @@ async fn model_read(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Re
             // Held against the item's own text; a feed entry's data is its text.
             let full = if s.real { text_of(z, &json!({ "text_key": s.added["text_key"].as_str().or(r.data["text_key"].as_str()) })).await?.or(Some(item.clone())) } else { Some(item.clone()) };
             let required = reader::parse_list(&setting(r, "required"));
-            let (kept, doubts) = reader::check(&v, &fields, full.as_deref(), &required);
-            let sources = reader::sources(&kept, &fields, full.as_deref(), &doubts);
+            let (kept, mut doubts) = reader::check(&v, &fields, full.as_deref(), &required);
+            let mut sources = reader::sources(&kept, &fields, full.as_deref(), &doubts);
+            // A lasting value (an account number, a name) that differs from your correction for this
+            // sender is unsure, not taken as read (MILESTONE M1 1.2).
+            let who = if mail_from.is_empty() { kept.get("sender").and_then(|x| x.as_str()).unwrap_or("").to_string() } else { mail_from.clone() };
+            let party = crate::corrections::party(&who);
+            for (f, t) in &fields {
+                if !matches!(t, reader::FieldType::Iban | reader::FieldType::Text) {
+                    continue;
+                }
+                if let Some(c) = kept.get(f).and_then(|val| crate::corrections::differs(&party, f, val)) {
+                    let why = format!("Differs from your correction for this sender: you said {}.", c.value.as_str().map(String::from).unwrap_or_else(|| c.value.to_string()));
+                    doubts.push(format!("The {} {why}", f.replace('_', " ")));
+                    if let Some(src) = sources.get_mut(f) {
+                        src.sure = "unsure".into();
+                        src.why = why;
+                    }
+                }
+            }
             let note = if doubts.is_empty() { format!("{found} of {} field(s) found, no doubts", fields.len()) } else { format!("{found} of {} field(s) found, {} doubt(s)", fields.len(), doubts.len()) };
             Ok(plus(with_call(done(b, outcome::NEXT, json!({ "extracted": v, "extract_fields": spec, "model": m, "fields": kept, "doubts": doubts, "sources": sources }), note), call), &s.added))
         }

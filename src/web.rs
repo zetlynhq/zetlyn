@@ -205,7 +205,9 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/archive/undo", post(archive_undo))
         .route("/api/archive/ask", post(archive_ask))
         .route("/api/archive/text", get(archive_text))
+        .route("/api/archive/pick", post(archive_pick))
         .route("/api/documents/{sha256}/text", get(document_text))
+        .route("/api/documents/{sha256}/correct", post(document_correct))
         .route("/api/archive/documents", post(archive_add).layer(DefaultBodyLimit::max(DOC_MAX)))
         .route("/api/model/use", post(model_use))
         .route("/api/search/model", get(search_model))
@@ -1823,13 +1825,71 @@ async fn archive_text(Query(q): Query<KeyQuery>) -> ApiResult {
     crate::archive::text(&q.key).map(Json).map_err(|e| (StatusCode::NOT_FOUND, e))
 }
 
+#[derive(Deserialize)]
+struct ArchivePick {
+    key: String,
+    field: String,
+    value: Value,
+}
+
+/// Your pick between two sources that disagree (MILESTONE M1 1.2).
+async fn archive_pick(State(z): State<Zetlyn>, Json(b): Json<ArchivePick>) -> ApiResult {
+    let o = crate::archive::pick(&z, &b.key, &b.field, &b.value).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true, "picked": o })))
+}
+
 /// The text a kept document was read from, with what was read from it (MILESTONE M1 1.2).
 async fn document_text(State(z): State<Zetlyn>, Path(sha256): Path<String>) -> ApiResult {
     let docs = domain::documents(&z, None).await.map_err(fail)?;
     let d = docs.into_iter().find(|d| d.data.sha256 == sha256).ok_or((StatusCode::NOT_FOUND, "no such document".to_string()))?;
     let key = d.read.as_ref().and_then(|r| r.text_key.clone()).ok_or((StatusCode::NOT_FOUND, "this document has no text (a scan not read yet?)".to_string()))?;
     let t = z.kernable.data().get(WORK, &key).await.map_err(fail)?.ok_or((StatusCode::NOT_FOUND, "its text is gone".to_string()))?;
-    Ok(Json(json!({ "title": d.data.name, "text": String::from_utf8_lossy(&t.data), "at": d.data.source.received, "from": d.data.source.sender_name, "kind": "document", "sources": d.read.map(|r| r.sources) })))
+    let (fields, sources) = d.read.map(|r| (r.fields, r.sources)).unwrap_or_default();
+    Ok(Json(json!({ "title": d.data.name, "text": String::from_utf8_lossy(&t.data), "at": d.data.source.received, "from": d.data.source.sender_name, "kind": "document", "sources": sources, "fields": fields })))
+}
+
+#[derive(Deserialize)]
+struct Correct {
+    field: String,
+    value: String,
+}
+
+/// You correct a value read from a document (MILESTONE M1 1.2): it becomes yours, and is kept per
+/// sender and field, to check later readings and as an example for the model.
+async fn document_correct(State(z): State<Zetlyn>, Path(sha256): Path<String>, Json(b): Json<Correct>) -> ApiResult {
+    let docs = domain::documents(&z, None).await.map_err(fail)?;
+    let d = docs.into_iter().find(|d| d.data.sha256 == sha256).ok_or((StatusCode::NOT_FOUND, "no such document".to_string()))?;
+    let mut read = d.read.clone().ok_or((StatusCode::CONFLICT, "this document was not read yet".to_string()))?;
+    let field = b.field.trim().to_string();
+    if field.is_empty() || !field.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err((StatusCode::BAD_REQUEST, "name the field".into()));
+    }
+    let raw = b.value.trim();
+    let was = read.fields.get(&field).cloned().unwrap_or(Value::Null);
+    // As the field is kept: a number for an amount, a day as YYYY-MM-DD, else the text.
+    let value = if was.is_number() || field == "amount" {
+        let n: f64 = raw.replace(['€', ' '], "").replace(',', ".").parse().map_err(|_| (StatusCode::BAD_REQUEST, "give a number, like 84.20".to_string()))?;
+        json!(n)
+    } else if was.as_str().is_some_and(|w| crate::world::parse_day(w).is_some()) || field.contains("date") || field == "due" {
+        let day = crate::world::parse_day(raw).ok_or((StatusCode::BAD_REQUEST, "give a day as YYYY-MM-DD".to_string()))?;
+        json!(crate::world::day_string(day))
+    } else {
+        json!(raw)
+    };
+    let label = field.replace('_', " ");
+    read.fields.insert(field.clone(), value.clone());
+    read.doubts.retain(|x| !x.to_lowercase().contains(&format!("the {label}")) && !x.to_lowercase().contains(&format!("no {label}")));
+    let passage = read.sources.get(&field).map(|x| x.passage.clone()).unwrap_or_default();
+    read.sources.insert(field.clone(), crate::reader::FieldSource { passage, sure: "you".into(), why: "Corrected by you.".into() });
+    read.read_at = crate::calendar::unix_now();
+    let who = if d.data.source.sender.is_empty() { read.fields.get("sender").and_then(Value::as_str).unwrap_or("").to_string() } else { d.data.source.sender.clone() };
+    let party = crate::corrections::party(&who);
+    if !party.is_empty() {
+        crate::corrections::add(&crate::corrections::Correction { party, field: field.clone(), was, value, at: read.read_at, source: "document".into() }).map_err(fail)?;
+    }
+    let cmd = kernable::Submit::new(domain::WORK, "document", &sha256, "ReadDocument").id(format!("read-{sha256}-{}-you", read.read_at)).data(&read);
+    z.submit(cmd).await.map_err(fail)?;
+    Ok(Json(json!({ "ok": true, "fields": read.fields, "sources": read.sources })))
 }
 
 /// The largest document taken (a scanned contract of many pages).

@@ -556,7 +556,12 @@ sure by checks, never the model's own feeling): every value read out of a mail o
 in the first check, in your archive) carries the line it stands in and **checked** or **unsure** with
 why; a due date worked out from "within 14 days" names that line; a notice period is read again by rule
 ("three months") and compared; one click opens the whole text with the passage marked (`/source`;
-`reader::sources`, `archive::finding_sources`).
+`reader::sources`, `archive::finding_sources`). Since 1.2b (decided: both shown, you pick; corrections
+kept and used): two sources that disagree about a notice period or renewal show both values with their
+sources under Needs you, and your pick counts from then on; a value you correct on the source page is
+kept per sender or counterpart and field (`corrections.rs`), a later reading whose lasting value (an
+account number, a name, a notice period) differs is marked unsure with your value named, and the local
+model gets your corrections as examples.
 
 **Your phone** (2026-12-28, MILESTONE.md M0 0.5, decided: in the browser through zetlyn.com; content
 leaves the computer only end to end encrypted, only to paired phones): Settings → Your phone pairs a

@@ -736,6 +736,10 @@ pub fn suggestions() -> Value {
 }
 
 fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
+    suggest_with(all, ds, now, &crate::corrections::all())
+}
+
+fn suggest_with(all: &[Value], ds: &[Decision], now: i64, corrections: &[crate::corrections::Correction]) -> Value {
     let today = now.div_euclid(86_400);
     let ok: Vec<&Value> = all.iter().filter(|f| f.get("error").is_none()).collect();
     let s = |f: &Value, k: &str| f[k].as_str().unwrap_or("").to_string();
@@ -745,14 +749,17 @@ fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
         groups.entry(format!("ob:{}:{}", s(f, "obligation_kind"), same_name(&s(f, "counterpart")))).or_default().push(f);
     }
     let mut dates = vec![];
+    let mut disagree_all = vec![];
     for (key, mut fs) in groups {
-        if decided(ds, &key, now) {
-            continue;
-        }
         fs.sort_by_key(|f| f["at"].as_i64().unwrap_or(0));
         let newest = |k: &str| fs.iter().rev().find_map(|f| (!f[k].is_null()).then(|| f[k].clone()));
+        // Your corrections for this counterpart (MILESTONE M1 1.2): your value counts over the findings.
+        let party = crate::corrections::party(&s(fs.last().unwrap(), "counterpart"));
+        let corr = crate::corrections::newest_of(corrections, &party);
+        let corrected = |k: &str| corr.iter().find(|c| c.field == k).cloned();
+        let chosen = |k: &str| corrected(k).map(|c| c.value).or_else(|| newest(k));
         let period = newest("period").and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
-        let end = newest("end_or_renewal_date").and_then(|v| v.as_str().and_then(crate::world::parse_day));
+        let end = chosen("end_or_renewal_date").and_then(|v| v.as_str().and_then(crate::world::parse_day));
         // How long it renews for (not how often it is paid: a gym paid monthly renews for 12 months);
         // not written: a year, the common term, and the card says it is assumed.
         let said_term = newest("renews_every").and_then(|v| v.as_str().map(String::from));
@@ -761,11 +768,47 @@ fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
         let recent = now - last_seen < 400 * 86_400;
         let term = said_term.clone().unwrap_or_else(|| if recent { "yearly".into() } else { String::new() });
         let next = end.map(|d| next_date(d, &term, today));
+        // Sources that disagree: the notice period, or the renewal (each date carried on to its next
+        // renewal, so last year's letter and this year's agree when they mean the same).
+        let mut disagree = vec![];
+        let mut against_you = vec![];
+        for (field, label) in [("notice_days", "Notice"), ("end_or_renewal_date", "Renews")] {
+            let norm = |v: &Value| -> Option<String> {
+                if field == "notice_days" { v.as_i64().filter(|d| *d > 0).map(|d| d.to_string()) } else { v.as_str().and_then(crate::world::parse_day).map(|d| crate::world::day_string(next_date(d, &term, today))) }
+            };
+            let shown = |n: &str| if field == "notice_days" { notice_text(n.parse().unwrap_or(0)) } else { n.to_string() };
+            if let Some(c) = corrected(field) {
+                // Yours counts; a newer finding that says otherwise is named, not taken.
+                let yours = norm(&c.value);
+                if let Some(f) = fs.iter().rev().find(|f| f["at"].as_i64().unwrap_or(0) > c.at && norm(&f[field]).is_some_and(|n| Some(&n) != yours.as_ref())) {
+                    against_you.push(format!("{label}: “{}” ({}) says {}, you said {}.", s(f, "title"), crate::conversations::day(f["at"].as_i64().unwrap_or(0)), shown(&norm(&f[field]).unwrap_or_default()), shown(&yours.unwrap_or_default())));
+                }
+                continue;
+            }
+            let mut options: Vec<Value> = vec![];
+            for f in fs.iter().rev() {
+                let Some(n) = norm(&f[field]) else { continue };
+                if options.iter().any(|o| o["norm"] == n) {
+                    continue;
+                }
+                options.push(json!({ "norm": n, "value": f[field], "label": shown(&n), "source": { "key": f["key"], "title": f["title"], "kind": f["kind"], "at": f["at"], "passage": f["sources"][field]["passage"] } }));
+            }
+            if options.len() > 1 {
+                disagree.push(json!({ "field": field, "label": label, "options": options }));
+            }
+        }
+        let not_mine = ds.iter().any(|d| d.key == key && d.decision == "not_mine" && d.undone_at == 0);
+        if !disagree.is_empty() && !not_mine {
+            disagree_all.push(json!({ "key": key, "title": s(fs.last().unwrap(), "counterpart"), "kind": kind_label(&s(fs[0], "obligation_kind")), "disagree": disagree }));
+        }
+        if decided(ds, &key, now) {
+            continue;
+        }
         // Still a matter today: a date ahead (or just passed), or seen in the last 13 months.
         if !(next.is_some_and(|d| d >= today - 30) || recent) {
             continue;
         }
-        let notice = newest("notice_days").and_then(|v| v.as_i64()).unwrap_or(0);
+        let notice = chosen("notice_days").and_then(|v| v.as_i64()).unwrap_or(0);
         // "3 months" counted by the calendar, as Your world counts it.
         let before = |d: i64| crate::world::before(d, &notice_text(notice)).unwrap_or(d - notice);
         let mut deadline = next.filter(|_| notice > 0).map(before);
@@ -785,8 +828,14 @@ fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
             let src = &f["sources"][k];
             json!({ "key": f["key"], "title": f["title"], "kind": f["kind"], "at": f["at"], "passage": src["passage"], "sure": src["sure"].as_str().unwrap_or("unsure"), "why": src["why"] })
         });
-        let sources = json!({ "end": from("end_or_renewal_date"), "notice": from("notice_days"), "amount": from("amount") });
-        let unsure = term_assumed_of(end.is_some(), &said_term, &term) || ["end", "notice", "amount"].iter().any(|k| sources[k]["sure"] == "unsure");
+        let mut sources = json!({ "end": from("end_or_renewal_date"), "notice": from("notice_days"), "amount": from("amount") });
+        for (k, field) in [("end", "end_or_renewal_date"), ("notice", "notice_days")] {
+            if corrected(field).is_some() {
+                sources[k]["sure"] = json!("you");
+                sources[k]["why"] = json!("Your choice.");
+            }
+        }
+        let unsure = term_assumed_of(end.is_some(), &said_term, &term) || ["end", "notice", "amount"].iter().any(|k| sources[k]["sure"] == "unsure") || !disagree.is_empty() || !against_you.is_empty();
         dates.push(json!({
             "key": key, "kind": kind_label(&kind), "title": counterpart,
             "next": next.map(crate::world::day_string), "deadline": deadline.map(crate::world::day_string), "missed": missed.map(crate::world::day_string),
@@ -795,7 +844,7 @@ fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
             "notice": notice_text(notice), "every": every_text(&term), "term_assumed": end.is_some() && said_term.is_none() && !term.is_empty(),
             "amount": newest("amount"), "currency": newest("currency"), "period": period,
             "found_in": fs.len(), "documents": fs.iter().filter(|f| f["kind"] == "document").count(), "last_seen": last_seen,
-            "sources": sources, "sure": if unsure { "unsure" } else { "checked" },
+            "sources": sources, "sure": if unsure { "unsure" } else { "checked" }, "disagree": disagree, "against_you": against_you,
         }));
     }
     // Soonest first; those without a date last.
@@ -857,7 +906,7 @@ fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
         }
     }
     open.sort_by_key(|o| -o["at"].as_i64().unwrap_or(0));
-    json!({ "dates": dates, "offers": offers, "open": open })
+    json!({ "dates": dates, "offers": offers, "open": open, "disagree": disagree_all })
 }
 
 /// A renewal term assumed (a year) rather than written: the card is unsure about it.
@@ -930,6 +979,32 @@ pub async fn decide(z: &Zetlyn, key: &str, decision: &str) -> Result<Decision, S
     }
     write_decision(&d)?;
     Ok(d)
+}
+
+/// Your pick between sources that disagree (MILESTONE M1 1.2): kept as your correction for the
+/// counterpart, used from then on; a date you watch already takes it too.
+pub async fn pick(z: &Zetlyn, key: &str, field: &str, value: &Value) -> Result<Value, String> {
+    if !["notice_days", "end_or_renewal_date"].contains(&field) {
+        return Err("only a notice period or a renewal date".into());
+    }
+    let all = suggest(&findings(), &[], now());
+    let group = all["disagree"].as_array().into_iter().flatten().find(|g| g["key"] == key).cloned().ok_or("these sources do not disagree (any more)")?;
+    let d = group["disagree"].as_array().into_iter().flatten().find(|d| d["field"] == field).ok_or("no such disagreement")?;
+    let option = d["options"].as_array().into_iter().flatten().find(|o| crate::corrections::same(&o["value"], value)).ok_or("not one of the values the sources give")?;
+    let party = crate::corrections::party(group["title"].as_str().unwrap_or(""));
+    crate::corrections::add(&crate::corrections::Correction { party, field: field.into(), was: Value::Null, value: option["value"].clone(), at: now(), source: "archive pick".into() })?;
+    // Watched already: Your world takes the pick.
+    if let Some(w) = decisions().into_iter().rev().find(|x| x.key == key && x.decision == "watch" && x.undone_at == 0 && !x.thing.is_empty()) {
+        let fresh = suggest(&findings(), &[], now());
+        if let Some(item) = fresh["dates"].as_array().into_iter().flatten().find(|x| x["key"] == key) {
+            let world = crate::world::get(z).await.map_err(|e| e.to_string())?;
+            if let Some(t) = world.things.get(&w.thing) {
+                let body = json!({ "name": t.name, "note": t.note, "due": item["watch_due"].as_str().or(item["next"].as_str()).unwrap_or(&t.due), "notice": item["notice"].as_str().unwrap_or(&t.notice), "every": t.every });
+                crate::world::act(z, &w.thing, "correct", &body).await.map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    Ok(option.clone())
 }
 
 /// Undoes a decision: a watched obligation leaves Your world, a suggestion comes back. A mandate
@@ -1094,6 +1169,40 @@ mod tests {
         let mut undone = ds[0].clone();
         undone.undone_at = now;
         assert_eq!(suggest(&all, &[undone], now)["dates"].as_array().unwrap().len(), 1, "undone: it comes back");
+    }
+
+    #[test]
+    fn sources_that_disagree_are_both_shown_and_your_pick_counts() {
+        let now = crate::world::parse_day("2026-12-27").unwrap() * 86_400;
+        let ago = |days: i64| now - days * 86_400;
+        let ob = |key: &str, at: i64, notice: i64, end: &str| json!({ "key": key, "kind": "mail", "at": at, "title": key, "signal": "obligation", "obligation_kind": "insurance",
+            "counterpart": "Brightline Insurance AG", "end_or_renewal_date": end, "notice_days": notice, "renews_every": "yearly",
+            "sources": { "notice_days": { "passage": format!("notice {notice}"), "sure": "checked" } } });
+        // Last year's letter and this year's mean the same renewal; the notice differs.
+        let all = vec![ob("policy", ago(300), 90, "2026-03-01"), ob("letter", ago(20), 30, "2027-03-01")];
+        let s = suggest_with(&all, &[], now, &[]);
+        let card = &s["dates"][0];
+        let d = card["disagree"].as_array().unwrap();
+        assert_eq!(d.len(), 1, "only the notice: the renewal dates agree once carried on: {d:?}");
+        assert_eq!(d[0]["field"], "notice_days");
+        let labels: Vec<&str> = d[0]["options"].as_array().unwrap().iter().filter_map(|o| o["label"].as_str()).collect();
+        assert_eq!(labels, vec!["1 month", "3 months"], "newest first");
+        assert_eq!(card["sure"], "unsure");
+        assert_eq!(s["disagree"].as_array().unwrap().len(), 1, "for Needs you");
+        // You picked 3 months: it counts, no disagreement, and the card says yours.
+        let mine = crate::corrections::Correction { party: crate::corrections::party("Brightline Insurance AG"), field: "notice_days".into(), was: Value::Null, value: json!(90), at: ago(10), source: "archive pick".into() };
+        let s2 = suggest_with(&all, &[], now, std::slice::from_ref(&mine));
+        assert!(s2["disagree"].as_array().unwrap().is_empty());
+        assert_eq!(s2["dates"][0]["notice"], "3 months");
+        assert_eq!(s2["dates"][0]["sources"]["notice"]["sure"], "you");
+        // A newer letter says otherwise again: named, not taken.
+        let mut later = all.clone();
+        later.push(ob("new letter", ago(2), 30, "2027-03-01"));
+        let s3 = suggest_with(&later, &[], now, &[mine]);
+        assert_eq!(s3["dates"][0]["notice"], "3 months", "yours still counts");
+        let against = s3["dates"][0]["against_you"].as_array().unwrap();
+        assert!(against.len() == 1 && against[0].as_str().unwrap().contains("you said 3 months"), "{against:?}");
+        assert_eq!(s3["dates"][0]["sure"], "unsure");
     }
 
     #[test]

@@ -14,6 +14,7 @@ mod activity;
 mod win;
 mod backup;
 mod banner;
+mod corrections;
 mod blockapps;
 mod blocks;
 mod briefing;
@@ -189,6 +190,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     normalize::set_log(&ws.data_dir());
     situation::set_dir(&ws.data_dir());
     archive::set_dir(&ws.data_dir());
+    corrections::set_dir(&ws.data_dir());
     uptime::set_dir(&ws.data_dir());
     let started = domain::first_start(&zetlyn).await?;
     access::load(&zetlyn, started).await?;

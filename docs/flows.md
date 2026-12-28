@@ -31,7 +31,7 @@ There are 11 general steps, each set by its settings:
 | MCP tool | Calls a tool of an MCP server you approved |
 | Check files are recent | Flags files older than their days under Needs you |
 | Model sorts | The local model gives a label (and drops the ones you name), or judges a question |
-| Model reads out | The model copies named fields out of the text. Every value is checked against the text and shows where it stands: **checked** (found as written, passing the rules) or **unsure**, with why; one click opens the whole text with the passage marked |
+| Model reads out | The model copies named fields out of the text. Every value is checked against the text and shows where it stands: **checked** (found as written, passing the rules) or **unsure**, with why; one click opens the whole text with the passage marked, where you can correct the value. Your correction is kept for that sender: the next reading whose account number or name differs from it is unsure, and the model gets your corrections as examples |
 | Model writes | A summary, or a reply draft that stays in Zetlyn |
 | Filter | Tests a field: is new, changed, or a limit like "under 500" compared as a number |
 | Ask you | Waits for your answer under Needs you |

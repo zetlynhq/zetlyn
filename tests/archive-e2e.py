@@ -42,6 +42,8 @@ z.g.mails = [
     {"id": "a4", "labels": ["INBOX"], "date": t - 5 * 86400, "raw": mail(4, "no-reply@news.hardware.example", "This week's deals", "20% off tools. Unsubscribe: click here.", t - 5 * 86400, "Hardware Store", headers="List-Unsubscribe: <mailto:unsub@hardware.example>\r\n")},
     {"id": "a5", "labels": ["INBOX"], "date": t - 3 * 86400, "raw": mail(5, "tom@friends.example", "Photos", "Hey, great evening yesterday! Talk soon, Tom", t - 3 * 86400, "Tom")},
     {"id": "a6", "labels": ["INBOX"], "date": t - 60 * 86400, "raw": mail(6, "hello@fithub.example", "Your membership", "Your FitHub membership runs until 07.02.2027 and renews automatically for 12 months unless you cancel with one month's notice. Monthly fee: 34,90 EUR.", t - 60 * 86400, "FitHub")},
+    # A later letter with other terms (MILESTONE M1 1.2): the notice differs from the first.
+    {"id": "a10", "labels": ["INBOX"], "date": t - 15 * 86400, "raw": mail(10, "hello@fithub.example", "New terms for your membership", "Dear member,\nfrom now on your FitHub membership can be cancelled with three months' notice before it renews on 07.02.2027.\nYour FitHub team", t - 15 * 86400, "FitHub")},
     # Your sent mail (MILESTONE M1 1.1c): a reply that answers Mia's question, a promise to Bernd.
     {"id": "a7", "labels": ["INBOX"], "date": t - 6 * 86400, "raw": mail(7, "mia@friends.example", "Saturday?", "Hi, can you tell me by Friday whether you come on Saturday? Mia", t - 6 * 86400, "Mia")},
     {"id": "a8", "labels": ["SENT"], "date": t - 5 * 86400, "raw": sent(8, "mia@friends.example", "Re: Saturday?", "Yes, I'll be there. See you!", t - 5 * 86400, "In-Reply-To: <uc7@fake>\r\nReferences: <uc7@fake>\r\n")},
@@ -74,7 +76,7 @@ try:
         time.sleep(2)
     s = call("GET", "/api/archive")
     print("status:", json.dumps(s["status"]), "· counts:", {k: s[k] for k in ("findings", "obligations", "bills", "requests", "documents", "errors")}, flush=True)
-    check("all 9 mails (2 of them sent) and 4 documents read", s["findings"] == 13 and s["errors"] == 0, s)
+    check("all 10 mails (2 of them sent) and 4 documents read", s["findings"] == 14 and s["errors"] == 0, s)
     f = [json.loads(l) for l in open(os.path.join(HERE, "run", "z", "data", "archive", "findings.jsonl"))]
     by = {x["title"]: x for x in f}
     sig = lambda t: by.get(t, {}).get("signal")
@@ -106,6 +108,19 @@ try:
     check("its whole text opens, the passage in it", (src.get("notice") or {}).get("passage", "").split()[0] in whole.get("text", ""), whole.get("title"))
     gym = next((d for k, d in dates.items() if "fithub" in k), None)
     check("the gym is a date too", gym and gym["next"] == "2027-02-07", sug["dates"])
+    # Two sources disagree about the gym's notice (MILESTONE M1 1.2): both shown, you pick.
+    dis = (gym or {}).get("disagree", [])
+    notice_opts = next((x["options"] for x in dis if x["field"] == "notice_days"), [])
+    check("the two letters disagree about the notice: both shown with their sources", sorted(o["label"] for o in notice_opts) == ["1 month", "3 months"] and all(o["source"]["title"] for o in notice_opts), dis)
+    needs = [n for n in call("GET", "/api/situation")["needs"] if n["kind"] == "disagree"]
+    check("Needs you asks which is right", len(needs) == 1 and "FitHub" in needs[0]["title"], needs)
+    three = next((o for o in notice_opts if o["label"] == "3 months"), None)
+    if three:
+        r = call("POST", "/api/archive/pick", {"key": gym["key"], "field": "notice_days", "value": three["value"]})
+        after = next((d for d in call("GET", "/api/archive/suggestions")["dates"] if d["key"] == gym["key"]), {})
+        check("your pick is kept and counts: 3 months, marked yours, no longer asked", r.get("ok") and after.get("notice") == "3 months" and after["sources"]["notice"]["sure"] == "you" and not [n for n in call("GET", "/api/situation")["needs"] if n["kind"] == "disagree"], (r, after.get("notice"), after.get("sources")))
+        corr = [json.loads(l) for l in open(os.path.join(HERE, "run", "z", "data", "corrections.jsonl"))]
+        check("kept as your correction for FitHub", any(c["field"] == "notice_days" and c["value"] == three["value"] and "fithub" in c["party"] for c in corr), corr)
     opened = {o["title"]: o for o in sug["open"]}
     check("still open: Lena's question and the landlord's letter", "Quote for the office renovation?" in opened and "letter-landlord.pdf" in opened, list(opened))
     check("your sent mail is read too, marked as sent", sorted(x["title"] for x in f if x.get("direction") == "sent") == ["Fotos", "Re: Saturday?"], [(x["title"], x.get("direction")) for x in f])
@@ -144,7 +159,7 @@ try:
     for _ in range(60):
         if not call("GET", "/api/archive")["status"]["running"]: break
         time.sleep(1)
-    check("a second run reads nothing twice", call("GET", "/api/archive")["findings"] == 13)
+    check("a second run reads nothing twice", call("GET", "/api/archive")["findings"] == 14)
     writes = [r for r in z.g.requests if r[0] in ("POST", "PUT", "DELETE", "PATCH") and "/token" not in r[1]]
     check("nothing was changed at Google", not writes, writes)
 

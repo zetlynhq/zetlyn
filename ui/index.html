@@ -2251,7 +2251,7 @@ async function renderBriefing(refresh) {
 }
 
 /* ---------- needs you: everything that waits for you, from every mandate ---------- */
-const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you'};
+const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you'};
 /// Today stays calm (decided 2026-12-18): like things become one card, at most three show,
 /// the rest waits behind "Show all". Paths shrink to their last part.
 let needsAll = false;
@@ -2268,6 +2268,7 @@ function needKey(n) {
   if (n.kind === 'proposal') return 'pr:' + n.mandate;
   if (n.kind === 'due') return n.level === 'interrupt' ? 'd:' + r.thing : 'd:all';
   if (n.kind === 'follow_up' || n.kind === 'stuck' || n.kind === 'closed') return n.kind + ':' + r.thing;
+  if (n.kind === 'disagree') return 'disagree:' + r.key + ':' + r.field;
   return n.kind;
 }
 /// Today as the attention interface (PRODUCT.md §7.1): the situation in a sentence, what needs
@@ -2293,6 +2294,7 @@ async function renderNeeds() {
     if (n.kind === 'approve') return `<button class="small" data-go="${esc(r.go || '/settings/tools')}">Look and approve</button>`;
     // What you wait for (MILESTONE M1 1.1): a follow-up ready (you send it), or still nothing after two.
     if (n.kind === 'follow_up') return `<button class="small" data-copytext="${esc(r.text)}">Copy text</button>${r.draft ? `<a class="btn small quiet" href="${esc(r.draft)}" target="_blank" rel="noopener">Open the draft</a>` : ''}<button class="small quiet" data-wact="sent" data-wid="${esc(r.thing)}">I sent it</button><button class="small quiet" data-wact="state" data-state="arrived" data-wid="${esc(r.thing)}">It came</button><button class="small quiet" data-wact="later" data-days="3" data-wid="${esc(r.thing)}">Later</button>`;
+    if (n.kind === 'disagree') return pickButtons(r.key, r.field, r.options);
     if (n.kind === 'closed') return `${r.link ? `<a class="btn small quiet" href="${esc(r.link)}" target="_blank" rel="noopener">The mail</a>` : ''}<button class="small" data-wact="seen" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-wact="state" data-state="${esc(((STATE_MOVES[r.kind] || []).find(([st]) => !FINISHED.includes(st)) || ['open'])[0])}" data-wid="${esc(r.thing)}">Open again</button>`;
     if (n.kind === 'stuck') return `<button class="small quiet" data-wact="state" data-state="given up" data-wid="${esc(r.thing)}">Give up</button><button class="small quiet" data-wact="later" data-days="7" data-wid="${esc(r.thing)}">Wait a week longer</button><button class="small" data-fuagain="${esc(r.thing)}">Follow up once more</button>`;
     if (n.kind === 'due') return `${(STATE_MOVES[r.kind] || []).filter(([st]) => FINISHED.includes(st)).slice(0, 1).map(([st, l]) => `<button class="small" data-wact="state" data-state="${st}" data-wid="${esc(r.thing)}">${esc(l)}</button>`).join('')}<button class="small quiet" data-wact="later" data-wid="${esc(r.thing)}">Later</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button>`;
@@ -2707,6 +2709,8 @@ async function archivePage(which) {
     ${d.missed ? `<div>Next chance to end it: ${esc(arDay(d.deadline))}</div>` : ''}
     <div class="k">${[d.amount != null ? `${Number.isInteger(d.amount) ? d.amount : d.amount.toFixed(2)} ${d.currency || ''}${d.period === 'monthly' ? ' a month' : d.period === 'yearly' ? ' a year' : ''}` : '', d.notice ? d.notice + ' notice' : '', d.every ? (d.term_assumed ? 'renews ' + d.every.replace('every ', 'for ') + ' (assumed)' : 'renews ' + d.every.replace('every ', 'for ')) : ''].filter(Boolean).map(esc).join(' · ')}</div>
     <div class="k">Found in ${d.found_in} ${d.found_in === 1 ? 'mail or document' : 'mails and documents'}${sureMark({sure: d.sure, passage: '', why: d.sure === 'unsure' ? 'A value below is not found as written, or the renewal term is assumed.' : ''})}</div>
+    ${(d.disagree || []).map(x => `<div class="gd-doubt" style="margin:6px 0"><b>Two sources disagree · ${esc(x.label)}:</b> ${x.options.map(o => `${esc(o.label)} <span class="k">(“${esc(o.source.title)}”)</span>`).join(' or ')}<div class="acts" style="margin:6px 0 0">${pickButtons(d.key, x.field, x.options)}</div></div>`).join('')}
+    ${(d.against_you || []).map(x => `<div class="srcline you">${esc(x)}</div>`).join('')}
     ${[['end', 'Date'], ['notice', 'Notice'], ['amount', 'Amount']].filter(([k]) => d.sources && d.sources[k]).map(([k, label]) => { const x = d.sources[k]; const go = '/source?' + new URLSearchParams({archive: x.key, mark: x.passage || ''}); return `<div class="srcline"><b>${label}</b>${sureMark(x)} ${x.passage ? `<q>${esc(x.passage)}</q>` : `<span class="you">${esc(x.why || '')}</span>`} <a href="${esc(go)}" data-go="${esc(go)}">Open</a></div>`; }).join('')}
     <p class="acts" style="margin:6px 0 0"><button class="small" data-ardo="${esc(d.key)}" data-arwhat="watch">Watch this</button><button class="small quiet" data-ardo="${esc(d.key)}" data-arwhat="not_mine">Not mine</button></p></div>`;
   const offer = o => `<div class="ar-row"><div class="what"><b>${esc(o.seen)}</b><div class="k">${esc(o.detail)}</div></div><div class="words">“${esc(o.words)}”</div>
@@ -3144,9 +3148,22 @@ function fieldValue(k, v) {
   if (typeof v === 'string' && /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(v)) return v.slice(0, 4) + ' … ' + v.slice(-4);
   return String(v);
 }
+/// One button per value two sources give, each opening where it comes from too (MILESTONE M1 1.2).
+function pickButtons(key, field, options) {
+  return (options || []).map(o => { const go = '/source?' + new URLSearchParams({archive: o.source.key, mark: o.source.passage || ''});
+    return `<span class="pickopt"><button class="small" data-arpick="${esc(key)}" data-arfield="${esc(field)}" data-arvalue="${esc(JSON.stringify(o.value))}" title="From “${esc(o.source.title)}”${o.source.passage ? ': ' + esc(o.source.passage) : ''}">${esc(o.label)}</button><a class="k" href="${esc(go)}" data-go="${esc(go)}" style="margin:0 10px 0 4px">source</a></span>`; }).join('');
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-arpick]'); if (!b) return;
+  b.disabled = true;
+  try { const r = await post('/api/archive/pick', {key: b.dataset.arpick, field: b.dataset.arfield, value: JSON.parse(b.dataset.arvalue)}); say(`Kept: ${r.picked.label}. Zetlyn uses it from now on.`); }
+  catch (err) { say(err.message); b.disabled = false; return; }
+  route();
+});
 /// How sure a value is, by the checks (MILESTONE M1 1.2): checked, or unsure with why.
 function sureMark(src) {
   if (!src || !src.sure) return '';
+  if (src.sure === 'you') return `<span class="sure ok" title="Corrected by you">yours</span>`;
   return src.sure === 'checked'
     ? `<span class="sure ok" title="${esc(src.passage ? 'Found as written: “' + src.passage + '”' : 'Checked')}">checked</span>`
     : `<span class="sure un" title="${esc(src.why || 'Not found as written')}">unsure</span>`;
@@ -3177,10 +3194,17 @@ async function sourcePage(q) {
   }
   box.innerHTML = `<p class="overline">Where it comes from</p><h1 style="margin:4px 0 6px">${esc(t.title || '')}</h1>
     <p class="k" style="margin-top:0">${[t.from, t.at ? new Date(t.at * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'}) : '', t.kind === 'document' ? 'document' : 'mail'].filter(Boolean).map(esc).join(' · ')}</p>
-    ${src ? `<p>${esc(field.replace(/_/g, ' '))}${sureMark(src)}${src.why ? ` <span class="k">${esc(src.why)}</span>` : ''}</p>` : ''}
+    ${src ? `<p>${esc(field.replace(/_/g, ' '))}${t.fields && t.fields[field] != null ? ': <b>' + esc(fieldValue(field, t.fields[field])) + '</b>' : ''}${sureMark(src)}${src.why ? ` <span class="k">${esc(src.why)}</span>` : ''}</p>
+      ${q.get('doc') ? `<form class="acts" id="srcfix" style="margin:0 0 14px"><label class="k" for="srcval">Wrong? Your value:</label><input class="field" id="srcval" style="max-width:260px" value="${esc(t.fields && t.fields[field] != null ? String(t.fields[field]) : '')}"><button class="small">Correct it</button><span class="k" id="srcmsg">Kept for this sender: a later reading that differs is marked unsure.</span></form>` : ''}` : ''}
     ${passage && !marked ? '<p class="you">The passage is not in this text word for word.</p>' : ''}
     <div class="srctext">${html}</div>${q.get('doc') ? `<p class="k"><a href="/api/documents/${esc(q.get('doc'))}" target="_blank" rel="noopener">Open the file itself</a></p>` : ''}`;
   const m = $('srcmark'); if (m) m.scrollIntoView({block: 'center'});
+  const fix = $('srcfix');
+  if (fix) fix.onsubmit = async e => {
+    e.preventDefault();
+    try { await post('/api/documents/' + encodeURIComponent(q.get('doc')) + '/correct', {field, value: $('srcval').value}); say('Corrected: kept as yours.'); sourcePage(q); }
+    catch (err) { $('srcmsg').textContent = err.message; $('srcmsg').className = 'err'; }
+  };
 }
 function docRow(d) {
   const r = d.read, f = (r && r.fields) || {};

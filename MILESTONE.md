@@ -95,9 +95,11 @@ analysis 3, 4.3, 5.1, 10 (phase 01) and the open-loop row of the table in 5.
   [USE-CASES.md](USE-CASES.md)), unanswered mail, refunds, deliveries, what was probably forgotten.
   After a time of waiting Zetlyn prepares a follow-up. Nothing is closed without evidence or your OK.
   A refund, for example, is done only when the money is seen or you confirm it.
-- **1.2 Findings you can rely on** ◐ (1.2a done 2026-12-28: each value with its passage and checked or
+- **1.2 Findings you can rely on** ✅ (1.2a done 2026-12-28: each value with its passage and checked or
   unsure with why, in flows, the first check and the archive; the whole text opens with the passage
-  marked; next 1.2b sources that disagree and your corrections): the source of each (the passage in the mail or document, one
+  marked; 1.2b done 2026-12-28: sources that disagree shown both, you pick, kept; your corrections kept
+  per sender and field, used to check and as examples; `corrections.rs`, `tests/findings-e2e.py`,
+  `tests/archive-e2e.py`): the source of each (the passage in the mail or document, one
   click away); how sure Zetlyn is, and "unsure" said openly; dates, amounts and notice periods checked
   by fixed rules (partly there for the archive: cents, deadlines, notice periods); two sources that
   disagree shown; your corrections kept and used to check later findings.

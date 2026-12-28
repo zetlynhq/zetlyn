@@ -49,6 +49,12 @@ gets its cents back from the text ("39,99"), a request gets its deadline from "b
   stands in and whether it is **checked** (found as written and passing the rules, e.g. "three
   months" read as a 3-month notice) or **unsure**, with why; **Open** shows the whole mail or
   document with the passage marked. How sure comes from these checks, never from the model.
+- **Two sources disagree:** when your mails and documents give a counterpart different notice
+  periods or renewal dates (each date carried on to its next renewal first, so last year's letter
+  and this year's agree when they mean the same), both values are shown with their sources, on the
+  card and under Needs you. Your pick is kept as your correction for that counterpart and counts
+  from then on, in Ahead too if you watch it; a newer mail that says otherwise again is named on the
+  card, not taken. Corrections are kept in `data/corrections.jsonl`, plain and yours only.
 - **Ask about your mail:** a question is answered by the local model from the best matching mails
   and documents, naming the ones it used.
 

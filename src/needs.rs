@@ -35,6 +35,7 @@ fn rank(kind: &str) -> u8 {
         "follow_up" => 1,
         "stuck" => 1,
         "closed" => 4,
+        "disagree" => 2,
         "approve" => 2,
         "agent" => 2,
         "agent_answer" => 3,
@@ -267,6 +268,24 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
                 },
                 at: t.at,
                 refs: json!({ "thing": t.id, "kind": t.kind }),
+            });
+        }
+    }
+
+    // Two sources disagree in what your archive found (MILESTONE M1 1.2): both values with where
+    // they come from; your pick is kept and used.
+    for g in crate::archive::suggestions()["disagree"].as_array().into_iter().flatten() {
+        for d in g["disagree"].as_array().into_iter().flatten() {
+            let opts: Vec<String> = d["options"].as_array().into_iter().flatten().map(|o| format!("{} (“{}”, {})", o["label"].as_str().unwrap_or(""), o["source"]["title"].as_str().unwrap_or(""), crate::conversations::day(o["source"]["at"].as_i64().unwrap_or(0)))).collect();
+            out.push(Need {
+                area: String::new(),
+                kind: "disagree",
+                mandate: String::new(),
+                mandate_name: String::new(),
+                title: format!("Two sources disagree: {} · {}", g["kind"].as_str().unwrap_or(""), g["title"].as_str().unwrap_or("")),
+                detail: format!("{}: {}. Which is right?", d["label"].as_str().unwrap_or(""), opts.join(" or ")),
+                at: d["options"][0]["source"]["at"].as_i64().unwrap_or(0),
+                refs: json!({ "key": g["key"], "field": d["field"], "options": d["options"] }),
             });
         }
     }

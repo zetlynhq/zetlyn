@@ -95,7 +95,16 @@ impl Mailbox {
         !self.flags.iter().any(|f| no.contains(&f.to_lowercase().as_str()))
             && !["sent", "gesendet", "draft", "entw", "trash", "papierkorb", "spam", "junk", "deleted", "gelöscht"].iter().any(|w| n.contains(w))
     }
+
+    /// Your sent mail (by its \Sent mark, else its name).
+    pub fn sent(&self) -> bool {
+        let n = self.name.to_lowercase();
+        self.flags.iter().any(|f| f.eq_ignore_ascii_case("\\sent")) || (!self.flags.iter().any(|f| f.eq_ignore_ascii_case("\\noselect")) && (n.ends_with("sent") || n.ends_with("sent mail") || n.ends_with("sent items") || n.contains("gesendet")))
+    }
 }
+
+/// The mailbox name Zetlyn gives your sent mail, whatever the server calls it.
+pub const SENT: &str = "SENT";
 
 pub struct Session {
     s: Box<dyn Stream>,
@@ -351,15 +360,15 @@ pub fn envelope(raw: &[u8]) -> Option<(String, String, String, i64, Vec<String>,
 
 /// New messages of a connection since a moment: `inbox_only` only the inbox, else every
 /// mailbox of incoming mail. `skip`: ids known already (not fetched again). Mail from `own`
-/// addresses is left out. At most `limit` messages a time, newest first.
-pub fn find(connection: &str, l: &Login, since: i64, inbox_only: bool, skip: &std::collections::HashSet<i64>, own: &std::collections::HashSet<String>, limit: usize) -> Result<(Vec<Found>, Counts), String> {
+/// addresses is left out. At most `limit` messages a time, newest first. `sent`: your sent mail too
+/// (its mailbox named `SENT`, your own mail kept there).
+pub fn find(connection: &str, l: &Login, since: i64, inbox_only: bool, sent: bool, skip: &std::collections::HashSet<i64>, own: &std::collections::HashSet<String>, limit: usize) -> Result<(Vec<Found>, Counts), String> {
     let mut s = Session::connect(l)?;
     s.login(&l.user, &l.password)?;
-    let boxes: Vec<String> = if inbox_only {
-        vec!["INBOX".into()]
-    } else {
-        s.list()?.into_iter().filter(Mailbox::incoming).map(|m| m.name).collect()
-    };
+    let listed = if inbox_only && !sent { vec![] } else { s.list()? };
+    let mut boxes: Vec<String> = if inbox_only { vec!["INBOX".into()] } else { listed.iter().filter(|m| m.incoming()).map(|m| m.name.clone()).collect() };
+    let sent_boxes: Vec<String> = if sent { listed.iter().filter(|m| m.sent()).map(|m| m.name.clone()).collect() } else { vec![] };
+    boxes.extend(sent_boxes.iter().cloned());
     let mut out = vec![];
     // Every message of the look-back time once (Gmail's labels show one in several mailboxes).
     let (mut all, mut left) = (std::collections::HashSet::new(), 0usize);
@@ -379,10 +388,11 @@ pub fn find(connection: &str, l: &Login, since: i64, inbox_only: bool, skip: &st
             }
             let Some(raw) = s.fetch(uid)? else { continue };
             let Some((sender, sender_name, subject, received, pdf_names, bulk)) = envelope(&raw) else { continue };
-            if own.contains(&sender) || received < since - 86_400 {
+            let is_sent = sent_boxes.contains(&b);
+            if (own.contains(&sender) && !is_sent) || received < since - 86_400 {
                 continue;
             }
-            out.push(Found { message: id, mailbox: b.clone(), sender, sender_name, subject, received, pdf_names, bulk, raw });
+            out.push(Found { message: id, mailbox: if is_sent { SENT.to_string() } else { b.clone() }, sender, sender_name, subject, received, pdf_names, bulk, raw });
         }
     }
     s.logout();
@@ -486,6 +496,15 @@ pub mod fake {
 mod tests {
     use super::*;
 
+    #[test]
+    fn sent_mail_is_known_by_its_mark_or_its_name() {
+        let mb = |name: &str, flags: &[&str]| Mailbox { name: name.into(), flags: flags.iter().map(|f| f.to_string()).collect() };
+        assert!(mb("[Gmail]/Sent Mail", &["\\Sent"]).sent());
+        assert!(mb("Gesendet", &[]).sent() && mb("INBOX.Sent", &[]).sent() && mb("Sent Items", &[]).sent());
+        assert!(!mb("INBOX", &[]).sent() && !mb("Receipts", &[]).sent());
+        assert!(!mb("[Gmail]/Sent Mail", &["\\Sent"]).incoming(), "never read as incoming mail");
+    }
+
     fn mail(from: &str, subject: &str, pdf: bool) -> Vec<u8> {
         let mut m = format!("From: Shop <{from}>\r\nTo: me@example.com\r\nSubject: {subject}\r\nDate: Fri, 18 Dec 2026 10:00:00 +0100\r\nMessage-ID: <{subject}@x>\r\nMIME-Version: 1.0\r\n");
         if pdf {
@@ -503,11 +522,11 @@ mod tests {
     #[test]
     fn new_mail_is_read_without_changing_anything() {
         let f = fake::start(vec![(41, mail("billing@shop.example", "Invoice 12", true)), (42, mail("me@example.com", "My own", false)), (43, mail("anna@example.org", "Hi", false))]);
-        let (found, counts) = find("gmail", &login(f.port, "app-pass"), 1_798_000_000 - 30 * 86_400, false, &Default::default(), &["me@example.com".to_string()].into(), 50).unwrap();
+        let (found, counts) = find("gmail", &login(f.port, "app-pass"), 1_798_000_000 - 30 * 86_400, false, false, &Default::default(), &["me@example.com".to_string()].into(), 50).unwrap();
         assert_eq!(found.len(), 2, "own mail left out");
         assert_eq!((counts.total, counts.left), (3, 0), "all three of the look-back time read");
         // At most `limit` a look: the rest is counted as still to read.
-        let (some, c) = find("gmail", &login(f.port, "app-pass"), 1_798_000_000 - 30 * 86_400, false, &Default::default(), &Default::default(), 1).unwrap();
+        let (some, c) = find("gmail", &login(f.port, "app-pass"), 1_798_000_000 - 30 * 86_400, false, false, &Default::default(), &Default::default(), 1).unwrap();
         assert_eq!((some.len(), c.total, c.left), (1, 3, 2));
         let inv = found.iter().find(|m| m.subject == "Invoice 12").unwrap();
         assert_eq!(inv.pdf_names, vec!["inv.pdf"]);
@@ -528,9 +547,9 @@ mod tests {
     fn known_mail_is_not_fetched_again_and_a_wrong_password_is_said() {
         let f = fake::start(vec![(41, mail("billing@shop.example", "Invoice 12", true))]);
         let skip = [message_id("gmail", Some("Invoice 12@x"), "INBOX", 777, 41)].into();
-        assert!(find("gmail", &login(f.port, "app-pass"), 0, true, &skip, &Default::default(), 50).unwrap().0.is_empty());
+        assert!(find("gmail", &login(f.port, "app-pass"), 0, true, false, &skip, &Default::default(), 50).unwrap().0.is_empty());
         assert!(!f.got.lock().unwrap().iter().any(|c| c.contains("BODY.PEEK[])")), "only the ids were fetched");
-        let e = find("gmail", &login(f.port, "wrong"), 0, true, &Default::default(), &Default::default(), 50).unwrap_err();
+        let e = find("gmail", &login(f.port, "wrong"), 0, true, false, &Default::default(), &Default::default(), 50).unwrap_err();
         assert!(e.contains("app password"), "{e}");
     }
 

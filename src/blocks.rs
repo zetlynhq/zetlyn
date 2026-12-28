@@ -24,7 +24,7 @@ const MAX_FILE_BYTES: usize = 16 << 20;
 
 /// The built-in block types Zetlyn runs itself (the sources `mail_source` and `schedule` are not
 /// blocks in a flow's parts).
-pub const BUILT_IN: [&str; 15] = [
+pub const BUILT_IN: [&str; 16] = [
     "fetch_feed",
     "attachments",
     "bookings",
@@ -39,6 +39,7 @@ pub const BUILT_IN: [&str; 15] = [
     "ask_you",
     "keep",
     "briefing",
+    "matters",
     // A setting of the schedule ("for each person: …"), run as the start's only step.
     "for_each",
 ];
@@ -146,9 +147,26 @@ async fn run(z: &Zetlyn, kind: &str, item: &str, r: &BlockRequested) -> Result<B
         "filter" => filter(z, item, r).await?,
         "keep" => keep(z, item, r).await?,
         "briefing" => briefing(z, r).await?,
+        "matters" => matters(z, r).await?,
         "mcp_tool" => crate::mcp::run_tool(z, r).await.map_err(Retry)?,
         other => done(b, outcome::FAILED, json!({}), format!("Zetlyn does not run the block type {other}")),
     })
+}
+
+/// Open matters from mail (MILESTONE M1 1.1b): your reply closes the request it answers; the model
+/// says which open matters the mail settles and which new ones it brings (`matters::from_mail`).
+async fn matters(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Retry> {
+    let b = r.block.as_str();
+    if r.data["message"].is_null() {
+        return Ok(done(b, outcome::NEXT, json!({}), "Not a mail: nothing for open matters"));
+    }
+    let s = match seen(z, r).await? {
+        Ok(s) => s,
+        Err(d) => return Ok(d),
+    };
+    let model = model_of(z).await.ok();
+    let (note, data) = crate::matters::from_mail(z, model.as_deref(), &r.data, s.text.as_deref().unwrap_or("")).await.map_err(Retry)?;
+    Ok(plus(done(b, outcome::NEXT, data, note), &s.added))
 }
 
 /// The morning briefing (a mandate's step, 2026-12-22): made again from what is stored and kept in

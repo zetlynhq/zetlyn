@@ -1980,7 +1980,7 @@ async fn mandate_draft(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResul
                 v["feed"] = json!(u);
             }
         }
-        if matches!(t, "inbox" | "invoices") {
+        if matches!(t, "inbox" | "invoices" | "open") {
             v["needs"] = json!(["mail"]);
         }
     }
@@ -2050,6 +2050,8 @@ fn template_goal(t: &str, german: bool) -> Option<&'static str> {
         ("invoices", false) => "The invoices from my mail are collected, read and checked; I see what is due. Nothing is paid.",
         ("briefing", true) => "Jeden Morgen weiß ich in zwei, drei Sätzen, was heute wichtig ist.",
         ("briefing", false) => "Every morning I know in two or three sentences what matters today.",
+        ("open", true) => "Was offen ist, wird verfolgt, bis es erledigt ist: Anfragen an mich, worauf ich warte, was ich zugesagt habe. Geschlossen wird nur mit einer Mail als Beleg oder auf mein Wort; gesendet wird nichts.",
+        ("open", false) => "What is open is followed until it is done: requests to me, what I wait for, what I promised. Closed only with a mail as evidence or on my word; nothing is sent.",
         _ => return None,
     })
 }
@@ -2060,6 +2062,7 @@ fn template_steps(t: &str) -> Vec<&'static str> {
         "inbox" => vec!["Sort each new mail: needs a reply, waits for you, information, newsletter, spam", "Sum each mail up in one sentence", "Draft a reply where one is needed, for you to check (never sent)", "Keep it all for you to look at"],
         "invoices" => vec!["Take the PDFs of new mail", "Read sender, amount, due date and IBAN from each invoice", "Doubt what does not add up (a second account, a missing amount)", "Keep every document"],
         "briefing" => vec!["Every morning, read today's appointments and reminders", "Add what waits for you and what is due soon", "Sum it up in two or three sentences", "Tell you, if you want a notification"],
+        "open" => vec!["Read new mail, sent mail too", "Keep what is asked of you, what you wait for and what you promised", "Close a matter when a mail proves it (your reply, the refund, the delivery)", "Prepare follow-ups for what does not come; never send"],
         "tenders" => vec!["Read the tender feeds you name", "Judge each new tender against what you do", "Keep the ones that fit, each once", "Tell you about them; never apply or contact anyone"],
         _ => vec![],
     }
@@ -2079,6 +2082,9 @@ fn template_for(said: &str) -> Option<&'static str> {
     }
     if has(&["ausschreibung", "tender", "vergabe"]) {
         return Some("tenders");
+    }
+    if has(&["was offen ist", "offene dinge", "offenen dinge", "what is open", "open matters", "worauf ich warte", "what i wait for", "zusagen", "promises"]) {
+        return Some("open");
     }
     // "Jeden Morgen" names a time: with a feed, a web address, mail or a folder named as the source it
     // is that source read each morning, not the briefing (use case A10, 2026-12-25).
@@ -2140,6 +2146,9 @@ async fn mandate_open(State(z): State<Zetlyn>, Json(n): Json<NewMandate>) -> Api
     }
     if n.template.as_deref() == Some("briefing") {
         domain::set_flow(&z, &id, flows::briefing_flow()).await.map_err(fail)?;
+    }
+    if n.template.as_deref() == Some("open") {
+        domain::set_flow(&z, &id, flows::open_flow()).await.map_err(fail)?;
     }
     if n.template.as_deref() == Some("tenders") {
         domain::set_flow(&z, &id, flows::tender_flow(&format!("Does this tender fit: {}", m.goal), n.feed.as_deref())).await.map_err(fail)?;

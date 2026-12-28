@@ -264,7 +264,7 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
         }
         if let Some(seg) = flow.segments.first().filter(|s| s.input == "mail") {
             for c in reads(seg, m["space"].as_str().unwrap_or("default"), &conns) {
-                users.entry(c).or_default().push(Reader { mandate: id.clone(), segment: seg.id.clone(), all_mail: seg.all_mail, inbox_only: seg.inbox_only, set_up: seg.since, months: seg.look_back_months });
+                users.entry(c).or_default().push(Reader { mandate: id.clone(), segment: seg.id.clone(), all_mail: seg.all_mail, inbox_only: seg.inbox_only, sent: seg.sent, set_up: seg.since, months: seg.look_back_months });
             }
         }
     }
@@ -338,16 +338,18 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
             let all_wanted = mandates.iter().any(|r| r.all_mail);
             let from = mandates.iter().map(from_of).min().unwrap_or(t);
             let inbox_only = mandates.iter().all(|r| r.inbox_only);
+            // Sent mail only when a mandate wants it (MILESTONE M1 1.1); the others never see it.
+            let sent = mandates.iter().any(|r| r.sent);
             let read = if c.set.type_ == GMAIL {
                 let mut readers: Vec<&str> = mandates.iter().map(|r| r.mandate.as_str()).collect();
                 readers.sort();
-                gmail_read(z, c, &readers.join(" "), from, inbox_only, &known, &own).await.map(|(found, links)| {
+                gmail_read(z, c, &readers.join(" "), from, inbox_only, sent, &known, &own).await.map(|(found, links)| {
                     gmail_links = links;
                     found
                 })
             } else {
                 crate::activity::requests(&c.id, 1);
-                imap_read(z, c, from, inbox_only, &known, &own, all_wanted).await
+                imap_read(z, c, from, inbox_only, sent, &known, &own, all_wanted).await
             };
             match read {
                 Ok(f) => {
@@ -377,7 +379,10 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
                 }
             };
             if r.inbox_only {
-                found.retain(|m| in_inbox(&m.mailbox));
+                found.retain(|m| in_inbox(&m.mailbox) || (r.sent && m.mailbox == crate::imap::SENT));
+            }
+            if !r.sent {
+                found.retain(|m| m.mailbox != crate::imap::SENT);
             }
             for m in found {
                 found_here.insert(m.message);
@@ -399,6 +404,7 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
                         "pdfs": m.pdf_names,
                         "bulk": m.bulk,
                         "gmail_link": gmail_links.get(&m.message),
+                        "direction": if m.mailbox == crate::imap::SENT { "sent" } else { "in" },
                     }),
                     parent: None,
                     at: m.received,
@@ -437,6 +443,8 @@ struct Reader {
     segment: String,
     all_mail: bool,
     inbox_only: bool,
+    /// Your sent mail too.
+    sent: bool,
     /// When its mail start was set up (none: set up before that was kept).
     set_up: Option<i64>,
     months: u32,
@@ -458,11 +466,11 @@ fn from_for(r: &Reader, connected_at: i64, now: i64) -> i64 {
 
 /// New mail of an IMAP connection, each message kept whole in the data store under
 /// `imapmail/<id>`. At most 200 a look; the rest come next time.
-async fn imap_read(z: &Zetlyn, c: &ConnectionView, since: i64, inbox_only: bool, known: &HashSet<i64>, own: &HashSet<String>, _all: bool) -> Result<Vec<mail::MailInfo>, String> {
+async fn imap_read(z: &Zetlyn, c: &ConnectionView, since: i64, inbox_only: bool, sent: bool, known: &HashSet<i64>, own: &HashSet<String>, _all: bool) -> Result<Vec<mail::MailInfo>, String> {
     let login = imap_login(c)?;
     let (id, known, own) = (c.id.clone(), known.clone(), own.clone());
     let turn = c.id.clone();
-    let (found, counts) = crate::turns::request(&turn, || async move { tokio::task::spawn_blocking(move || crate::imap::find(&id, &login, since, inbox_only, &known, &own, 200)).await.map_err(|e| e.to_string())? }).await?;
+    let (found, counts) = crate::turns::request(&turn, || async move { tokio::task::spawn_blocking(move || crate::imap::find(&id, &login, since, inbox_only, sent, &known, &own, 200)).await.map_err(|e| e.to_string())? }).await?;
     synced(&c.id, counts, since);
     let mut out = vec![];
     for f in found {
@@ -475,8 +483,8 @@ async fn imap_read(z: &Zetlyn, c: &ConnectionView, since: i64, inbox_only: bool,
 
 /// New mail of a Gmail connection, each message kept whole in the data store under
 /// `imapmail/<id>`, as an IMAP account's. At most 200 a look; the rest come next time.
-async fn gmail_read(z: &Zetlyn, c: &ConnectionView, readers: &str, since: i64, inbox_only: bool, known: &HashSet<i64>, own: &HashSet<String>) -> Result<(Vec<mail::MailInfo>, HashMap<i64, String>), String> {
-    let (found, counts) = crate::gmail::find(&c.id, Some(readers), since, inbox_only, known, own, 200).await?;
+async fn gmail_read(z: &Zetlyn, c: &ConnectionView, readers: &str, since: i64, inbox_only: bool, sent: bool, known: &HashSet<i64>, own: &HashSet<String>) -> Result<(Vec<mail::MailInfo>, HashMap<i64, String>), String> {
+    let (found, counts) = crate::gmail::find(&c.id, Some(readers), since, inbox_only, sent, known, own, 200).await?;
     synced(&c.id, counts, since);
     let account = crate::oauth::account(&c.id).unwrap_or_default();
     let mut out = vec![];
@@ -596,7 +604,7 @@ mod tests {
             checked_at: None,
         };
         let conns = vec![c("a", "default"), c("b", "default"), c("c", "work")];
-        let mut seg = flows::Segment { id: "mail".into(), input: "mail".into(), blocks: vec![], every_minutes: None, all_mail: false, at: None, weekdays_only: false, folder: None, existing: false, since: None, connections: vec![], look_back_months: 0, inbox_only: false };
+        let mut seg = flows::Segment { id: "mail".into(), input: "mail".into(), blocks: vec![], every_minutes: None, all_mail: false, at: None, weekdays_only: false, folder: None, existing: false, since: None, connections: vec![], look_back_months: 0, inbox_only: false, sent: false };
         assert_eq!(reads(&seg, "default", &conns), vec!["a", "b"]);
         seg.connections = vec!["c".into()];
         assert_eq!(reads(&seg, "default", &conns), vec!["c"]);
@@ -605,7 +613,7 @@ mod tests {
     #[test]
     fn each_mandate_takes_mail_from_its_own_start_as_far_back_as_it_says() {
         let now = 1_800_000_000;
-        let r = |all_mail, months, set_up| Reader { mandate: "m".into(), segment: "mail".into(), all_mail, inbox_only: false, set_up, months };
+        let r = |all_mail, months, set_up| Reader { mandate: "m".into(), segment: "mail".into(), all_mail, inbox_only: false, sent: false, set_up, months };
         let set_up = now - 10 * 86_400;
         assert_eq!(from_for(&r(false, 0, Some(set_up)), 0, now), set_up - 3 * 86_400, "none from before: the last 3 days before its set-up");
         assert_eq!(from_for(&r(false, 12, Some(set_up)), 0, now), set_up - 365 * 86_400, "12 months before its set-up");

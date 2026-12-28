@@ -3,7 +3,7 @@
 Connections are where Zetlyn reads from: mail, calendars and folders. You add them in
 Settings → Connections; you can have as many as you like. Each has its own accounts or calendars,
 its area of life and how often it looks. A connection is only the access: it takes no mail by
-itself. Which mail a mandate takes (only the inbox or all incoming mail) and how far back is set at
+itself. Which mail a mandate takes (only the inbox or all incoming mail, and your sent mail too) and how far back is set at
 the mandate's start ([Flows](flows.md)); reading your whole archive once is [its own
 step](archive.md).
 
@@ -66,4 +66,5 @@ On this computer, in one sealed file (`data/secrets.sealed`), and never in the l
 ## Tests
 
 `tests/connections-e2e.py` checks the IMAP account and the calendar link against a fake server with
-made-up mail. `tests/oauth-e2e.py` checks signing in and access against a fake Google. Build first.
+made-up mail. `tests/matters-mail-e2e.py` checks reading sent mail from an IMAP account and a reply
+closing what it answers. `tests/oauth-e2e.py` checks signing in and access against a fake Google. Build first.

@@ -84,7 +84,11 @@ analysis 3, 4.3, 5.1, 10 (phase 01) and the open-loop row of the table in 5.
 - **1.1 Open matters to the end** ◐ (1.1a done 2026-12-28: what you wait for gets a follow-up prepared
   a day after its expected date or after the waiting time, a Gmail draft where Zetlyn may write, you
   send it; after two unanswered, Today asks what now; done only with evidence (a mail, 1.1b, or your
-  word); open requests from your archive can be kept track of; `matters.rs`, `tests/matters-e2e.py`): each one open → waiting → followed up → done, with evidence:
+  word); open requests from your archive can be kept track of; `matters.rs`, `tests/matters-e2e.py`;
+  1.1b done 2026-12-28: the ready mandate "What is open" reads new mail and sent mail (Gmail, IMAP;
+  the Mail app not yet), finds requests, waiting and promises, closes by your reply or a settling
+  mail from the same party, shows "Closed by a mail" once; `tests/matters-mail-e2e.py`,
+  `tests/matters-model-e2e.py`; next 1.1c the archive with sent mail): each one open → waiting → followed up → done, with evidence:
   contracts and notice periods, bills and recurring costs, what you promised (A8 in
   [USE-CASES.md](USE-CASES.md)), unanswered mail, refunds, deliveries, what was probably forgotten.
   After a time of waiting Zetlyn prepares a follow-up. Nothing is closed without evidence or your OK.

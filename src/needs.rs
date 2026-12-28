@@ -34,6 +34,7 @@ fn rank(kind: &str) -> u8 {
         "due" => 1,
         "follow_up" => 1,
         "stuck" => 1,
+        "closed" => 4,
         "approve" => 2,
         "agent" => 2,
         "agent_answer" => 3,
@@ -203,6 +204,21 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
                     refs: json!({ "thing": t.id }),
                 });
             }
+        }
+        // Closed by a mail (MILESTONE M1 1.1b): shown once, with the mail, until you saw it.
+        let now = crate::calendar::unix_now();
+        for t in w.things.values().filter(|t| t.finished_at > 0 && now - t.finished_at < 3 * 86_400) {
+            let Some(e) = t.evidence.last().filter(|e| e.kind == "mail" && !e.seen) else { continue };
+            out.push(Need {
+                area: String::new(),
+                kind: "closed",
+                mandate: String::new(),
+                mandate_name: String::new(),
+                title: t.name.clone(),
+                detail: format!("Closed by {}{}", e.what, if e.what.ends_with(['.', '?', '!']) { "" } else { "." }),
+                at: e.at,
+                refs: json!({ "thing": t.id, "kind": t.kind, "link": e.link }),
+            });
         }
         for l in crate::world::open_loops(&w, today).into_iter().filter(|l| l.due_now && !followed.contains(&l.id)) {
             let when = match l.days {

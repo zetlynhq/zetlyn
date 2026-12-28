@@ -663,7 +663,9 @@ pub fn grants(name: &str) -> Vec<String> {
                 // Steps record what they read (a mail's text, a feed, the calendar for a briefing),
                 // and the briefing's notification as an interruption on the Attention page (it was
                 // refused: "key may not submit attention.RecordAttention", found 2026-12-25).
-                g.extend(v(&["process=work.*", "data_write=work.*", "submit=tools.RecordAccess,attention.RecordAttention"]));
+                // Open matters from mail (MILESTONE M1 1.1b, 2026-12-28): the "matters" step keeps what a
+                // mail brings in Your world and closes what it proves done, with these commands only.
+                g.extend(v(&["process=work.*", "data_write=work.*", "submit=tools.RecordAccess,attention.RecordAttention,world.LearnThing,world.ConfirmThing,world.SetMatter,world.AddEvidence,world.SetThingState"]));
             }
             g
         }

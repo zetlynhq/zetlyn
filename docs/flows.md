@@ -10,7 +10,9 @@ change it.
   names. Without names, it uses every mail connection of the mandate's area. The start also says
   whether only the inbox counts, and how far back before it was set up: the last 3 days, or 3 or 12
   months for mail with PDFs (all mail never more than 3 days, so no reply is drafted to old mail). A
-  connection only gives access: which mail and how far back is the mandate's.
+  connection only gives access: which mail and how far back is the mandate's. **Also my sent mail**
+  adds what you sent (from Gmail and IMAP accounts; the Mail app not yet), marked as sent, so a
+  mandate knows what you answered and what you promised. Drafts, spam and trash are never read.
 - **Schedule:** on a rhythm or at a time of day, optionally on weekdays only. With **For each**, it
   runs once per value, for example once per person.
 - **Folder:** each new file in a folder on this computer, subfolders too (PDFs, scans, photos,
@@ -34,6 +36,15 @@ There are 11 general steps, each set by its settings:
 | Filter | Tests a field: is new, changed, or a limit like "under 500" compared as a number |
 | Ask you | Waits for your answer under Needs you |
 | Keep | Keeps the document or result; can propose an open thing with its date to Your world |
+
+One more step belongs to the ready mandate **What is open**: **Open matters** reads each mail for
+what is open. In received mail it finds requests to you (a promise "Reply to …", with the sender's
+address) and what you wait for; in your sent mail, what you promised. A mail closes a matter only as
+evidence: your reply that answers a tracked request (by its Message-ID, no model needed), or a mail
+from the same party that the local model reads as settling it (the refund is issued, the answer
+came). A date comes from the text by fixed rules ("bis Freitag", counted from the mail's day), never
+from the model; nothing is added twice. What a mail closed shows on Today once, with Right and Open
+again. It never sends anything (`matters.rs`).
 
 Text is read when a block needs it: mail text, PDF text, and scans or photos through text
 recognition.

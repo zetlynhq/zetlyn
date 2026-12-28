@@ -91,6 +91,10 @@ pub struct Segment {
     /// For a flow that starts from mail: only what is in the inbox, not every mailbox of incoming mail.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub inbox_only: bool,
+    /// For a flow that starts from mail: your sent mail too (MILESTONE M1 1.1, 2026-12-28: to know a
+    /// request was answered and to find what you promised).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sent: bool,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -242,6 +246,19 @@ pub fn built_ins() -> Vec<BlockType> {
         ),
         group(
             bt(
+                "matters",
+                "Open matters",
+                "Keeps your open matters from mail: your reply closes the request it answers; the model says which open matters a mail settles (the refund came, the delivery arrived) and which new ones it brings (a request to you, something you wait for, a promise you made in sent mail). Closed only with the mail as evidence; nothing is sent",
+                "mail",
+                "same",
+                false,
+                "30m",
+                json!({}),
+            ),
+            "Model",
+        ),
+        group(
+            bt(
                 "model_read",
                 "Model reads out",
                 "The model copies the fields you name out of the text (name:type; types text, note, money, number, date, iban, yesno); every value is checked against the text, what is not in it is dropped or doubted",
@@ -365,6 +382,8 @@ pub struct SegmentDraft {
     pub look_back_months: u32,
     #[serde(default)]
     pub inbox_only: bool,
+    #[serde(default)]
+    pub sent: bool,
     pub blocks: Vec<BlockDraft>,
 }
 
@@ -466,6 +485,7 @@ pub fn validate(d: &FlowDraft) -> Result<Flow, String> {
             connections: if si == 0 && sd.input == "mail" { sd.connections.clone() } else { vec![] },
             look_back_months: if si == 0 && sd.input == "mail" && [3, 12].contains(&sd.look_back_months) { sd.look_back_months } else { 0 },
             inbox_only: si == 0 && sd.input == "mail" && sd.inbox_only,
+            sent: si == 0 && sd.input == "mail" && sd.sent,
         });
     }
     Ok(Flow { segments })
@@ -488,6 +508,7 @@ pub fn draft(f: &Flow) -> FlowDraft {
                 connections: s.connections.clone(),
                 look_back_months: s.look_back_months,
                 inbox_only: s.inbox_only,
+                sent: s.sent,
                 blocks: s.blocks.iter().map(|b| BlockDraft { kind: b.kind.clone(), settings: b.settings.clone() }).collect(),
             })
             .collect(),
@@ -520,7 +541,7 @@ wird eingezogen). direct_debit: true if it is collected by direct debit or card.
 /// handed over): every morning at 07:30, the briefing, with a notification.
 pub fn briefing_flow() -> Flow {
     Flow {
-        segments: vec![Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false,
+        segments: vec![Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
             id: "morning".into(),
             input: "tick".into(),
             blocks: vec![BlockSpec { id: "brief".into(), kind: "briefing".into(), settings: json!({ "notify": true }) }],
@@ -541,7 +562,7 @@ pub const TENDER_FEED: &str = "https://www.service.bund.de/Content/Globals/Funct
 pub fn tender_flow(question: &str, feed: Option<&str>) -> Flow {
     Flow {
         segments: vec![
-            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false,
+            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "tick".into(),
                 input: "tick".into(),
                 blocks: vec![BlockSpec {
@@ -558,7 +579,7 @@ pub fn tender_flow(question: &str, feed: Option<&str>) -> Flow {
             at: None,
             weekdays_only: false,
             },
-            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false,
+            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "record".into(),
                 input: "record".into(),
                 blocks: vec![
@@ -585,7 +606,7 @@ newsletter or ads: mass mail. spam: unwanted or suspicious.";
 pub fn inbox_flow() -> Flow {
     let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
     Flow {
-        segments: vec![Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false,
+        segments: vec![Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
             id: "mail".into(),
             input: "mail".into(),
             blocks: vec![
@@ -602,13 +623,30 @@ pub fn inbox_flow() -> Flow {
     }
 }
 
+/// "Keep track of what is open" (MILESTONE M1 1.1b): incoming and sent mail, read for open matters:
+/// requests to you, what you wait for, your promises; closed with a mail as evidence.
+pub fn open_flow() -> Flow {
+    let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
+    Flow {
+        segments: vec![Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: true,
+            id: "mail".into(),
+            input: "mail".into(),
+            blocks: vec![b("matters", "matters", json!({}))],
+            every_minutes: None,
+            all_mail: true,
+            at: None,
+            weekdays_only: false,
+        }],
+    }
+}
+
 /// "Do it for me": documents from mail; invoices are read and checked, every document is kept.
 pub fn invoice_flow() -> Flow {
     let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
     let only = "invoice, reminder, receipt, credit-note";
     Flow {
         segments: vec![
-            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false,
+            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "mail".into(),
                 input: "mail".into(),
                 blocks: vec![b("ask", "ask_you", json!({ "question": "Take the PDFs of this mail?", "remember": "sender" })), b("attachments", "attachments", json!({}))],
@@ -617,7 +655,7 @@ pub fn invoice_flow() -> Flow {
             at: None,
             weekdays_only: false,
             },
-            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false,
+            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "file".into(),
                 input: "file".into(),
                 blocks: vec![

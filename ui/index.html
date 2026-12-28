@@ -674,7 +674,8 @@ header{transition:opacity .5s}
 .fr-verdict{margin-top:18px;font-size:clamp(20px,2.4vw,26px);line-height:1.2;letter-spacing:-.025em;font-weight:700}
 .fr-verdict small{display:block;font-size:15px;font-weight:400;color:var(--ink-2);letter-spacing:0;margin-top:6px}
 /* the first question (Today with nothing handed over) */
-.fr-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
+.fr-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:24px}
+@media(max-width:1000px){.fr-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.fr-tiles{grid-template-columns:minmax(0,1fr)}}
 .fr-chat{margin-top:22px}
 .fr-chatlbl{display:block;font-size:14px;color:var(--ink-2);margin-bottom:6px}
@@ -1398,6 +1399,8 @@ const FR_TILES = [
    `<g transform="translate(110 58)"><g transform="translate(-22 10) rotate(-8)">${FR_ICON.mail}</g><g transform="translate(18 -4) rotate(6) scale(1.2)">${FR_ICON.mail}</g><circle class="sig" cx="48" cy="-30" r="13"/><text x="48" y="-25" text-anchor="middle" style="font:800 14px var(--sans);fill:#fff">2</text></g>`],
   ['day', 'My day', 'Every morning: what is coming and what needs you today.',
    `<g transform="translate(110 58)"><circle cx="-30" cy="-12" r="22" style="fill:var(--signal)"/><g transform="translate(20 6) scale(1.2)">${FR_ICON.cal}</g></g>`],
+  ['open', 'What is open', 'What is asked of you, what you wait for, what you promised: followed until it is done.',
+   `<g transform="translate(110 58)"><g transform="translate(-20 4) rotate(-6)">${FR_ICON.mail}</g><circle cx="30" cy="-6" r="20" style="fill:none;stroke:var(--signal);stroke-width:4"/><path d="M21 -6 l7 7 l12 -14" style="fill:none;stroke:var(--signal);stroke-width:4"/></g>`],
   ['bills', 'My bills', 'It finds them, checks them and reminds you before they are due.',
    `<g transform="translate(110 58)"><g transform="translate(-24 4) rotate(-6)">${FR_ICON.bill}</g><g transform="translate(16 -2) rotate(5) scale(1.15)">${FR_ICON.bill}</g></g>`],
 ];
@@ -2243,7 +2246,7 @@ async function renderBriefing(refresh) {
 }
 
 /* ---------- needs you: everything that waits for you, from every mandate ---------- */
-const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you'};
+const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you'};
 /// Today stays calm (decided 2026-12-18): like things become one card, at most three show,
 /// the rest waits behind "Show all". Paths shrink to their last part.
 let needsAll = false;
@@ -2259,7 +2262,7 @@ function needKey(n) {
   if (n.kind === 'portrait_message') return 'pm:' + r.message;
   if (n.kind === 'proposal') return 'pr:' + n.mandate;
   if (n.kind === 'due') return n.level === 'interrupt' ? 'd:' + r.thing : 'd:all';
-  if (n.kind === 'follow_up' || n.kind === 'stuck') return n.kind + ':' + r.thing;
+  if (n.kind === 'follow_up' || n.kind === 'stuck' || n.kind === 'closed') return n.kind + ':' + r.thing;
   return n.kind;
 }
 /// Today as the attention interface (PRODUCT.md §7.1): the situation in a sentence, what needs
@@ -2285,6 +2288,7 @@ async function renderNeeds() {
     if (n.kind === 'approve') return `<button class="small" data-go="${esc(r.go || '/settings/tools')}">Look and approve</button>`;
     // What you wait for (MILESTONE M1 1.1): a follow-up ready (you send it), or still nothing after two.
     if (n.kind === 'follow_up') return `<button class="small" data-copytext="${esc(r.text)}">Copy text</button>${r.draft ? `<a class="btn small quiet" href="${esc(r.draft)}" target="_blank" rel="noopener">Open the draft</a>` : ''}<button class="small quiet" data-wact="sent" data-wid="${esc(r.thing)}">I sent it</button><button class="small quiet" data-wact="state" data-state="arrived" data-wid="${esc(r.thing)}">It came</button><button class="small quiet" data-wact="later" data-days="3" data-wid="${esc(r.thing)}">Later</button>`;
+    if (n.kind === 'closed') return `${r.link ? `<a class="btn small quiet" href="${esc(r.link)}" target="_blank" rel="noopener">The mail</a>` : ''}<button class="small" data-wact="seen" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-wact="state" data-state="${esc(((STATE_MOVES[r.kind] || []).find(([st]) => !FINISHED.includes(st)) || ['open'])[0])}" data-wid="${esc(r.thing)}">Open again</button>`;
     if (n.kind === 'stuck') return `<button class="small quiet" data-wact="state" data-state="given up" data-wid="${esc(r.thing)}">Give up</button><button class="small quiet" data-wact="later" data-days="7" data-wid="${esc(r.thing)}">Wait a week longer</button><button class="small" data-fuagain="${esc(r.thing)}">Follow up once more</button>`;
     if (n.kind === 'due') return `${(STATE_MOVES[r.kind] || []).filter(([st]) => FINISHED.includes(st)).slice(0, 1).map(([st, l]) => `<button class="small" data-wact="state" data-state="${st}" data-wid="${esc(r.thing)}">${esc(l)}</button>`).join('')}<button class="small quiet" data-wact="later" data-wid="${esc(r.thing)}">Later</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button>`;
     if (n.kind === 'learned') return r.thing ? `<button class="small" data-wact="confirm" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button><button class="small quiet" data-wact="forget" data-wid="${esc(r.thing)}">Forget</button>` : statementActions(r.statement);
@@ -3911,7 +3915,7 @@ let flowSel = null;   // the block whose panel is open: {si, bi}, {source: true}
 function mailFrom(seg) {
   const chosen = seg.connections || [];
   const reads = chosen.length ? FLOWCONNS.list.filter(c => chosen.includes(c.id)) : FLOWCONNS.list.filter(c => c.area === FLOWCONNS.area);
-  const extra = [seg.inbox_only ? 'only the inbox' : '', !seg.all_mail && +(seg.look_back_months || 0) ? `${seg.look_back_months} months back` : ''].filter(Boolean).join(' · ');
+  const extra = [seg.inbox_only ? 'only the inbox' : '', seg.sent ? 'with your sent mail' : '', !seg.all_mail && +(seg.look_back_months || 0) ? `${seg.look_back_months} months back` : ''].filter(Boolean).join(' · ');
   return (reads.length ? 'from ' + reads.map(c => c.name).join(', ') : 'no mail connection yet') + (extra ? ' · ' + extra : '');
 }
 /// A mail start: which mail connections it reads (none chosen: every one of the mandate's area).
@@ -3929,7 +3933,8 @@ function mailStart(seg, ed) {
   const boxes = seg.inbox_only ? 'Only what is in the inbox.' : 'Every mailbox of incoming mail.';
   if (!ed) return `<p class="k" style="margin:0 0 8px">${back} ${boxes}</p>` + mailStartList(seg, what, reads, chosen, line);
   const backEd = seg.all_mail ? `<p class="k">${back}</p>` : `<p><label class="k" for="mailback">Mail from before ${esc(since)}</label>${connSel('mailback', [[0, 'the last 3 days'], [3, 'the last 3 months'], [12, 'the last 12 months']], months)}</p>`;
-  const boxEd = `<p style="margin:8px 0 4px"><label class="opt" style="margin:0"><input type="checkbox" id="mailinbox" ${seg.inbox_only ? 'checked' : ''}><span>Only what is in the inbox</span></label></p>`;
+  const boxEd = `<p style="margin:8px 0 4px"><label class="opt" style="margin:0"><input type="checkbox" id="mailinbox" ${seg.inbox_only ? 'checked' : ''}><span>Only what is in the inbox</span></label></p>
+    <p style="margin:4px 0"><label class="opt" style="margin:0"><input type="checkbox" id="mailsent" ${seg.sent ? 'checked' : ''}><span>Also my sent mail <span class="k">(to know what you answered and what you promised)</span></span></label></p>`;
   return backEd + boxEd + mailStartEdit(seg, what, list, chosen, line);
 }
 function mailStartList(seg, what, reads, chosen, line) {
@@ -4002,7 +4007,7 @@ function flowChanges() {
   if (kept.join() !== kept2.join()) out.push('order of blocks');
   if (a[0] && b[0] && (a[0].every_minutes || 360) !== (b[0].every_minutes || 360) && b[0].input === 'tick') out.push(`schedule: every ${minutes(b[0].every_minutes || 360)}`);
   // The rest of the start: a time of day, a folder, which mail connections.
-  const start = x => JSON.stringify([x.at || null, !!x.weekdays_only, x.folder || '', !!x.existing, !!x.all_mail, [...(x.connections || [])].sort(), +(x.look_back_months || 0), !!x.inbox_only]);
+  const start = x => JSON.stringify([x.at || null, !!x.weekdays_only, x.folder || '', !!x.existing, !!x.all_mail, [...(x.connections || [])].sort(), +(x.look_back_months || 0), !!x.inbox_only, !!x.sent]);
   if (a[0] && b[0] && start(a[0]) !== start(b[0])) out.push(b[0].input === 'mail' ? 'which mail it reads' : 'the start');
   if (b.length > a.length) out.push('a new part');
   return out;
@@ -4096,9 +4101,9 @@ async function flowTab(body) {
   const f = await get('/api/mandates/' + encodeURIComponent(current.mandate) + '/flow');
   const cat = Object.fromEntries(f.catalogue.map(b => [b.kind, b]));
   CATALOGUE = cat;
-  const saved = f.segments.map(s => ({id: s.id, input: s.input, every_minutes: s.every_minutes, at: s.at, weekdays_only: s.weekdays_only, all_mail: s.all_mail, folder: s.folder, existing: s.existing, since: s.since, look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only, blocks: s.blocks.map(b => ({id: b.id, type: b.type, settings: b.settings || {}}))}));
+  const saved = f.segments.map(s => ({id: s.id, input: s.input, every_minutes: s.every_minutes, at: s.at, weekdays_only: s.weekdays_only, all_mail: s.all_mail, folder: s.folder, existing: s.existing, since: s.since, look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only, sent: !!s.sent, blocks: s.blocks.map(b => ({id: b.id, type: b.type, settings: b.settings || {}}))}));
   const m = ((await get('/api/overview')).mandates || {})[current.mandate] || {};
-  (m.flow ? m.flow.segments : []).forEach((s, k) => { if (saved[k]) Object.assign(saved[k], {every_minutes: s.every_minutes, at: s.at, weekdays_only: !!s.weekdays_only, all_mail: !!s.all_mail, folder: s.folder, existing: !!s.existing, since: s.since, connections: s.connections || [], look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only}); });
+  (m.flow ? m.flow.segments : []).forEach((s, k) => { if (saved[k]) Object.assign(saved[k], {every_minutes: s.every_minutes, at: s.at, weekdays_only: !!s.weekdays_only, all_mail: !!s.all_mail, folder: s.folder, existing: !!s.existing, since: s.since, connections: s.connections || [], look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only, sent: !!s.sent}); });
   if (saved[0] && saved[0].input === 'mail') { try { FLOWCONNS = {area: m.space || 'default', list: ((await get('/api/connections')).connections || []).filter(c => c.kind === 'mail')}; } catch { FLOWCONNS = {area: m.space || 'default', list: []}; } }
   if (!flowEdit || flowEdit.mandate !== current.mandate) { flowEdit = {mandate: current.mandate, editing: false, original: clone(saved), segments: clone(saved)}; flowSel = null; }
   if (!flowEdit.editing) { flowEdit.original = clone(saved); flowEdit.segments = clone(saved); }
@@ -4224,6 +4229,7 @@ $('tabbody').addEventListener('change', e => {
   if (mc) { const cur = new Set(flowEdit.segments[0].connections || []); if (mc.checked) cur.add(mc.dataset.mailconn); else cur.delete(mc.dataset.mailconn); flowEdit.segments[0].connections = [...cur]; flowChanged(); }
   if (e.target.id === 'mailback') { flowEdit.segments[0].look_back_months = +e.target.value; flowChanged(); }
   if (e.target.id === 'mailinbox') { flowEdit.segments[0].inbox_only = e.target.checked; flowChanged(); }
+  if (e.target.id === 'mailsent') { flowEdit.segments[0].sent = e.target.checked; flowChanged(); }
   const fo = e.target.closest('[data-folder]'), ex = e.target.closest('[data-existing]');
   if (fo) { flowEdit.segments[0].folder = fo.value.trim(); flowChanged(); }
   if (ex) { flowEdit.segments[0].existing = ex.checked; flowChanged(); }
@@ -4277,7 +4283,7 @@ $('tabbody').addEventListener('click', async e => {
     // Every setting of the start goes along (time of day, Monday to Friday, all mail, folder).
     const segments = flowEdit.segments.filter(s => s.blocks.length).map(s => ({id: s.id, input: s.input, blocks: s.blocks,
       ...(s.input === 'tick' ? {every_minutes: s.every_minutes || 360, at: s.at || null, weekdays_only: !!(s.at && s.weekdays_only)} : {}),
-      ...(s.input === 'mail' ? {all_mail: !!s.all_mail, connections: s.connections || [], look_back_months: s.all_mail ? 0 : +(s.look_back_months || 0), inbox_only: !!s.inbox_only, since: s.since || null} : {}),
+      ...(s.input === 'mail' ? {all_mail: !!s.all_mail, connections: s.connections || [], look_back_months: s.all_mail ? 0 : +(s.look_back_months || 0), inbox_only: !!s.inbox_only, sent: !!s.sent, since: s.since || null} : {}),
       ...(s.input === 'folder' ? {folder: s.folder || '', existing: !!s.existing, since: s.since || null} : {})}));
     try { await post('/api/mandates/' + encodeURIComponent(current.mandate) + '/flow/set', {segments}); flowEdit = null; say('Saved: the flow runs as a new version.'); tab('flow'); }
     catch (err) { $('flowmsg').textContent = err.message; }
@@ -5709,6 +5715,7 @@ const GUIDES = {
   day: {title: 'My day', lead: 'Every morning a short briefing: what is coming, and what needs you today.'},
   mail: {title: 'My mail', lead: 'Zetlyn sorts your mail, sums each one up, and drafts the replies you check. Nothing is ever sent.'},
   bills: {title: 'My bills', lead: 'Zetlyn finds your bills, reads them out, checks them against their own text, and keeps each due date in view. It never pays.'},
+  open: {title: 'What is open', lead: 'Zetlyn keeps track of what is asked of you, what you wait for and what you promised, until it is done: closed only with a mail as evidence or on your word. It prepares follow-ups; it never sends.'},
 };
 /// The old ladder's addresses lead to where their part lives now.
 const GUIDE_OLD = {calendar: '/start/day', envelopes: '/start/mail', texts: '/start/mail', mandates: '/mandates', demo: '/demo', week: '/world'};
@@ -5719,6 +5726,7 @@ function guideMandate(o, k) {
     day: b => b.type === 'briefing',
     mail: b => b.type === 'model_write' && (b.settings || {}).write === 'reply',
     bills: b => b.type === 'model_read' && /\bdue:date\b/.test((b.settings || {}).fields || ''),
+    open: b => b.type === 'matters',
   }[k];
   return Object.entries(o.mandates || {}).find(([, m]) => blocks(m).some(is)) || null;
 }
@@ -5754,7 +5762,7 @@ async function guidePage(k) {
     (conns.length ? connRows(conns) : '') + (on.length
       ? `<p class="acts" style="margin:10px 0 0"><button class="small quiet" type="button" data-gdadd="1">+ Add another</button></p><div id="gdform"></div>`
       : `${conns.length ? '<p class="k" style="margin:12px 0 4px">Or add a new one:</p>' : ''}<div id="gdform" class="gd-form"></div>`));
-  let html = `<p class="overline">Set up · three steps</p><h1 style="margin:4px 0 8px">${esc(GUIDES[k].title)}</h1><p class="lead" style="margin-top:0;max-width:720px">${esc(GUIDES[k].lead)}</p>`;
+  let html = `<p class="overline">Set up · ${k === 'open' ? 'two' : 'three'} steps</p><h1 style="margin:4px 0 8px">${esc(GUIDES[k].title)}</h1><p class="lead" style="margin-top:0;max-width:720px">${esc(GUIDES[k].lead)}</p>`;
   if (made) html += `<div class="ab-card gd-made"><span class="dot ok"></span><div><b>It is handed over: “${esc(made[1].name)}”.</b><span class="k">${made[1].paused ? 'Paused.' : k === 'day' ? `Every day at ${esc(((made[1].flow.segments || [])[0] || {}).at || '07:30')}.` : 'It runs as new mail and files arrive.'} You can still change everything below.</span></div><button class="small" type="button" data-go="/mandates/${esc(made[0])}">Open it</button></div>`;
   html += '<div class="gd-steps">';
   if (k === 'day') {
@@ -5802,6 +5810,12 @@ async function guidePage(k) {
     html += step(3, 'Hand it over', 'It sorts each new mail, sums it up in one sentence, and drafts a reply where one is needed.', have ? (made ? 'done' : 'now') : 'later',
       made ? '<p class="k" style="margin:0">Handed over. Drafts appear on the mandate’s page and under Needs you; you copy what you want to send.</p>'
         : `${shut('person') ? kindNote('person', 'Mail from people', 'is') : ''}<p class="k" style="margin-top:0">Drafts stay inside Zetlyn: it never sends, and never writes into Mail (for a Google account you allowed to write, you can put a draft into Gmail yourself, with one press).</p><p class="acts" style="margin:12px 0 0"><button type="button" id="gdgo">Hand it over</button><span class="err" id="gdmsg"></span></p>`);
+  }
+  if (k === 'open') {
+    html += connStep('Your mail', 'Your Google account (Gmail) or an account through IMAP. It reads new mail and your sent mail; nothing is sent, moved or deleted.');
+    html += step(2, 'Hand it over', 'In each new mail it finds what is asked of you and what you wait for; in your sent mail, what you promised and what you answered. A mail that proves a matter done closes it, with the mail kept as evidence.', have ? (made ? 'done' : 'now') : 'later',
+      made ? '<p class="k" style="margin:0">Handed over. Open matters are in Your world; follow-ups and what a mail closed appear under Needs you.</p>'
+        : `<p class="k" style="margin-top:0">Follow-ups are prepared for you to send; Zetlyn never sends. You can always say a matter is done, or open it again.</p><p class="acts" style="margin:12px 0 0"><button type="button" id="gdgo">Hand it over</button><span class="err" id="gdmsg"></span></p>`);
   }
   if (k === 'bills') {
     const pick = `<div class="gd-src"><label class="opt"><input type="radio" name="gdsrc" value="mail" ${folderWay ? '' : 'checked'}><span><b>By mail</b><span class="k"> · PDFs attached to your mail</span></span></label>
@@ -5857,6 +5871,10 @@ async function guideGo(k, made, o, on) {
     if (k === 'mail') {
       id = (await post('/api/mandates', {name: 'My mail', kind: 'ongoing', goal: 'My mail is sorted and each one summed up; replies are drafted for me to check. Nothing is sent.', needs: ['mail'], template: 'inbox', area})).id;
       say('Handed over: Zetlyn sorts your new mail and drafts replies.');
+    }
+    if (k === 'open') {
+      id = (await post('/api/mandates', {name: 'What is open', kind: 'ongoing', goal: 'What is open is followed until it is done: requests to me, what I wait for, what I promised. Closed only with a mail as evidence or on my word; nothing is sent.', needs: ['mail'], template: 'open', area})).id;
+      say('Handed over: Zetlyn keeps track of what is open, in new mail and your sent mail.');
     }
     if (k === 'bills') {
       const goal = 'Every bill that arrives is found, read, checked against its own text and kept with its due date. Nothing is paid; anything unusual comes to me.';

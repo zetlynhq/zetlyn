@@ -121,6 +121,9 @@ pub struct Evidence {
     pub what: String,
     #[serde(default)]
     pub link: String,
+    /// You saw that a mail closed it (Today showed it once).
+    #[serde(default)]
+    pub seen: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -223,6 +226,9 @@ pub struct ThingView {
     pub follow_ups: Vec<FollowUp>,
     #[serde(default)]
     pub evidence: Vec<Evidence>,
+    /// The Message-ID of the mail it came from (a request to you: your reply to it closes it).
+    #[serde(default)]
+    pub mail_ref: String,
     /// When you asked to be reminded next ("Later"), YYYY-MM-DD; empty: from its dates.
     pub next: String,
     /// When a routine was last done, YYYY-MM-DD.
@@ -495,6 +501,11 @@ pub fn register(d: &Domain) {
         alive(s)?;
         Ok(vec![NewEvent::new("FollowUpSent", e)])
     });
+    t.apply("EvidenceSeen", |_s, _e: Value, _evt, _ctx| {});
+    t.command("SeeEvidence", move |s, e: Value, _cmd, _ctx| {
+        alive(s)?;
+        Ok(vec![NewEvent::new("EvidenceSeen", e)])
+    });
     t.apply("EvidenceAdded", |_s, _e: Evidence, _evt, _ctx| {});
     t.command("AddEvidence", move |s, e: Evidence, _cmd, _ctx| {
         alive(s)?;
@@ -590,6 +601,7 @@ pub fn register(d: &Domain) {
                     wait_days: 0,
                     follow_ups: vec![],
                     evidence: vec![],
+                    mail_ref: String::new(),
                     next: String::new(),
                     last: String::new(),
                     new: true,
@@ -652,6 +664,9 @@ pub fn register(d: &Domain) {
             if let Some(d) = e["wait_days"].as_u64() {
                 t.wait_days = d as u32;
             }
+            if let Some(r) = e["mail_ref"].as_str() {
+                t.mail_ref = r.to_string();
+            }
         });
         async { Ok(()) }
     });
@@ -666,6 +681,15 @@ pub fn register(d: &Domain) {
         edit(&x, &evt.aggregate_id, &|t| {
             if let Some(f) = t.follow_ups.iter_mut().rev().find(|f| f.sent_at == 0) {
                 f.sent_at = at;
+            }
+        });
+        async { Ok(()) }
+    });
+    let x = Arc::clone(&w);
+    rm.on("EvidenceSeen", move |_e: Value, evt, _ctx| {
+        edit(&x, &evt.aggregate_id, &|t| {
+            for e in &mut t.evidence {
+                e.seen = true;
             }
         });
         async { Ok(()) }
@@ -793,7 +817,17 @@ pub async fn act(z: &Zetlyn, id: &str, act: &str, body: &Value) -> Result<(), ke
             Ok(())
         }
         // Who to follow up with and how long to wait (MILESTONE M1 1.1).
-        "matter" => command(z, "thing", id, "SetMatter", json!({ "contact": body["contact"], "wait_days": body["wait_days"], "at": at })).await,
+        "matter" => command(z, "thing", id, "SetMatter", json!({ "contact": body["contact"], "wait_days": body["wait_days"], "mail_ref": body["mail_ref"], "at": at })).await,
+        // "Right": you saw that a mail closed it.
+        "seen" => command(z, "thing", id, "SeeEvidence", json!({ "at": at })).await,
+        // A mail is its evidence (MILESTONE M1 1.1b): closed with it.
+        "evidence" => {
+            command(z, "thing", id, "AddEvidence", json!({ "at": at, "kind": "mail", "what": body["what"], "link": body["link"] })).await?;
+            if let Some(st) = body["state"].as_str() {
+                command(z, "thing", id, "SetThingState", json!({ "state": st, "at": at })).await?;
+            }
+            Ok(())
+        }
         "sent" => command(z, "thing", id, "MarkFollowUpSent", json!({ "at": at })).await,
         "views" => command(z, "thing", id, "SetThingViews", json!({ "views": body["views"], "at": at })).await,
         // A saving you confirm (MILESTONE M0 0.6: proven only by you): a contract cancelled or changed.

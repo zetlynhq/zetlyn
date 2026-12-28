@@ -8,6 +8,29 @@ people's agents: on your own device, under your control.**
 
 ## 1. Zetlyn in two minutes
 
+### The long view (decided 2026-12-28)
+
+**Zetlyn — your personal AI. For life.** Knows you. Takes care of things. Belongs to you. The digital
+equivalent of a personal assistant only the very wealthy had: there day and night, with you for
+decades, and yours.
+
+- **It knows you:** your preferences, habits, relationships and circumstances.
+- **It goes with you:** at home, on the way, on your phone; later through voice and hardware of its own.
+- **It understands the people around you:** family, friends, shared plans and what you owe each other.
+- **It takes care of things:** takes responsibility, finishes matters, sees on its own what needs doing.
+- **It belongs to you:** your identity, memories and information stay under your control. Private
+  inference is the condition for trusting it with a whole life: local first, verified sovereign
+  inference as an opt-in exception later.
+
+**Big vision, small entry.** The way in is the hand-off ("Give it to Zetlyn. Get on with your life."):
+matters handed over are the first reason to use Zetlyn; the relationship built over years is the
+reason to stay. Phases, as an order rather than a technical dependency: 1 delegation (it takes care
+of my matters) · 2 context (it knows me and my life) · 3 proactivity (it knows what to take care of)
+· 4 presence (it goes with me everywhere) · 5 representation (it stands up for my interests). The
+open question that decides everything: whether Zetlyn becomes reliable enough that people entrust it
+with responsibility. The vision line leads the end of the website and this file; the hand-off line
+leads the start, the app and the README.
+
 ### The problem
 
 A life is full of small obligations: mail to answer, invoices, contracts with notice periods,

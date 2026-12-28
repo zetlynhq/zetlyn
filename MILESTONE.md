@@ -8,9 +8,16 @@ Zetlyn is to become the **personal delegation OS**: an operating system for the 
 your life. It starts as the **autopilot for your personal administration**. Its main number is
 **responsibilities you handed over** that Zetlyn reliably takes care of, not time spent in the app.
 
+The long frame (decided 2026-12-28): **Zetlyn — your personal AI. For life.** Big vision, small entry:
+the hand-off of matters is the way in, the relationship over years the reason to stay. Phases, in
+order: 1 delegation (M1–M2) · 2 context (Your world over time, 2.4) · 3 proactivity (the archive, open
+matters, suggested levels) · 4 presence (the phone, later voice and hardware) · 5 representation (A2A,
+the public agent). See PRODUCT.md §1, "The long view".
+
 What is already decided stays, in every milestone: Zetlyn never pays, signs or deletes on its own;
-nothing is sent without your consent first; your private data stays on your computer (not moved, not
-even encrypted); you approve programs, connections and apps yourself.
+every send needs your OK first; your private data stays on your computer, the only exceptions being
+your paired phones (end to end encrypted) and, after M2, verified sovereign inference you switch on;
+you approve programs, connections and apps yourself.
 
 Status: ○ not started · ◐ in progress · ✅ done
 

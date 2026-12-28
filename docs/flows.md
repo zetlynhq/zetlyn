@@ -46,6 +46,16 @@ came). A date comes from the text by fixed rules ("bis Freitag", counted from th
 from the model; nothing is added twice. What a mail closed shows on Today once, with Right and Open
 again. It never sends anything (`matters.rs`).
 
+## How much a mandate does on its own
+
+On a mandate's Settings, each kind of action it has gets a level: Watch only · Suggest · Prepare ·
+After your OK · On its own (you are told) · Only exceptions (told only when something is unusual).
+Its **decisions** (an Ask you step) ask you, or are taken on their own; what it finds for **Your
+world** is only mentioned, proposed for you to confirm, or taken in; its **drafts** are prepared, only
+suggested, or not made. **Keeping and sorting** run on their own, on your computer. **Sending** needs
+your OK every time, and **paying, signing and deleting** are never done alone: they cannot be set
+higher. Until you set a level, a mandate does what it did before (`autonomy.rs`).
+
 Text is read when a block needs it: mail text, PDF text, and scans or photos through text
 recognition.
 

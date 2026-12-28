@@ -551,6 +551,12 @@ mail closed shows on Today once (Right, Open again). Tests `matters-mail-e2e.py`
 `matters-model-e2e.py` (local model). Since 1.1c reading your archive reads your sent mail too: requests
 your reply answered are no longer open, and what you promised in the last 60 days can be kept track of.
 
+**Levels of autonomy** (2026-12-28, MILESTONE.md M2 2.1; decided: per mandate and per kind of action,
+as before until you change it, Zetlyn suggests and only you raise): Watch only · Suggest · Prepare ·
+After your OK · On its own · Only exceptions, for a mandate's decisions, Your world and drafts; keeping
+and sorting on their own; sending, paying, signing and deleting capped at After your OK (every send
+its own OK). Test `levels-e2e.py`.
+
 **Sovereign inference, as an exception** (decided 2026-12-28, built after M2): private data stays on
 your computer; the only further exceptions are the phone (end to end encrypted, 0.5) and, once built,
 verified sovereign inference: a model elsewhere whose provider provably cannot see the data (hardware

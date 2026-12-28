@@ -152,12 +152,14 @@ Open question:
 - **Stronger models:** *decided 2026-12-28:* local models only (larger ones where they help), with
   checks by fixed rules; no cloud model for what Zetlyn reads.
 
-## M2 · Personal delegation ○
+## M2 · Personal delegation ◐
 
 Zetlyn takes over recurring work and learns what works. Answers analysis 4.2, 5.2, 5.3, 5.4, 10
 (phase 02) and the P1/P2 rows of the table in 5.
 
-- **2.1 Levels of autonomy,** per mandate and per kind of action, as in 4.2: 0 observe, 1 recommend,
+- **2.1 Levels of autonomy** ✅ (done 2026-12-28 locally: per mandate and kind on its Settings; decisions,
+  Your world and drafts change behaviour; sending, paying, signing, deleting capped; `autonomy.rs`,
+  `tests/levels-e2e.py`), per mandate and per kind of action, as in 4.2: 0 observe, 1 recommend,
   2 prepare, 3 act after your OK, 4 act within a mandate, 5 ask only about exceptions. Paying, signing
   and deleting never on its own.
 - **2.2 What came of it (outcome memory):** each action keeps its outcome: closed or not, money saved,

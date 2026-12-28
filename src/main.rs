@@ -13,6 +13,7 @@ mod activity;
 #[cfg(windows)]
 mod win;
 mod backup;
+mod autonomy;
 mod banner;
 mod corrections;
 mod blockapps;

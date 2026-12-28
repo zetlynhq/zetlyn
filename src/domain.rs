@@ -199,6 +199,15 @@ struct MandateRow {
     flow_at: i64,
     /// Steps you let do alone (block id → your choice), from "Ready for more".
     alone: std::collections::BTreeMap<String, StepAlone>,
+    /// How much it does on its own, per kind of action, where you set it (MILESTONE M2 2.1).
+    levels: std::collections::BTreeMap<String, u8>,
+}
+
+/// Your level for one kind of action of a mandate (MILESTONE M2 2.1).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LevelSet {
+    pub kind: String,
+    pub level: u8,
 }
 
 /// Your answer to "Ready for more" for one step: `take` (do it alone, then tell me) or empty (keep
@@ -336,6 +345,14 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
         }
         Ok(vec![NewEvent::new("KeepRunsSet", e)])
     });
+    mandate.apply("LevelSet", |_m, _e: LevelSet, _evt, _ctx| {});
+    mandate.command("SetLevel", move |m, e: LevelSet, _cmd, _ctx| {
+        live(m)?;
+        if !crate::autonomy::allowed(&e.kind, e.level) {
+            return Err(Rejected::new("not a level this kind of action may have (sending, paying, signing and deleting never go past \"after your OK\")"));
+        }
+        Ok(vec![NewEvent::new("LevelSet", e)])
+    });
     mandate.apply("StepAloneSet", |_m, _e: StepAlone, _evt, _ctx| {});
     mandate.command("SetStepAlone", move |m, e: StepAlone, _cmd, _ctx| {
         live(m)?;
@@ -457,7 +474,7 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
     overview.on("MandateOpened", move |data: MandateData, evt, _ctx| {
         st.lock().unwrap().mandates.insert(
             evt.aggregate_id.clone(),
-            MandateRow { space: data.space, name: data.name, kind: data.kind, goal: data.goal, needs: data.needs, documents: 0, flow: None, paused: false, keep_runs_days: KEEP_RUNS_DAYS, flow_at: 0, alone: Default::default() },
+            MandateRow { space: data.space, name: data.name, kind: data.kind, goal: data.goal, needs: data.needs, documents: 0, flow: None, paused: false, keep_runs_days: KEEP_RUNS_DAYS, flow_at: 0, alone: Default::default(), levels: Default::default() },
         );
         async { Ok(()) }
     });
@@ -499,6 +516,13 @@ pub async fn connect(_ws: &Workspace, kernel: &Kernel) -> Result<Zetlyn, kernabl
     overview.on("KeepRunsSet", move |e: KeepRunsSet, evt, _ctx| {
         if let Some(m) = st.lock().unwrap().mandates.get_mut(&evt.aggregate_id) {
             m.keep_runs_days = e.days;
+        }
+        async { Ok(()) }
+    });
+    let st = Arc::clone(&state);
+    overview.on("LevelSet", move |e: LevelSet, evt, _ctx| {
+        if let Some(m) = st.lock().unwrap().mandates.get_mut(&evt.aggregate_id) {
+            m.levels.insert(e.kind.clone(), e.level);
         }
         async { Ok(()) }
     });
@@ -907,6 +931,11 @@ async fn mandate_command(z: &Zetlyn, id: &str, command: &str, data: Value) -> Re
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
+}
+
+/// Your level for one kind of action of a mandate (MILESTONE M2 2.1).
+pub async fn set_level(z: &Zetlyn, id: &str, e: &LevelSet) -> Result<(), kernable::BoxError> {
+    mandate_command(z, id, "SetLevel", serde_json::to_value(e)?).await
 }
 
 /// Your answer to "Ready for more" for one step of a mandate.

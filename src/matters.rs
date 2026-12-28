@@ -265,7 +265,7 @@ fn done_state(kind: &str) -> &'static str {
 /// model); else the local model reads it with the list of open matters and says which it settles
 /// and which new ones it brings (a request to you, something you wait for, a promise you made).
 /// What it did, in words, and as data.
-pub async fn from_mail(z: &Zetlyn, model: Option<&str>, data: &Value, text: &str) -> Result<(String, Value), String> {
+pub async fn from_mail(z: &Zetlyn, model: Option<&str>, data: &Value, text: &str, take: bool, mandate: &str) -> Result<(String, Value), String> {
     let e = |x: kernable::BoxError| x.to_string();
     let sent = data["direction"] == "sent";
     let sender = data["sender"].as_str().unwrap_or("");
@@ -345,7 +345,9 @@ pub async fn from_mail(z: &Zetlyn, model: Option<&str>, data: &Value, text: &str
                 let name = if kind == "commitment" && !sent { format!("Reply to {}: {what}", data["sender_name"].as_str().filter(|x| !x.is_empty()).unwrap_or(sender)) } else { what.to_string() };
                 let by = deadline(text, day_of(data["received"].as_i64().unwrap_or_else(crate::calendar::unix_now)));
                 let a = world::Added { kind: kind.into(), name: name.clone(), note: format!("From {} mail of {when}: {subject}", if sent { "your" } else { "a" }), due: by, area: data["space"].as_str().unwrap_or("").to_string(), ..Default::default() };
-                let Ok(Some(id)) = world::add(z, &a).await else { continue };
+                // Taken in, or proposed for you to confirm, as the mandate's level says (M2 2.1).
+                let added_id = if take { world::add(z, &a).await } else { world::propose(z, &a.kind, &a.name, &a.note, &a.due, &a.area, mandate).await };
+                let Ok(Some(id)) = added_id else { continue };
                 // Who it is with: for your promise the mail's recipient, never the model's guess (it gave
                 // the owner's own address, 2026-12-28); for a received mail the address to ask.
                 let address = if sent { parties.first().cloned().unwrap_or_default() } else { n["address"].as_str().filter(|a| a.contains('@')).map(String::from).unwrap_or_else(|| sender.to_string()) };

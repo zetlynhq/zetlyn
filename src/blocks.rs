@@ -165,7 +165,10 @@ async fn matters(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Retry
         Err(d) => return Ok(d),
     };
     let model = model_of(z).await.ok();
-    let (note, data) = crate::matters::from_mail(z, model.as_deref(), &r.data, s.text.as_deref().unwrap_or("")).await.map_err(Retry)?;
+    // The mandate's level for Your world (MILESTONE M2 2.1): new matters taken in, or proposed.
+    let o = domain::overview(z).await.map_err(|e| Retry(e.to_string()))?;
+    let take = crate::autonomy::level(&o["mandates"][&r.mandate], "world") >= 4;
+    let (note, data) = crate::matters::from_mail(z, model.as_deref(), &r.data, s.text.as_deref().unwrap_or(""), take, &r.mandate).await.map_err(Retry)?;
     Ok(plus(done(b, outcome::NEXT, data, note), &s.added))
 }
 
@@ -574,6 +577,15 @@ async fn ask_you(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Retry
     // "Ready for more": you let this step take it alone, under the flow and model it has now.
     let o = domain::overview(z).await.map_err(|e| Retry(e.to_string()))?;
     let m = &o["mandates"][&r.mandate];
+    // The mandate's level for its decisions (MILESTONE M2 2.1): on its own (told each time), or only
+    // exceptions (told only when something is unusual).
+    if m["levels"]["decide"].is_u64() {
+        match crate::autonomy::level(m, "decide") {
+            5 => return Ok(done(b, outcome::NEXT, json!({ "alone": true, "quiet": true }), "Taken on its own: this mandate asks you only about exceptions")),
+            4 => return Ok(done(b, outcome::NEXT, json!({ "alone": true }), "Taken on its own, as this mandate's level says; you are told in What I did")),
+            _ => {}
+        }
+    }
     let choice = &m["alone"][b];
     let model = o["spaces"][m["space"].as_str().unwrap_or("default")]["model"]["model"].as_str().unwrap_or("");
     if choice["answer"] == "take" && choice["flow_at"] == m["flow_at"] && choice["model"].as_str() == Some(model) {
@@ -812,7 +824,17 @@ async fn model_write(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, R
         Ok(s) => s,
         Err(d) => return Ok(d),
     };
-    let out = if setting(r, "write") == "reply" { draft_reply(z, r, &s).await? } else { summary(z, r, &s).await? };
+    let reply = setting(r, "write") == "reply";
+    if reply {
+        // The mandate's level for drafts (MILESTONE M2 2.1): watch only, or only say a reply is needed.
+        let o = domain::overview(z).await.map_err(|e| Retry(e.to_string()))?;
+        match crate::autonomy::level(&o["mandates"][&r.mandate], "drafts") {
+            0 => return Ok(plus(done(r.block.as_str(), outcome::NEXT, json!({}), "Watch only: no draft"), &s.added)),
+            1 => return Ok(plus(done(r.block.as_str(), outcome::NEXT, json!({ "reply_needed": true }), "A reply is needed; this mandate only suggests, so no draft"), &s.added)),
+            _ => {}
+        }
+    }
+    let out = if reply { draft_reply(z, r, &s).await? } else { summary(z, r, &s).await? };
     Ok(plus(out, &s.added))
 }
 
@@ -1223,8 +1245,19 @@ async fn keep(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<BlockComplet
     let note = [s("brief"), s("why"), s("label_why")].into_iter().flatten().next().unwrap_or_default();
     let o = domain::overview(z).await.map_err(|e| Retry(e.to_string()))?;
     let area = o["mandates"][&r.mandate]["space"].as_str().unwrap_or(domain::PERSONAL).to_string();
+    // The mandate's level for Your world (MILESTONE M2 2.1): only suggested, proposed, or taken in.
+    let level = crate::autonomy::level(&o["mandates"][&r.mandate], "world");
+    if level <= 1 {
+        out.note = format!("{}; could go into Your world as a {kind}: this mandate only suggests", out.note);
+        return Ok(out);
+    }
     let proposed = crate::world::propose(z, &kind, &name, &note, &due, &area, &r.mandate).await.map_err(|e| Retry(e.to_string()))?;
+    let taken = level >= 4 && proposed.is_some();
+    if let (true, Some(id)) = (taken, &proposed) {
+        crate::world::act(z, id, "confirm", &json!({})).await.map_err(|e| Retry(e.to_string()))?;
+    }
     out.note = match proposed {
+        Some(_) if taken => format!("{}; taken into Your world as a {kind}{}, as this mandate's level says", out.note, if due.is_empty() { String::new() } else { format!(" due {due}") }),
         Some(_) => format!("{}; proposed to Your world as a {kind}{}: please confirm", out.note, if due.is_empty() { String::new() } else { format!(" due {due}") }),
         None => format!("{}; known in Your world already", out.note),
     };

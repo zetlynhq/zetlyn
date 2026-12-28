@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""How much a mandate does on its own (MILESTONE.md M2 2.1), end to end with made-up data and no model:
+a throwaway Zetlyn, a mandate whose steps ask you and keep a made-up thing for Your world. Builds
+nothing: run `cargo build --release` and `./get-kernable.sh` first. Stops what it started, removes
+its folder.
+
+    python3 tests/levels-e2e.py     port 7382
+
+Checks: the levels start as the mandate behaved before (it asks, it proposes); sending, paying,
+signing and deleting cannot go past "After your OK"; "On its own" for decisions takes the step and
+says so; "On its own" for Your world takes the thing in, confirmed; "Suggest" proposes nothing."""
+import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
+
+from zproc import BIN, spawn, stop as stop_group
+U = "http://127.0.0.1:7382"
+checks = []
+
+
+def check(name, ok, detail=""):
+    checks.append(bool(ok))
+    print(("ok   " if ok else "FAIL ") + name + ("" if ok else " " + json.dumps(detail, default=str, ensure_ascii=False)[:700]), flush=True)
+
+
+def call(m, p, b=None):
+    r = urllib.request.Request(U + p, data=None if b is None else json.dumps(b).encode(), method=m, headers={"X-Zetlyn": "1", "Content-Type": "application/json"})
+    try:
+        return json.loads(urllib.request.urlopen(r, timeout=60).read() or b"null")
+    except urllib.error.HTTPError as e:
+        return {"status": e.code, "error": e.read().decode()[:300]}
+
+
+def run_and_wait(mid, n):
+    call("POST", "/api/mandates/%s/run" % mid, {})
+    for _ in range(60):
+        items = call("GET", "/api/mandates/%s/items" % mid)
+        if isinstance(items, list) and len(items) >= n and items[0]["status"] not in ("new", "running"):
+            return items
+        time.sleep(0.5)
+    return call("GET", "/api/mandates/%s/items" % mid)
+
+
+def thing(name):
+    return next((t for t in call("GET", "/api/world")["things"] if t["name"] == name), None)
+
+
+if not os.path.isfile(BIN):
+    sys.exit("build first: cargo build --release")
+here = tempfile.mkdtemp(prefix="zetlyn-levels-e2e-")
+inst = spawn([BIN], cwd=here, env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": "7382", "ZETLYN_KERNEL_UI": "7383"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    for _ in range(120):
+        time.sleep(0.5)
+        try:
+            urllib.request.urlopen(U + "/api/overview", timeout=2); break
+        except Exception:
+            pass
+    mid = call("POST", "/api/mandates", {"name": "Made-up levels", "kind": "ongoing", "goal": "test the levels", "needs": [], "area": "default"})["id"]
+
+    def flow(name):
+        return {"segments": [{"id": "t", "input": "tick", "every_minutes": 100000, "weekdays_only": False, "blocks": [
+            {"id": "ask", "type": "ask_you", "settings": {"question": "Keep it?"}},
+            {"id": "keep", "type": "keep", "settings": {"open_thing": "commitment", "thing_name": name}}]}]}
+
+    call("POST", "/api/mandates/%s/flow/set" % mid, flow("Made-up first thing"))
+    lv = {l["kind"]: l for l in call("GET", "/api/mandates/%s/levels" % mid)["levels"]}
+    check("its kinds of action, as it behaved before: it asks, it proposes", lv.get("decide", {}).get("level") == 3 and lv.get("world", {}).get("level") == 2 and lv.get("keep", {}).get("level") == 4 and not lv["decide"]["yours"], lv)
+    bad = [call("POST", "/api/mandates/%s/levels" % mid, {"kind": k, "level": 4}) for k in ("send", "pay_sign_delete")]
+    check("sending, paying, signing and deleting cannot go past After your OK", all(b.get("status") == 409 for b in bad), bad)
+    check("a draft cannot be raised into a send", call("POST", "/api/mandates/%s/levels" % mid, {"kind": "drafts", "level": 3}).get("status") == 409)
+    items = run_and_wait(mid, 1)
+    check("at After your OK the step asks you", items[0]["status"] == "waiting", [(i["status"], i.get("note")) for i in items])
+
+    # On its own: the decision is taken, the thing taken into Your world.
+    call("POST", "/api/mandates/%s/levels" % mid, {"kind": "decide", "level": 4})
+    r = call("POST", "/api/mandates/%s/levels" % mid, {"kind": "world", "level": 4})
+    check("your levels are kept and shown as yours", {l["kind"]: (l["level"], l["yours"]) for l in r["levels"]}.get("decide") == (4, True), r)
+    call("POST", "/api/mandates/%s/flow/set" % mid, flow("Made-up second thing"))
+    # A changed flow keeps your levels.
+    items = run_and_wait(mid, 2)
+    newest = items[0]
+    notes = [h.get("note", "") for h in newest.get("history", [])]
+    check("On its own: the step is taken and says so", newest["status"] == "done" and any("on its own" in n for n in notes), (newest["status"], notes))
+    t2 = thing("Made-up second thing")
+    check("On its own: the thing is in Your world, confirmed", t2 is not None and not t2.get("new"), t2)
+
+    # Suggest: nothing goes into Your world.
+    call("POST", "/api/mandates/%s/levels" % mid, {"kind": "world", "level": 1})
+    call("POST", "/api/mandates/%s/flow/set" % mid, flow("Made-up third thing"))
+    items = run_and_wait(mid, 3)
+    check("Suggest: nothing proposed, only said", thing("Made-up third thing") is None and items[0]["status"] == "done", [h.get("note") for h in items[0].get("history", [])])
+finally:
+    stop_group(inst, 20)
+    shutil.rmtree(here, ignore_errors=True)
+
+print(f"{sum(checks)}/{len(checks)} passed")
+sys.exit(0 if all(checks) else 1)

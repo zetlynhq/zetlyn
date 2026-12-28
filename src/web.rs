@@ -138,6 +138,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/mandates/{id}/flow", get(mandate_flow))
         .route("/api/items/{id}/answer", post(answer))
         .route("/api/mandates/{id}/flow/set", post(flow_set))
+        .route("/api/mandates/{id}/levels", get(levels_get).post(levels_set))
         .route("/api/mandates/{id}/description", get(mandate_description))
         .route("/api/mandates/{id}/instructions", post(step_instructions))
         .route("/api/mandates/{id}/run", post(mandate_run))
@@ -2279,6 +2280,21 @@ async fn step_instructions(State(z): State<Zetlyn>, Path(id): Path<String>, Json
     b.settings["instructions"] = json!(text);
     domain::set_flow(&z, &id, f).await.map_err(fail)?;
     Ok(Json(json!({ "ok": true })))
+}
+
+/// How much a mandate does on its own, per kind of action (MILESTONE M2 2.1).
+async fn levels_get(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let o = domain::overview(&z).await.map_err(fail)?;
+    let m = o["mandates"].get(&id).ok_or((StatusCode::NOT_FOUND, "no such mandate".to_string()))?;
+    Ok(Json(json!({ "levels": crate::autonomy::table(m), "names": crate::autonomy::LEVELS })))
+}
+
+/// You set a level; sending, paying, signing and deleting never go past "after your OK".
+async fn levels_set(State(z): State<Zetlyn>, Path(id): Path<String>, Json(e): Json<domain::LevelSet>) -> ApiResult {
+    domain::set_level(&z, &id, &e).await.map_err(conflict)?;
+    let att = spent(&z, "level", &format!("set “{}” to {}", e.kind, crate::autonomy::LEVELS.get(e.level as usize).copied().unwrap_or("?")), &id, "confirmed").await;
+    let _ = att;
+    levels_get(State(z), Path(id)).await
 }
 
 async fn flow_set(State(z): State<Zetlyn>, Path(id): Path<String>, Json(f): Json<flows::Flow>) -> ApiResult {

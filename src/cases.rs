@@ -181,7 +181,7 @@ async fn wait_for_answer(z: &crate::domain::Zetlyn, c: &mut Case) -> Result<(), 
         "claim" => format!("Answer from {} to your complaint", c.company),
         _ => format!("Answer from {} to your enquiry", c.company),
     };
-    let a = crate::world::Added { kind: "waiting".into(), name, note: format!("“{}”, {} on {}.", c.subject, match c.via.as_str() { "gmail" => "sent", "letter" => "posted", _ => "sent by you" }, crate::world::day_string(now() / 86_400)), ..Default::default() };
+    let a = crate::world::Added { kind: "waiting".into(), name, note: format!("“{}”, {} on {}.", c.subject, match c.via.as_str() { "gmail" => "sent", "letter" => "posted", _ => "sent by you" }, crate::world::day_string(crate::world::today_days())), ..Default::default() };
     let id = crate::world::add(z, &a).await.map_err(|e| e.to_string())?.unwrap_or_default();
     if !id.is_empty() {
         crate::world::act(z, &id, "matter", &json!({ "contact": c.to, "wait_days": c.wait_days, "mail_ref": "" })).await.map_err(|e| e.to_string())?;
@@ -260,7 +260,7 @@ pub async fn send_reminder(z: &crate::domain::Zetlyn, thing: &str, text: &str) -
 /// A letter as a one-or-more-page PDF (A4, Helvetica): your address block for you to fill, the
 /// company, the date, the subject and the text, ready to print and sign by hand.
 pub fn letter_pdf(c: &Case) -> Vec<u8> {
-    let date = crate::world::day_string(now() / 86_400);
+    let date = crate::world::day_string(crate::world::today_days());
     let mut lines: Vec<(bool, String)> = vec![(false, "[Your name]".into()), (false, "[Your street and number]".into()), (false, "[Postcode, city]".into()), (false, String::new()), (false, String::new()), (false, c.company.clone()), (false, if c.to.is_empty() { String::new() } else { c.to.clone() }), (false, String::new()), (false, String::new()), (false, date), (false, String::new()), (true, c.subject.clone()), (false, String::new())];
     for para in c.text.lines() {
         if para.trim().is_empty() {

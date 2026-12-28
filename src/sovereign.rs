@@ -294,7 +294,9 @@ pub fn uses() -> Vec<Use> {
 pub fn today() -> Value {
     let all = uses();
     let day = crate::world::today_days();
-    let mine: Vec<&Use> = all.iter().filter(|u| u.at.div_euclid(86_400) == day).collect();
+    // Today as you see it: your local day, not the UTC one (from midnight to 01:00 they differ).
+    let off = crate::briefing::utc_offset();
+    let mine: Vec<&Use> = all.iter().filter(|u| (u.at + off).div_euclid(86_400) == day).collect();
     // A check that passed since (by "Check now") clears it.
     let passed_at = last_check().filter(|c| c.ok).map_or(0, |c| c.at);
     let failed = all.iter().rev().take_while(|u| !u.ok).last().filter(|u| u.error.starts_with("the check failed") && u.at > passed_at).map(|u| json!({ "at": u.at, "error": u.error }));

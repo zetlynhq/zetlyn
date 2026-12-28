@@ -1746,7 +1746,9 @@ pub async fn run_now(z: &Zetlyn, mandate: &str) -> Result<String, kernable::BoxE
         }
         return Ok(format!("Looked at the mail now: {n} new mail(s)."));
     }
-    let id = format!("tick-{mandate}-now-{}", now());
+    // Unique even for two runs in the same second (the second would otherwise be taken as the first).
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let id = format!("tick-{mandate}-now-{nanos}");
     let e = ItemEntered { mandate: mandate.into(), segment: seg.id.clone(), part: 0, kind: "tick".into(), data: json!({ "at": now(), "by": "you" }), parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
     flows::enter(z, &id, &e).await?;
     Ok("Started a run now. Follow it in the Runs tab.".into())

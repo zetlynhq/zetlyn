@@ -138,11 +138,13 @@ try:
     sid = sign_in()
     cals = call("GET", "/api/google/calendars?sign_in=" + sid)
     check("the account's calendars are listed after signing in", cals.get("account") == ACCOUNT and len(cals.get("calendars", [])) == 2, cals)
-    day = int(time.time()) // 86400 * 86400 + 86400
+    # Tomorrow at midnight on this computer (not in UTC: from midnight to 01:00 here they differ).
+    lt = time.localtime()
+    day = int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))) + 86400
     stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
     g.events["tester@example.com"] = [
         {"id": "dentist", "summary": "Made-up dentist", "start": {"dateTime": stamp(day + 8 * 3600)}, "end": {"dateTime": stamp(day + 9 * 3600)}},
-        {"id": "holiday", "summary": "Made-up holiday", "start": {"date": time.strftime("%Y-%m-%d", time.gmtime(day + 86400))}, "end": {"date": time.strftime("%Y-%m-%d", time.gmtime(day + 2 * 86400))}},
+        {"id": "holiday", "summary": "Made-up holiday", "start": {"date": time.strftime("%Y-%m-%d", time.localtime(day + 86400 + 7200))}, "end": {"date": time.strftime("%Y-%m-%d", time.localtime(day + 2 * 86400 + 7200))}},
         {"id": "declined", "summary": "Declined invitation", "attendees": [{"email": ACCOUNT, "self": True, "responseStatus": "declined"}],
          "start": {"dateTime": stamp(day + 12 * 3600)}, "end": {"dateTime": stamp(day + 13 * 3600)}},
         {"id": "cancelled", "summary": "Cancelled one", "status": "cancelled", "start": {"dateTime": stamp(day + 10 * 3600)}, "end": {"dateTime": stamp(day + 11 * 3600)}},
@@ -458,7 +460,7 @@ try:
     cid2 = call("POST", "/api/connections/new", {**cal_w, "sign_in": cw["id"]}).get("id", "")
     cc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == cid2), {})
     check("a calendar connection that may write", cc.get("access") == "write" and cc.get("google", {}).get("level") == "write", cc)
-    ev = {"connection": cid2, "calendar": "tester@example.com", "title": "Made-up dentist follow-up", "day": time.strftime("%Y-%m-%d", time.gmtime(day + 2 * 86400)), "start": "10:00", "end": "10:30", "location": "Made-up street 1"}
+    ev = {"connection": cid2, "calendar": "tester@example.com", "title": "Made-up dentist follow-up", "day": time.strftime("%Y-%m-%d", time.localtime(day + 7200 + 2 * 86400)), "start": "10:00", "end": "10:30", "location": "Made-up street 1"}
     added = call("POST", "/api/google/event", ev)
     got = [e for e in g.events.get("tester@example.com", []) if e.get("summary") == ev["title"]]
     cc = next((c for c in call("GET", "/api/connections")["connections"] if c["id"] == cid2), {})

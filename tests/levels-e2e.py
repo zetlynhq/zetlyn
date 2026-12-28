@@ -100,7 +100,8 @@ try:
     call("POST", "/api/mandates/%s/flow/set" % mid, flow("Made-up third thing"))
     items = run_and_wait(mid, 3)
     out = call("GET", "/api/outcomes?mandate=" + mid).get(mid, {})
-    check("what came of it: one decision taken as suggested, one on its own", out.get("decide", {}).get("accepted") == 1 and out["decide"]["alone"] == 1, out.get("decide"))
+    # Deciding stays on its own for the third run (only Your world went back to Suggest).
+    check("what came of it: one decision taken as suggested, two on their own", out.get("decide", {}).get("accepted") == 1 and out["decide"]["alone"] == 2, out.get("decide"))
     check("what came of it: one thing kept, one you did not want", out.get("world", {}).get("kept") == 1 and out["world"]["not_wanted"] == 1, out.get("world"))
     check("Suggest: nothing proposed, only said", thing("Made-up third thing") is None and items[0]["status"] == "done", [h.get("note") for h in items[0].get("history", [])])
 

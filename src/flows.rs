@@ -1174,7 +1174,10 @@ pub fn register_domain(d: &Domain) {
     let rm = d.read_model("items");
     let v = Arc::clone(&view);
     rm.on("ItemEntered", move |e: ItemEntered, evt, _ctx| {
-        v.lock().unwrap().items.insert(
+        let mut g = v.lock().unwrap();
+        g.seq += 1;
+        let seq = g.seq;
+        g.items.insert(
             evt.aggregate_id.clone(),
             ItemView {
                 id: evt.aggregate_id.clone(),
@@ -1184,6 +1187,7 @@ pub fn register_domain(d: &Domain) {
                 data: e.data,
                 parent: e.parent,
                 at: e.at,
+                seq,
                 status: "running".into(),
                 block: None,
                 history: vec![],
@@ -1315,7 +1319,7 @@ pub fn register_domain(d: &Domain) {
             .filter(|i| q.kind.as_ref().is_none_or(|s| &i.kind == s))
             .cloned()
             .collect();
-        list.sort_by(|a, b| b.at.cmp(&a.at));
+        list.sort_by(|a, b| (b.at, b.seq).cmp(&(a.at, a.seq)));
         async move { Ok(crate::domain::pack(serde_json::to_value(list)?)) }
     });
     let v = Arc::clone(&view);
@@ -1354,6 +1358,8 @@ pub fn register_domain(d: &Domain) {
 #[derive(Default)]
 struct Items {
     items: BTreeMap<String, ItemView>,
+    /// The order items came in: newest first among those of the same second.
+    seq: u64,
     /// (mandate, block) → outcome → count.
     counts: BTreeMap<(String, String), BTreeMap<String, usize>>,
 }
@@ -1367,6 +1373,9 @@ pub struct ItemView {
     pub data: Value,
     pub parent: Option<String>,
     pub at: i64,
+    /// The order it came in (not shown): breaks ties between items of the same second.
+    #[serde(skip)]
+    pub seq: u64,
     /// `running`, `waiting`, `sorted out`, `split`, `failed`, `declined`, `late`, `done`.
     pub status: String,
     pub block: Option<String>,
@@ -1505,6 +1514,7 @@ mod tests {
             data: json!({}),
             parent: parent.map(String::from),
             at,
+            seq: 0,
             status: status.into(),
             block: None,
             history: vec![],

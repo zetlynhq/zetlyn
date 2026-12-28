@@ -7,7 +7,7 @@ Needs `cargo build --release` and the built-in model (Qwen3 8B; linked from Olla
 so it runs on this computer, not in CI:   python3 tests/archive-e2e.py"""
 import json, os, shutil, sys, tempfile, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiments", "usecases"))
-from harness import Zetlyn, call, mail, pdf
+from harness import ACCOUNT, Zetlyn, call, mail, pdf
 
 HERE = tempfile.mkdtemp(prefix="zetlyn-archive-e2e-")
 DOCS = os.path.join(HERE, "docs")
@@ -25,6 +25,14 @@ def check(name, ok, detail=""):
     checks.append(bool(ok)); print(("ok  " if ok else "FAIL"), name, "" if ok else detail, flush=True)
 
 z = Zetlyn(os.path.join(HERE, "run"))
+
+
+def sent(n, to, subject, body, when, headers=""):
+    date = time.strftime("%a, %d %b %Y %H:%M:%S +0000", time.gmtime(when))
+    return (f"From: Anna Berg <{ACCOUNT}>\r\nTo: {to}\r\nSubject: {subject}\r\nDate: {date}\r\nMessage-ID: <uc{n}@fake>\r\n{headers}MIME-Version: 1.0\r\n"
+            "Content-Type: text/plain; charset=utf-8\r\n\r\n" + body + "\r\n").encode()
+
+
 t = int(time.time())
 z.g.mails = [
     {"id": "a1", "labels": ["INBOX"], "date": t - 90 * 86400, "raw": mail(1, "billing@brightline-mobile.example", "Your invoice 7710", "Please find your December invoice attached.", t - 90 * 86400, "Brightline Mobile",
@@ -34,6 +42,10 @@ z.g.mails = [
     {"id": "a4", "labels": ["INBOX"], "date": t - 5 * 86400, "raw": mail(4, "no-reply@news.hardware.example", "This week's deals", "20% off tools. Unsubscribe: click here.", t - 5 * 86400, "Hardware Store", headers="List-Unsubscribe: <mailto:unsub@hardware.example>\r\n")},
     {"id": "a5", "labels": ["INBOX"], "date": t - 3 * 86400, "raw": mail(5, "tom@friends.example", "Photos", "Hey, great evening yesterday! Talk soon, Tom", t - 3 * 86400, "Tom")},
     {"id": "a6", "labels": ["INBOX"], "date": t - 60 * 86400, "raw": mail(6, "hello@fithub.example", "Your membership", "Your FitHub membership runs until 07.02.2027 and renews automatically for 12 months unless you cancel with one month's notice. Monthly fee: 34,90 EUR.", t - 60 * 86400, "FitHub")},
+    # Your sent mail (MILESTONE M1 1.1c): a reply that answers Mia's question, a promise to Bernd.
+    {"id": "a7", "labels": ["INBOX"], "date": t - 6 * 86400, "raw": mail(7, "mia@friends.example", "Saturday?", "Hi, can you tell me by Friday whether you come on Saturday? Mia", t - 6 * 86400, "Mia")},
+    {"id": "a8", "labels": ["SENT"], "date": t - 5 * 86400, "raw": sent(8, "mia@friends.example", "Re: Saturday?", "Yes, I'll be there. See you!", t - 5 * 86400, "In-Reply-To: <uc7@fake>\r\nReferences: <uc7@fake>\r\n")},
+    {"id": "a9", "labels": ["SENT"], "date": t - 2 * 86400, "raw": sent(9, "bernd@family.example", "Fotos", "Hallo Bernd, ich schicke dir die Fotos vom Ausflug bis Sonntag. Viele Grüße", t - 2 * 86400)},
 ]
 z.connect_gmail("Gmail")
 try:
@@ -62,7 +74,7 @@ try:
         time.sleep(2)
     s = call("GET", "/api/archive")
     print("status:", json.dumps(s["status"]), "· counts:", {k: s[k] for k in ("findings", "obligations", "bills", "requests", "documents", "errors")}, flush=True)
-    check("all 6 mails and 4 documents read", s["findings"] == 10 and s["errors"] == 0, s)
+    check("all 9 mails (2 of them sent) and 4 documents read", s["findings"] == 13 and s["errors"] == 0, s)
     f = [json.loads(l) for l in open(os.path.join(HERE, "run", "z", "data", "archive", "findings.jsonl"))]
     by = {x["title"]: x for x in f}
     sig = lambda t: by.get(t, {}).get("signal")
@@ -90,6 +102,15 @@ try:
     check("the gym is a date too", gym and gym["next"] == "2027-02-07", sug["dates"])
     opened = {o["title"]: o for o in sug["open"]}
     check("still open: Lena's question and the landlord's letter", "Quote for the office renovation?" in opened and "letter-landlord.pdf" in opened, list(opened))
+    check("your sent mail is read too, marked as sent", sorted(x["title"] for x in f if x.get("direction") == "sent") == ["Fotos", "Re: Saturday?"], [(x["title"], x.get("direction")) for x in f])
+    check("Mia's question is not open: your reply answered it", "Saturday?" not in opened, list(opened))
+    promise = next((o for o in sug["open"] if o.get("kind") == "promise"), None)
+    check("your promise to Bernd is open, in the mail's language, with its date by rule", promise and "Fotos" in promise["title"] and promise["address"] == "bernd@family.example" and promise.get("by"), sug["open"])
+    if promise:
+        d = call("POST", "/api/archive/decide", {"key": promise["key"], "decision": "track"})["decision"]
+        pt = {x["id"]: x for x in call("GET", "/api/world")["things"]}.get(d["thing"], {})
+        check("kept track of: your promise in Your world, with whom and by when", pt.get("kind") == "commitment" and pt.get("name") == promise["title"] and pt.get("contact") == "bernd@family.example" and pt.get("due") == promise["by"], pt)
+        call("POST", "/api/archive/undo", {"id": d["id"]})
     check("two bills are no pattern yet", not sug["offers"], sug["offers"])
     # Watch it: it goes into Your world, with its date and notice.
     d = call("POST", "/api/archive/decide", {"key": ins["key"], "decision": "watch"})["decision"]
@@ -104,7 +125,7 @@ try:
     call("POST", "/api/archive/decide", {"key": lena["key"], "decision": "done"})
     check("done already: no longer open", all(o["key"] != lena["key"] for o in call("GET", "/api/archive/suggestions")["open"]))
     ds = call("GET", "/api/archive/decisions")
-    check("the decisions list both, the undone one marked", len(ds) == 2 and any(x["undone_at"] for x in ds) and any(x["decision"] == "done" for x in ds), ds)
+    check("the decisions list them, the undone one marked", len(ds) == 3 and any(x["undone_at"] for x in ds) and any(x["decision"] == "done" for x in ds), ds)
 
     # Asking about your mail: answered from it, naming the mail it came from.
     a = call("POST", "/api/archive/ask", {"question": "When does my home insurance renew?"})
@@ -117,7 +138,7 @@ try:
     for _ in range(60):
         if not call("GET", "/api/archive")["status"]["running"]: break
         time.sleep(1)
-    check("a second run reads nothing twice", call("GET", "/api/archive")["findings"] == 10)
+    check("a second run reads nothing twice", call("GET", "/api/archive")["findings"] == 13)
     writes = [r for r in z.g.requests if r[0] in ("POST", "PUT", "DELETE", "PATCH") and "/token" not in r[1]]
     check("nothing was changed at Google", not writes, writes)
 

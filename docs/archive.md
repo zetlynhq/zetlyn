@@ -12,7 +12,9 @@ Open it from Today (**From your mail**) or at `/archive`.
 - **Mail:** every connection that is on. The Mail app on a Mac is read through Mail's own index,
   one account per connection. Gmail is read straight from Google through the read-only access,
   attachments included. IMAP accounts are read from the server. Trash, junk and drafts are left
-  out.
+  out. Your sent mail is read too, from Gmail and IMAP (the Mail app not yet): which mails it
+  answers comes from its headers, without the model; the local model reads the last 60 days of it
+  for what you promised.
 - **Documents you add:** PDFs and pictures (PNG, JPG, TIF), dropped on the page or chosen. They
   are kept in the data store. A scan or photo needs text recognition, which you download in
   Settings once.
@@ -39,7 +41,10 @@ gets its cents back from the text ("39,99"), a request gets its deadline from "b
 - **What I could take over:** work that recurs in the last 12 months (from 3 bills, 4 requests, 6
   deliveries or 2 tax letters), with a mandate in words. **Hand over** opens the drawer with those
   words, as when you tell Zetlyn yourself; **Not now** asks again in 3 months.
-- **Still open:** requests to you from the last 60 days, with their deadline if they have one.
+- **Still open:** requests to you from the last 60 days, with their deadline if they have one,
+  unless your sent mail answers them; and what you promised in your sent mail in the same time,
+  with its date from the text. **Keep track** puts either into Your world as an open matter, with
+  whom; a tracked request is closed later by your reply to it ([Open matters](flows.md)).
 - **Ask about your mail:** a question is answered by the local model from the best matching mails
   and documents, naming the ones it used.
 

@@ -6,7 +6,7 @@ started, removes its folder.
 
     python3 tests/matters-mail-e2e.py     ports 7378 (Zetlyn), 7379 (fake IMAP)
 
-Checks: the ready mandate "What is open" reads new mail and your sent mail (its sent folder looked
+Checks: the ready mandate "Open matters" reads new mail and your sent mail (its sent folder looked
 into); your reply closes the request it answers ("Reply to …", by its Message-ID), with the reply kept
 as evidence; Today says so once ("Closed by a mail"), and "Right" puts it away; a mandate that does not
 ask for sent mail never gets it; only reading commands reach the account."""
@@ -101,7 +101,7 @@ try:
     # A request you keep track of (as from your archive): "Reply to Anna", with the request's Message-ID.
     tid = call("POST", "/api/world/add", {"kind": "commitment", "name": "Reply to Anna (made up): the photos from the trip?", "area": "default"})["id"]
     call("POST", "/api/world/%s/matter" % tid, {"contact": "anna@example.org", "mail_ref": "q1@anna"})
-    oid = call("POST", "/api/mandates", {"name": "What is open", "kind": "ongoing", "goal": "What is open is followed until it is done.", "needs": ["mail"], "template": "open", "area": "default"}).get("id")
+    oid = call("POST", "/api/mandates", {"name": "Open matters", "kind": "ongoing", "goal": "What is open is followed until it is done.", "needs": ["mail"], "template": "open", "area": "default"}).get("id")
     flow = call("GET", "/api/overview")["mandates"].get(oid, {}).get("flow", {})
     check("the ready mandate reads new mail and your sent mail, for open matters", conn.get("ok") and flow.get("segments", [{}])[0].get("sent") is True and [b["type"] for b in flow["segments"][0]["blocks"]] == ["matters"], flow)
     plain = call("POST", "/api/mandates", {"name": "Made-up plain mail", "kind": "ongoing", "goal": "Keep my mail", "needs": []})["id"]

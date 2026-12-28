@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Open matters from mail with the local model (MILESTONE.md M1 1.1b): made-up mails in a fake IMAP
-account, read by the ready mandate "What is open" with the built-in model (Qwen3 8B, its file linked
+account, read by the ready mandate "Open matters" with the built-in model (Qwen3 8B, its file linked
 from Ollama's store where it has it). Not in CI (it needs the model). Builds nothing: run
 `cargo build --release` and `./get-kernable.sh` first. Stops what it started, removes its folder.
 
@@ -111,7 +111,7 @@ try:
     print("model", call("POST", "/api/model/use", {"model": "builtin/qwen3-8b"}).get("ok"))
     wid = call("POST", "/api/world/add", {"kind": "waiting", "name": "Rückerstattung vom Schuhladen für die zurückgeschickten Schuhe", "area": "default"})["id"]
     call("POST", "/api/world/%s/matter" % wid, {"contact": "service@schuhladen.example"})
-    oid = call("POST", "/api/mandates", {"name": "What is open", "kind": "ongoing", "goal": "x", "needs": ["mail"], "template": "open", "area": "default"}).get("id")
+    oid = call("POST", "/api/mandates", {"name": "Open matters", "kind": "ongoing", "goal": "x", "needs": ["mail"], "template": "open", "area": "default"}).get("id")
     call("POST", "/api/mandates/%s/run" % oid, {})
     for _ in range(120):
         its = call("GET", "/api/mandates/%s/items" % oid)

@@ -1399,7 +1399,7 @@ const FR_TILES = [
    `<g transform="translate(110 58)"><g transform="translate(-22 10) rotate(-8)">${FR_ICON.mail}</g><g transform="translate(18 -4) rotate(6) scale(1.2)">${FR_ICON.mail}</g><circle class="sig" cx="48" cy="-30" r="13"/><text x="48" y="-25" text-anchor="middle" style="font:800 14px var(--sans);fill:#fff">2</text></g>`],
   ['day', 'My day', 'Every morning: what is coming and what needs you today.',
    `<g transform="translate(110 58)"><circle cx="-30" cy="-12" r="22" style="fill:var(--signal)"/><g transform="translate(20 6) scale(1.2)">${FR_ICON.cal}</g></g>`],
-  ['open', 'What is open', 'What is asked of you, what you wait for, what you promised: followed until it is done.',
+  ['open', 'Open matters', 'What is asked of you, what you wait for, what you promised: followed until it is done.',
    `<g transform="translate(110 58)"><g transform="translate(-20 4) rotate(-6)">${FR_ICON.mail}</g><circle cx="30" cy="-6" r="20" style="fill:none;stroke:var(--signal);stroke-width:4"/><path d="M21 -6 l7 7 l12 -14" style="fill:none;stroke:var(--signal);stroke-width:4"/></g>`],
   ['bills', 'My bills', 'It finds them, checks them and reminds you before they are due.',
    `<g transform="translate(110 58)"><g transform="translate(-24 4) rotate(-6)">${FR_ICON.bill}</g><g transform="translate(16 -2) rotate(5) scale(1.15)">${FR_ICON.bill}</g></g>`],
@@ -2705,8 +2705,8 @@ async function archivePage(which) {
     <p class="acts" style="margin:6px 0 0"><button class="small" data-ardo="${esc(d.key)}" data-arwhat="watch">Watch this</button><button class="small quiet" data-ardo="${esc(d.key)}" data-arwhat="not_mine">Not mine</button></p></div>`;
   const offer = o => `<div class="ar-row"><div class="what"><b>${esc(o.seen)}</b><div class="k">${esc(o.detail)}</div></div><div class="words">“${esc(o.words)}”</div>
     <div class="acts" style="margin:0"><button class="small" data-arhand="${esc(o.key)}" data-arwords="${esc(o.words)}">Hand over</button><button class="small quiet" data-ardo="${esc(o.key)}" data-arwhat="not_now">Not now</button></div></div>`;
-  const open = o => `<div class="ar-row"><div class="what"><b>${esc(o.title)}</b><div class="k">${esc(o.from || (o.kind === 'document' ? 'a document you added' : ''))} · ${esc(new Date(o.at * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short'}))}${o.by ? ` · answer by ${esc(arDay(o.by))}` : ''}</div></div>
-    <div class="acts" style="margin:0"><button class="small" data-ardo="${esc(o.key)}" data-arwhat="track" title="Into Your world as something you promised; closed when you reply or say so">Keep track</button><button class="small quiet" data-ardo="${esc(o.key)}" data-arwhat="done">Done already</button></div></div>`;
+  const open = o => `<div class="ar-row"><div class="what"><b>${esc(o.title)}</b><div class="k">${o.kind === 'promise' ? `You promised${o.from ? ' ' + esc(o.from) : ''}` : esc(o.from || (o.kind === 'document' ? 'a document you added' : ''))} · ${esc(new Date(o.at * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short'}))}${o.by ? ` · ${o.kind === 'promise' ? 'by' : 'answer by'} ${esc(arDay(o.by))}` : ''}</div></div>
+    <div class="acts" style="margin:0"><button class="small" data-ardo="${esc(o.key)}" data-arwhat="track" title="${o.kind === 'promise' ? 'Into Your world as your promise; closed when your mail shows it done or you say so' : 'Into Your world as something you promised; closed when you reply or say so'}">Keep track</button><button class="small quiet" data-ardo="${esc(o.key)}" data-arwhat="done">Done already</button></div></div>`;
   const nothing = read && !s.running && !sug.dates.length && !sug.offers.length && !sug.open.length;
   box.innerHTML = `<div class="overline">From your mail · read once, on this computer</div>
     <h1>What I could take off your hands</h1>
@@ -2715,7 +2715,7 @@ async function archivePage(which) {
     ${drop}
     ${sug.dates.length ? `<h2 style="margin-top:32px">Dates that would otherwise surprise you</h2><p class="k" style="margin:0">Watched ones go into Ahead, with the last day for notice.</p><div class="ar-dates">${sug.dates.map(date).join('')}</div>` : ''}
     ${sug.offers.length ? `<h2 style="margin-top:32px">What I could take over</h2><p class="k" style="margin:0">Work that comes again and again. Handed over, it becomes a mandate you see and change.</p><div class="ar-rows">${sug.offers.map(offer).join('')}</div>` : ''}
-    ${sug.open.length ? `<h2 style="margin-top:32px">Still open</h2><p class="k" style="margin:0">Asked of you in the last 60 days.</p><div class="ar-rows">${sug.open.map(open).join('')}</div>` : ''}
+    ${sug.open.length ? `<h2 style="margin-top:32px">Still open</h2><p class="k" style="margin:0">Asked of you, or promised by you, in the last 60 days; what your sent mail already answered is left out.</p><div class="ar-rows">${sug.open.map(open).join('')}</div>` : ''}
     ${nothing ? '<p class="k" style="margin-top:24px">Nothing that needs you came up. When new documents or mail come, read again.</p>' : ''}
     ${read ? `<h2 style="margin-top:32px">Ask about your mail</h2><form class="askbox" id="araskf" style="margin-top:10px"><label for="arask" style="position:absolute;width:1px;height:1px;overflow:hidden">Ask about your mail</label><input class="field" id="arask" placeholder="When does my home insurance renew?" autocomplete="off"><button>Ask</button></form><div id="aranswer"></div><p class="k" style="margin:6px 0 0">Answered by the model on this computer, from the mails and documents read here.</p>` : ''}
     <p class="acts" style="margin-top:32px;justify-content:space-between"><span class="k">Each decision can be changed or undone.</span><a href="/archive/decisions" data-go="/archive/decisions">Decisions ›</a></p>`;
@@ -5715,7 +5715,7 @@ const GUIDES = {
   day: {title: 'My day', lead: 'Every morning a short briefing: what is coming, and what needs you today.'},
   mail: {title: 'My mail', lead: 'Zetlyn sorts your mail, sums each one up, and drafts the replies you check. Nothing is ever sent.'},
   bills: {title: 'My bills', lead: 'Zetlyn finds your bills, reads them out, checks them against their own text, and keeps each due date in view. It never pays.'},
-  open: {title: 'What is open', lead: 'Zetlyn keeps track of what is asked of you, what you wait for and what you promised, until it is done: closed only with a mail as evidence or on your word. It prepares follow-ups; it never sends.'},
+  open: {title: 'Open matters', lead: 'Zetlyn keeps track of what is asked of you, what you wait for and what you promised, until it is done: closed only with a mail as evidence or on your word. It prepares follow-ups; it never sends.'},
 };
 /// The old ladder's addresses lead to where their part lives now.
 const GUIDE_OLD = {calendar: '/start/day', envelopes: '/start/mail', texts: '/start/mail', mandates: '/mandates', demo: '/demo', week: '/world'};
@@ -5873,7 +5873,7 @@ async function guideGo(k, made, o, on) {
       say('Handed over: Zetlyn sorts your new mail and drafts replies.');
     }
     if (k === 'open') {
-      id = (await post('/api/mandates', {name: 'What is open', kind: 'ongoing', goal: 'What is open is followed until it is done: requests to me, what I wait for, what I promised. Closed only with a mail as evidence or on my word; nothing is sent.', needs: ['mail'], template: 'open', area})).id;
+      id = (await post('/api/mandates', {name: 'Open matters', kind: 'ongoing', goal: 'What is open is followed until it is done: requests to me, what I wait for, what I promised. Closed only with a mail as evidence or on my word; nothing is sent.', needs: ['mail'], template: 'open', area})).id;
       say('Handed over: Zetlyn keeps track of what is open, in new mail and your sent mail.');
     }
     if (k === 'bills') {

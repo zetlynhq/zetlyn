@@ -37,7 +37,7 @@ There are 11 general steps, each set by its settings:
 | Ask you | Waits for your answer under Needs you |
 | Keep | Keeps the document or result; can propose an open thing with its date to Your world |
 
-One more step belongs to the ready mandate **What is open**: **Open matters** reads each mail for
+One more step belongs to the ready mandate **Open matters**, of the same name: it reads each mail for
 what is open. In received mail it finds requests to you (a promise "Reply to …", with the sender's
 address) and what you wait for; in your sent mail, what you promised. A mail closes a matter only as
 evidence: your reply that answers a tracked request (by its Message-ID, no model needed), or a mail

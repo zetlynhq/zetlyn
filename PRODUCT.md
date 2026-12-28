@@ -542,13 +542,14 @@ with Copy text, the draft, I sent it, It came and Later; you send it, never Zetl
 still nothing, Today asks what now (give up, wait a week longer, follow up once more). A matter is done
 only with evidence, kept on it: a mail that proves it (1.1b) or your word. An open request found in
 your archive can be kept track of: a promise "Reply to …" with the sender's address (`matters.rs`).
-Since 1.1b the ready mandate **What is open** (a start card, or "keep track of what is open") reads new
+Since 1.1b the ready mandate **Open matters** (a start card, or "keep track of what is open") reads new
 mail and your sent mail (Gmail and IMAP; the Mail app not yet; decided 2026-12-28: sent mail with its
 text, never drafts, spam or trash): requests to you, what you wait for and what you promised become
 matters; your reply closes the request it answers (by Message-ID), a mail from the same party that the
 local model reads as settling it closes what you wait for; dates by fixed rules from the text; what a
 mail closed shows on Today once (Right, Open again). Tests `matters-mail-e2e.py` (no model, in CI) and
-`matters-model-e2e.py` (local model).
+`matters-model-e2e.py` (local model). Since 1.1c reading your archive reads your sent mail too: requests
+your reply answered are no longer open, and what you promised in the last 60 days can be kept track of.
 
 **Your phone** (2026-12-28, MILESTONE.md M0 0.5, decided: in the browser through zetlyn.com; content
 leaves the computer only end to end encrypted, only to paired phones): Settings → Your phone pairs a

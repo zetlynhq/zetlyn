@@ -169,11 +169,14 @@ Zetlyn takes over recurring work and learns what works. Answers analysis 4.2, 5.
 - **2.5 More sources:** Microsoft 365, iCloud, Outlook (already shown as "coming").
 - **2.6 Mandates to reuse** (P2): "watch my contracts" as a ready start.
 
-Open questions:
-- **Acting within a mandate (level 4):** does a lasting mandate you can withdraw (for example "the
-  standard reminder after 7 days") count as the consent before sending? (a) yes, only for kinds of
-  action you name, each one logged and undoable; (b) no, every send needs its own OK.
-- **Bank statements, read only,** to check refunds and recurring costs: later in M2, or no?
+Decided 2026-12-28:
+- **Acting within a mandate (level 4):** *no*: every send needs its own OK, as before. For sending the
+  levels stop at 3 (act after your OK); levels 4 and 5 only for actions that stay on your computer
+  (keeping, sorting, reminding, filling Your world). Paying, signing and deleting never on its own.
+- **Bank statements, read only:** later in M2, only statements you drop in or save to a folder (PDF or
+  CSV), read on your computer; no bank login, no aggregator, no bank API.
+- **More sources (2.5):** Microsoft 365 and Outlook first (mail and calendar through Microsoft's
+  read-only access, like Google), iCloud later.
 
 ## M3 · Family and friends ○
 

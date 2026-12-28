@@ -65,4 +65,9 @@ impl Workspace {
     pub fn models_dir(&self) -> PathBuf {
         self.root.join("models")
     }
+
+    /// The working folder itself (Zetlyn's browser profile is `browser/` in it, M4 4.1).
+    pub fn root_dir(&self) -> PathBuf {
+        self.root.clone()
+    }
 }

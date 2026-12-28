@@ -248,6 +248,8 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/meet", get(meet_list).post(meet_create))
         .route("/api/meet/suggest", get(meet_suggest))
         .route("/api/meet/{id}/{act}", post(meet_act))
+        .route("/api/websites", get(websites_list).post(websites_add))
+        .route("/api/websites/{id}/{act}", post(websites_act))
         .route("/api/sovereign", get(sovereign_get))
         .route("/api/sovereign/check", post(sovereign_check))
         .route("/api/sovereign/key", post(sovereign_key))
@@ -2817,6 +2819,55 @@ async fn meet_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, String
         _ => return Err(bad("take, seen, confirm, cancel, withdraw or gmail".into())),
     }
     Ok(Json(json!({ "ok": true, "state": i.state })))
+}
+
+/// Websites under control (MILESTONE M4 4.1): your sites, whether a browser is here.
+async fn websites_list() -> ApiResult {
+    Ok(Json(json!({ "sites": crate::websites::sites(), "browser": crate::browser::find().map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()) })))
+}
+
+#[derive(Deserialize)]
+struct SiteNew {
+    #[serde(default)]
+    name: String,
+    url: String,
+}
+
+async fn websites_add(Json(n): Json<SiteNew>) -> ApiResult {
+    let s = crate::websites::add(&n.name, &n.url).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true, "site": s })))
+}
+
+/// login (Zetlyn's window, for you), remove, try {goal} (nothing kept), hand-over {goal, days}.
+async fn websites_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, String)>, body: Option<Json<Value>>) -> ApiResult {
+    let b = body.map(|Json(b)| b).unwrap_or(json!({}));
+    let bad = |e: String| (StatusCode::BAD_REQUEST, e);
+    match act.as_str() {
+        "login" => crate::websites::login(&id).await.map_err(bad)?,
+        "remove" => crate::websites::remove(&id).map_err(bad)?,
+        "try" => {
+            let site = crate::websites::get(&id).ok_or(bad("no such site".into()))?;
+            let goal = b["goal"].as_str().unwrap_or("").trim().to_string();
+            if goal.is_empty() { return Err(bad("say in words what to do".into())); }
+            let model = crate::blocks::model_name(&z).await.ok_or(bad("the model is not set up".into()))?;
+            let rep = crate::websites::run(&z, &site, &goal, &model, "you").await;
+            // A try keeps nothing: the files it downloaded are named, then removed.
+            for f in &rep.files { let _ = std::fs::remove_file(&f.path); }
+            return Ok(Json(serde_json::to_value(rep).map_err(fail)?));
+        }
+        "hand-over" => {
+            let site = crate::websites::get(&id).ok_or(bad("no such site".into()))?;
+            let goal = b["goal"].as_str().unwrap_or("").trim().to_string();
+            if goal.is_empty() { return Err(bad("say in words what to do".into())); }
+            let days = b["days"].as_u64().unwrap_or(30).clamp(1, 90) as u32;
+            let m = MandateData { space: domain::PERSONAL.into(), name: format!("{}: {}", site.name, goal.chars().take(40).collect::<String>()), kind: "ongoing".into(), goal: goal.clone(), needs: vec![] };
+            let mid = domain::open_mandate(&z, &m).await.map_err(|e| (StatusCode::CONFLICT, e.to_string()))?;
+            domain::set_flow(&z, &mid, flows::web_flow(&site.id, &goal, days)).await.map_err(fail)?;
+            return Ok(Json(json!({ "ok": true, "id": mid })));
+        }
+        _ => return Err(bad("login, remove, try or hand-over".into())),
+    }
+    websites_list().await
 }
 
 /// The verified outside model (sovereign inference, decided 2026-12-28): what is set up, the last

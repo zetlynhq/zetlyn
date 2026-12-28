@@ -288,8 +288,20 @@ Answers analysis 4.5, 10 (phase 03) and the row "coordination with people who us
 
 Answers analysis 10 (phase 04) and the row "controlled browser automation".
 
-- **4.1 Websites, under control:** reading portals and statements first, then forms filled in for your
+- **4.1 Websites, under control** ◐ (4.1a done 2026-12-28 locally: Zetlyn's own browser window, your
+  site list, you log in yourself, the local model finds its way within fixed limits, documents and
+  values; `tests/websites-e2e.py`, `tests/websites-model-e2e.py` with the local model and Chrome on a
+  made-up portal; open: 4.1b forms): reading portals and statements first, then forms filled in for your
   OK, never sent on its own.
+
+  Decided 2026-12-28: Zetlyn's own browser window (a separate profile of the Chrome or Edge on the
+  computer; you log in there yourself, Zetlyn never sees or keeps a password, only the site's session
+  in its own profile; your everyday browser is untouched); what to do is said in words and the local
+  model finds its way each time, within fixed limits in code (only the sites you added, never a
+  password, payment or signature field, never a button that sends a filled form, a fixed number of
+  steps); reading first: documents from portals into My bills, My contracts or My bank statements,
+  and values from a page into Your world, checked like everything else; forms are filled in Zetlyn's
+  window and you press the site's Send yourself.
 - **4.2 Dealing with companies:** cancellations, claims and enquiries prepared, sent after your OK,
   followed until done (closes the loop of 1.1).
 

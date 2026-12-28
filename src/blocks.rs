@@ -24,7 +24,7 @@ const MAX_FILE_BYTES: usize = 16 << 20;
 
 /// The built-in block types Zetlyn runs itself (the sources `mail_source` and `schedule` are not
 /// blocks in a flow's parts).
-pub const BUILT_IN: [&str; 18] = [
+pub const BUILT_IN: [&str; 19] = [
     "fetch_feed",
     "attachments",
     "bookings",
@@ -42,6 +42,7 @@ pub const BUILT_IN: [&str; 18] = [
     "matters",
     "contracts",
     "bank_statement",
+    "web_task",
     // A setting of the schedule ("for each person: …"), run as the start's only step.
     "for_each",
 ];
@@ -152,6 +153,7 @@ async fn run(z: &Zetlyn, kind: &str, item: &str, r: &BlockRequested) -> Result<B
         "matters" => matters(z, r).await?,
         "contracts" => contracts(z, r).await?,
         "bank_statement" => bank_statement(z, r).await?,
+        "web_task" => web_task(z, r).await?,
         "mcp_tool" => crate::mcp::run_tool(z, r).await.map_err(Retry)?,
         other => done(b, outcome::FAILED, json!({}), format!("Zetlyn does not run the block type {other}")),
     })
@@ -207,6 +209,43 @@ async fn contracts(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Ret
     let area = m["space"].as_str().unwrap_or(domain::PERSONAL).to_string();
     let (note, data) = crate::contracts::from_item(z, &model, &r.data, text, &pdf, take, &r.mandate, &area).await.map_err(Retry)?;
     Ok(plus(done(b, outcome::NEXT, data, note), &s.added))
+}
+
+/// A website task (MILESTONE M4 4.1): what you said, done on your site in Zetlyn's browser window;
+/// each document it downloads goes on alone into the next part, values come with the step.
+async fn web_task(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, Retry> {
+    let b = r.block.as_str();
+    let site_id = setting(r, "site");
+    let goal = setting(r, "goal");
+    let Some(site) = crate::websites::get(&site_id) else { return Ok(done(b, outcome::FAILED, json!({}), "The website is not in your list (Settings → Websites)")) };
+    if goal.trim().is_empty() {
+        return Ok(done(b, outcome::FAILED, json!({}), "Say in words what to do on the website"));
+    }
+    if !crate::access::allowed(crate::access::WEBSITES) {
+        return Ok(done(b, outcome::FAILED, json!({}), crate::access::off_note("websites")));
+    }
+    let model = model_of(z).await?;
+    let rep = crate::websites::run(z, &site, &goal, &model, &r.mandate).await;
+    let values = json!(rep.values);
+    let mut items = vec![];
+    for f in &rep.files {
+        let Ok(bytes) = std::fs::read(&f.path) else { continue };
+        let sha256 = hex::encode(Sha256::digest(&bytes));
+        let key = format!("documents/{sha256}");
+        let size = bytes.len();
+        let stored = z.kernable.data().put(WORK, &key, bytes, crate::folders::content_type(&f.name)).await.map_err(|e| Retry(e.to_string()))?;
+        let _ = std::fs::remove_file(&f.path);
+        if stored == sha256 {
+            items.push(json!({ "id": sha256, "kind": "file", "data": { "name": f.name, "key": key, "sha256": sha256, "size": size, "website": site.name } }));
+        }
+    }
+    let note = format!("{}: {}{}{}", site.name, rep.note, if items.is_empty() { String::new() } else { format!("; {} document(s)", items.len()) }, if rep.values.is_empty() { String::new() } else { format!("; {} value(s)", rep.values.len()) });
+    let data = json!({ "outcome": rep.outcome, "steps": rep.steps, "values": values, "items": items });
+    Ok(match rep.outcome.as_str() {
+        _ if !items.is_empty() => done(b, outcome::SPLIT, data, note),
+        "done" => done(b, outcome::NEXT, data, note),
+        _ => done(b, outcome::FAILED, data, note),
+    })
 }
 
 /// A bank statement (MILESTONE M2 2.7): read, its bookings kept on this computer (`bank`).

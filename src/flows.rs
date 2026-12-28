@@ -246,6 +246,19 @@ pub fn built_ins() -> Vec<BlockType> {
         ),
         group(
             bt(
+                "web_task",
+                "Website",
+                "Does what you say in words on a website you added, in Zetlyn's own browser window: documents it downloads go on alone into the next part, values it reads are kept as written on the page. Never logs in, pays, signs, deletes, cancels or sends a form; only your sites; at most 15 steps",
+                "tick",
+                "file",
+                false,
+                "10m",
+                json!({ "site": "", "goal": "" }),
+            ),
+            "Read",
+        ),
+        group(
+            bt(
                 "bank_statement",
                 "Bank statement",
                 "Reads a bank statement, a CSV export by rule or a PDF by the model with each booking checked against its text, and keeps its bookings on this computer for Month by month and for checking what was paid. Read only: no bank login, nothing is paid or moved",
@@ -692,6 +705,26 @@ pub fn contracts_flow(folder: Option<&str>) -> Flow {
         segments.push(seg("folder", "folder", Some(f)));
     }
     Flow { segments }
+}
+
+/// A website task (MILESTONE M4 4.1): every `days` days, what you said done on your site; the
+/// documents it brings are sorted, invoices read, everything kept (as for bills).
+pub fn web_flow(site: &str, goal: &str, days: u32) -> Flow {
+    let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
+    let seg = |id: &str, input: &str, blocks: Vec<BlockSpec>, every: Option<u32>| Segment {
+        folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+        id: id.into(), input: input.into(), blocks, every_minutes: every, all_mail: false, at: None, weekdays_only: false,
+    };
+    Flow {
+        segments: vec![
+            seg("tick", "tick", vec![b("web", "web_task", json!({ "site": site, "goal": goal }))], Some(days.clamp(1, 90) * 24 * 60)),
+            seg("file", "file", vec![
+                b("sort", "model_sort", json!({ "labels": DOCUMENT_LABELS, "hints": DOCUMENT_HINTS })),
+                b("read", "model_read", json!({ "fields": INVOICE_FIELDS, "hints": INVOICE_HINTS, "required": "amount", "only_labels": "invoice, reminder, receipt, credit-note" })),
+                b("keep", "keep", json!({})),
+            ], None),
+        ],
+    }
 }
 
 /// "My bank statements" (MILESTONE M2 2.7): the statements in a folder you chose, and those you drop

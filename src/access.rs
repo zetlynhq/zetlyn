@@ -30,6 +30,8 @@ pub const WEB: &str = "web";
 pub const FILES: &str = "files";
 /// The verified outside model (sovereign inference): each step sent, never its content.
 pub const SOVEREIGN: &str = "sovereign";
+/// Websites in Zetlyn's own browser window (M4 4.1): each run and the pages it visited.
+pub const WEBSITES: &str = "websites";
 pub const CLAUDE: &str = "claude-code";
 /// Other people's agents (A2A).
 pub const AGENTS: &str = "agents";
@@ -530,6 +532,17 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
             vec![],
         );
     }
+    push(
+        WEBSITES.into(),
+        "Websites in Zetlyn's window".into(),
+        "outside",
+        format!("Does what you said on the websites you added, in Zetlyn's own browser window (you log in there yourself; Zetlyn never sees a password). Never logs in, pays, signs, deletes, cancels or sends a form; only your sites; at most 15 steps. Each run and the pages it opened are listed here, never their content. {} site(s).", crate::websites::sites().len()),
+        "only for the mandates and tries you start".into(),
+        !crate::websites::sites().is_empty(),
+        true,
+        None,
+        vec![],
+    );
     push(
         WEB.into(),
         "Web pages and feeds".into(),

@@ -53,6 +53,8 @@ pub fn built_in(kind: &str) -> Option<&'static [&'static str]> {
         "contracts" => &["reads", "keeps"],
         // Bank statements (M2 2.7): reads the file, keeps its bookings on this computer.
         "bank_statement" => &["reads", "keeps"],
+        // Websites (M4 4.1): reads your site in Zetlyn's browser; keeps what it downloads.
+        "web_task" => &["reads", "keeps"],
         // A model step reads the item's text the first time a step needs it.
         "model_sort" | "model_read" | "model_write" | "compare" => &["reads"],
         "for_each" | "filter" | "ask_you" => &[],

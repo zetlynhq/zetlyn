@@ -2697,6 +2697,7 @@ function renderPersp(s, briefCards) {
     ${nb ? `<details class="persp" data-persp="brief"><summary><b>For your next briefing</b><span class="k">${nb} thing${nb === 1 ? '' : 's'} to look at when you have a moment</span></summary><div class="pbody">${briefCards}</div></details>` : ''}
     ${s.relief_day ? `<a class="persp plain" href="/relief" data-go="/relief" id="reliefline"><b>What Zetlyn took off your hands last week</b><span class="k">Responsibilities, time, deadlines kept ›</span></a>` : ''}
     <a class="persp plain" href="/archive" data-go="/archive" id="arline"><b>From your mail</b><span class="k">Contracts, bills and what you could hand over, read once ›</span></a>
+    <a class="persp plain" href="/start/websites" data-go="/start/websites"><b>Websites</b><span class="k">Portals you log into: documents and values fetched in Zetlyn's own window ›</span></a>
     <a class="persp plain" href="/start/shared" data-go="/start/shared"><b>Shared matters</b><span class="k">With your family: dates, tasks, notes, for everyone in it ›</span></a>
     <a class="persp plain" href="/start/meet" data-go="/start/meet"><b>Find a time</b><span class="k">With people who have no Zetlyn: a link they answer ›</span></a>`;
   // Monday: last week's numbers on the line (MILESTONE M0 0.6).
@@ -6096,6 +6097,7 @@ const GUIDES = {
   day: {title: 'My day', lead: 'Every morning a short briefing: what is coming, and what needs you today.'},
   mail: {title: 'My mail', lead: 'Zetlyn sorts your mail, sums each one up, and drafts the replies you check. Nothing is ever sent.'},
   bills: {title: 'My bills', lead: 'Zetlyn finds your bills, reads them out, checks them against their own text, and keeps each due date in view. It never pays.'},
+  websites: {title: 'Websites', lead: 'Your portals (insurance, utilities, tax office, bank): say in words what Zetlyn should fetch, and it does it in its own browser window, where you log in yourself. It never sees a password, never pays, signs, deletes, cancels or sends a form, and only goes to the sites you add here.'},
   shared: {title: 'Shared matters', lead: 'A matter of several people: moving house, a birthday, the school year. Dates, tasks with who does them, and notes; everyone in it can change everything, and each change shows who made it. Members join with their own Zetlyn or simply open the link. Everything is encrypted with the key in the link: the relay on zetlyn.com sees nothing readable, and nothing else of yours goes in.'},
   meet: {title: 'Find a time', lead: 'With people who have no Zetlyn: you pick times from your free ones, send a link yourself, and each person ticks what suits them. Their answers are encrypted in their browser for this Zetlyn; the relay on zetlyn.com sees neither the times nor the answers.'},
   bank: {title: 'My bank statements', lead: 'Zetlyn reads the bank statements you save, PDF or CSV, here on this computer: month by month what came in and went out. No bank login, nothing is paid or moved.'},
@@ -6131,6 +6133,7 @@ async function guidePage(k) {
   AREAS = o.spaces || AREAS;
   if (k === 'meet') return meetPage(box);
   if (k === 'shared') return sharedPage(box);
+  if (k === 'websites') return websitesPage(box);
   const made = guideMandate(o, k);
   // Bills handed over from a folder: the page shows that folder, not the mail form.
   const seg0 = made ? (((made[1].flow || {}).segments || [])[0] || {}) : {};
@@ -6323,6 +6326,53 @@ async function guidePage(k) {
   box.querySelectorAll('[data-bkdel]').forEach(b => b.onclick = async () => { if (!confirm('Delete this statement’s bookings from Zetlyn? Your own file stays where it is.')) return; try { await post('/api/bank/' + b.dataset.bkdel + '/delete'); say('Deleted.'); } catch (e) { say(e.message); } guidePage(k); });
   if ($('bkdelall')) $('bkdelall').onclick = async () => { if (!confirm('Delete every statement’s bookings from Zetlyn? Your own files stay where they are.')) return; try { const r = await post('/api/bank/delete-all', {confirm: true}); say(`Deleted ${r.deleted} statement(s).`); } catch (e) { say(e.message); } guidePage(k); };
   if ($('gdgo')) $('gdgo').onclick = () => guideGo(k, made, o, on);
+}
+/// Websites under control (MILESTONE M4 4.1): your sites, logging in in Zetlyn's window, a try in
+/// words with what happened step by step, and handing it over.
+const WEBT = {report: {}, busy: null};
+async function websitesPage(box) {
+  let d;
+  try { d = await get('/api/websites'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  if (current.view !== 'start' || box.dataset.guide !== 'websites') return;
+  const outcome = {done: 'Done', stuck: 'It stopped', login: 'You need to log in', left: 'It left your site', limit: 'It stopped at its limit'};
+  const report = id => {
+    const r = WEBT.report[id]; if (!r) return '';
+    return `<div class="gd-read"><p class="overline" style="${r.outcome === 'done' ? 'color:var(--good)' : ''}">${esc(outcome[r.outcome] || r.outcome)}</p><p style="margin:0 0 8px">${esc(r.note || '')}</p>
+      ${r.files.length ? `<p class="k" style="margin:0">Downloaded (a try keeps nothing): ${r.files.map(f => esc(f.name)).join(', ')}</p>` : ''}
+      ${r.values.length ? `<table class="gd-tab"><tbody>${r.values.map(v => `<tr><td>${esc(v.name)}</td><td><b>${esc(v.value)}</b>${v.sure === 'unsure' ? ' <span class="state">unsure</span>' : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+      <details style="margin-top:8px"><summary class="k">Step by step (${r.steps.length})</summary><ol class="k">${r.steps.map(s => `<li>${esc(s.action)} ${esc(s.what || '')} <span class="k">· ${esc((s.url || '').replace(/^https?:\/\//, ''))}</span>${s.refused ? ` <span class="you">not allowed: ${esc(s.refused)}</span>` : ''}${s.result ? ` → ${esc(s.result)}` : ''}</li>`).join('')}</ol></details></div>`;
+  };
+  const site = x => `<section class="ab-card" style="margin:12px 0"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><h3 style="margin:0">${esc(x.name)}</h3><span class="k">${esc(x.host)}${x.login_opened ? ' · login window opened ' + esc(at(x.login_opened)) : ''}</span></div>
+      <p class="acts" style="margin:8px 0"><button class="small" data-wslogin="${esc(x.id)}">Log in in Zetlyn's window</button><button class="small quiet" data-wsrm="${esc(x.id)}">Remove</button></p>
+      <p style="margin:8px 0 0"><label class="k" for="wsgoal-${esc(x.id)}">What should Zetlyn do there?</label><input class="field" id="wsgoal-${esc(x.id)}" placeholder="Download the newest statement from the postbox" value="${esc((WEBT.report[x.id] || {}).goal || '')}"></p>
+      <p class="acts" style="margin:8px 0 0"><button class="small" data-wstry="${esc(x.id)}" ${WEBT.busy ? 'disabled' : ''}>${WEBT.busy === x.id ? 'Trying…' : 'Try it now'}</button><select id="wsdays-${esc(x.id)}" style="width:auto"><option value="7">every week</option><option value="30" selected>every month</option></select><button class="small quiet" data-wsgo="${esc(x.id)}">Hand it over</button><span class="k">A try keeps nothing; handed over, what it downloads is read and kept like your bills.</span></p>
+      ${report(x.id)}</section>`;
+  box.innerHTML = `<p class="overline">Websites</p><h1 style="margin:4px 0 8px">${esc(GUIDES.websites.title)}</h1><p class="lead" style="margin-top:0;max-width:760px">${esc(GUIDES.websites.lead)}</p>
+    ${d.browser ? `<p class="k">Zetlyn uses its own window of ${esc(d.browser)} on this computer; your everyday browser is not touched.</p>` : '<p class="gd-doubt">No Chrome or Edge on this computer: install one, and Zetlyn uses its own window of it.</p>'}
+    <section class="ab-card"><h3 style="margin-top:0">Add a site</h3><p class="acts" style="margin:0"><input class="field" id="wsname" placeholder="Name (e.g. My insurance)" style="max-width:220px"><input class="field" id="wsurl" placeholder="https://… (where you log in)" style="flex:1;min-width:260px"><button class="small" id="wsadd">Add</button><span class="err" id="wsmsg"></span></p>
+      <p class="k" style="margin:8px 0 0">Zetlyn goes only to the sites in this list (and their own subdomains). Then log in once in Zetlyn's window: Zetlyn keeps the session the site gives, sealed on this computer, never your password.</p></section>
+    ${d.sites.map(site).join('')}`;
+  $('wsadd').onclick = async () => { try { await post('/api/websites', {name: $('wsname').value, url: $('wsurl').value}); say('Added. Now log in once in Zetlyn\'s window.'); websitesPage(box); } catch (e) { $('wsmsg').textContent = e.message; } };
+  box.onclick = async e => {
+    const t = e.target;
+    try {
+      if (t.dataset.wslogin) { await post('/api/websites/' + t.dataset.wslogin + '/login'); say('Zetlyn\'s window is open: log in there, then close it.'); return websitesPage(box); }
+      if (t.dataset.wsrm) { if (!confirm('Remove this site? Zetlyn forgets its session and goes there no more.')) return; await post('/api/websites/' + t.dataset.wsrm + '/remove'); return websitesPage(box); }
+      if (t.dataset.wstry) {
+        const id = t.dataset.wstry, goal = $('wsgoal-' + id).value.trim();
+        if (!goal) { say('Say in words what Zetlyn should do there.'); return; }
+        WEBT.busy = id; websitesPage(box);
+        try { const r = await post('/api/websites/' + id + '/try', {goal}); WEBT.report[id] = {...r, goal}; } catch (err) { say(err.message); }
+        WEBT.busy = null; return websitesPage(box);
+      }
+      if (t.dataset.wsgo) {
+        const id = t.dataset.wsgo, goal = $('wsgoal-' + id).value.trim();
+        if (!goal) { say('Say in words what Zetlyn should do there.'); return; }
+        const r = await post('/api/websites/' + id + '/hand-over', {goal, days: +$('wsdays-' + id).value});
+        say('Handed over.'); go('/mandates/' + encodeURIComponent(r.id));
+      }
+    } catch (err) { say(err.message); }
+  };
 }
 /// Shared matters (MILESTONE M3 3.2): yours and those you joined; one opened at a time.
 const SHARED = {open: null, editing: null};

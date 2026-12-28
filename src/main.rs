@@ -25,6 +25,8 @@ mod bank;
 mod sovereign;
 mod meet;
 mod shared;
+mod browser;
+mod websites;
 mod blockapps;
 mod blocks;
 mod briefing;
@@ -206,6 +208,8 @@ async fn serve() -> Result<(), kernable::BoxError> {
     sovereign::set_dir(&ws.data_dir());
     meet::set_dir(&ws.data_dir());
     shared::set_dir(&ws.data_dir());
+    websites::set_dir(&ws.data_dir());
+    browser::set_dir(&ws.root_dir());
     outcomes::set_dir(&ws.data_dir());
     uptime::set_dir(&ws.data_dir());
     let started = domain::first_start(&zetlyn).await?;

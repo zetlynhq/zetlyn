@@ -109,6 +109,7 @@ async fn run() -> ExitCode {
         ["relay", port] => zetlyn_relay::server::run(Some(port), None).await,
         ["relay", port, dir] => zetlyn_relay::server::run(Some(port), Some(dir)).await,
         ["restore", file] => backup::restore_cli(file).await,
+        ["open", file, folder] => backup::open_cli(file, folder).await,
         ["block", "pack", src] => blockapps::pack_cli(src, None).await,
         ["block", "pack", src, out] => blockapps::pack_cli(src, Some(out)).await,
         // The installer runs this to see that the program runs on this computer at all.
@@ -149,12 +150,22 @@ const USAGE: &str = "usage:
                          anyone's; 7600, ./relay
   zetlyn restore BACKUP  restore a backup (zetlyn-backup-….zbk) into the current folder, which must
                          be empty; asks for the recovery key (or ZETLYN_RECOVERY_KEY)
+  zetlyn open BACKUP FOLDER
+                         open a backup's readable copy into FOLDER (new or empty): your world as
+                         Markdown and JSON, your documents as their files; asks for the recovery
+                         key; needs no Zetlyn running
   zetlyn block pack PROJECT [PACKAGE]
                          build a block app's Rust project into a package (block.json, bin/,
                          source/) that Zetlyn installs; Zetlyn never compiles on its own";
 
 async fn serve() -> Result<(), kernable::BoxError> {
     let ws = workspace::Workspace::here()?;
+    // A backup chosen in the app goes into place before the kernel starts.
+    match backup::restore_pending(&ws.root).await {
+        Ok(true) => println!("restored the backup you chose"),
+        Ok(false) => {}
+        Err(e) => eprintln!("the backup you chose could not be restored ({e}); this Zetlyn is as it was"),
+    }
     let kernel = kernel::Kernel::start(&ws).await?;
     let _ = blockapps::PLACE.set(blockapps::Place {
         blocks: ws.blocks_dir(),

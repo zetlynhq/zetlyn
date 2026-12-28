@@ -93,7 +93,8 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/backup/setup", post(backup_setup))
         .route("/api/backup/folder", post(backup_folder))
         .route("/api/backup/run", post(backup_run))
-        .route("/api/export", post(export_world))
+        .route("/api/backup/open", post(backup_open))
+        .route("/api/backup/restore", post(backup_restore))
         .route("/api/calendars", get(calendars_get))
         .route("/api/areas", post(area_create))
         .route("/api/areas/{id}", post(area_change))
@@ -546,22 +547,42 @@ async fn backup_folder(Json(b): Json<Value>) -> ApiResult {
     Ok(Json(json!({ "ok": true })))
 }
 
-/// The export of your world as readable files (Markdown, JSON, your documents) into a folder.
-async fn export_world(State(z): State<Zetlyn>, Json(b): Json<Value>) -> ApiResult {
-    let (name, files) = crate::export::write(&z, b["folder"].as_str().unwrap_or("")).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    Ok(Json(json!({ "ok": true, "folder": name, "files": files })))
+/// Opens a backup's readable copy into a folder (new or empty), with its recovery key.
+async fn backup_open(Json(b): Json<Value>) -> ApiResult {
+    let key = crate::backup::parse_key(b["key"].as_str().unwrap_or("")).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    let (file, folder) = (b["file"].as_str().unwrap_or("").trim().to_string(), b["folder"].as_str().unwrap_or("").trim().to_string());
+    if !std::path::Path::new(&folder).is_absolute() {
+        return Err((StatusCode::BAD_REQUEST, "the folder needs its whole path".into()));
+    }
+    let n = tokio::task::spawn_blocking(move || crate::backup::open(std::path::Path::new(&file), &key, std::path::Path::new(&folder))).await.map_err(fail)?.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true, "files": n })))
+}
+
+/// Restores a backup into this Zetlyn while it holds nothing yet; it takes effect as Zetlyn starts again.
+async fn backup_restore(State(z): State<Zetlyn>, Json(b): Json<Value>) -> ApiResult {
+    let restarts = crate::backup::restore_in_app(&z, b["file"].as_str().unwrap_or(""), b["key"].as_str().unwrap_or("")).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true, "restarts": restarts })))
 }
 
 /// "Back up now": made in the background; the page follows it through `/api/backup`.
-async fn backup_run(State(z): State<Zetlyn>) -> ApiResult {
+async fn backup_run(State(z): State<Zetlyn>, body: axum::body::Bytes) -> ApiResult {
+    // Once into another folder you choose (a USB stick), or into the folder backups go to. The
+    // body is optional ("Back up now" sends none).
+    let b: Value = serde_json::from_slice(&body).unwrap_or_default();
+    let to = b["folder"].as_str().map(str::trim).filter(|f| !f.is_empty()).map(String::from);
     if crate::backup::settings().is_none() {
         return Err((StatusCode::BAD_REQUEST, "backups are not set up yet".into()));
     }
     if crate::backup::running() {
         return Err((StatusCode::CONFLICT, "a backup is being made already".into()));
     }
+    if let Some(f) = &to {
+        // Into another folder: done before the answer, so the page can say where it went.
+        let last = crate::backup::run(&z, Some(f)).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+        return Ok(Json(json!({ "ok": true, "file": last.file, "bytes": last.bytes })));
+    }
     tokio::spawn(async move {
-        let _ = crate::backup::run(&z).await;
+        let _ = crate::backup::run(&z, None).await;
     });
     Ok(Json(json!({ "ok": true, "started": true })))
 }

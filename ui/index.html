@@ -1029,7 +1029,7 @@ header{transition:opacity .5s}
 <div class="k" id="modelssub">All run on this computer; nothing you hand over leaves it.</div>
 <div id="modelspage"></div></div>
 <div data-sec="backups"><h2>Backups</h2>
-<div class="k">Every day, a complete copy of Zetlyn into a folder you choose, encrypted to a recovery key only you keep. And your world as readable files, whenever you like.</div>
+<div class="k">Every day, a complete copy of Zetlyn into a folder you choose, encrypted to a recovery key only you keep. Each one restores Zetlyn completely and holds your world as readable files.</div>
 <div id="backupcard"></div></div>
 <div data-sec="notifications"><h2>Notifications</h2>
 <div class="k">When Zetlyn may tell you something on this computer, outside Zetlyn.</div>
@@ -1246,7 +1246,7 @@ function frArrival(d, m) {
     <ul class="fr-checks">${checks.map(c => `<li class="${c[2]}"><i>${c[2] === 'ok' ? '✓' : c[2] === 'bad' ? '!' : '↓'}</i><b>${esc(c[0])}</b><em>${esc(c[1])}</em></li>`).join('')}</ul>
     <div class="fr-hello" id="frhello"><h1>Hello, I’m Zetlyn.</h1><p class="sub">I take work off your hands. Everything stays on this computer.</p>
       <p class="acts"><button class="big" id="frgo" type="button">Show me how it works</button></p>
-      ${small ? `<p class="small">${small}</p>` : ''}</div></div>`;
+      ${small ? `<p class="small">${small}</p>` : ''}<p class="small"><a href="/restore" data-go="/restore">Restore Zetlyn from a backup</a></p></div></div>`;
   const lis = [...b.querySelectorAll('.fr-checks li')];
   lis.forEach((li, i) => frLater(() => li.classList.add('on'), frStill() ? 0 : 3000 + i * 650));
   frLater(() => $('frhello').classList.add('on'), frStill() ? 0 : 3000 + lis.length * 650 + 500);
@@ -2552,6 +2552,30 @@ function untilText(a) {
 /* ---------- the demo: dinner with three friends, agent to agent ---------- */
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pause = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
+/// Restore Zetlyn from a backup (founder, 2026-12-28: backup and export are one thing, complete both
+/// ways): into this Zetlyn while it holds nothing yet, as it starts again; reachable before a model.
+async function restorePage() {
+  show('calm');
+  crumbs([{label: 'Restore from a backup', go: ''}], 'a new mandate');
+  const box = $('calmbody');
+  box.innerHTML = `<div class="overline">Your backup</div><h1 style="margin:4px 0 8px">Restore Zetlyn from a backup</h1>
+    <p class="lead" style="margin-top:0;max-width:760px">Everything comes back as it was: what Zetlyn knows, mandates and their results, documents, connections with their passwords. Only into a new Zetlyn that holds nothing yet; what this one holds is kept aside, not deleted.</p>
+    <div class="setrow line" style="max-width:820px"><div style="flex:1"><b>The backup file</b><div class="k">Its whole path, like /Volumes/Backup/Zetlyn/zetlyn-backup-2026-12-28-102707.zbk</div><p class="acts" style="margin-top:8px"><input id="rsfile" class="mini" style="flex:1;min-width:300px"></p>
+      <b style="display:block;margin-top:12px">Your recovery key</b><div class="k">The one Zetlyn showed you when you set up backups. Case, spaces and dashes do not matter.</div><p class="acts" style="margin-top:8px"><input id="rskey" class="mini" style="flex:1;min-width:300px" autocomplete="off"></p>
+      <p class="acts" style="margin-top:12px"><button class="small" type="button" id="rsgo">Restore</button><button class="small quiet" type="button" data-go="/">Not now</button></p><div class="k" id="rsmsg" style="margin-top:8px"></div></div></div>`;
+  $('rsgo').onclick = async () => {
+    $('rsgo').disabled = true; $('rsmsg').textContent = 'Reading and checking the backup…';
+    try {
+      const r = await post('/api/backup/restore', {file: $('rsfile').value, key: $('rskey').value});
+      $('rskey').value = '';
+      if (!r.restarts) { $('rsmsg').textContent = 'Checked. Zetlyn has stopped: start it again in this folder, and it starts with your backup.'; return; }
+      $('rsmsg').textContent = 'Checked. Zetlyn starts again with your backup…';
+      await new Promise(res => setTimeout(res, 4000));
+      for (let i = 0; i < 90; i++) { try { await get('/api/overview'); location.href = '/'; return; } catch { await new Promise(res => setTimeout(res, 2000)); } }
+      $('rsmsg').textContent = 'Zetlyn has not come back yet: open it again.';
+    } catch (e) { $('rsmsg').textContent = e.message; $('rsgo').disabled = false; }
+  };
+}
 async function demoPage() {
   show('calm');
   crumbs([{label: 'Today', go: '/'}, {label: 'Demo: dinner with friends', go: ''}], 'a new mandate');
@@ -4386,12 +4410,21 @@ async function backupCard() {
     return;
   }
   const folderForm = (label, id) => `<p class="acts" style="margin-top:8px"><input id="bkfolder" class="mini" style="flex:1;min-width:280px" placeholder="/Volumes/Backup/Zetlyn" value="${esc(b.folder || '')}"><button class="small" type="button" id="${id}">${label}</button></p>`;
-  // The export of your world (readable files, never locked into Zetlyn): with or without backups.
-  const exportRow = `<div class="setrow line"><div style="flex:1"><b>Export your world</b><div class="k">Everything Zetlyn knows and keeps for you as readable files: Markdown and JSON, your documents as their original files. Not a backup: Zetlyn cannot be restored from it. A folder's whole path:</div><p class="acts" style="margin-top:8px"><input id="exfolder" class="mini" style="flex:1;min-width:280px" placeholder="/Users/you/Documents"><button class="small quiet" type="button" id="exrun">Export</button></p></div></div>`;
-  const exportWire = () => { $('exrun').onclick = async () => { $('exrun').disabled = true; try { const r = await post('/api/export', {folder: $('exfolder').value}); say(`Exported: ${r.folder}, ${r.files} files.`); } catch (e) { say(e.message); } $('exrun').disabled = false; }; };
+  // Backup and export are one thing (founder, 2026-12-28): complete both ways. A backup into
+  // another folder, its readable copy opened, or Zetlyn restored from one.
+  const otherRow = b.set_up ? `<div class="setrow line"><div style="flex:1"><b>Back up now into another folder</b><div class="k">The same complete backup, once, somewhere else: a USB stick, a folder to take along. Nothing is removed there. Its whole path:</div><p class="acts" style="margin-top:8px"><input id="bkother" class="mini" style="flex:1;min-width:280px" placeholder="/Volumes/USB"><button class="small quiet" type="button" id="bkotherrun">Back up there</button></p></div></div>` : '';
+  const openRow = `<div class="setrow line"><div style="flex:1"><b>Open a backup</b><div class="k">Every backup holds a readable copy: your world as Markdown and JSON, your documents as their files. Opened with the recovery key into a new or empty folder; no Zetlyn needed for it (<code>zetlyn open</code> does the same).</div>
+    <p class="acts" style="margin-top:8px"><input id="opfile" class="mini" style="flex:1;min-width:280px" placeholder="Backup file: /Volumes/Backup/Zetlyn/zetlyn-backup-….zbk"></p>
+    <p class="acts" style="margin-top:6px"><input id="opfolder" class="mini" style="flex:1;min-width:200px" placeholder="Into the folder: /Users/you/Documents/Zetlyn copy"><input id="opkey" class="mini" style="flex:1;min-width:200px" placeholder="Recovery key" autocomplete="off"><button class="small quiet" type="button" id="oprun">Open</button></p></div></div>`;
+  const restoreRow = `<div class="setrow"><div style="flex:1"><b>Restore from a backup</b><div class="k">Brings everything back: what Zetlyn knows, mandates, results, documents, connections. Only into a new Zetlyn that holds nothing yet.</div></div><button class="small quiet" type="button" data-go="/restore">Restore…</button></div>`;
+  const extraRows = otherRow + openRow + restoreRow;
+  const exportWire = () => {
+    if ($('bkotherrun')) $('bkotherrun').onclick = async () => { $('bkotherrun').disabled = true; $('bkotherrun').textContent = 'Backing up…'; try { const r = await post('/api/backup/run', {folder: $('bkother').value}); say(`Backed up there: ${r.file}.`); } catch (e) { say(e.message); } $('bkotherrun').disabled = false; $('bkotherrun').textContent = 'Back up there'; };
+    $('oprun').onclick = async () => { $('oprun').disabled = true; try { const r = await post('/api/backup/open', {file: $('opfile').value, folder: $('opfolder').value, key: $('opkey').value}); $('opkey').value = ''; say(`Opened: ${r.files} files.`); } catch (e) { say(e.message); } $('oprun').disabled = false; };
+  };
   if (!b.set_up) {
     box.innerHTML = `<div class="setrow line"><div style="flex:1"><b>Where backups go</b><div class="k">A folder on an external disk or a NAS is best: a copy on the same disk does not help when the disk fails. Its whole path, like /Volumes/Backup/Zetlyn.</div>${folderForm('Set up backups', 'bksetup')}</div></div>
-      <div class="setrow line"><div class="k">What a backup holds: everything Zetlyn keeps (what you told it, mandates and their results, documents, connections and their sealed passwords, the key), checked before it is written. Not the models: they download again.</div></div>${exportRow}`;
+      <div class="setrow line"><div class="k">What a backup holds: everything Zetlyn keeps (what you told it, mandates and their results, documents, connections and their sealed passwords, the key), checked before it is written, and a readable copy of your world. Not the models: they download again.</div></div>${extraRows}`;
     exportWire();
     $('bksetup').onclick = async () => { try { const r = await post('/api/backup/setup', {folder: $('bkfolder').value}); BK_KEY = r.recovery_key; BK_MARK = r.fingerprint; backupCard(); } catch (e) { say(e.message); } };
     return;
@@ -4403,7 +4436,7 @@ async function backupCard() {
     <div class="setrow"><div style="flex:1"><b>Recovery key</b><div class="k">Its mark: ${esc(b.fingerprint)} (tells keys apart; not part of the key). Zetlyn keeps only its public half. Lost it? Set up a new one: backups from then on need the new key, older ones still the old.</div></div><button class="small quiet" type="button" id="bknew">New recovery key</button></div>
     <div class="setrow line"><div style="flex:1"><b>Backups in the folder · ${b.backups.length}</b><div class="k">Every day one; the newest of each of the last 7 days and of the 4 weeks before them are kept.</div>
       ${b.backups.length ? `<div class="bevs" style="margin-top:6px">${b.backups.map(x => `<div class="bev"><span class="k">${esc(when(x.at))}</span><span>${esc(x.name)} <span class="k">· ${esc(size(x.bytes))}</span></span></div>`).join('')}</div>` : ''}</div></div>
-    <div class="setrow line"><div class="k"><b>To restore</b> on this or another computer: install Zetlyn, then in an empty folder run <code>zetlyn restore</code> with the backup file, and type the recovery key. Start Zetlyn in that folder.</div></div>${exportRow}`;
+    <div class="setrow line"><div class="k"><b>To restore</b> on this or another computer: install Zetlyn, then in an empty folder run <code>zetlyn restore</code> with the backup file, and type the recovery key. Start Zetlyn in that folder. Or, in a new Zetlyn, “Restore…” below.</div></div>${extraRows}`;
   exportWire();
   $('bkrun').onclick = async () => { try { await post('/api/backup/run', {}); backupCard(); const t = setInterval(async () => { const s = await get('/api/backup').catch(() => ({})); if (!s.running) { clearInterval(t); if (settings.sec === 'backups') backupCard(); say(s.last && s.last.ok ? 'Backed up.' : 'The backup did not work: ' + ((s.last || {}).note || '')); } }, 1500); } catch (e) { say(e.message); } };
   $('bkmove').onclick = async () => { try { await post('/api/backup/folder', {folder: $('bkfolder').value}); say('Backups go there from now on.'); backupCard(); } catch (e) { say(e.message); } };
@@ -5891,6 +5924,8 @@ async function route() {
   if (p[0] === 'how' && p.length <= 2) return howPage(p[1] || '');
   // The demo needs no model: it is what you can see before the download.
   if (p[0] === 'demo' && p.length === 1) return demoPage();
+  // Restoring needs no model either: a new Zetlyn takes your backup before anything else.
+  if (p[0] === 'restore' && p.length === 1) return restorePage();
   if (!modelSet) { history.replaceState({}, '', '/setup'); return setupFlow(''); }
   if (p.length === 0) return home();
   const same = current.view === 'mandate' && current.mandate === p[1];

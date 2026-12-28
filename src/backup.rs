@@ -423,9 +423,10 @@ pub fn running() -> bool {
     *RUNNING.lock().unwrap()
 }
 
-/// Makes a backup now; records how it went (also on the connection-like status in `data/backup.json`)
-/// and, when it failed, opens a problem (resolved by the next one that works).
-pub async fn run(z: &Zetlyn) -> Result<Last, String> {
+/// Makes a backup now, into the folder backups go to or, once, into `to` (another folder you
+/// choose: a USB stick, say; nothing is removed there). Records how a daily one went and, when it
+/// failed, opens a problem (resolved by the next one that works).
+pub async fn run(z: &Zetlyn, to: Option<&str>) -> Result<Last, String> {
     {
         let mut r = RUNNING.lock().unwrap();
         if *r {
@@ -433,12 +434,15 @@ pub async fn run(z: &Zetlyn) -> Result<Last, String> {
         }
         *r = true;
     }
-    let result = make().await;
+    let result = make(z, to).await;
     *RUNNING.lock().unwrap() = false;
     let last = match &result {
         Ok((file, bytes)) => Last { at: now(), ok: true, file: file.clone(), bytes: *bytes, note: String::new() },
         Err(e) => Last { at: now(), ok: false, file: String::new(), bytes: 0, note: e.clone() },
     };
+    if to.is_some() {
+        return result.map(|_| last);
+    }
     if let Some(mut s) = settings() {
         s.last = Some(last.clone());
         let _ = save(&s);
@@ -455,10 +459,10 @@ pub async fn run(z: &Zetlyn) -> Result<Last, String> {
     result.map(|_| last)
 }
 
-async fn make() -> Result<(String, u64), String> {
+async fn make(z: &Zetlyn, to: Option<&str>) -> Result<(String, u64), String> {
     let p = place()?;
-    let s = settings().ok_or("backups are not set up yet")?;
-    let folder = check_folder(&s.folder)?;
+    let s = settings().ok_or("backups are not set up yet: a backup needs your recovery key first")?;
+    let folder = check_folder(to.unwrap_or(&s.folder))?;
     let recipient: [u8; 32] = hex::decode(&s.recipient).ok().and_then(|b| b.try_into().ok()).ok_or("the recovery key's public half is damaged: set up a new key")?;
     // Work space inside the working folder (as plain as it, readable by you only), emptied after.
     let tmp = p.root.join(".backup-tmp");
@@ -469,12 +473,12 @@ async fn make() -> Result<(String, u64), String> {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o700));
     }
-    let result = make_in(p, &folder, &recipient, &tmp).await;
+    let result = make_in(z, p, &folder, &recipient, &tmp, to.is_none()).await;
     let _ = fs::remove_dir_all(&tmp);
     result
 }
 
-async fn make_in(p: &Place, folder: &Path, recipient: &[u8; 32], tmp: &Path) -> Result<(String, u64), String> {
+async fn make_in(z: &Zetlyn, p: &Place, folder: &Path, recipient: &[u8; 32], tmp: &Path, prune_after: bool) -> Result<(String, u64), String> {
     // 1. The kernel's export, from the running kernel (it signs a checkpoint first).
     let export = tmp.join("kernel.export");
     let addr = p.kernel_url.trim_start_matches("http://").to_string();
@@ -487,7 +491,12 @@ async fn make_in(p: &Place, folder: &Path, recipient: &[u8; 32], tmp: &Path) -> 
     if !out.status.success() {
         return Err(format!("the kernel's export failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
-    // 2. Into the folder: a hidden file first, renamed when complete, so a cut-off copy never
+    // 2. The readable copy: your world as Markdown and JSON, your documents as their files
+    // (`export`), opened from the backup with the key and no Zetlyn (`zetlyn open`).
+    let readable = tmp.join("readable");
+    fs::create_dir_all(&readable).map_err(|e| e.to_string())?;
+    crate::export::fill_into(z, &readable).await?;
+    // 3. Into the folder: a hidden file first, renamed when complete, so a cut-off copy never
     // looks like a backup.
     let (root, folder, recipient, tmp) = (p.root.clone(), folder.to_path_buf(), *recipient, tmp.to_path_buf());
     tokio::task::spawn_blocking(move || -> Result<(String, u64), String> {
@@ -501,6 +510,11 @@ async fn make_in(p: &Place, folder: &Path, recipient: &[u8; 32], tmp: &Path) -> 
             for (path, f) in own_files(&root, &tmp)? {
                 put_file(&mut w, &path, &f, &mut manifest)?;
             }
+            let readable = tmp.join("readable");
+            for e in walkdir::WalkDir::new(&readable).into_iter().filter_map(Result::ok).filter(|e| e.file_type().is_file()) {
+                let rel = e.path().strip_prefix(&readable).unwrap_or(e.path()).to_string_lossy().replace('\\', "/");
+                put_file(&mut w, &format!("readable/{rel}"), e.path(), &mut manifest)?;
+            }
             let m = json!({ "format": 1, "made_at": now(), "zetlyn": crate::VERSION, "entries": manifest });
             put_bytes(&mut w, "MANIFEST.json", &serde_json::to_vec_pretty(&m).map_err(|e| e.to_string())?)?;
             w.write_all(b"Z").map_err(|e| e.to_string())?;
@@ -511,7 +525,9 @@ async fn make_in(p: &Place, folder: &Path, recipient: &[u8; 32], tmp: &Path) -> 
         match written {
             Ok(n) => {
                 fs::rename(&part, folder.join(&name)).map_err(|e| e.to_string())?;
-                prune(&folder);
+                if prune_after {
+                    prune(&folder);
+                }
                 Ok((name, n))
             }
             Err(e) => {
@@ -613,7 +629,7 @@ pub fn start(z: Zetlyn) {
                     None => true,
                 };
                 if due && !s.folder.is_empty() {
-                    let _ = run(&z).await;
+                    let _ = run(&z, None).await;
                 }
             }
             tokio::time::sleep(Duration::from_secs(1800)).await;
@@ -633,31 +649,202 @@ pub fn status() -> Value {
     json!({ "set_up": true, "folder": s.folder, "fingerprint": s.fingerprint, "set_at": s.set_at, "last": s.last, "running": running(), "backups": backups, "next": next, "reachable": Path::new(&s.folder).is_dir() })
 }
 
-/* ---------- restoring ---------- */
+/* ---------- restoring and opening ---------- */
+
+/// Reads a backup with its key: every entry checked against the manifest (size and SHA-256), the
+/// whole file read before anything counts. `pick` says where an entry goes (none: only checked).
+/// What was written, if the backup checks out; on any doubt an error, and the caller removes
+/// what was written.
+fn unpack(backup: &Path, key: &[u8; 32], pick: &dyn Fn(&str) -> Option<PathBuf>) -> Result<Vec<String>, String> {
+    let f = fs::File::open(backup).map_err(|e| format!("{}: {e}", backup.display()))?;
+    let mut r = Opener::new(io::BufReader::new(f), key)?;
+    let mut seen: HashMap<String, (u64, String)> = HashMap::new();
+    let mut written = vec![];
+    let mut manifest: Option<Value> = None;
+    loop {
+        let mut tag = [0u8; 1];
+        r.read_exact(&mut tag).map_err(|e| e.to_string())?;
+        if tag[0] == b'Z' {
+            break;
+        }
+        if tag[0] != b'E' {
+            return Err("the backup is damaged".into());
+        }
+        let mut l = [0u8; 2];
+        r.read_exact(&mut l).map_err(|e| e.to_string())?;
+        let mut p = vec![0u8; u16::from_be_bytes(l) as usize];
+        r.read_exact(&mut p).map_err(|e| e.to_string())?;
+        let path = String::from_utf8(p).map_err(|_| "the backup is damaged")?;
+        // Only plain relative paths: nothing can be written outside the folder.
+        if path.starts_with('/') || path.contains('\\') || path.contains(':') || path.split('/').any(|x| x == ".." || x == "." || x.is_empty()) {
+            return Err(format!("the backup holds a path it may not: {path}"));
+        }
+        let mut sz = [0u8; 8];
+        r.read_exact(&mut sz).map_err(|e| e.to_string())?;
+        let size = u64::from_be_bytes(sz);
+        if path == "MANIFEST.json" {
+            let mut m = vec![0u8; size.min(64 << 20) as usize];
+            r.read_exact(&mut m).map_err(|e| e.to_string())?;
+            manifest = Some(serde_json::from_slice(&m).map_err(|_| "the backup's manifest is damaged")?);
+            continue;
+        }
+        let mut out = match pick(&path) {
+            Some(dest) => {
+                fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
+                written.push(path.clone());
+                Some(io::BufWriter::new(fs::File::create(&dest).map_err(|e| e.to_string())?))
+            }
+            None => None,
+        };
+        let mut h = Sha256::new();
+        let mut left = size;
+        let mut buf = vec![0u8; 256 * 1024];
+        while left > 0 {
+            let k = (left.min(buf.len() as u64)) as usize;
+            r.read_exact(&mut buf[..k]).map_err(|e| e.to_string())?;
+            h.update(&buf[..k]);
+            if let Some(o) = out.as_mut() {
+                o.write_all(&buf[..k]).map_err(|e| e.to_string())?;
+            }
+            left -= k as u64;
+        }
+        if let Some(mut o) = out {
+            o.flush().map_err(|e| e.to_string())?;
+        }
+        seen.insert(path, (size, hex::encode(h.finalize())));
+    }
+    let m = manifest.ok_or("the backup has no manifest")?;
+    if m["format"] != 1 {
+        return Err("this backup was made by a newer Zetlyn: restore it with that version".into());
+    }
+    let entries = m["entries"].as_object().ok_or("the backup's manifest is damaged")?;
+    if entries.len() != seen.len() {
+        return Err("the backup does not hold what its manifest lists".into());
+    }
+    for (path, e) in entries {
+        let (size, sum) = seen.get(path).ok_or_else(|| format!("{path} is missing from the backup"))?;
+        if e["size"].as_u64() != Some(*size) || e["sha256"].as_str() != Some(sum.as_str()) {
+            return Err(format!("{path} does not match the manifest"));
+        }
+    }
+    Ok(written)
+}
+
+/// The recovery key: given, else `ZETLYN_RECOVERY_KEY`, else typed in.
+fn key_from(given: Option<&str>) -> Result<[u8; 32], String> {
+    let text = match given {
+        Some(k) => k.to_string(),
+        None => match std::env::var("ZETLYN_RECOVERY_KEY") {
+            Ok(k) if !k.trim().is_empty() => k,
+            _ => {
+                eprint!("Recovery key: ");
+                let mut line = String::new();
+                io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
+                line
+            }
+        },
+    };
+    parse_key(&text)
+}
+
+/// A folder that is new or empty (a backup never writes over anything).
+fn empty_folder(dir: &Path, except: Option<&Path>) -> Result<(), String> {
+    if dir.exists() {
+        let others = fs::read_dir(dir).map_err(|e| e.to_string())?.filter_map(Result::ok).filter(|e| Some(e.path().as_path()) != except).count();
+        if others > 0 {
+            return Err(format!("{} has files in it: choose an empty folder (a backup never writes over anything)", dir.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Opens a backup's readable copy into `folder` (new or empty): your world as Markdown and JSON, your
+/// documents as their files. Needs the key, not a running Zetlyn. How many files.
+pub fn open(backup: &Path, key: &[u8; 32], folder: &Path) -> Result<usize, String> {
+    empty_folder(folder, None)?;
+    let made = !folder.exists();
+    let r = unpack(backup, key, &|p| p.strip_prefix("readable/").map(|rel| folder.join(rel)));
+    match r {
+        Ok(w) if w.is_empty() => Err("this backup holds no readable copy".into()),
+        Ok(w) => Ok(w.len()),
+        Err(e) => {
+            // Nothing half opened stays behind.
+            if made {
+                let _ = fs::remove_dir_all(folder);
+            } else if let Ok(d) = fs::read_dir(folder) {
+                for e in d.filter_map(Result::ok) {
+                    let _ = if e.path().is_dir() { fs::remove_dir_all(e.path()) } else { fs::remove_file(e.path()) };
+                }
+            }
+            Err(e)
+        }
+    }
+}
+
+/// `zetlyn open <backup> <folder>`.
+pub async fn open_cli(file: &str, folder: &str) -> Result<(), kernable::BoxError> {
+    let key = key_from(None)?;
+    let n = open(Path::new(file), &key, Path::new(folder))?;
+    println!("Opened {n} files into {folder}: your world as Markdown and JSON, your documents as their files.");
+    Ok(())
+}
+
+/// Puts a checked backup, unpacked in `from`, into the working folder `root`, and fills the kernel's
+/// stores from its export (kernable checks them). What was there is moved aside into `aside`, never
+/// removed.
+async fn install(root: &Path, from: &Path, aside: Option<&Path>) -> Result<(), String> {
+    if let Some(aside) = aside {
+        fs::create_dir_all(aside).map_err(|e| e.to_string())?;
+        for dir in [".keys", "data", "blocks"] {
+            if root.join(dir).exists() {
+                fs::rename(root.join(dir), aside.join(dir)).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    for e in walkdir::WalkDir::new(from).into_iter().filter_map(Result::ok).filter(|e| e.file_type().is_file()) {
+        let rel = e.path().strip_prefix(from).unwrap_or(e.path());
+        let top = rel.components().next().map(|c| c.as_os_str().to_string_lossy().to_string()).unwrap_or_default();
+        if !matches!(top.as_str(), ".keys" | "data" | "blocks") {
+            continue;
+        }
+        let dest = root.join(rel);
+        fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
+        fs::rename(e.path(), &dest).map_err(|e| e.to_string())?;
+    }
+    let instance = root.join(".keys").join(crate::keys::INSTANCE);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&instance, fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+    }
+    let data = root.join("data");
+    fs::create_dir_all(&data).map_err(|e| e.to_string())?;
+    let out = tokio::process::Command::new(crate::kernel::binary())
+        .args(["import", &from.join("kernel.export").to_string_lossy()])
+        .args(["--store", "sqlite:events.db", "--data-store", "file:files", "--vault-store", "sqlite:vault.db", "--instance-key", &instance.to_string_lossy()])
+        .current_dir(&data)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .await
+        .map_err(|e| format!("cannot run kernable for the import: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("kernable could not restore the kernel's data: {}{}", String::from_utf8_lossy(&out.stderr).trim(), String::from_utf8_lossy(&out.stdout).trim()));
+    }
+    Ok(())
+}
 
 /// `zetlyn restore <backup>`: into the current folder, which must be empty (the backup file may lie
-/// in it). The recovery key from `ZETLYN_RECOVERY_KEY` or typed in. Everything is checked against the
-/// manifest before anything is put in place; then `kernable import` fills the kernel's stores and
-/// checks them.
+/// in it).
 pub async fn restore_cli(file: &str) -> Result<(), kernable::BoxError> {
     let root = std::env::current_dir()?;
     let backup = fs::canonicalize(file).map_err(|e| format!("{file}: {e}"))?;
-    let others: Vec<_> = fs::read_dir(&root)?.filter_map(Result::ok).filter(|e| e.path() != backup).collect();
-    if !others.is_empty() {
-        return Err("restore into an empty folder: this one has files in it (a backup never overwrites a working folder)".into());
-    }
-    let key_text = match std::env::var("ZETLYN_RECOVERY_KEY") {
-        Ok(k) if !k.trim().is_empty() => k,
-        _ => {
-            eprint!("Recovery key: ");
-            let mut line = String::new();
-            io::stdin().read_line(&mut line)?;
-            line
-        }
-    };
-    let key = parse_key(&key_text)?;
+    empty_folder(&root, Some(&backup)).map_err(|_| "restore into an empty folder: this one has files in it (a backup never overwrites a working folder)")?;
+    let key = key_from(None)?;
     let tmp = root.join(".restore-tmp");
-    let r = restore_into(&root, &backup, &key, &tmp).await;
+    let r = match unpack(&backup, &key, &|p| Some(tmp.join(p))) {
+        Ok(_) => install(&root, &tmp, None).await,
+        Err(e) => Err(e),
+    };
     let _ = fs::remove_dir_all(&tmp);
     if r.is_err() {
         // Nothing half restored stays behind.
@@ -670,103 +857,73 @@ pub async fn restore_cli(file: &str) -> Result<(), kernable::BoxError> {
     Ok(())
 }
 
-async fn restore_into(root: &Path, backup: &Path, key: &[u8; 32], tmp: &Path) -> Result<(), String> {
-    fs::create_dir_all(tmp).map_err(|e| e.to_string())?;
-    let (backup, key, tmp2) = (backup.to_path_buf(), *key, tmp.to_path_buf());
-    // 1. Every entry out into the work space, then checked against the manifest.
-    let paths = tokio::task::spawn_blocking(move || -> Result<Vec<String>, String> {
-        let f = fs::File::open(&backup).map_err(|e| e.to_string())?;
-        let mut r = Opener::new(io::BufReader::new(f), &key)?;
-        let mut seen: HashMap<String, (u64, String)> = HashMap::new();
-        let mut manifest: Option<Value> = None;
-        loop {
-            let mut tag = [0u8; 1];
-            r.read_exact(&mut tag).map_err(|e| e.to_string())?;
-            if tag[0] == b'Z' {
-                break;
-            }
-            if tag[0] != b'E' {
-                return Err("the backup is damaged".into());
-            }
-            let mut l = [0u8; 2];
-            r.read_exact(&mut l).map_err(|e| e.to_string())?;
-            let mut p = vec![0u8; u16::from_be_bytes(l) as usize];
-            r.read_exact(&mut p).map_err(|e| e.to_string())?;
-            let path = String::from_utf8(p).map_err(|_| "the backup is damaged")?;
-            // Only plain relative paths: nothing can be written outside the folder.
-            if path.starts_with('/') || path.contains('\\') || path.split('/').any(|x| x == ".." || x.is_empty()) {
-                return Err(format!("the backup holds a path it may not: {path}"));
-            }
-            let mut s = [0u8; 8];
-            r.read_exact(&mut s).map_err(|e| e.to_string())?;
-            let size = u64::from_be_bytes(s);
-            if path == "MANIFEST.json" {
-                let mut m = vec![0u8; size.min(64 << 20) as usize];
-                r.read_exact(&mut m).map_err(|e| e.to_string())?;
-                manifest = Some(serde_json::from_slice(&m).map_err(|_| "the backup's manifest is damaged")?);
-                continue;
-            }
-            let dest = tmp2.join(&path);
-            fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
-            let mut out = io::BufWriter::new(fs::File::create(&dest).map_err(|e| e.to_string())?);
-            let mut h = Sha256::new();
-            let mut left = size;
-            let mut buf = vec![0u8; 256 * 1024];
-            while left > 0 {
-                let k = (left.min(buf.len() as u64)) as usize;
-                r.read_exact(&mut buf[..k]).map_err(|e| e.to_string())?;
-                h.update(&buf[..k]);
-                out.write_all(&buf[..k]).map_err(|e| e.to_string())?;
-                left -= k as u64;
-            }
-            out.flush().map_err(|e| e.to_string())?;
-            seen.insert(path, (size, hex::encode(h.finalize())));
+/// Where a backup chosen in the app waits, checked, for Zetlyn to start again.
+const PENDING: &str = ".restore-pending";
+
+/// Restoring from the app (the first screen, or Settings → Backups while Zetlyn holds nothing yet):
+/// the backup is read and checked now, and put in place when Zetlyn starts again, before its kernel
+/// runs. Whether Zetlyn restarts by itself (installed) or you need to start it again.
+pub async fn restore_in_app(z: &Zetlyn, file: &str, key: &str) -> Result<bool, String> {
+    let p = place()?;
+    if !fresh(z).await {
+        return Err("this Zetlyn already holds things of yours: a backup is restored only into a new one (install Zetlyn in another folder, or run zetlyn restore in an empty folder)".into());
+    }
+    let key = parse_key(key)?;
+    let backup = PathBuf::from(file.trim());
+    if !backup.is_file() {
+        return Err(format!("{} is not a file", backup.display()));
+    }
+    let pending = p.root.join(PENDING);
+    let _ = fs::remove_dir_all(&pending);
+    let (b, pd) = (backup.clone(), pending.clone());
+    let r = tokio::task::spawn_blocking(move || unpack(&b, &key, &|x| Some(pd.join(x)))).await.map_err(|e| e.to_string())?;
+    if let Err(e) = r {
+        let _ = fs::remove_dir_all(&pending);
+        return Err(e);
+    }
+    fs::write(pending.join("READY"), b"checked").map_err(|e| e.to_string())?;
+    Ok(match crate::install::restart() {
+        Ok(()) => true,
+        Err(_) => {
+            crate::install::stop();
+            false
         }
-        let m = manifest.ok_or("the backup has no manifest")?;
-        if m["format"] != 1 {
-            return Err("this backup was made by a newer Zetlyn: restore it with that version".into());
-        }
-        let entries = m["entries"].as_object().ok_or("the backup's manifest is damaged")?;
-        if entries.len() != seen.len() {
-            return Err("the backup does not hold what its manifest lists".into());
-        }
-        for (path, e) in entries {
-            let (size, sum) = seen.get(path).ok_or_else(|| format!("{path} is missing from the backup"))?;
-            if e["size"].as_u64() != Some(*size) || e["sha256"].as_str() != Some(sum.as_str()) {
-                return Err(format!("{path} does not match the manifest"));
-            }
-        }
-        Ok(seen.into_keys().collect())
     })
-    .await
-    .map_err(|e| e.to_string())??;
-    // 2. Zetlyn's own files into place (the instance key readable by you only).
-    for path in paths.iter().filter(|p| p.as_str() != "kernel.export") {
-        let dest = root.join(path);
-        fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
-        fs::rename(tmp.join(path), &dest).map_err(|e| e.to_string())?;
+}
+
+/// At start, before the kernel: a backup chosen in the app goes into place. What was there (a new,
+/// empty Zetlyn) is moved aside into `.before-restore-<time>/`; if anything fails, it is put back.
+pub async fn restore_pending(root: &Path) -> Result<bool, String> {
+    let pending = root.join(PENDING);
+    if !pending.join("READY").is_file() {
+        let _ = fs::remove_dir_all(&pending);
+        return Ok(false);
     }
-    let instance = root.join(".keys").join(crate::keys::INSTANCE);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&instance, fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+    let aside = root.join(format!(".before-restore-{}", stamp(now())));
+    match install(root, &pending, Some(&aside)).await {
+        Ok(()) => {
+            let _ = fs::remove_dir_all(&pending);
+            Ok(true)
+        }
+        Err(e) => {
+            for dir in [".keys", "data", "blocks"] {
+                let _ = fs::remove_dir_all(root.join(dir));
+                if aside.join(dir).exists() {
+                    let _ = fs::rename(aside.join(dir), root.join(dir));
+                }
+            }
+            let _ = fs::remove_dir_all(&pending);
+            Err(e)
+        }
     }
-    // 3. The kernel's stores, filled from its export and checked by kernable.
-    let data = root.join("data");
-    fs::create_dir_all(&data).map_err(|e| e.to_string())?;
-    let out = tokio::process::Command::new(crate::kernel::binary())
-        .args(["import", &tmp.join("kernel.export").to_string_lossy()])
-        .args(["--store", "sqlite:events.db", "--data-store", "file:files", "--vault-store", "sqlite:vault.db", "--instance-key", &instance.to_string_lossy()])
-        .current_dir(&data)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .await
-        .map_err(|e| format!("cannot run kernable for the import: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("kernable could not restore the kernel's data: {}{}", String::from_utf8_lossy(&out.stderr).trim(), String::from_utf8_lossy(&out.stdout).trim()));
-    }
-    Ok(())
+}
+
+/// Whether this Zetlyn holds nothing of yours yet: no mandate, nothing in Your world, no connection.
+async fn fresh(z: &Zetlyn) -> bool {
+    let world = crate::world::get(z).await.map(|w| w.things.is_empty()).unwrap_or(false);
+    let mandates = crate::domain::overview(z).await.map(|o| o["mandates"].as_object().is_none_or(|m| m.is_empty())).unwrap_or(false);
+    let conns = crate::intake::connections(z).await.map(|c| c.is_empty()).unwrap_or(false);
+    world && mandates && conns
 }
 
 #[cfg(test)]

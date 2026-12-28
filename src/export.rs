@@ -1,8 +1,9 @@
-//! The export of your world (MILESTONE.md M0 0.1, decided 2026-12-28): everything Zetlyn knows and
-//! keeps for you as readable files in a folder you choose, so it is never locked into Zetlyn. It is
-//! not a backup (Zetlyn cannot be restored from it; see `backup`).
+//! The readable copy in every backup (MILESTONE.md M0 0.1; founder 2026-12-28: backup and export are
+//! one thing, complete both ways): everything Zetlyn knows and keeps for you as readable files, so it
+//! is never locked into Zetlyn. `zetlyn open` (or Settings → Backups) unpacks it from a backup with the
+//! recovery key, no Zetlyn needed; `zetlyn restore` brings the whole Zetlyn back.
 //!
-//! `zetlyn-export-<date>-<time>/`:
+//! In the backup under `readable/`:
 //! - `README.md`: what is where;
 //! - `world/<kind>.md`: what Zetlyn knows of your world, one file per kind (people, contracts,
 //!   promises, …), each with its dates, notes and where it came from;
@@ -19,28 +20,9 @@ use serde_json::json;
 
 use crate::domain::{WORK, Zetlyn};
 
-/// Writes an export into `folder` (it must exist); the new folder's name.
-pub async fn write(z: &Zetlyn, folder: &str) -> Result<(String, usize), String> {
-    let base = Path::new(folder.trim());
-    if !base.is_absolute() || !base.is_dir() {
-        return Err("the folder needs its whole path and must exist, like /Users/you/Documents".into());
-    }
-    let name = format!("zetlyn-export-{}", crate::world::day_string(crate::world::today_days()) + &format!("-{}", clock_part()));
-    let out = base.join(&name);
-    fs::create_dir(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-    match fill(z, &out).await {
-        Ok(n) => Ok((name, n)),
-        Err(e) => {
-            let _ = fs::remove_dir_all(&out);
-            Err(e)
-        }
-    }
-}
-
-fn clock_part() -> String {
-    let l = crate::calendar::unix_now() + crate::briefing::utc_offset();
-    let s = l.rem_euclid(86_400);
-    format!("{:02}{:02}{:02}", s / 3600, s % 3600 / 60, s % 60)
+/// Writes the readable copy into `out` (an empty folder); how many files.
+pub async fn fill_into(z: &Zetlyn, out: &Path) -> Result<usize, String> {
+    fill(z, out).await
 }
 
 /// A kind of thing as a file name and a heading.
@@ -249,7 +231,7 @@ async fn fill(z: &Zetlyn, out: &Path) -> Result<usize, String> {
 - `from-your-mail.md`: what you decided on what reading your mail found\n\
 - `documents/`: your documents as their original files\n\
 - `zetlyn.json`: all of it as JSON\n\n\
-This is not a backup: Zetlyn cannot be restored from it. Backups are under Settings → Backups.\n",
+This is the readable copy from a Zetlyn backup. The backup it came from restores Zetlyn completely (`zetlyn restore`).\n",
     )?;
     Ok(files + 1)
 }

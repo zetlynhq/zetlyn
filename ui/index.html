@@ -2422,7 +2422,7 @@ async function renderBriefing(refresh) {
 }
 
 /* ---------- needs you: everything that waits for you, from every mandate ---------- */
-const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', raise: 'More room?', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you', unusual: 'Worth a look', unpaid: 'Not paid yet', recurring: 'Recurring payments', sovereign_failed: 'Check before sending failed'};
+const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', raise: 'More room?', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you', unusual: 'Worth a look', unpaid: 'Not paid yet', recurring: 'Recurring payments', sovereign_failed: 'Check before sending failed', meet: 'Answers to your invitations'};
 /// Today stays calm (decided 2026-12-18): like things become one card, at most three show,
 /// the rest waits behind "Show all". Paths shrink to their last part.
 let needsAll = false;
@@ -2442,6 +2442,7 @@ function needKey(n) {
   if (n.kind === 'disagree') return 'disagree:' + r.key + ':' + r.field;
   if (n.kind === 'raise') return 'raise:' + n.mandate + ':' + r.kind;
   if (n.kind === 'unusual' || n.kind === 'unpaid') return n.kind + ':' + r.key;
+  if (n.kind === 'meet') return 'meet:' + r.invitation;
   return n.kind;
 }
 /// Today as the attention interface (PRODUCT.md §7.1): the situation in a sentence, what needs
@@ -2470,6 +2471,7 @@ async function renderNeeds() {
     if (n.kind === 'disagree') return pickButtons(r.key, r.field, r.options);
     if (n.kind === 'raise') return `<button class="small" data-raise="${esc(n.mandate)}" data-rkind="${esc(r.kind)}" data-rlevel="${r.level}">Yes, on its own</button><button class="small quiet" data-raiselater="${esc(n.mandate)}" data-rkind="${esc(r.kind)}">Not now</button><button class="small quiet" data-go="/mandates/${esc(n.mandate)}/settings">Look</button>`;
     if (n.kind === 'closed') return `${r.link ? `<a class="btn small quiet" href="${esc(r.link)}" target="_blank" rel="noopener">The mail</a>` : ''}<button class="small" data-wact="seen" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-wact="state" data-state="${esc(((STATE_MOVES[r.kind] || []).find(([st]) => !FINISHED.includes(st)) || ['open'])[0])}" data-wid="${esc(r.thing)}">Open again</button>`;
+    if (n.kind === 'meet') return `<button class="small" data-go="/start/meet">Look and fix the time</button>`;
     if (n.kind === 'sovereign_failed') return `<button class="small" data-sovagain="1">Check again</button><button class="small quiet" data-go="/settings/model">Settings</button>`;
     if (n.kind === 'unusual') return `<button class="small" data-bkdecide="${esc(r.key)}" data-what="fine">That’s right</button><button class="small quiet" data-go="/start/bank">Look</button>`;
     if (n.kind === 'unpaid') return `<button class="small" data-bkdecide="${esc(r.key)}" data-what="paid">Paid already</button><button class="small quiet" data-bkdecide="${esc(r.key)}" data-what="not_mine">Not mine</button><button class="small quiet" data-go="/start/bank">Look</button>`;
@@ -2665,7 +2667,8 @@ function renderPersp(s, briefCards) {
     <details class="persp" data-persp="ahead"><summary><b>Ahead</b><span class="k">${aheadBits.map(([k, l]) => `${a[k]} ${l}`).join(' · ') || 'nothing dated yet'}</span></summary><div class="pbody" id="aheadmini"><p class="k">Loading…</p></div></details>
     ${nb ? `<details class="persp" data-persp="brief"><summary><b>For your next briefing</b><span class="k">${nb} thing${nb === 1 ? '' : 's'} to look at when you have a moment</span></summary><div class="pbody">${briefCards}</div></details>` : ''}
     ${s.relief_day ? `<a class="persp plain" href="/relief" data-go="/relief" id="reliefline"><b>What Zetlyn took off your hands last week</b><span class="k">Responsibilities, time, deadlines kept ›</span></a>` : ''}
-    <a class="persp plain" href="/archive" data-go="/archive" id="arline"><b>From your mail</b><span class="k">Contracts, bills and what you could hand over, read once ›</span></a>`;
+    <a class="persp plain" href="/archive" data-go="/archive" id="arline"><b>From your mail</b><span class="k">Contracts, bills and what you could hand over, read once ›</span></a>
+    <a class="persp plain" href="/start/meet" data-go="/start/meet"><b>Find a time</b><span class="k">With people who have no Zetlyn: a link they answer ›</span></a>`;
   // Monday: last week's numbers on the line (MILESTONE M0 0.6).
   if (s.relief_day) get('/api/relief?weeks=2').then(r => { const w = r.weeks[1], l = $('reliefline'); if (!w || !l) return; if (!w.responsibilities.total && !w.deadlines.kept.length && w.time.estimated_seconds <= 0) { l.remove(); return; } l.querySelector('.k').textContent = `${w.responsibilities.reliably} of ${w.responsibilities.total} responsibilities reliably · about ${hrs(w.time.net_seconds)} saved, estimated · ${w.deadlines.kept.length} date${w.deadlines.kept.length === 1 ? '' : 's'} kept ›`; }).catch(() => {});
   // What the archive found, once it is known (the line stays as it is if it cannot be asked).
@@ -6063,6 +6066,7 @@ const GUIDES = {
   day: {title: 'My day', lead: 'Every morning a short briefing: what is coming, and what needs you today.'},
   mail: {title: 'My mail', lead: 'Zetlyn sorts your mail, sums each one up, and drafts the replies you check. Nothing is ever sent.'},
   bills: {title: 'My bills', lead: 'Zetlyn finds your bills, reads them out, checks them against their own text, and keeps each due date in view. It never pays.'},
+  meet: {title: 'Find a time', lead: 'With people who have no Zetlyn: you pick times from your free ones, send a link yourself, and each person ticks what suits them. Their answers are encrypted in their browser for this Zetlyn; the relay on zetlyn.com sees neither the times nor the answers.'},
   bank: {title: 'My bank statements', lead: 'Zetlyn reads the bank statements you save, PDF or CSV, here on this computer: month by month what came in and went out. No bank login, nothing is paid or moved.'},
   contracts: {title: 'My contracts', lead: 'Zetlyn keeps your contracts, insurances and subscriptions with their notice dates, and reminds you in time to decide: keep it, or end it. To end one, it drafts the notice letter; you send it.'},
   open: {title: 'Open matters', lead: 'Zetlyn keeps track of what is asked of you, what you wait for and what you promised, until it is done: closed only with a mail as evidence or on your word. It prepares follow-ups; it never sends.'},
@@ -6094,6 +6098,7 @@ async function guidePage(k) {
   try { [o, c] = await Promise.all([get('/api/overview'), get('/api/connections')]); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   if (current.view !== 'start' || box.dataset.guide !== k) return;
   AREAS = o.spaces || AREAS;
+  if (k === 'meet') return meetPage(box);
   const made = guideMandate(o, k);
   // Bills handed over from a folder: the page shows that folder, not the mail form.
   const seg0 = made ? (((made[1].flow || {}).segments || [])[0] || {}) : {};
@@ -6286,6 +6291,76 @@ async function guidePage(k) {
   box.querySelectorAll('[data-bkdel]').forEach(b => b.onclick = async () => { if (!confirm('Delete this statement’s bookings from Zetlyn? Your own file stays where it is.')) return; try { await post('/api/bank/' + b.dataset.bkdel + '/delete'); say('Deleted.'); } catch (e) { say(e.message); } guidePage(k); });
   if ($('bkdelall')) $('bkdelall').onclick = async () => { if (!confirm('Delete every statement’s bookings from Zetlyn? Your own files stay where they are.')) return; try { const r = await post('/api/bank/delete-all', {confirm: true}); say(`Deleted ${r.deleted} statement(s).`); } catch (e) { say(e.message); } guidePage(k); };
   if ($('gdgo')) $('gdgo').onclick = () => guideGo(k, made, o, on);
+}
+/// Finding a time (MILESTONE M3 3.1): a new invitation from your free times, the link and the text to
+/// send yourself, and each invitation with its answers; you fix the time.
+const MEET = {made: null, extra: []};
+async function meetPage(box) {
+  let l, sug;
+  try { [l, sug] = await Promise.all([get('/api/meet'), get('/api/meet/suggest?days=14')]); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  if (current.view !== 'start' || box.dataset.guide !== 'meet') return;
+  await googleWriters().then(g => { GW = g; }).catch(() => {});
+  const from = localStorage.getItem('zmeetfrom') || '';
+  const slotRow = (s, i, on) => `<label class="opt" style="display:flex;margin:4px 0"><input type="checkbox" data-mslot="${s.start}-${s.end}" ${on ? 'checked' : ''}><span>${esc(s.when)}</span></label>`;
+  const extra = MEET.extra.map(s => slotRow(s, 0, true)).join('');
+  const made = MEET.made ? `<div class="ab-card gd-made" style="display:block"><p class="overline" style="color:var(--good)">The link is ready</p>
+      <p class="k" style="margin:4px 0 8px">Send it yourself: Zetlyn never sends it. Everyone who opens it can answer; the times and answers are encrypted, the relay sees neither.</p>
+      <textarea class="field" id="mtext" rows="4" style="width:100%;font:inherit">${esc(MEET.made.text)}</textarea>
+      <p class="acts" style="margin:8px 0 0"><button class="small" id="mcopy">Copy the text</button><a class="btn small quiet" href="mailto:?subject=${encodeURIComponent('When suits you?')}&body=${encodeURIComponent(MEET.made.text)}">Open in my mail app</a>${GW.mail.length ? `<input class="field" id="mgto" placeholder="their address, for a Gmail draft" style="max-width:260px"><button class="small quiet" id="mgmail" data-id="${esc(MEET.made.id)}">Put into Gmail drafts</button>` : ''}<span class="k" id="mmsg"></span></p></div>` : '';
+  const form = `<section class="ab-card gd-step now"><div class="gd-head"><span class="gd-n">+</span><div><h3>A new invitation</h3><p>Only the times you pick, the title and your first name are in it; never your calendar.</p></div></div><div class="gd-body">
+      <p style="margin:0"><label class="k" for="mtitle">What for</label><input class="field" id="mtitle" maxlength="120" placeholder="Dinner at ours"></p>
+      <p style="display:flex;gap:10px;flex-wrap:wrap"><span style="flex:1;min-width:200px"><label class="k" for="mfrom">Your first name</label><input class="field" id="mfrom" maxlength="40" value="${esc(from)}"></span><span style="width:200px"><label class="k" for="mexpect">How many you invite (optional)</label><input class="field" id="mexpect" type="number" min="0" max="50" placeholder="e.g. 3"></span></p>
+      <p style="margin:0"><label class="k" for="mnote">A note for them (optional)</label><input class="field" id="mnote" maxlength="400"></p>
+      <p class="k" style="margin:14px 0 4px">${sug.calendar ? 'Free in your calendars in the next two weeks (busy times only). Tick the ones to offer:' : 'Zetlyn cannot see a calendar: add the times yourself.'}</p>
+      <div id="mslots">${sug.slots.map((s, i) => slotRow(s, i, i < 4)).join('')}${extra}</div>
+      <p style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:8px 0 0"><span><label class="k" for="mday">Another time: day</label><input class="field" type="date" id="mday" style="max-width:170px"></span><span><label class="k" for="mh1">from</label><input class="field" type="time" id="mh1" value="18:00" style="max-width:120px"></span><span><label class="k" for="mh2">to</label><input class="field" type="time" id="mh2" value="20:00" style="max-width:120px"></span><button class="small quiet" id="madd" type="button">Add</button></p>
+      <p class="acts" style="margin:14px 0 0"><button id="mgo" type="button">Make the link</button><span class="err" id="merr"></span></p></div></section>`;
+  const state = {open: 'open', agreed: 'agreed', cancelled: 'does not take place', withdrawn: 'withdrawn'};
+  const card = i => {
+    const names = idx => i.answers.filter(a => a.yes.includes(idx)).map(a => a.name);
+    const rows = i.slots.map((s, idx) => `<tr${i.chosen === idx ? ' style="background:var(--wash)"' : ''}><td>${esc(s.when)}${i.best === idx && i.state === 'open' ? ' <span class="state">best so far</span>' : ''}${i.chosen === idx ? ' <span class="state" style="color:var(--good);border-color:var(--good)">agreed</span>' : ''}</td><td style="white-space:nowrap">${s.yes} of ${i.answers.length}</td><td class="k">${esc(names(idx).join(', '))}</td><td>${i.state === 'open' && i.answers.length ? `<button class="small ${i.best === idx ? '' : 'quiet'}" data-mfix="${esc(i.id)}" data-slot="${idx}">Fix this time</button>` : ''}</td></tr>`).join('');
+    const notes = i.answers.filter(a => a.note || !a.yes.length).map(a => `<li><b>${esc(a.name)}</b>${a.yes.length ? '' : ' · none of the times suits'}${a.note ? ': ' + esc(a.note) : ''}</li>`).join('');
+    return `<section class="ab-card" style="margin:12px 0"><div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap"><h3 style="margin:0">${esc(i.title)}</h3><span class="state">${esc(state[i.state] || i.state)}</span><span class="k">${i.answers.length} answer(s)${i.expect ? ' of ' + i.expect : ''} · made ${esc(at(i.created))}</span></div>
+      <table class="gd-tab" style="margin-top:8px"><tbody>${rows}</tbody></table>${notes ? `<ul class="gd-list">${notes}</ul>` : ''}
+      ${i.state === 'agreed' ? `<p class="k" style="margin:10px 0 4px">The page shows the agreed time to everyone who opens the link. Your text to send:</p><textarea class="field" rows="3" style="width:100%;font:inherit" data-mtext="${esc(i.id)}">${esc(i.confirmation)}</textarea>` : ''}
+      <p class="acts" style="margin:10px 0 0">${i.state === 'open' ? `<button class="small quiet" data-mtake="${esc(i.id)}">Look for answers now</button><button class="small quiet" data-mcopyl="${esc(i.text)}">Copy the invitation text</button><button class="small quiet" data-mcancel="${esc(i.id)}">It does not take place</button><button class="small quiet" data-mwd="${esc(i.id)}">Withdraw</button>` : ''}${i.state === 'agreed' ? `<button class="small quiet" data-mcopyl="${esc(i.confirmation)}">Copy the text</button>${GW.cal.length ? `<button class="small quiet" data-addcal="1" data-title="${esc(i.title)}" data-day="${esc(new Date(i.slots[i.chosen].start * 1000).toISOString().slice(0, 10))}">Add to Google Calendar</button>` : ''}` : ''}</p></section>`;
+  };
+  box.innerHTML = `<p class="overline">Find a time</p><h1 style="margin:4px 0 8px">${esc(GUIDES.meet.title)}</h1><p class="lead" style="margin-top:0;max-width:720px">${esc(GUIDES.meet.lead)}</p>${made}${form}
+    ${l.invitations.length ? `<h2 style="margin-top:28px">Your invitations</h2>${l.invitations.map(card).join('')}` : ''}`;
+  for (const i of l.invitations.filter(x => x.new > 0)) post('/api/meet/' + i.id + '/seen').catch(() => {});
+  $('madd').onclick = () => {
+    const d = $('mday').value, h1 = $('mh1').value, h2 = $('mh2').value;
+    if (!d || !h1 || !h2) { $('merr').textContent = 'A day and both times, please.'; return; }
+    const st = Math.floor(new Date(d + 'T' + h1).getTime() / 1000), en = Math.floor(new Date(d + 'T' + h2).getTime() / 1000);
+    if (en <= st) { $('merr').textContent = 'The end comes after the start.'; return; }
+    const keep = {title: $('mtitle').value, from: $('mfrom').value, note: $('mnote').value, expect: $('mexpect').value, ticked: [...box.querySelectorAll('[data-mslot]')].map(x => [x.dataset.mslot, x.checked])};
+    MEET.extra.push({start: st, end: en, when: new Date(st * 1000).toLocaleString(undefined, {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}) + '–' + h2});
+    meetPage(box).then(() => { $('mtitle').value = keep.title; $('mfrom').value = keep.from; $('mnote').value = keep.note; $('mexpect').value = keep.expect; keep.ticked.forEach(([k, on]) => { const x = box.querySelector(`[data-mslot="${k}"]`); if (x) x.checked = on; }); });
+  };
+  $('mgo').onclick = async () => {
+    const slots = [...box.querySelectorAll('[data-mslot]:checked')].map(x => { const [start, end] = x.dataset.mslot.split('-').map(Number); return {start, end}; });
+    $('mgo').disabled = true; $('merr').textContent = '';
+    try {
+      localStorage.setItem('zmeetfrom', $('mfrom').value.trim());
+      const r = await post('/api/meet', {title: $('mtitle').value, from: $('mfrom').value, note: $('mnote').value, slots, expect: +$('mexpect').value || 0, days: 14});
+      MEET.made = r; MEET.extra = [];
+      say('The link is ready: send it yourself.');
+      meetPage(box);
+    } catch (e) { $('merr').textContent = e.message; $('mgo').disabled = false; }
+  };
+  if ($('mcopy')) $('mcopy').onclick = async () => { try { await navigator.clipboard.writeText($('mtext').value); $('mmsg').textContent = 'Copied.'; } catch { $('mtext').select(); } };
+  if ($('mgmail')) $('mgmail').onclick = async () => { try { const r = await post('/api/meet/' + $('mgmail').dataset.id + '/gmail', {to: $('mgto').value, what: 'invite'}); $('mmsg').innerHTML = `In your Gmail drafts, not sent. <a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">Open Gmail ↗</a>`; } catch (e) { $('mmsg').textContent = e.message; } };
+  box.onclick = async e => {
+    const t = e.target.closest('[data-mfix],[data-mtake],[data-mcancel],[data-mwd],[data-mcopyl]'); if (!t) return;
+    try {
+      if (t.dataset.mcopyl) { await navigator.clipboard.writeText(t.dataset.mcopyl).catch(() => {}); say('Copied.'); return; }
+      if (t.dataset.mfix) { const r = await post('/api/meet/' + t.dataset.mfix + '/confirm', {slot: +t.dataset.slot}); say('Fixed: the page shows it now. Send your text, below.'); void r; }
+      if (t.dataset.mtake) { const r = await post('/api/meet/' + t.dataset.mtake + '/take'); say(r.new ? `${r.new} new answer(s).` : 'No new answers yet.'); }
+      if (t.dataset.mcancel) { if (!confirm('It does not take place? The page says so to everyone who opens it.')) return; await post('/api/meet/' + t.dataset.mcancel + '/cancel', {note: ''}); say('The page says it does not take place.'); }
+      if (t.dataset.mwd) { if (!confirm('Withdraw it? The link then shows nothing any more.')) return; await post('/api/meet/' + t.dataset.mwd + '/withdraw'); say('Withdrawn.'); }
+    } catch (err) { say(err.message); }
+    meetPage(box);
+  };
 }
 /// Hands the guide's mandate over (or saves the briefing's time), in the area of its connection.
 async function guideGo(k, made, o, on) {

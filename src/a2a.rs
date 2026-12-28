@@ -830,7 +830,7 @@ pub type Window = (i64, i64, i64);
 /// Your free windows in the next `days` days, from the calendar's busy times only (timed
 /// entries; all-day ones do not make you busy): weekday evenings 18–21, weekend 10–13 and 15–19.
 /// `None`: the calendar cannot be read. `why` goes to the access record.
-async fn free_windows(z: &Zetlyn, days: i64, why: &str) -> Option<Vec<Window>> {
+pub async fn free_windows(z: &Zetlyn, days: i64, why: &str) -> Option<Vec<Window>> {
     let ids: Vec<String> = crate::calendar::by_area(z).await.into_values().flatten().collect();
     if ids.is_empty() || !crate::access::allowed(crate::access::CALENDAR) {
         return None;

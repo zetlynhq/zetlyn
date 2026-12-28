@@ -61,6 +61,7 @@ pub fn route(n: &Need, loops: &HashMap<String, Loop>) -> (&'static str, String) 
         "stuck" => ("needs_you", "Two follow-ups and still nothing: only you decide what now.".into()),
         "closed" => ("needs_you", "A mail closed it; say so if it was wrong.".into()),
         "raise" => ("needs_you", "Only you give it more room.".into()),
+        "meet" => ("needs_you", "Answers came to your invitation; only you fix the time.".into()),
         "sovereign_failed" => ("needs_you", "A check before sending failed, so nothing left this computer; only you can fix the provider's settings.".into()),
         "unusual" => ("needs_you", "A debit worth a look in your bank statements; only you know whether it is right.".into()),
         "unpaid" => ("needs_you", "A bill's due date has passed and no booking pays it.".into()),

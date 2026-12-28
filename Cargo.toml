@@ -63,3 +63,9 @@ llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["com
 # Local time from Windows' zone (macOS and Linux use the C library's localtime).
 jiff = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_Power", "Win32_UI_WindowsAndMessaging"] }
+
+# LOCAL ONLY while M3 3.1 is built (2026-12-28): the relay's invitation routes are in the local
+# repository, not yet pushed. Before pushing: push zetlyn-relay, set the rev above to its commit,
+# and remove this patch.
+[patch."https://github.com/zetlynhq/zetlyn-relay"]
+zetlyn-relay = { path = "../zetlyn-relay" }

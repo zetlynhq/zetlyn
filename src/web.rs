@@ -238,6 +238,9 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/mandates/{id}/delete", post(mandate_delete))
         .route("/api/mandates/{id}/save-start", post(start_save))
         .route("/api/starts", get(starts_list))
+        .route("/api/meet", get(meet_list).post(meet_create))
+        .route("/api/meet/suggest", get(meet_suggest))
+        .route("/api/meet/{id}/{act}", post(meet_act))
         .route("/api/sovereign", get(sovereign_get))
         .route("/api/sovereign/check", post(sovereign_check))
         .route("/api/sovereign/key", post(sovereign_key))
@@ -2592,6 +2595,85 @@ async fn mandate_pause(State(z): State<Zetlyn>, Path(id): Path<String>, Json(p):
 struct Delete {
     /// The mandate's name, typed again.
     confirm: String,
+}
+
+/// Finding a time with people who have no Zetlyn (MILESTONE M3 3.1): your invitations, with their
+/// answers, the best time and the texts to send.
+async fn meet_list() -> ApiResult {
+    let list: Vec<Value> = crate::meet::list().into_iter().map(|i| {
+        let (counts, best) = crate::meet::tally(&i);
+        json!({ "id": i.id, "title": i.title, "from": i.from, "note": i.note, "state": i.state, "expect": i.expect, "created": i.created, "until": i.until,
+            "slots": i.slots.iter().zip(&counts).map(|(s, c)| json!({ "start": s.start, "end": s.end, "when": crate::meet::when(s), "yes": c })).collect::<Vec<_>>(),
+            "answers": i.answers, "best": best, "chosen": i.chosen, "link": crate::meet::link(&i), "text": crate::meet::invitation_text(&i),
+            "confirmation": if i.state == "agreed" { crate::meet::confirmation_text(&i) } else { String::new() }, "new": i.answers.len().saturating_sub(i.seen) })
+    }).collect();
+    Ok(Json(json!({ "invitations": list })))
+}
+
+#[derive(Deserialize)]
+struct MeetSuggest {
+    #[serde(default)]
+    days: Option<i64>,
+}
+
+/// Your free times as slots to offer (busy times only, never a title).
+async fn meet_suggest(State(z): State<Zetlyn>, Query(q): Query<MeetSuggest>) -> ApiResult {
+    match crate::meet::suggest(&z, q.days.unwrap_or(14), 6).await {
+        Some(slots) => Ok(Json(json!({ "calendar": true, "slots": slots.iter().map(|s| json!({ "start": s.start, "end": s.end, "when": crate::meet::when(s) })).collect::<Vec<_>>() }))),
+        None => Ok(Json(json!({ "calendar": false, "slots": [] }))),
+    }
+}
+
+#[derive(Deserialize)]
+struct MeetNew {
+    title: String,
+    from: String,
+    #[serde(default)]
+    note: String,
+    slots: Vec<crate::meet::Slot>,
+    #[serde(default)]
+    days: Option<i64>,
+    #[serde(default)]
+    expect: usize,
+}
+
+async fn meet_create(Json(n): Json<MeetNew>) -> ApiResult {
+    let i = crate::meet::create(&n.title, &n.from, &n.note, n.slots, n.days.unwrap_or(14), n.expect).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true, "id": i.id, "link": crate::meet::link(&i), "text": crate::meet::invitation_text(&i) })))
+}
+
+/// take (look now), seen, confirm {slot, note}, cancel {note}, withdraw, gmail {to, what}.
+async fn meet_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, String)>, body: Option<Json<Value>>) -> ApiResult {
+    let b = body.map(|Json(b)| b).unwrap_or(json!({}));
+    let mut i = crate::meet::get(&id).ok_or((StatusCode::NOT_FOUND, "no such invitation".to_string()))?;
+    let bad = |e: String| (StatusCode::BAD_REQUEST, e);
+    match act.as_str() {
+        "take" => { let n = crate::meet::take(&mut i).await.map_err(bad)?; return Ok(Json(json!({ "ok": true, "new": n }))); }
+        "seen" => { i.seen = i.answers.len(); crate::meet::save(&i).map_err(fail)?; }
+        "confirm" => {
+            if i.state != "open" { return Err(bad("only an open invitation".into())); }
+            crate::meet::confirm(&mut i, b["slot"].as_u64().unwrap_or(u64::MAX) as usize, b["note"].as_str().unwrap_or("")).await.map_err(bad)?;
+            i.seen = i.answers.len();
+            crate::meet::save(&i).map_err(fail)?;
+            let _ = spent(&z, "you", "", "", "confirmed").await;
+            return Ok(Json(json!({ "ok": true, "text": crate::meet::confirmation_text(&i), "slot": i.slots[i.chosen.unwrap_or(0)] })));
+        }
+        "cancel" => crate::meet::cancel(&mut i, b["note"].as_str().unwrap_or("")).await.map_err(bad)?,
+        "withdraw" => crate::meet::withdraw(&mut i).await.map_err(bad)?,
+        "gmail" => {
+            let to = b["to"].as_str().unwrap_or("").trim().to_string();
+            if !to.contains('@') || to.contains(char::is_whitespace) { return Err(bad("an address to put the draft to".into())); }
+            let conn = intake::of_kind(&z, "mail").await.map_err(fail)?.into_iter().find(|c| c.set.on && c.set.type_ == crate::connections::GMAIL && c.set.writes()).map(|c| c.id).ok_or(bad("no Google connection that may write drafts".into()))?;
+            let c = writer(&z, &conn, crate::connections::GMAIL).await?;
+            let (subject, text) = if b["what"] == "confirm" { (format!("Settled: {}", i.title), crate::meet::confirmation_text(&i)) } else { (format!("When suits you: {}", i.title), crate::meet::invitation_text(&i)) };
+            let m = crate::gmail::reply_message(&to, &subject, None, &text);
+            crate::gmail::create_draft(&c.id, &m, "").await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
+            crate::access::record_for(&z, crate::access::MAIL, &c.id, "put an invitation into your Gmail drafts (not sent)", None, vec![format!("to {to} · {subject}")], "you").await;
+            return Ok(Json(json!({ "ok": true, "link": format!("https://mail.google.com/mail/?authuser={}#drafts", crate::oauth::account(&c.id).unwrap_or_default()) })));
+        }
+        _ => return Err(bad("take, seen, confirm, cancel, withdraw or gmail".into())),
+    }
+    Ok(Json(json!({ "ok": true, "state": i.state })))
 }
 
 /// The verified outside model (sovereign inference, decided 2026-12-28): what is set up, the last

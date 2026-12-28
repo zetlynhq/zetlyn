@@ -259,8 +259,18 @@ Decided 2026-12-28 for building it (S1):
 
 Answers analysis 4.5, 10 (phase 03) and the row "coordination with people who use no Zetlyn".
 
-- **3.1 With people who have no agent:** a link or a mail to find a time, the answers read and taken
+- **3.1 With people who have no agent** ✅ (done 2026-12-28 locally: "Find a time", a link you send
+  yourself, the invitee's answer sealed in their browser, the relay sees nothing readable, you fix the
+  time and the page shows it; relay `meet.rs` and `/t/`; `tests/meet-e2e.py`. Before pushing: push
+  zetlyn-relay, bump its rev, drop the local `[patch]` in Cargo.toml; deploying the relay on
+  zetlyn.com on the founder's OK): a link or a mail to find a time, the answers read and taken
   in. Every coordination becomes a possible invitation.
+
+  Decided 2026-12-28: a link you send yourself (a page on zetlyn.com, the times sealed with the key in
+  the link, answers sealed in the browser to your Zetlyn; a ready text, or a Gmail draft where you
+  allowed it); Zetlyn suggests times from your free ones and you pick (invitees see only those, the
+  title and your first name); you confirm the time Zetlyn names, then the page shows it, your calendar
+  takes it with your OK and you get a text to send; one quiet line about Zetlyn on the page.
 - **3.2 Shared matters** in a family: shared deadlines, who does what, clear rules on who sees what.
 
 ## M4 · Personal representative ○

@@ -38,6 +38,7 @@ fn rank(kind: &str) -> u8 {
         "disagree" => 2,
         "unusual" => 2,
         "sovereign_failed" => 2,
+        "meet" => 2,
         "unpaid" => 2,
         "recurring" => 4,
         "raise" => 5,
@@ -370,6 +371,16 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
                 });
             }
         }
+    }
+    // Answers to an invitation to find a time (MILESTONE M3 3.1): new ones, with the best time so far.
+    for i in crate::meet::list().into_iter().filter(|i| i.state == "open" && i.answers.len() > i.seen) {
+        let (counts, best) = crate::meet::tally(&i);
+        let all = i.expect > 0 && i.answers.len() >= i.expect;
+        let names: Vec<&str> = i.answers.iter().map(|a| a.name.as_str()).collect();
+        out.push(Need { area: String::new(), kind: "meet", mandate: String::new(), mandate_name: String::new(),
+            title: format!("{}: {}", i.title, if all { "everyone answered".to_string() } else { format!("{} answer(s)", i.answers.len()) }),
+            detail: format!("From {}. {}", names.join(", "), best.map(|b| format!("Best so far: {} ({} of {}).", crate::meet::when(&i.slots[b]), counts[b], i.answers.len())).unwrap_or_else(|| "None of the times suits anyone yet.".into())),
+            at: i.answers.iter().map(|a| a.at).max().unwrap_or(0), refs: json!({ "invitation": i.id, "best": best, "all": all }) });
     }
     // The verified outside model could not be checked (sovereign inference): nothing was sent, the
     // steps ran on this computer; said once, until a check passes.

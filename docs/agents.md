@@ -56,6 +56,23 @@ The relay has its own repository, [zetlynhq/zetlyn-relay](https://github.com/zet
 another. Zetlyn uses the relay's library for the profile's form, signatures and sealing, and runs
 it for tests as `zetlyn relay [PORT] [FOLDER]` (7600 and `./relay` by default).
 
+## Finding a time with people who have no Zetlyn
+
+Today → "Find a time": a title, your first name, a note, and the times you offer. Zetlyn suggests
+them from your free times (the busy times of all your calendars, never a title); you tick or add
+your own. "Make the link" leaves the invitation at the relay, sealed with a key that lives only in
+the link after `#`, which browsers never send. You send the link yourself, with the ready text (by
+WhatsApp, SMS, your mail app, or a Gmail draft where you allowed it); Zetlyn never sends it.
+
+Whoever opens it ticks the times that suit, with their name and a note; the answer is encrypted in
+their browser to a key only your Zetlyn holds. The relay keeps sealed bytes only: no title, no
+time, no name. Zetlyn takes the answers every three minutes while the invitation is open (a changed
+answer replaces the earlier one) and shows them per time, the best so far marked; Today says when
+answers came, and when everyone you invited answered. You fix the time: the page then shows it to
+everyone who opens the link again, with "Add to my calendar", and you get a short text to send.
+"It does not take place" says so on the page; "Withdraw" removes it from the relay. The page has
+one quiet line about Zetlyn and keeps nothing about the invitee (`meet.rs`; the relay's `meet.rs`).
+
 ## Trying it on one computer
 
 Run a second Zetlyn in another folder with another `ZETLYN_PORT` and connect the two.

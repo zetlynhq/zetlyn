@@ -551,6 +551,12 @@ mail closed shows on Today once (Right, Open again). Tests `matters-mail-e2e.py`
 `matters-model-e2e.py` (local model). Since 1.1c reading your archive reads your sent mail too: requests
 your reply answered are no longer open, and what you promised in the last 60 days can be kept track of.
 
+**Sovereign inference, as an exception** (decided 2026-12-28, built after M2): private data stays on
+your computer; the only further exceptions are the phone (end to end encrypted, 0.5) and, once built,
+verified sovereign inference: a model elsewhere whose provider provably cannot see the data (hardware
+attestation), with no storage and no training, off by default and switched on per area of life, each use
+shown.
+
 **Findings you can rely on** (2026-12-28, MILESTONE.md M1 1.2a; decided: passage and one click, how
 sure by checks, never the model's own feeling): every value read out of a mail or document (in a flow,
 in the first check, in your archive) carries the line it stands in and **checked** or **unsure** with

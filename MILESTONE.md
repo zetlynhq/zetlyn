@@ -178,6 +178,12 @@ Decided 2026-12-28:
 - **More sources (2.5):** Microsoft 365 and Outlook first (mail and calendar through Microsoft's
   read-only access, like Google), iCloud later.
 
+**Sovereign inference** (decided 2026-12-28, founder: "souveräne KI wäre auch ok"; built after M2):
+besides the local model, what Zetlyn reads may go to a model outside the computer only when the
+provider provably cannot see it (hardware attestation, confidential computing), stores nothing and
+trains on nothing; off by default, switched on by you per area of life; local stays the default;
+Today and Activity show each use. Anything short of that stays excluded.
+
 ## M3 · Family and friends ○
 
 Answers analysis 4.5, 10 (phase 03) and the row "coordination with people who use no Zetlyn".

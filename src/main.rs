@@ -272,7 +272,7 @@ async fn start_screen(ws: &workspace::Workspace, kernel: &kernel::Kernel, z: &do
         .map(|out| String::from_utf8_lossy(&out.stdout).split_whitespace().take(2).collect::<Vec<_>>().join(" "))
         .unwrap_or_default();
     let mut lines = vec![
-        Line::Title("Zetlyn".into(), format!("{} · Your life, less work.", crate::VERSION)),
+        Line::Title("Zetlyn".into(), format!("{} · Give it to Zetlyn. Get on with your life.", crate::VERSION)),
         Line::Blank,
         Line::Field("open", format!("http://{addr}")),
         Line::Field("folder", ws.root.display().to_string()),

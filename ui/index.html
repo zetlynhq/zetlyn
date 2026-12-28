@@ -753,7 +753,7 @@ header{transition:opacity .5s}
 <form class="askbox" id="askform"><label for="askin" style="position:absolute;width:1px;height:1px;overflow:hidden">Tell Zetlyn something</label><input class="field" id="askin" placeholder="What would you like to hand over or tell Zetlyn?" autocomplete="off"><button>Tell</button></form>
 <div id="empty" hidden>
 <h1>What should I take off your hands first?</h1>
-<p class="lead">Pick one. You can add more any time.</p>
+<p class="lead">Give Zetlyn one matter; it keeps track of it until it is done. You can add more any time.</p>
 <div class="fr-tiles" id="frtiles"></div>
 <p class="k" id="aroffer" style="margin:14px 0 0"><a href="/archive" data-go="/archive">Or let me read your mail archive once</a>: contracts and their notice dates, bills, what you could hand over. Only reading, on this computer.</p>
 <form class="fr-chat" id="frchat"><label for="frchatin" class="fr-chatlbl">Or just tell me, in your own words</label>
@@ -4724,7 +4724,7 @@ async function aboutCard() {
       <details class="leaves ab-leaves"><summary>What leaves this computer</summary>${leavesBox()}</details>`],
   ];
   $('aboutcard').innerHTML = `<div class="ab">
-    <div class="ab-head"><svg viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg><div><h2>Zetlyn ${esc(a.version || '')} <span>pre-alpha</span></h2><p>Your life, less work.${a.built_at ? ` · Built ${esc(day(a.built_at))}` : ''}</p></div></div>
+    <div class="ab-head"><svg viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg><div><h2>Zetlyn ${esc(a.version || '')} <span>pre-alpha</span></h2><p>Give it to Zetlyn. Get on with your life.${a.built_at ? ` · Built ${esc(day(a.built_at))}` : ''}</p></div></div>
     <div class="ab-grid">${cards.map(([t, body]) => `<section class="ab-card"><h3>${t}</h3>${body}</section>`).join('')}</div></div>`;
   const box = $('aboutcard');
   box.querySelectorAll('[data-reveal]').forEach(x => x.onclick = async () => { try { await post('/api/about/reveal', {what: x.dataset.reveal}); } catch (e) { say(e.message); } });

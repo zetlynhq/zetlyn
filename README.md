@@ -14,12 +14,15 @@
   <a href="https://zetlyn.com"><img src="https://img.shields.io/badge/web-zetlyn.com-0b5fff.svg" alt="zetlyn.com"></a>
 </p>
 
-**Your life, less work.** The open-source personal agent that manages your tasks, automates your
-routines and represents you: on your behalf, under your control.
+**Give it to Zetlyn. Get on with your life.** The open-source personal agent for the matters that
+drag on: the refund that has not come, the contract with a notice date, the bill, the answer you
+promised. Hand one over in plain words; Zetlyn keeps track of it until it is done.
 
-Zetlyn runs on your own computer (Mac, Linux or Windows) with a language model it runs itself.
-Your mail, calendar and documents are read on your computer and stay there. You hand it work in
-plain words; it does the work in steps you can see and asks you before anything leaves.
+Zetlyn waits, watches, follows up and checks the result. A matter is closed only with evidence (the
+mail that settles it) or on your word, never because time passed. Every step that leaves your
+computer is prepared by Zetlyn and approved by you: it never sends, pays, signs or deletes on its
+own. It runs on your own computer (Mac, Linux or Windows) with a language model it runs itself; your
+mail, calendar and documents are read there and stay there.
 
 <p align="center">
   <picture>
@@ -32,26 +35,32 @@ plain words; it does the work in steps you can see and asks you before anything 
 
 ## What you get
 
-- **Mandates.** Hand Zetlyn a task in words ("keep my invoices", "tell me when a contract runs
-  out"). It becomes a flow of steps you can see and change, in an area of life: Personal, Family, a
-  company, a goal.
-- **Today.** Only what needs you, at most three things at a time, beside your appointments and what
-  was taken care of.
-- **Your world.** People, promises, contracts and what you are waiting for, kept from what Zetlyn
-  reads.
-- **What I could take off your hands.** Zetlyn reads all your old mail and the documents you add
-  once, on your computer, and finds the contracts with their notice dates, the work that recurs and
-  what is still open. You can ask about your mail, too.
-- **Connections that read.** Mail and Calendar on a Mac, Gmail and Google Calendar, any mail
-  account over IMAP, calendar links, folders on your computer. Only a Google account you allow to
-  write may also take a reply draft or an appointment, each time only when you press the button.
-- **Other people's agents.** Zetlyn speaks A2A: it agrees dates and answers questions with other
-  agents, signed, and only with your consent. A public profile makes your agent reachable through
-  a relay that cannot read the messages.
-- **A local model.** Qwen3 8B (or Gemma 3 4B) runs inside Zetlyn through llama.cpp. No cloud
-  account, no API key.
-- **Built on [kernable](https://kernable.com).** Every step is recorded in a signed log, and every
-  mandate runs as a durable process that survives a restart.
+- **Hand it over.** Say it in your own words ("tell me when a contract runs out", "keep my
+  invoices", "keep track of what is open"), or pick one of the ready ones. Zetlyn is reliable first
+  on a few kinds of matters: what you wait for, deadlines and notice periods, bills, promises and
+  contracts. For anything else it says what it can do: watch it and remind you.
+- **Kept track of until it is done.** What you wait for gets a follow-up prepared after its waiting
+  time (a Gmail draft where you allow it); you send it. Your reply closes the request it answers;
+  the refund confirmation closes the refund. After two unanswered follow-ups, Zetlyn asks you what
+  now.
+- **Only what needs you.** Today shows what only you can decide, at most three things at a time,
+  beside your appointments; everything else runs as agreed. Each week Zetlyn shows what it took off
+  your hands: matters closed, deadlines kept, time saved (estimated, and said so).
+- **Findings you can rely on.** Every date, amount and notice period shows the passage it comes from
+  and whether fixed rules confirmed it, or why it is unsure. When two letters disagree, you pick;
+  your corrections are kept and used.
+- **Your old mail, read once.** On your computer, Zetlyn reads your mail archive (the last two years
+  first) and finds the contracts with their notice dates, the requests still open, your promises and
+  the work you could hand over.
+- **Connections that read.** Mail and Calendar on a Mac, Gmail and Google Calendar, any mail account
+  over IMAP, calendar links, folders. Only a Google account you allow to write may also take a reply
+  draft or an appointment, each time only when you press the button.
+- **On your phone, too.** Pair a phone to see Today and decide from there, end-to-end encrypted
+  through a relay that cannot read it.
+- **Under the hood:** a local model (Qwen3 8B, through llama.cpp; no cloud account, no API key),
+  [kernable](https://kernable.com) (every step in a signed log, every matter a durable process that
+  survives a restart), A2A for agreeing dates with other people's agents, and encrypted backups you
+  restore exactly.
 
 <p align="center">
   <picture>
@@ -63,6 +72,13 @@ plain words; it does the work in steps you can see and asks you before anything 
 <p align="center"><sub>The built-in demo: your agent agrees a dinner with three fictional friends' agents, then waits for your OK. (Shortened: the other agents answer the same questions.)</sub></p>
 
 ## Install
+
+**Without a terminal:** on a Mac, download `Zetlyn-<version>.dmg` from the
+[releases](https://github.com/zetlynhq/zetlyn/releases) and drag Zetlyn into Applications; on
+Windows, run `Zetlyn-<version>-setup.exe`. Neither is signed yet, so macOS (Privacy & Security →
+Open Anyway) or SmartScreen (More info → Run anyway) asks once.
+
+**With one command:**
 
 | | Requires | Command |
 |---|---|---|

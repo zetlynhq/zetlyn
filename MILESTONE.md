@@ -114,7 +114,14 @@ analysis 3, 4.3, 5.1, 10 (phase 01) and the open-loop row of the table in 5.
   Windows workflows at the next push): a Mac app to drag in, a Windows installer (signing later, as
   decided).
 - **1.5 Said simply:** README and website lead with the autopilot for personal administration;
-  mandates, agents and kernable come later.
+  mandates, agents and kernable come later. *Decided 2026-12-28* (from an outside product note the
+  founder brought): the lead is the hand-off, with honest edges: "Give it to Zetlyn": the matters that
+  drag on are kept track of until they are done and closed with evidence; Zetlyn prepares every outward
+  step and you approve it; reliable first on a few kinds (what you wait for, deadlines and notice
+  periods, bills, promises, contracts). The one number that counts: matters handed over and closed with
+  evidence without you. 1.5 changes the words (README, website prepared and deployed on the founder's
+  OK, the app's texts); merging the app into three areas (hand over, what Zetlyn looks after, what
+  needs you) is its own step after M1, with a design proposal first.
 
 Decided 2026-12-28 for 1.1: after a waiting time (7 days by default, per matter) Zetlyn prepares a
 follow-up (the text, and a draft in Gmail where it may write), you send it; after a second unanswered

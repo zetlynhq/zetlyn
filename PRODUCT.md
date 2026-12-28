@@ -841,7 +841,9 @@ Apple Silicon only; start at login **off** by default, switched on in Settings â
   Not yet: the workflow on GitHub, a Mac without developer tools, Full Disk Access given to the
   app (an update changes the ad-hoc signature, so macOS may ask again).
 - With it: the setup's step bar shows only the steps of the path taken; the terminal says
-  "Your life, less work."; the README starts with the install line.
+  "Your life, less work."; the README starts with the install line. Since 2026-12-28 (MILESTONE M1
+  1.5): "Give it to Zetlyn. Get on with your life.", the hand-off of the matters that drag on, with
+  honest edges (Zetlyn prepares every outward step, you approve; reliable first on a few kinds).
 
 **My day, My mail, My bills: one guided page each** (2026-12-22, founder: the tiles opened the old
 Getting started, used nowhere else; each needs its own setup). `/start/day`, `/start/mail`,

@@ -120,12 +120,41 @@ jobs:
       - name: Install, run, restart, stop, update, uninstall
         run: .\tests\windows-e2e.ps1 -Release '${{ steps.pkg.outputs.release }}' -Version '${{ steps.pkg.outputs.version }}'
 
+      - name: The installer (MILESTONE M1 1.4)
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $pkg = Get-ChildItem -Directory (Join-Path $env:RUNNER_TEMP 'pkg') | Select-Object -First 1
+          $out = Join-Path $env:RUNNER_TEMP 'setup'
+          & $iscc /Q "/DVersion=${{ steps.pkg.outputs.version }}" "/DSource=$($pkg.FullName)" "/DOutput=$out" scripts\zetlyn.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+          Get-ChildItem $out | ForEach-Object { Write-Host "  $($_.Name)  $($_.Length)" }
+
+      - name: The installer installs, starts and uninstalls
+        run: |
+          $setup = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'setup') -Filter '*-setup.exe' | Select-Object -First 1
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Zetlyn'
+          Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          foreach ($f in 'zetlyn.exe', 'zetlynw.exe', 'kernable.exe', 'unins000.exe') { if (-not (Test-Path (Join-Path $app $f))) { throw "not installed: $f" } }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Zetlyn.lnk'))) { throw 'no Start menu entry' }
+          Start-Process -FilePath (Join-Path $app 'zetlynw.exe') -ArgumentList '--quiet'
+          $i = 0; while ($i -lt 240) { try { Invoke-RestMethod -Uri http://127.0.0.1:7240/api/about -Headers @{ 'X-Zetlyn' = '1' } | Out-Null; break } catch { Start-Sleep -Milliseconds 500; $i++ } }
+          if ($i -ge 240) { throw 'Zetlyn did not start from the installed program' }
+          Start-Process -Wait -FilePath (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $app 'zetlyn.exe')) { throw 'the program is still there after uninstalling' }
+          if (Get-Process zetlyn -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app\*" }) { throw 'Zetlyn still runs after uninstalling' }
+          if (-not (Test-Path (Join-Path $env:USERPROFILE 'zetlyn'))) { throw 'the data folder should stay' }
+
       - name: Checksums by platform (merged in the release)
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $rel = Join-Path '${{ steps.pkg.outputs.release }}' 'v${{ steps.pkg.outputs.version }}'
           Copy-Item (Join-Path $rel '*.zip') dist
-          Copy-Item (Join-Path $rel 'SHA256SUMS') dist\SHA256SUMS-windows
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'setup\*-setup.exe') dist
+          $sums = Get-Content (Join-Path $rel 'SHA256SUMS') -Raw
+          Get-ChildItem dist -Filter '*-setup.exe' | ForEach-Object { $sums = $sums.TrimEnd() + "`n$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower())  $($_.Name)" }
+          Set-Content -NoNewline -Encoding ascii -Path dist\SHA256SUMS-windows -Value $sums
 
       - name: Keep the package
         uses: actions/upload-artifact@v7

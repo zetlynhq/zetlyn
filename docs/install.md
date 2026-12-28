@@ -1,6 +1,7 @@
 # Install
 
-Zetlyn installs with one command, without an administrator password. It downloads Zetlyn and the
+Zetlyn installs without an administrator password: as an app to drag in on a Mac, an installer on
+Windows, or with one command on every system. It downloads Zetlyn and the
 kernable it runs on from this repository's
 [releases](https://github.com/zetlynhq/zetlyn/releases), checks them against their checksums,
 starts Zetlyn and opens it in your browser. There the setup gets the model (about 5 GB, once) and
@@ -11,7 +12,17 @@ walks you through the first steps.
 
 ## Mac
 
-Requires a Mac with Apple Silicon (M1 or later) and macOS 13 or later. In Terminal:
+Requires a Mac with Apple Silicon (M1 or later) and macOS 13 or later.
+
+**Without a terminal:** download `Zetlyn-<version>.dmg` from the
+[releases](https://github.com/zetlynhq/zetlyn/releases), open it and drag Zetlyn into Applications,
+then open Zetlyn from there. At its first opening it makes the working folder `~/zetlyn` and its
+login item (off at login), starts and opens in the browser. Zetlyn is not signed by Apple yet, so
+macOS refuses it the first time: open System Settings → Privacy & Security and press **Open Anyway**
+next to Zetlyn, once. Opened straight from the disk image or from Downloads, it asks you to move it
+into Applications first.
+
+**With one command,** in Terminal:
 
 ```sh
 curl -fsSL https://zetlyn.com/install.sh | sh
@@ -54,8 +65,15 @@ curl -fsSL https://zetlyn.com/install.sh | sh
 
 ## Windows
 
-Requires Windows 10 (1809 or later) or 11 on x64. Windows 11 on Arm runs it emulated. In
-PowerShell:
+Requires Windows 10 (1809 or later) or 11 on x64. Windows 11 on Arm runs it emulated.
+
+**Without a terminal:** download `Zetlyn-<version>-setup.exe` from the
+[releases](https://github.com/zetlynhq/zetlyn/releases) and run it: it installs for you only, without
+administrator rights, into the same places as the command below, adds Zetlyn to the Start menu and
+starts it. It is not code-signed yet, so SmartScreen warns first: **More info → Run anyway**. Remove it
+in Settings → Apps; your data stays.
+
+**With one command,** in PowerShell:
 
 ```powershell
 irm https://zetlyn.com/install.ps1 | iex
@@ -67,7 +85,8 @@ irm https://zetlyn.com/install.ps1 | iex
 - **The model** runs on the processor, as on Linux. 16 GB of memory is recommended.
 - **Mail and calendars:** as on Linux, Zetlyn reads mail over IMAP or Gmail, and calendars from
   Google or calendar links.
-- **Not code-signed yet.** The copy the install command downloads gets no SmartScreen prompt.
+- **Not code-signed yet.** The copy the install command downloads gets no SmartScreen prompt; the
+  installer does, once.
 - **Remove:**
 
   ```powershell

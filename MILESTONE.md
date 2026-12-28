@@ -108,7 +108,10 @@ analysis 3, 4.3, 5.1, 10 (phase 01) and the open-loop row of the table in 5.
   `tests/archive-e2e.py`; open: the full run over the founder's real mailbox, numbers only): what [reading your whole archive](docs/archive.md) finds
   (contracts, notice periods, what to hand over) becomes the start; the full run over a real mailbox
   included.
-- **1.4 Installing without a terminal:** a Mac app to drag in, a Windows installer (signing later, as
+- **1.4 Installing without a terminal** ◐ (done 2026-12-28 locally: `Zetlyn-<version>.dmg`, the app
+  makes its working folder and login item at its first opening; `Zetlyn-<version>-setup.exe` by Inno
+  Setup; the disk image checked here, the first opening and the installer tested in the release and
+  Windows workflows at the next push): a Mac app to drag in, a Windows installer (signing later, as
   decided).
 - **1.5 Said simply:** README and website lead with the autopilot for personal administration;
   mandates, agents and kernable come later.

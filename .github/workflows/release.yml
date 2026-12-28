@@ -79,6 +79,21 @@ jobs:
           curl -fs -H "X-Zetlyn: 1" http://127.0.0.1:7240/api/about
           ZETLYN_APP="$RUNNER_TEMP/Applications/Zetlyn.app" ZETLYN_FOLDER="$RUNNER_TEMP/Zetlyn" sh install.sh uninstall
 
+      - name: The app from the disk image starts at its first opening (MILESTONE M1 1.4)
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/Zetlyn-$v.dmg"
+          test -L "$RUNNER_TEMP/dmg/Applications"
+          mkdir -p "$RUNNER_TEMP/Apps2" && cp -R "$RUNNER_TEMP/dmg/Zetlyn.app" "$RUNNER_TEMP/Apps2/"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          # Opened as an app: no install command ran, so it makes its working folder and login item.
+          ZETLYN_LABEL=com.zetlyn.dmgtest ZETLYN_FOLDER="$RUNNER_TEMP/Zetlyn2" ZETLYN_OPEN=0 "$RUNNER_TEMP/Apps2/Zetlyn.app/Contents/MacOS/zetlyn"
+          test -f "$HOME/Library/LaunchAgents/com.zetlyn.dmgtest.plist"
+          curl -fs -H "X-Zetlyn: 1" http://127.0.0.1:7240/api/about
+          test -d "$RUNNER_TEMP/Zetlyn2/data"
+          launchctl bootout "gui/$(id -u)/com.zetlyn.dmgtest"
+          rm -f "$HOME/Library/LaunchAgents/com.zetlyn.dmgtest.plist"
+
       - name: Checksums by platform (merged in the release)
         run: mv dist/SHA256SUMS dist/SHA256SUMS-macos
 
@@ -196,5 +211,5 @@ jobs:
           # The version's own notes (docs/releases/0.0.4.md for v0.0.4), else the short default.
           notes="docs/releases/${GITHUB_REF_NAME#v}.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --notes "Pre-alpha: it runs and is tested, but formats still change without migration. For Macs with Apple Silicon, Linux and Windows. Install: curl -fsSL https://zetlyn.com/install.sh | sh (Mac, Linux), irm https://zetlyn.com/install.ps1 | iex (Windows)"; fi
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip dist/SHA256SUMS dist/install.sh dist/install.ps1 --repo "$GITHUB_REPOSITORY" \
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip dist/*.dmg dist/*-setup.exe dist/SHA256SUMS dist/install.sh dist/install.ps1 --repo "$GITHUB_REPOSITORY" \
             --title "Zetlyn $GITHUB_REF_NAME (pre-alpha)" --latest "$@"

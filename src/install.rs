@@ -168,6 +168,24 @@ fn own_agent() -> Option<PathBuf> {
     })
 }
 
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    #[test]
+    fn the_login_item_an_app_makes_is_a_valid_one_of_its_own() {
+        use std::path::Path;
+        let dir = std::env::temp_dir().join(format!("zetlyn-agent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let agent = dir.join("com.zetlyn.test.plist");
+        let text = super::agent_plist("com.zetlyn.test", Path::new("/Applications/Zetlyn & Co.app/Contents/MacOS/zetlyn"), Path::new("/Users/x/zetlyn"), Path::new("/Users/x/Library/Logs/Zetlyn"), &agent, Some(7300));
+        std::fs::write(&agent, &text).unwrap();
+        assert!(std::process::Command::new("plutil").arg("-lint").arg(&agent).status().unwrap().success(), "{text}");
+        assert_eq!(super::plist_get(&agent, "ProgramArguments.0").as_deref(), Some("/Applications/Zetlyn & Co.app/Contents/MacOS/zetlyn"));
+        assert_eq!(super::plist_get(&agent, "RunAtLoad").as_deref(), Some("false"), "not at login until you switch it on");
+        assert_eq!(super::plist_get(&agent, "EnvironmentVariables.ZETLYN_PORT").as_deref(), Some("7300"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
 fn alert(text: &str) {
     let text = text.replace('\\', "\\\\").replace('"', "\\\"");
     let _ = Command::new("osascript").arg("-e").arg(format!("display alert \"Zetlyn\" message \"{text}\"")).status();
@@ -182,8 +200,76 @@ pub fn open_app() -> Result<(), BoxError> {
     r
 }
 
+/// The login item an app makes for itself (MILESTONE M1 1.4), as `install.sh` writes it: Zetlyn run
+/// in the working folder, not at login until you switch that on, its log in `~/Library/Logs/Zetlyn`.
+pub fn agent_plist(label: &str, exe: &Path, folder: &Path, logs: &Path, agent: &Path, port: Option<u16>) -> String {
+    let x = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let port_env = port.filter(|p| *p != 7240).map(|p| format!("<key>ZETLYN_PORT</key><string>{p}</string>")).unwrap_or_default();
+    let log = x(&logs.join("zetlyn.log").display().to_string());
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>{}</string>
+  <key>ProgramArguments</key><array><string>{}</string><string>serve</string></array>
+  <key>WorkingDirectory</key><string>{}</string>
+  <key>RunAtLoad</key><false/>
+  <key>KeepAlive</key><false/>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>EnvironmentVariables</key><dict><key>ZETLYN_LAUNCH_AGENT</key><string>{}</string>{port_env}</dict>
+  <key>StandardOutPath</key><string>{log}</string>
+  <key>StandardErrorPath</key><string>{log}</string>
+</dict></plist>
+"#,
+        x(label),
+        x(&exe.display().to_string()),
+        x(&folder.display().to_string()),
+        x(&agent.display().to_string())
+    )
+}
+
+/// The first opening of an app dragged into Applications (MILESTONE M1 1.4): no install command ran,
+/// so the app makes the working folder and its login item itself; an app moved since points the
+/// login item to where it is now. Not from the disk image or Downloads, where macOS runs a hidden
+/// copy (App Translocation) that is gone next time.
+fn first_open() -> Result<PathBuf, BoxError> {
+    let exe = std::env::current_exe()?.canonicalize()?;
+    let at = exe.display().to_string();
+    if at.contains("/AppTranslocation/") || at.starts_with("/Volumes/") {
+        return Err("Move Zetlyn into your Applications folder first (drag it there from the disk image), then open it from there.".into());
+    }
+    let home = PathBuf::from(std::env::var_os("HOME").ok_or("no home folder")?);
+    let label = std::env::var("ZETLYN_LABEL").unwrap_or_else(|_| "com.zetlyn.zetlyn".into());
+    let agent = home.join("Library/LaunchAgents").join(format!("{label}.plist"));
+    let folder = std::env::var_os("ZETLYN_FOLDER").map(PathBuf::from).unwrap_or_else(|| home.join("zetlyn"));
+    let logs = home.join("Library/Logs/Zetlyn");
+    for d in [&folder, &logs, &agent.parent().unwrap_or(&home).to_path_buf()] {
+        std::fs::create_dir_all(d)?;
+    }
+    let port = std::env::var("ZETLYN_PORT").ok().and_then(|p| p.parse().ok());
+    if agent.exists() {
+        // Another copy of the app had it: this one takes over, at the next start.
+        let target = format!("gui/{}/{label}", uid());
+        let _ = Command::new("launchctl").args(["bootout", &target]).output();
+        let ok = Command::new("plutil").args(["-replace", "ProgramArguments.0", "-string", &at]).arg(&agent).status()?.success();
+        if !ok {
+            return Err(format!("Zetlyn's login item could not be changed: {}", agent.display()).into());
+        }
+    } else {
+        std::fs::write(&agent, agent_plist(&label, &exe, &folder, &logs, &agent, port))?;
+    }
+    let lint = Command::new("plutil").arg("-lint").arg(&agent).output()?;
+    if !lint.status.success() {
+        return Err(format!("Zetlyn's login item came out wrong: {}", agent.display()).into());
+    }
+    Ok(agent)
+}
+
 fn open_app_inner() -> Result<(), BoxError> {
-    let f = own_agent().ok_or("Zetlyn's login item is missing. Run the install command again: curl -fsSL https://zetlyn.com/install.sh | sh")?;
+    let f = match own_agent() {
+        Some(f) => f,
+        None => first_open()?,
+    };
     let label = label(&f).ok_or("Zetlyn's login item has no label")?;
     let target = format!("gui/{}/{label}", uid());
     let loaded = Command::new("launchctl").args(["print", &target]).output().is_ok_and(|o| o.status.success());

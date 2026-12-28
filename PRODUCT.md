@@ -570,6 +570,14 @@ last two years first, top three on Today, on while plugged in): once mail is con
 battery; the next notice deadline, the newest open request and one offer show on Today with their
 buttons.
 
+**Installing without a terminal** (2026-12-28, MILESTONE.md M1 1.4; signing later, as decided): a Mac
+disk image `Zetlyn-<version>.dmg` (the app and a link to Applications; `scripts/package.sh`); the
+app, opened the first time without the install command, makes its working folder and login item itself
+(`install::first_open`) and asks to be moved into Applications when opened from the image; macOS asks
+once under Privacy & Security → Open Anyway. On Windows `Zetlyn-<version>-setup.exe` (Inno Setup,
+`scripts/zetlyn.iss`), per user, the same places as `install.ps1`, Start menu, uninstall that keeps
+your data; SmartScreen asks once. Both are built and tested in the release workflows.
+
 **Your phone** (2026-12-28, MILESTONE.md M0 0.5, decided: in the browser through zetlyn.com; content
 leaves the computer only end to end encrypted, only to paired phones): Settings → Your phone pairs a
 phone with a QR code (a token for the relay, a secret only Zetlyn checks), allowed to watch (Today,

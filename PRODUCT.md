@@ -534,6 +534,15 @@ Take all / None needed, approvals, learned things with All right, new results ac
 behind "Show all"; the headline says how many things need you. Your day: the date and at most
 three appointments still ahead, the whole day and reminders one click away; the model's sentence
 only in the notification (it repeated the list). Errors in one plain line, paths shortened.
+**Open matters to the end** (2026-12-28, MILESTONE.md M1 1.1a): something you wait for (a refund, a
+delivery, an answer) gets a follow-up prepared a day after the date it was expected, else after the
+waiting time (seven days, or as set for it, with whom to ask): the text by the local model in the
+matter's language (a plain text without one), a draft in Gmail where Zetlyn may write; Today shows it
+with Copy text, the draft, I sent it, It came and Later; you send it, never Zetlyn. After two sent and
+still nothing, Today asks what now (give up, wait a week longer, follow up once more). A matter is done
+only with evidence, kept on it: a mail that proves it (1.1b) or your word. An open request found in
+your archive can be kept track of: a promise "Reply to …" with the sender's address (`matters.rs`).
+
 **Your phone** (2026-12-28, MILESTONE.md M0 0.5, decided: in the browser through zetlyn.com; content
 leaves the computer only end to end encrypted, only to paired phones): Settings → Your phone pairs a
 phone with a QR code (a token for the relay, a secret only Zetlyn checks), allowed to watch (Today,

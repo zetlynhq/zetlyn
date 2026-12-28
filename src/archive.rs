@@ -740,7 +740,7 @@ fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
     let mut open: Vec<Value> = ok
         .iter()
         .filter(|f| f["signal"] == "request" && now - f["at"].as_i64().unwrap_or(0) < 60 * 86_400)
-        .map(|f| json!({ "key": format!("open:{}", s(f, "key")), "title": s(f, "title"), "from": if s(f, "from_name").is_empty() { s(f, "from") } else { s(f, "from_name") },
+        .map(|f| json!({ "key": format!("open:{}", s(f, "key")), "title": s(f, "title"), "from": if s(f, "from_name").is_empty() { s(f, "from") } else { s(f, "from_name") }, "address": s(f, "from"),
                           "at": f["at"], "by": f["due_date"], "kind": f["kind"] }))
         .filter(|o| !decided(ds, o["key"].as_str().unwrap_or(""), now))
         .collect();
@@ -751,7 +751,7 @@ fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
 /// Your decision about a suggestion. Watching an obligation puts it into Your world (and so into
 /// Ahead); the other decisions only keep the suggestion from coming back.
 pub async fn decide(z: &Zetlyn, key: &str, decision: &str) -> Result<Decision, String> {
-    if !["watch", "not_mine", "handover", "not_now", "done"].contains(&decision) {
+    if !["watch", "not_mine", "handover", "not_now", "done", "track"].contains(&decision) {
         return Err(format!("no such decision: {decision}"));
     }
     let all = suggest(&findings(), &[], now());
@@ -759,6 +759,25 @@ pub async fn decide(z: &Zetlyn, key: &str, decision: &str) -> Result<Decision, S
     let item = find("dates").or_else(|| find("offers")).or_else(|| find("open")).ok_or("this suggestion is not there (any more)")?;
     let what = item["title"].as_str().or(item["words"].as_str()).unwrap_or(key).to_string();
     let mut d = Decision { id: format!("{}-{}", now(), &crate::scan::short_hash(key)), key: key.into(), decision: decision.into(), what: what.clone(), thing: String::new(), words: String::new(), at: now(), undone_at: 0 };
+    // An open request you track (MILESTONE M1 1.1): a promise in Your world, "Reply to …", until a
+    // reply or your word closes it.
+    if decision == "track" {
+        if !key.starts_with("open:") {
+            return Err("only an open request can be tracked".into());
+        }
+        let from = item["from"].as_str().unwrap_or("");
+        let a = crate::world::Added {
+            kind: "commitment".into(),
+            name: format!("Reply to {}: {what}", if from.is_empty() { "them" } else { from }),
+            note: "Asked of you by mail; found when your archive was read.".into(),
+            due: item["by"].as_str().filter(|b| crate::world::parse_day(b).is_some()).unwrap_or("").to_string(),
+            ..Default::default()
+        };
+        d.thing = crate::world::add(z, &a).await.map_err(|e| e.to_string())?.unwrap_or_default();
+        if let Some(addr) = item["address"].as_str().filter(|a| a.contains('@')) {
+            let _ = crate::world::act(z, &d.thing, "matter", &serde_json::json!({ "contact": addr })).await;
+        }
+    }
     if decision == "watch" {
         if !key.starts_with("ob:") {
             return Err("only an obligation can be watched".into());

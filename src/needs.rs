@@ -32,6 +32,8 @@ fn rank(kind: &str) -> u8 {
         "problem" => 0,
         "answer" => 1,
         "due" => 1,
+        "follow_up" => 1,
+        "stuck" => 1,
         "approve" => 2,
         "agent" => 2,
         "agent_answer" => 3,
@@ -171,7 +173,38 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
     // What Zetlyn learned about your world and you have not looked at yet; and what of it is due
     // now (open loops within their lead time, overdue, or whose "Later" date has come).
     if let Ok(w) = crate::world::get(z).await {
-        for l in crate::world::open_loops(&w, crate::world::today_days()).into_iter().filter(|l| l.due_now) {
+        // What you wait for, followed up (MILESTONE M1 1.1): a follow-up ready, or two unanswered.
+        let today = crate::world::today_days();
+        let mut followed: std::collections::HashSet<String> = Default::default();
+        for t in w.things.values().filter(|t| crate::matters::waiting(t)) {
+            if !t.follow_ups.is_empty() {
+                followed.insert(t.id.clone());
+            }
+            if let Some(f) = crate::matters::pending(t) {
+                out.push(Need {
+                    area: String::new(),
+                    kind: "follow_up",
+                    mandate: String::new(),
+                    mandate_name: String::new(),
+                    title: t.name.clone(),
+                    detail: if f.to.is_empty() { "A follow-up is ready: send it yourself.".into() } else { format!("A follow-up to {} is ready: send it yourself.", f.to) },
+                    at: f.prepared_at,
+                    refs: json!({ "thing": t.id, "text": f.text, "to": f.to, "draft": f.draft_link, "number": t.follow_ups.len() }),
+                });
+            } else if crate::matters::stuck(t, today) {
+                out.push(Need {
+                    area: String::new(),
+                    kind: "stuck",
+                    mandate: String::new(),
+                    mandate_name: String::new(),
+                    title: t.name.clone(),
+                    detail: format!("No answer after {} follow-ups.", t.follow_ups.len()),
+                    at: t.follow_ups.last().map(|f| f.sent_at).unwrap_or(t.at),
+                    refs: json!({ "thing": t.id }),
+                });
+            }
+        }
+        for l in crate::world::open_loops(&w, today).into_iter().filter(|l| l.due_now && !followed.contains(&l.id)) {
             let when = match l.days {
                 Some(d) if d < 0 => format!("{} day(s) overdue", -d),
                 Some(0) => "today".to_string(),

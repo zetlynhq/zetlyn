@@ -41,6 +41,8 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/about/reveal", post(about_reveal))
         .route("/api/autostart", get(autostart_get).post(autostart_set))
         .route("/api/awake", get(awake_get).post(awake_set))
+        .route("/api/matters/check", post(matters_check))
+        .route("/api/matters/{id}/again", post(matters_again))
         .route("/api/devices", get(devices_get))
         .route("/api/devices/pair", post(devices_pair))
         .route("/api/devices/keep", post(devices_keep))
@@ -2528,6 +2530,17 @@ async fn awake_set(Json(b): Json<Value>) -> ApiResult {
     let on = b["on"].as_bool().ok_or((StatusCode::BAD_REQUEST, "on: true or false".to_string()))?;
     crate::uptime::set_awake(on).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
     Ok(Json(crate::uptime::status()))
+}
+
+/// Open matters (MILESTONE M1 1.1): prepares the follow-ups that are due now.
+async fn matters_check(State(z): State<Zetlyn>) -> ApiResult {
+    let n = crate::matters::check(&z).await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    Ok(Json(json!({ "ok": true, "prepared": n })))
+}
+
+/// "Follow up once more" after two unanswered ones.
+async fn matters_again(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    Ok(Json(crate::matters::again(&z, &id).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?))
 }
 
 /// Your phone (MILESTONE M0 0.5b): paired phones, one asking, a pairing waiting.

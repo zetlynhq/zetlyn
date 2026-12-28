@@ -2110,6 +2110,7 @@ async function thingPage(id) {
     <div id="matterbox"></div>
     ${thingRow(t).replace('<div class="stmt">', '<div class="stmt" style="border:0;padding:0">').replace(/<a href="\/world\/[^"]+" data-go="[^"]+"><b>[^<]*<\/b><\/a>/, '')}
     <div class="acts" style="margin-top:10px">${t.new ? '' : `<button class="small quiet" data-wedit="${esc(t.id)}">Correct</button>`}<button class="small quiet" data-wact="forget" data-wid="${esc(t.id)}">Forget</button></div>
+    ${followBox(t)}
     <h3 class="seth">Views</h3><div class="acts viewchips">${WORLD.views.map(v => `<button class="vchip ${t.views.includes(v) ? 'on' : ''}" data-wview="${esc(v)}">${esc(v)}</button>`).join('')}</div>
     <h3 class="seth">Who may see it</h3><p class="acts"><select id="warea" style="width:auto" ${t.sensitive ? 'disabled' : ''}>${t.kind === 'person' ? `<option value="" ${!t.area ? 'selected' : ''}>Every area</option>` : ''}${Object.entries(AREAS).map(([aid, a]) => `<option value="${esc(aid)}" ${aid === t.area ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select><span class="k">An area decides who may see it; knowing it never makes Zetlyn act.</span></p>
     <h3 class="seth">Linked</h3>${links || '<p class="k">Nothing yet.</p>'}
@@ -2118,7 +2119,19 @@ async function thingPage(id) {
     <p class="k" style="margin-top:18px">${t.from.kind === 'you' ? 'You told Zetlyn.' : t.from.conversation ? `From what you wrote in <a href="/mandates/${esc(t.from.mandate)}/conversations/${esc(t.from.conversation)}" data-go="/mandates/${esc(t.from.mandate)}/conversations/${esc(t.from.conversation)}">a conversation</a>.` : 'From what you wrote.'} ${esc(day(t.at))}</p>`;
   $('warea').onchange = async () => { try { await post('/api/world/' + encodeURIComponent(id) + '/move', {area: $('warea').value}); say('Saved.'); } catch (err) { say(err.message); thingPage(id); } };
   matterBox(t, o, back);
+  if ($('fusave')) $('fusave').onclick = async () => { try { await post('/api/world/' + encodeURIComponent(id) + '/matter', {contact: $('fucontact').value.trim(), wait_days: +$('fuwait').value || 0}); say('Saved.'); } catch (err) { say(err.message); } thingPage(id); };
   $('wlink').onclick = async () => { const to = $('wlinkto').value; if (!to) return; try { await post('/api/world/' + encodeURIComponent(id) + '/link', {to}); } catch (err) { say(err.message); } thingPage(id); };
+}
+/// What you wait for, to the end (MILESTONE M1 1.1): who a follow-up goes to, how long to wait, the
+/// follow-ups (prepared, sent) and what shows it is done.
+function followBox(t) {
+  const day = x => x ? new Date(x * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short'}) : '';
+  const ev = (t.evidence || []).map(e => `<div class="arow2"><span class="t">${esc(day(e.at))}</span><span>${e.kind === 'mail' ? 'A mail: ' : ''}${esc(e.what)}${e.link ? ` · <a href="${esc(e.link)}" target="_blank" rel="noopener">open</a>` : ''}</span></div>`).join('');
+  if (t.kind !== 'waiting') return ev ? `<h3 class="seth">Done because</h3>${ev}` : '';
+  const fus = (t.follow_ups || []).map((f, i) => `<div class="arow2"><span class="t">${esc(day(f.prepared_at))}</span><span>Follow-up ${i + 1}${f.to ? ' to ' + esc(f.to) : ''}: ${f.sent_at ? 'sent ' + esc(day(f.sent_at)) : 'ready, not sent yet'}${f.draft_link ? ` · <a href="${esc(f.draft_link)}" target="_blank" rel="noopener">draft in Gmail</a>` : ''}</span></div>`).join('');
+  return `<h3 class="seth">Following up</h3><p class="k" style="margin:0">If it does not come, Zetlyn prepares a follow-up a day after the date it was expected, else after the waiting time; you send it. After two it asks you what now.</p>
+    <p class="acts" style="margin-top:8px"><input id="fucontact" class="mini" style="flex:1;min-width:220px" placeholder="Who to ask (an address, for a draft in Gmail)" value="${esc(t.contact || '')}"><input id="fuwait" class="mini" type="number" min="1" max="365" style="width:90px" title="Days to wait" value="${t.wait_days || 7}"><span class="k">days</span><button class="small quiet" id="fusave">Save</button></p>
+    ${fus}${ev ? `<h3 class="seth">Done because</h3>${ev}` : ''}`;
 }
 document.addEventListener('click', async e => {
   const a = e.target.closest('[data-wact]'), ed = e.target.closest('[data-wedit]'), sv = e.target.closest('[data-wsave]'), cc = e.target.closest('[data-wcancel]'), vw = e.target.closest('[data-wview]'), ul = e.target.closest('[data-wunlink]');
@@ -2128,8 +2141,8 @@ document.addEventListener('click', async e => {
     if (a) {
       if (a.dataset.wact === 'forget' && !confirm('Forget this for good? Its words are erased.')) return;
       a.disabled = true;
-      const r = await post('/api/world/' + encodeURIComponent(a.dataset.wid) + '/' + a.dataset.wact, a.dataset.state ? {state: a.dataset.state} : {});
-      say(a.dataset.wact === 'forget' ? 'Forgotten: erased for good.' : a.dataset.wact === 'confirm' ? 'Thanks, noted as right.' : 'Saved.');
+      const r = await post('/api/world/' + encodeURIComponent(a.dataset.wid) + '/' + a.dataset.wact, a.dataset.state ? {state: a.dataset.state} : a.dataset.days ? {days: +a.dataset.days} : {});
+      say(a.dataset.wact === 'forget' ? 'Forgotten: erased for good.' : a.dataset.wact === 'confirm' ? 'Thanks, noted as right.' : a.dataset.wact === 'sent' ? 'Noted as sent: Zetlyn waits again and follows up if nothing comes.' : 'Saved.');
       if (a.dataset.wact === 'forget') { if (detail) return go('/world'); askWhy(r.attention); }
     }
     if (ed) { worldEdit = ed.dataset.wedit; if (current.view !== 'you') return go('/world'); }
@@ -2230,7 +2243,7 @@ async function renderBriefing(refresh) {
 }
 
 /* ---------- needs you: everything that waits for you, from every mandate ---------- */
-const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you'};
+const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you'};
 /// Today stays calm (decided 2026-12-18): like things become one card, at most three show,
 /// the rest waits behind "Show all". Paths shrink to their last part.
 let needsAll = false;
@@ -2246,6 +2259,7 @@ function needKey(n) {
   if (n.kind === 'portrait_message') return 'pm:' + r.message;
   if (n.kind === 'proposal') return 'pr:' + n.mandate;
   if (n.kind === 'due') return n.level === 'interrupt' ? 'd:' + r.thing : 'd:all';
+  if (n.kind === 'follow_up' || n.kind === 'stuck') return n.kind + ':' + r.thing;
   return n.kind;
 }
 /// Today as the attention interface (PRODUCT.md §7.1): the situation in a sentence, what needs
@@ -2269,6 +2283,9 @@ async function renderNeeds() {
     if (n.kind === 'problem') return `${needsApproval(n.detail) ? '<button class="small" data-go="/settings/tools">Approve</button>' : r.item && ['failed', 'late'].includes(r.kind) ? `<button class="small" data-retryall="${esc((r.items || [r.item]).join(' '))}">Try again</button>` : r.kind === 'model' ? '<button class="small" data-go="/settings/model">Fix it</button>' : r.kind === 'mail' ? '<button class="small" data-go="/settings/connections/macos-mail">Check Mail</button>' : r.kind === 'signin' ? `<button class="small" data-go="/settings/connections/${esc(encodeURIComponent(r.subject || ''))}">Sign in again</button>` : r.kind === 'stale' ? '' : '<button class="small" data-go="/problems">Look</button>'}<button class="small quiet" data-dismiss="${esc(r.problem)}">Set aside</button>`;
     if (n.kind === 'answer') return `<button class="small" data-needanswer="${esc(r.item)}" data-take="1">Take</button><button class="small quiet" data-needanswer="${esc(r.item)}" data-take="0">Not needed</button>${r.sender ? `<button class="small quiet" data-needanswer="${esc(r.item)}" data-take="0" data-always="1" title="Never ask about this sender again">Never from them</button>` : ''}`;
     if (n.kind === 'approve') return `<button class="small" data-go="${esc(r.go || '/settings/tools')}">Look and approve</button>`;
+    // What you wait for (MILESTONE M1 1.1): a follow-up ready (you send it), or still nothing after two.
+    if (n.kind === 'follow_up') return `<button class="small" data-copytext="${esc(r.text)}">Copy text</button>${r.draft ? `<a class="btn small quiet" href="${esc(r.draft)}" target="_blank" rel="noopener">Open the draft</a>` : ''}<button class="small quiet" data-wact="sent" data-wid="${esc(r.thing)}">I sent it</button><button class="small quiet" data-wact="state" data-state="arrived" data-wid="${esc(r.thing)}">It came</button><button class="small quiet" data-wact="later" data-days="3" data-wid="${esc(r.thing)}">Later</button>`;
+    if (n.kind === 'stuck') return `<button class="small quiet" data-wact="state" data-state="given up" data-wid="${esc(r.thing)}">Give up</button><button class="small quiet" data-wact="later" data-days="7" data-wid="${esc(r.thing)}">Wait a week longer</button><button class="small" data-fuagain="${esc(r.thing)}">Follow up once more</button>`;
     if (n.kind === 'due') return `${(STATE_MOVES[r.kind] || []).filter(([st]) => FINISHED.includes(st)).slice(0, 1).map(([st, l]) => `<button class="small" data-wact="state" data-state="${st}" data-wid="${esc(r.thing)}">${esc(l)}</button>`).join('')}<button class="small quiet" data-wact="later" data-wid="${esc(r.thing)}">Later</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button>`;
     if (n.kind === 'learned') return r.thing ? `<button class="small" data-wact="confirm" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button><button class="small quiet" data-wact="forget" data-wid="${esc(r.thing)}">Forget</button>` : statementActions(r.statement);
     if (n.kind === 'ready') return `<button class="small" data-alone="take" data-mandate="${esc(n.mandate)}" data-block="${esc(r.block)}">Yes, alone from now on</button><button class="small quiet" data-alone="" data-mandate="${esc(n.mandate)}" data-block="${esc(r.block)}">Keep asking</button>`;
@@ -2296,6 +2313,7 @@ async function renderNeeds() {
       title = n.kind === 'problem' ? plainProblem(r.kind, n.title) : n.title;
       detail = n.kind === 'problem' && r.kind === 'mail' ? 'Zetlyn needs Full Disk Access for the program that started it.' : shortPath(n.kind === 'problem' ? firstSentence(n.detail) : n.detail);
       acts = actionsFor(n);
+      if (n.kind === 'follow_up') detail = `${n.detail}\n\n${r.text}`;
       // Finding a date: their free times met with yours; pick one, and the invitation goes.
       if (n.kind === 'agent_answer' && r.goal === 'find_date') {
         const who = n.title.replace(/ answered:.*/, '');
@@ -2357,7 +2375,7 @@ async function renderNeeds() {
     const each = many && !['results', 'approve'].includes(n.kind) ? `<button class="small quiet" data-needopen="${esc(key)}">${open ? 'Hide' : 'Show each'}</button>` : '';
     const tip = n.kind === 'learned' && seenFirst('needs') ? firstTip('learned') : '';
     const now = n.level === 'interrupt';
-    return `<div class="need calm ${now ? 'now' : n.kind === 'problem' ? 'bad' : ''}" title="${esc(n.why || '')}"><div style="flex:1;min-width:0">${now ? `<div class="overline" style="color:var(--signal)">Now · ${esc(n.why)}</div>` : ''}<b>${esc(title)}</b>${detail ? `<div class="k" style="margin-top:2px">${n.kind === 'results' ? detail : esc(detail)}</div>` : ''}${meta ? `<div style="margin-top:3px">${meta}</div>` : ''}</div><div class="acts" style="margin:0;flex-wrap:nowrap">${acts}${each}</div></div>${tip}${open ? `<div class="needeach">${g.map(x => row(x, actionsFor(x), true)).join('')}</div>` : ''}`;
+    return `<div class="need calm ${now ? 'now' : n.kind === 'problem' ? 'bad' : ''}" title="${esc(n.why || '')}"><div style="flex:1;min-width:0">${now ? `<div class="overline" style="color:var(--signal)">Now · ${esc(n.why)}</div>` : ''}<b>${esc(title)}</b>${detail ? `<div class="k" style="margin-top:2px${n.kind === 'follow_up' ? ';white-space:pre-wrap' : ''}">${n.kind === 'results' ? detail : esc(detail)}</div>` : ''}${meta ? `<div style="margin-top:3px">${meta}</div>` : ''}</div><div class="acts" style="margin:0;flex-wrap:nowrap">${acts}${each}</div></div>${tip}${open ? `<div class="needeach">${g.map(x => row(x, actionsFor(x), true)).join('')}</div>` : ''}`;
   };
   // At most three, but what is due never waits behind "Show all" (MILESTONE M0 0.4: Today never
   // hides anything): a date that came, or one you confirmed, shows even beyond three.
@@ -2470,6 +2488,10 @@ $('needs').addEventListener('click', async e => {
     say('Noted as right.'); setTimeout(renderNeeds, 600); return;
   }
   if (e.target.id === 'needsall') { needsAll = !needsAll; renderNeeds(); return; }
+  const ct = e.target.closest('[data-copytext]');
+  if (ct) { navigator.clipboard?.writeText(ct.dataset.copytext).then(() => say('Copied: paste it into your mail and send it yourself.')); return; }
+  const fa = e.target.closest('[data-fuagain]');
+  if (fa) { fa.disabled = true; post('/api/matters/' + encodeURIComponent(fa.dataset.fuagain) + '/again', {}).then(() => { say('A follow-up is ready.'); renderNeeds(); }).catch(err => { say(err.message); fa.disabled = false; }); return; }
   if (e.target.id === 'offseen') { post('/api/off/seen', {}).catch(() => {}); const n = $('offnote'); if (n) n.remove(); return; }
   const agdate = e.target.closest('[data-agdate]');
   if (agdate) {
@@ -2680,7 +2702,7 @@ async function archivePage(which) {
   const offer = o => `<div class="ar-row"><div class="what"><b>${esc(o.seen)}</b><div class="k">${esc(o.detail)}</div></div><div class="words">“${esc(o.words)}”</div>
     <div class="acts" style="margin:0"><button class="small" data-arhand="${esc(o.key)}" data-arwords="${esc(o.words)}">Hand over</button><button class="small quiet" data-ardo="${esc(o.key)}" data-arwhat="not_now">Not now</button></div></div>`;
   const open = o => `<div class="ar-row"><div class="what"><b>${esc(o.title)}</b><div class="k">${esc(o.from || (o.kind === 'document' ? 'a document you added' : ''))} · ${esc(new Date(o.at * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'short'}))}${o.by ? ` · answer by ${esc(arDay(o.by))}` : ''}</div></div>
-    <div class="acts" style="margin:0"><button class="small quiet" data-ardo="${esc(o.key)}" data-arwhat="done">Done already</button></div></div>`;
+    <div class="acts" style="margin:0"><button class="small" data-ardo="${esc(o.key)}" data-arwhat="track" title="Into Your world as something you promised; closed when you reply or say so">Keep track</button><button class="small quiet" data-ardo="${esc(o.key)}" data-arwhat="done">Done already</button></div></div>`;
   const nothing = read && !s.running && !sug.dates.length && !sug.offers.length && !sug.open.length;
   box.innerHTML = `<div class="overline">From your mail · read once, on this computer</div>
     <h1>What I could take off your hands</h1>
@@ -2736,7 +2758,7 @@ document.addEventListener('click', async e => {
   const d = e.target.closest('[data-ardo]'), h = e.target.closest('[data-arhand]'), u = e.target.closest('[data-arundo]');
   if (!d && !h && !u) return;
   try {
-    if (d) { const r = await post('/api/archive/decide', {key: d.dataset.ardo, decision: d.dataset.arwhat}); say({watch: 'Watched: it is in Ahead now.', not_mine: 'Not yours: it will not come back.', not_now: 'Not now: asked again in 3 months.', done: 'Done.'}[d.dataset.arwhat] || 'Saved.'); void r; }
+    if (d) { const r = await post('/api/archive/decide', {key: d.dataset.ardo, decision: d.dataset.arwhat}); say({track: 'Kept track of: it is in Your world until you reply or say it is done.', watch: 'Watched: it is in Ahead now.', not_mine: 'Not yours: it will not come back.', not_now: 'Not now: asked again in 3 months.', done: 'Done.'}[d.dataset.arwhat] || 'Saved.'); void r; }
     if (h) { await post('/api/archive/decide', {key: h.dataset.arhand, decision: 'handover'}); openDock(); $('tell').value = h.dataset.arwords; growTell(); }
     if (u) { await post('/api/archive/undo', {id: u.dataset.arundo}); say('Undone.'); }
   } catch (err) { say(err.message); return; }

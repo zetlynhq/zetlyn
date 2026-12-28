@@ -97,6 +97,32 @@ pub struct Saving {
     pub at: i64,
 }
 
+/// A follow-up Zetlyn prepared for something you wait for (MILESTONE M1 1.1): the text, a draft in
+/// Gmail where it may write; sent by you, never by Zetlyn (`sent_at` once you say you sent it).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct FollowUp {
+    pub prepared_at: i64,
+    pub text: String,
+    #[serde(default)]
+    pub to: String,
+    /// Where the draft opens in Gmail (empty: no draft, the text only).
+    #[serde(default)]
+    pub draft_link: String,
+    #[serde(default)]
+    pub sent_at: i64,
+}
+
+/// What shows a matter is done (MILESTONE M1 1.1): a mail (the local model found it) or you.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Evidence {
+    pub at: i64,
+    /// `mail` or `you`.
+    pub kind: String,
+    pub what: String,
+    #[serde(default)]
+    pub link: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ThingLearned {
     pub kind: String,
@@ -187,6 +213,16 @@ pub struct ThingView {
     /// A saving you confirmed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saving: Option<Saving>,
+    /// Who a follow-up goes to (an address), for what you wait for.
+    #[serde(default)]
+    pub contact: String,
+    /// Days to wait before a follow-up (0: seven).
+    #[serde(default)]
+    pub wait_days: u32,
+    #[serde(default)]
+    pub follow_ups: Vec<FollowUp>,
+    #[serde(default)]
+    pub evidence: Vec<Evidence>,
     /// When you asked to be reminded next ("Later"), YYYY-MM-DD; empty: from its dates.
     pub next: String,
     /// When a routine was last done, YYYY-MM-DD.
@@ -441,6 +477,29 @@ pub fn register(d: &Domain) {
         }
         Ok(vec![NewEvent::new("ThingStateSet", e)])
     });
+    t.apply("MatterSet", |_s, _e: Value, _evt, _ctx| {});
+    t.command("SetMatter", move |s, e: Value, _cmd, _ctx| {
+        alive(s)?;
+        if e["wait_days"].as_u64().is_some_and(|d| d > 365) || e["contact"].as_str().is_some_and(|c| c.chars().count() > 200) {
+            return Err(Rejected::new("a waiting time of up to a year, a contact of up to 200 characters"));
+        }
+        Ok(vec![NewEvent::new("MatterSet", e)])
+    });
+    t.apply("FollowUpPrepared", |_s, _e: FollowUp, _evt, _ctx| {});
+    t.command("PrepareFollowUp", move |s, e: FollowUp, _cmd, _ctx| {
+        alive(s)?;
+        Ok(vec![NewEvent::new("FollowUpPrepared", e)])
+    });
+    t.apply("FollowUpSent", |_s, _e: Value, _evt, _ctx| {});
+    t.command("MarkFollowUpSent", move |s, e: Value, _cmd, _ctx| {
+        alive(s)?;
+        Ok(vec![NewEvent::new("FollowUpSent", e)])
+    });
+    t.apply("EvidenceAdded", |_s, _e: Evidence, _evt, _ctx| {});
+    t.command("AddEvidence", move |s, e: Evidence, _cmd, _ctx| {
+        alive(s)?;
+        Ok(vec![NewEvent::new("EvidenceAdded", e)])
+    });
     t.apply("SavingConfirmed", |_s, _e: Saving, _evt, _ctx| {});
     t.command("ConfirmSaving", move |s, e: Saving, _cmd, _ctx| {
         alive(s)?;
@@ -527,6 +586,10 @@ pub fn register(d: &Domain) {
                     cost: e.cost,
                     finished_at: 0,
                     saving: None,
+                    contact: String::new(),
+                    wait_days: 0,
+                    follow_ups: vec![],
+                    evidence: vec![],
                     next: String::new(),
                     last: String::new(),
                     new: true,
@@ -578,6 +641,38 @@ pub fn register(d: &Domain) {
             t.new = false;
             t.finished_at = if FINISHED.contains(&s.as_str()) { at } else { 0 };
         });
+        async { Ok(()) }
+    });
+    let x = Arc::clone(&w);
+    rm.on("MatterSet", move |e: Value, evt, _ctx| {
+        edit(&x, &evt.aggregate_id, &|t| {
+            if let Some(c) = e["contact"].as_str() {
+                t.contact = c.to_string();
+            }
+            if let Some(d) = e["wait_days"].as_u64() {
+                t.wait_days = d as u32;
+            }
+        });
+        async { Ok(()) }
+    });
+    let x = Arc::clone(&w);
+    rm.on("FollowUpPrepared", move |e: FollowUp, evt, _ctx| {
+        edit(&x, &evt.aggregate_id, &|t| t.follow_ups.push(e.clone()));
+        async { Ok(()) }
+    });
+    let x = Arc::clone(&w);
+    rm.on("FollowUpSent", move |e: Value, evt, _ctx| {
+        let at = e["at"].as_i64().unwrap_or(0);
+        edit(&x, &evt.aggregate_id, &|t| {
+            if let Some(f) = t.follow_ups.iter_mut().rev().find(|f| f.sent_at == 0) {
+                f.sent_at = at;
+            }
+        });
+        async { Ok(()) }
+    });
+    let x = Arc::clone(&w);
+    rm.on("EvidenceAdded", move |e: Evidence, evt, _ctx| {
+        edit(&x, &evt.aggregate_id, &|t| t.evidence.push(e.clone()));
         async { Ok(()) }
     });
     let x = Arc::clone(&w);
@@ -689,7 +784,17 @@ pub async fn act(z: &Zetlyn, id: &str, act: &str, body: &Value) -> Result<(), ke
     match act {
         "confirm" => command(z, "thing", id, "ConfirmThing", json!({ "at": at })).await,
         "forget" => command(z, "thing", id, "ForgetThing", json!({ "at": at })).await,
-        "state" => command(z, "thing", id, "SetThingState", json!({ "state": body["state"], "at": at })).await,
+        "state" => {
+            command(z, "thing", id, "SetThingState", json!({ "state": body["state"], "at": at })).await?;
+            // Done by your word: you are its evidence (MILESTONE M1 1.1), unless a mail already is.
+            if body["state"].as_str().is_some_and(|st| FINISHED.contains(&st)) && body["evidence"].is_null() {
+                command(z, "thing", id, "AddEvidence", json!({ "at": at, "kind": "you", "what": format!("you said: {}", body["state"].as_str().unwrap_or("")), "link": "" })).await?;
+            }
+            Ok(())
+        }
+        // Who to follow up with and how long to wait (MILESTONE M1 1.1).
+        "matter" => command(z, "thing", id, "SetMatter", json!({ "contact": body["contact"], "wait_days": body["wait_days"], "at": at })).await,
+        "sent" => command(z, "thing", id, "MarkFollowUpSent", json!({ "at": at })).await,
         "views" => command(z, "thing", id, "SetThingViews", json!({ "views": body["views"], "at": at })).await,
         // A saving you confirm (MILESTONE M0 0.6: proven only by you): a contract cancelled or changed.
         "saving" => {

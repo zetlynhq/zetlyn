@@ -54,6 +54,8 @@ pub fn route(n: &Need, loops: &HashMap<String, Loop>) -> (&'static str, String) 
                 _ => ("needs_you", "You asked to be reminded today.".into()),
             }
         }
+        "follow_up" => ("needs_you", "What you wait for has not come: a follow-up is ready, you send it.".into()),
+        "stuck" => ("needs_you", "Two follow-ups and still nothing: only you decide what now.".into()),
         "problem" => ("needs_you", "Something went wrong; what depends on it waits until it is fixed.".into()),
         "answer" => ("needs_you", "Only you can answer this; the case waits for you.".into()),
         "approve" => ("needs_you", "Nothing runs until you approve it.".into()),
@@ -800,7 +802,8 @@ pub async fn situation(z: &Zetlyn) -> Result<Value, kernable::BoxError> {
     let while_away = if mode == "away" { while_away(z, &until).await } else { Value::Null };
     // Today never hides anything (MILESTONE M0 0.4): dates close at hand that no card shows yet, and
     // the next date after them, so Today can say "nothing due before …".
-    let carded: HashSet<String> = all.iter().filter(|r| r.need.kind == "due").filter_map(|r| r.need.refs["thing"].as_str().map(|t| format!("/world/{t}"))).collect();
+    // A matter with a card of its own (due, a follow-up ready, still no answer) is not shown twice.
+    let carded: HashSet<String> = all.iter().filter(|r| matches!(r.need.kind, "due" | "follow_up" | "stuck")).filter_map(|r| r.need.refs["thing"].as_str().map(|t| format!("/world/{t}"))).collect();
     let (close, next_date) = close_and_next(&ahead, &carded, world::today_days(), crate::briefing::utc_offset());
     let since = since_look(z).await;
     Ok(json!({

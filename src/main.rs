@@ -40,6 +40,7 @@ mod intake;
 mod kernel;
 mod keys;
 mod mail;
+mod matters;
 mod mcp;
 mod model;
 mod needs;
@@ -213,6 +214,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     backup::start(zetlyn.clone());
     uptime::start(zetlyn.clone());
     devices::start(zetlyn.clone());
+    matters::start(zetlyn.clone());
     until_stopped().await?;
     println!("\nstopping Zetlyn…");
     // Today's reads of each connection go into its log so far.

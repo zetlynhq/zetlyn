@@ -81,7 +81,10 @@ Open questions:
 Contracts, deadlines, bills, promises and open matters, found and followed to the end. Answers
 analysis 3, 4.3, 5.1, 10 (phase 01) and the open-loop row of the table in 5.
 
-- **1.1 Open matters to the end:** each one open → waiting → followed up → done, with evidence:
+- **1.1 Open matters to the end** ◐ (1.1a done 2026-12-28: what you wait for gets a follow-up prepared
+  a day after its expected date or after the waiting time, a Gmail draft where Zetlyn may write, you
+  send it; after two unanswered, Today asks what now; done only with evidence (a mail, 1.1b, or your
+  word); open requests from your archive can be kept track of; `matters.rs`, `tests/matters-e2e.py`): each one open → waiting → followed up → done, with evidence:
   contracts and notice periods, bills and recurring costs, what you promised (A8 in
   [USE-CASES.md](USE-CASES.md)), unanswered mail, refunds, deliveries, what was probably forgotten.
   After a time of waiting Zetlyn prepares a follow-up. Nothing is closed without evidence or your OK.
@@ -97,6 +100,15 @@ analysis 3, 4.3, 5.1, 10 (phase 01) and the open-loop row of the table in 5.
   decided).
 - **1.5 Said simply:** README and website lead with the autopilot for personal administration;
   mandates, agents and kernable come later.
+
+Decided 2026-12-28 for 1.1: after a waiting time (7 days by default, per matter) Zetlyn prepares a
+follow-up (the text, and a draft in Gmail where it may write), you send it; after a second unanswered
+one it asks you what now; never sent by Zetlyn. A matter is done when a mail proves it (the local model
+finds it and shows which) or when you say so, never because time passed. Zetlyn may read your sent mail,
+its text too (to know a request was answered and to find what you promised). Open matters come from
+new mail, your archive and what you tell Zetlyn. Built in three parts: 1.1a the path to the end in
+Your world (waiting, follow-up, evidence, done; from what you tell Zetlyn and the archive), 1.1b new
+mail and sent mail, 1.1c the archive with sent mail.
 
 Open question:
 - **Stronger models:** *decided 2026-12-28:* local models only (larger ones where they help), with

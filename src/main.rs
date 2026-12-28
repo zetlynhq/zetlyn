@@ -20,6 +20,7 @@ mod outlook;
 mod mscal;
 mod corrections;
 mod contracts;
+mod starts;
 mod blockapps;
 mod blocks;
 mod briefing;
@@ -196,6 +197,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     situation::set_dir(&ws.data_dir());
     archive::set_dir(&ws.data_dir());
     corrections::set_dir(&ws.data_dir());
+    starts::set_dir(&ws.data_dir());
     outcomes::set_dir(&ws.data_dir());
     uptime::set_dir(&ws.data_dir());
     let started = domain::first_start(&zetlyn).await?;

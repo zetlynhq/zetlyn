@@ -57,6 +57,18 @@ Zetlyn drafts the notice letter, in German or English, for you to complete and s
 it into your Gmail drafts where a Google connection may write. It never sends, cancels or signs
 (`contracts.rs`).
 
+## Ready starts
+
+Any mandate can be saved as a **ready start** (its Settings, "Save as a ready start"): only how it
+works, its name, goal, flow with your instructions to the model, how long runs are kept and its
+limits (how much it does on its own). What it read or found, Your world, its saved knowledge, your
+answers to "Ready for more", the folder it reads and the connections it reads from stay out. Ready
+starts are listed under Mandates: use one again (a folder it reads is asked for), save it as a file
+(`<name>.zetlyn-start.json`) to give someone, or add one from a file someone gave you. A file is
+checked before it is kept and shown in words before it is used; its limits only narrow: a level
+above the usual one is left out, and building blocks Zetlyn does not have wait for your approval
+(`starts.rs`, kept in `data/starts/`).
+
 ## How much a mandate does on its own
 
 On a mandate's Settings, each kind of action it has gets a level: Watch only · Suggest · Prepare ·

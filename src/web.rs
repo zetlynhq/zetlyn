@@ -236,6 +236,13 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/mandates/{id}/keep-runs", post(mandate_keep_runs))
         .route("/api/mandates/{id}/alone", post(mandate_alone))
         .route("/api/mandates/{id}/delete", post(mandate_delete))
+        .route("/api/mandates/{id}/save-start", post(start_save))
+        .route("/api/starts", get(starts_list))
+        .route("/api/starts/file", post(start_from_file).layer(DefaultBodyLimit::max(crate::starts::MAX_BYTES + 1024)))
+        .route("/api/starts/{id}", get(start_get))
+        .route("/api/starts/{id}/file", get(start_file))
+        .route("/api/starts/{id}/use", post(start_use))
+        .route("/api/starts/{id}/remove", post(start_remove))
         .layer(Extension(model::Pulls::default()))
         .layer(middleware::from_fn(guard))
         .with_state(z);
@@ -2563,6 +2570,90 @@ async fn mandate_pause(State(z): State<Zetlyn>, Path(id): Path<String>, Json(p):
 struct Delete {
     /// The mandate's name, typed again.
     confirm: String,
+}
+
+/// Ready starts (MILESTONE M2 2.6b): a mandate saved as one, only how it works.
+async fn start_save(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let o = domain::overview(&z).await.map_err(fail)?;
+    let m = o["mandates"].get(&id).ok_or((StatusCode::NOT_FOUND, "no such mandate".to_string()))?;
+    let s = crate::starts::from_mandate(m).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    let s = crate::starts::save(s, "here").map_err(fail)?;
+    Ok(Json(json!({ "ok": true, "start": s })))
+}
+
+async fn starts_list() -> ApiResult {
+    Ok(Json(json!(crate::starts::list())))
+}
+
+async fn start_get(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let s = crate::starts::get(&id).ok_or((StatusCode::NOT_FOUND, "no such ready start".to_string()))?;
+    let titles: std::collections::HashMap<String, (String, Vec<String>)> =
+        crate::programs::list(&z).await.unwrap_or_default().into_iter().map(|p| (p.name.clone(), (p.title.clone(), crate::programs::params(&p.command)))).collect();
+    Ok(Json(crate::starts::shown(&s, &titles)))
+}
+
+/// The file to give someone, downloaded.
+async fn start_file(Path(id): Path<String>) -> Response {
+    let Some(s) = crate::starts::get(&id) else { return (StatusCode::NOT_FOUND, "no such ready start").into_response() };
+    let body = serde_json::to_vec_pretty(&crate::starts::file(&s)).unwrap_or_default();
+    let name = format!("attachment; filename=\"{}.zetlyn-start.json\"", s.id);
+    ([(header::CONTENT_TYPE, "application/json".to_string()), (header::CONTENT_DISPOSITION, name)], body).into_response()
+}
+
+/// A ready start from a file someone gave you: checked, kept, shown before it is used.
+async fn start_from_file(body: String) -> ApiResult {
+    let s = crate::starts::parse(&body).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    let s = crate::starts::save(s, "file").map_err(fail)?;
+    Ok(Json(json!({ "ok": true, "start": s })))
+}
+
+async fn start_remove(Path(id): Path<String>) -> ApiResult {
+    crate::starts::remove(&id).map_err(|e| (StatusCode::NOT_FOUND, e))?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct UseStart {
+    #[serde(default)]
+    area: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    /// For a start whose flow reads a folder: yours.
+    #[serde(default)]
+    folder: Option<String>,
+}
+
+/// A new mandate from a ready start: its flow, goal and limits; from a file, limits only narrow.
+async fn start_use(State(z): State<Zetlyn>, Path(id): Path<String>, Json(u): Json<UseStart>) -> ApiResult {
+    let s = crate::starts::get(&id).ok_or((StatusCode::NOT_FOUND, "no such ready start".to_string()))?;
+    let folder = u.folder.as_deref().map(str::trim).filter(|f| !f.is_empty()).map(String::from);
+    if s.needs_folder && !folder.as_deref().is_some_and(|f| std::path::Path::new(f).is_absolute() && std::path::Path::new(f).is_dir()) {
+        return Err((StatusCode::BAD_REQUEST, "this start reads a folder: give the full path of one on this computer".into()));
+    }
+    let area = u.area.clone().filter(|a| !a.is_empty()).unwrap_or_else(|| domain::PERSONAL.into());
+    let o = domain::overview(&z).await.map_err(fail)?;
+    if o["spaces"][&area].is_null() {
+        return Err((StatusCode::BAD_REQUEST, "no such area".into()));
+    }
+    let name = u.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(&s.name).chars().take(80).collect::<String>();
+    let m = MandateData { space: area, name, kind: s.kind.clone(), goal: s.goal.clone(), needs: s.needs.clone() };
+    let mid = domain::open_mandate(&z, &m).await.map_err(|e| (StatusCode::CONFLICT, e.to_string()))?;
+    let mut flow = s.flow.clone();
+    for seg in &mut flow.segments {
+        if seg.input == "folder" {
+            seg.folder = folder.clone();
+        }
+    }
+    domain::set_flow(&z, &mid, flow).await.map_err(fail)?;
+    if s.keep_runs_days > 0 {
+        let _ = domain::set_keep_runs(&z, &mid, s.keep_runs_days).await;
+    }
+    let row = domain::overview(&z).await.map_err(fail)?["mandates"][&mid].clone();
+    let (set, left_out) = crate::starts::levels_to_set(&s, &|k| crate::autonomy::level(&row, k));
+    for (kind, level) in set {
+        let _ = domain::set_level(&z, &mid, &domain::LevelSet { kind, level }).await;
+    }
+    Ok(Json(json!({ "id": mid, "left_out": left_out, "missing": flows::missing(&s.flow) })))
 }
 
 async fn mandate_delete(State(z): State<Zetlyn>, Path(id): Path<String>, Json(d): Json<Delete>) -> ApiResult {

@@ -769,6 +769,7 @@ header{transition:opacity .5s}
 <p class="lead" style="margin-top:6px">What Zetlyn takes care of for you.</p>
 <div id="draft"></div>
 <div id="mlist"></div>
+<div id="startsbox"></div>
 <p class="acts" id="morex" style="margin-top:18px"></p>
 <div id="examplesbox"><h2 style="margin-top:28px" id="starthead">Start from an example</h2>
 <div class="grid" id="examples"></div></div>
@@ -1940,7 +1941,62 @@ async function mandatesPage() {
   $('starthead').textContent = all.length ? 'Examples to start from' : 'Start from an example';
   $('examples').innerHTML = EXAMPLES.map((x, i) => `<div class="card open" data-example="${i}" tabindex="0" role="button"><b style="font-size:18px;letter-spacing:-.02em">${esc(x.job)}</b><div style="font-size:14px;color:var(--ink2)">${esc(x.line)}</div><div class="k">e.g. ${esc(x.name)}</div></div>`).join('');
   if (!$('draft').innerHTML) hint(ms.length ? ms.length + ' mandate(s).' : 'Nothing handed over yet.');
+  startsBox();
 }
+/// Ready starts (MILESTONE M2 2.6b): your mandates saved as starts, and starts from a file someone
+/// gave you; each used again as a new mandate. Only how it works travels, never your data.
+async function startsBox() {
+  const box = $('startsbox'); if (!box) return;
+  let list;
+  try { list = await get('/api/starts'); } catch { box.innerHTML = ''; return; }
+  const row = x => `<div class="ar-row"><div class="what"><div class="overline">${x.origin === 'file' ? 'From a file' : 'Saved from your mandate'} · ${esc(day(x.saved_at))}</div><b>${esc(x.name)}</b><div class="k">${esc(x.goal)}</div></div>
+    <div class="acts" style="margin:0;flex-wrap:nowrap"><button class="small" data-stuse="${esc(x.id)}">Use it</button><a class="btn small quiet" href="/api/starts/${encodeURIComponent(x.id)}/file" download>Save as file</a><button class="small quiet" data-strm="${esc(x.id)}">Remove</button></div></div>`;
+  box.innerHTML = `<h2 style="margin-top:28px">Ready starts</h2><p class="k" style="margin:0 0 10px;max-width:760px">A mandate saved as a ready start keeps only how it works: its steps, goal and limits. Never what it read or found, your folders or your connections. Use it again here, or give it to someone as a file.</p>
+    ${list.length ? `<div class="ar-rows">${list.map(row).join('')}</div>` : '<p class="k">None yet: on a mandate’s Settings, “Save as a ready start”.</p>'}
+    <p class="acts" style="margin-top:10px"><label class="btn small quiet" for="stfile">Add a ready start from a file…</label><input type="file" id="stfile" accept="application/json,.json" hidden><span class="k" id="stmsg"></span></p>`;
+  $('stfile').onchange = async () => {
+    const f = $('stfile').files[0]; if (!f) return;
+    try {
+      const r = await fetch('/api/starts/file', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Zetlyn': '1'}, body: await f.text()});
+      if (!r.ok) throw new Error(await r.text());
+      const d = await r.json(); say(`Added: “${d.start.name}”. Look at what it does before you use it.`); useStart(d.start.id);
+    } catch (e) { $('stmsg').textContent = e.message; }
+    startsBox();
+  };
+}
+/// Before a ready start is used: what it does, in words; a folder if it reads one; then a new mandate.
+async function useStart(id) {
+  let d;
+  try { d = await get('/api/starts/' + encodeURIComponent(id)); } catch (e) { say(e.message); return; }
+  const s = d.start;
+  let dlg = $('stdlg');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'stdlg'; dlg.className = 'ab-card'; dlg.style.cssText = 'max-width:640px;width:94vw;padding:20px 24px'; document.body.appendChild(dlg); }
+  const lines = (d.lines || []).map(l => l.id.startsWith('when:') ? `<div style="margin-top:8px"><b>${esc(l.text)}</b></div>` : `<div style="padding:2px 0 2px 14px;border-left:2px solid var(--line)">${esc(l.text)}</div>`).join('');
+  dlg.innerHTML = `<p class="overline">${s.origin === 'file' ? 'A ready start from a file' : 'Your ready start'}</p><h3 style="margin:2px 0 6px">${esc(s.name)}</h3><p style="margin:0 0 10px">${esc(s.goal)}</p>
+    ${s.origin === 'file' ? '<p class="gd-doubt" style="margin:0 0 10px">Someone else made this. Read what it does: it runs only with your connections and approvals, and it never does more on its own than Zetlyn usually does.</p>' : ''}
+    <div class="k" style="margin:0 0 12px">${lines}</div>
+    ${(d.missing || []).length ? `<p class="gd-doubt">It uses building blocks Zetlyn does not have yet (${esc(d.missing.join(', '))}): it waits until you add and approve them.</p>` : ''}
+    <p><label class="k" for="stname">Name</label><input class="field" id="stname" value="${esc(s.name)}" maxlength="80"></p>
+    ${Object.keys(AREAS).length > 1 ? `<p><label class="k" for="starea">Area of life</label><select id="starea">${Object.entries(AREAS).map(([aid, a]) => `<option value="${esc(aid)}">${esc(a.name)}</option>`).join('')}</select></p>` : ''}
+    ${s.needs_folder ? '<p><label class="k" for="stfolder">It reads a folder: yours, its full path</label><input class="field" id="stfolder" placeholder="/Users/you/Documents/…"></p>' : ''}
+    <p class="acts" style="margin-top:14px"><button type="button" id="stgo">Hand it over</button><button class="quiet" type="button" id="stcancel">Cancel</button><span class="err" id="stmsg2"></span></p>`;
+  if (!dlg.open) dlg.showModal();
+  $('stcancel').onclick = () => dlg.close();
+  $('stgo').onclick = async () => {
+    $('stgo').disabled = true;
+    try {
+      const r = await post('/api/starts/' + encodeURIComponent(id) + '/use', {name: $('stname').value, area: $('starea') ? $('starea').value : '', folder: $('stfolder') ? $('stfolder').value : ''});
+      dlg.close();
+      say(`Handed over: “${$('stname').value || s.name}”.${r.left_out.length ? ` Its file asked for more on its own (${r.left_out.join(', ')}) than Zetlyn usually does: left as usual.` : ''}`);
+      go('/mandates/' + encodeURIComponent(r.id));
+    } catch (e) { $('stmsg2').textContent = e.message; $('stgo').disabled = false; }
+  };
+}
+document.addEventListener('click', async e => {
+  const u = e.target.closest('[data-stuse]'), rm = e.target.closest('[data-strm]');
+  if (u) useStart(u.dataset.stuse);
+  if (rm) { if (!confirm('Remove this ready start? Mandates made from it stay.')) return; try { await post('/api/starts/' + encodeURIComponent(rm.dataset.strm) + '/remove'); say('Removed.'); } catch (err) { say(err.message); } startsBox(); }
+});
 /* ---------- you: what Zetlyn knows about you ---------- */
 const YOU_KIND = {appointment: 'Dates', plan: 'Plans', preference: 'Preferences', interest: 'Interests', goal: 'Goals', activity: 'What you do', person: 'People', place: 'Places', work: 'Work', habit: 'Habits', health: 'Health', feeling: 'Feelings', other: 'Other'};
 let youEdit = null;
@@ -3180,6 +3236,9 @@ async function tab(t) {
         <div class="box"><h2 style="margin-top:0">Runs</h2>
           <p class="k">Finished runs leave the Runs list after a while, so it stays short. Results, documents and anything still running or waiting for you are never touched, and the signed log keeps every run.</p>
           <p><label class="k" for="skeep">Delete finished runs after</label><select id="skeep" style="width:auto">${[[7, '7 days'], [30, '30 days'], [90, '90 days'], [0, 'never']].map(([d, l]) => `<option value="${d}" ${m.keep_runs_days === d ? 'selected' : ''}>${l}</option>`).join('')}</select> <span class="k" id="skmsg"></span></p></div>
+        <div class="box"><h2 style="margin-top:0">Reuse it</h2>
+          <p class="k">Save it as a ready start: only how it works (its steps, goal and limits), never what it read or found, your folders or your connections. Use it again under Mandates, or give it to someone as a file.</p>
+          <p class="acts"><button class="small quiet" id="sstart" ${m.flow ? '' : 'disabled title="It has no flow yet"'}>Save as a ready start</button><span class="k" id="ssmsg"></span></p></div>
         <div class="box"><h2 style="margin-top:0">${m.paused ? 'Paused' : 'Active'}</h2>
           <p class="k">${m.paused ? 'This mandate takes nothing new: no new mail, no scheduled runs. Nothing is lost; resume it any time.' : 'Pausing stops it from taking anything new (no new mail, no scheduled runs). What is running finishes; nothing is lost.'}</p>
           <p><button class="small ${m.paused ? '' : 'quiet'}" id="spause">${m.paused ? 'Resume' : 'Pause this mandate'}</button></p></div>
@@ -3200,6 +3259,10 @@ async function tab(t) {
       $('skeep').onchange = async () => {
         try { await post('/api/mandates/' + encodeURIComponent(current.mandate) + '/keep-runs', {days: +$('skeep').value}); $('skmsg').textContent = 'Saved.'; }
         catch (e) { $('skmsg').textContent = e.message; }
+      };
+      $('sstart').onclick = async () => {
+        try { const r = await post('/api/mandates/' + encodeURIComponent(current.mandate) + '/save-start'); $('ssmsg').innerHTML = `Saved as “${esc(r.start.name)}”. <a href="/api/starts/${encodeURIComponent(r.start.id)}/file" download>Save as file</a> · <a href="/mandates" data-go="/mandates">See your ready starts</a>`; }
+        catch (e) { $('ssmsg').textContent = e.message; }
       };
       $('spause').onclick = async () => {
         try { await post('/api/mandates/' + encodeURIComponent(current.mandate) + '/pause', {paused: !m.paused}); say(m.paused ? 'Resumed: it takes new work again.' : 'Paused: it takes nothing new.'); openMandate(current.mandate, 'settings'); }

@@ -182,10 +182,11 @@ Zetlyn takes over recurring work and learns what works. Answers analysis 4.2, 5.
 - **2.5 More sources** ◐ (2.5a and 2.5b done 2026-12-28 locally: Outlook and Microsoft 365 mail and
   the Outlook calendar, read only, tested against a fake Microsoft; open: the founder's app
   registration at Microsoft, `ZETLYN_MICROSOFT_CLIENT_ID`; iCloud later, as decided): Microsoft 365, iCloud, Outlook (already shown as "coming").
-- **2.6 Mandates to reuse** ◐ (2.6a done 2026-12-28 locally: "My contracts" as a fifth guided start;
+- **2.6 Mandates to reuse** ✅ (done 2026-12-28 locally. 2.6a: "My contracts" as a fifth guided start;
   new mail and a folder read for contracts, reminders four weeks and one week before the last day to
   give notice, Keep it or End it with a drafted notice letter; `tests/contracts-e2e.py`,
-  `tests/contracts-model-e2e.py` with the local model; open: 2.6b, any mandate saved as a ready start) (P2): "watch my contracts" as a ready start.
+  `tests/contracts-model-e2e.py` with the local model. 2.6b: any mandate saved as a ready start, used
+  again or given as a file, limits from a file only narrow; `tests/starts-e2e.py`) (P2): "watch my contracts" as a ready start.
 
 Decided 2026-12-28 for 2.6:
 - **What it is:** a fifth guided start, "My contracts", and any mandate saved as a ready start: only its

@@ -158,7 +158,7 @@ try:
     p = req(U, "POST", "/api/devices/pair", {})
     url = p.get("url", "")
     qr = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).fragment))
-    check("the QR code's address carries channel, token, secret and Zetlyn's keys, in its fragment only", url.startswith(R + "/m#") and set(qr) == {"c", "t", "s", "k", "d"} and "<svg" in p.get("svg", ""), url[:80])
+    check("the QR code's address carries channel, token, secret and Zetlyn's keys, in its fragment only", url.startswith(R + "/m/#") and set(qr) == {"c", "t", "s", "k", "d"} and "<svg" in p.get("svg", ""), url[:80])
     intruder = Phone(qr)
     intruder.hello(name="Intruder", secret=b64(os.urandom(32)))
     time.sleep(5)

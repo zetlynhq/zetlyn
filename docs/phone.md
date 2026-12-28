@@ -15,6 +15,19 @@ The code carries, in its fragment only (never sent to a server in a URL): the ch
 relay, a secret only your Zetlyn checks, and your Zetlyn's keys. The relay holds just the token's hash,
 for one pairing; without the secret no hello is accepted, so the relay cannot pair a phone of its own.
 
+## The page on your phone
+
+`zetlyn.com/m/` (served by the relay, under a strict content policy: its own script only, connections
+only to the relay, never framed). At pairing it makes a **passkey** (Face ID or your fingerprint) and
+the phone's own keys (Ed25519 and X25519 in the browser, which no script can read out), and removes the
+code's secrets from the address bar. Then: **Today** (what needs you, with Done and Later, or Take and
+Not needed, when the phone may decide), **This week** (what Zetlyn took off your hands) and **Ahead**.
+Every decision asks for the passkey first; without its yes nothing is decided. **Notifications**
+switches on the empty push (on an iPhone, after Share → Add to Home Screen).
+
+The passkey asks *you* before every decision on the phone; it is not yet bound to the phone's keys
+(that would take the WebAuthn PRF extension). The keys themselves never leave the phone's browser.
+
 ## What a phone may do
 
 | | Watch | Decide |
@@ -52,6 +65,10 @@ While no phone is paired and none is being paired, Zetlyn does not contact the r
 fetches every few seconds, slower when nothing happens.
 
 ## Tests
+
+`tests/phone-web-e2e.py`: the page in headless Chrome as a phone, with a simulated passkey: pairing,
+the code's secrets out of the address bar, Today, a decision with and without the passkey's yes, the
+week and Ahead, removal, the content policy, no script errors.
 
 `tests/phone-e2e.py`: a relay, a Zetlyn and a phone played with a browser's keys and sealing, on one
 computer: pairing (a hello without the secret's proof refused), watch and decide, Activity, forged and

@@ -252,7 +252,7 @@ pub async fn start_pairing() -> Result<Value, String> {
     }
     configure(&s, Some((&token, until))).await?;
     *PENDING.lock().unwrap() = Some(Pending { token: token.clone(), secret, until });
-    let url = format!("{}/m#c={}&t={}&s={}&k={}&d={}", relay(), channel()?, token, b64(&secret), public_key()?, drop_key()?);
+    let url = format!("{}/m/#c={}&t={}&s={}&k={}&d={}", relay(), channel()?, token, b64(&secret), public_key()?, drop_key()?);
     let svg = qrcode::QrCode::new(url.as_bytes()).map(|q| q.render::<qrcode::render::svg::Color>().min_dimensions(240, 240).quiet_zone(true).build()).map_err(|e| e.to_string())?;
     Ok(json!({ "url": url, "svg": svg, "until": until }))
 }

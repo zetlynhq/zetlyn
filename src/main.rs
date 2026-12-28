@@ -28,6 +28,7 @@ mod shared;
 mod browser;
 mod websites;
 mod cases;
+mod catalog;
 mod blockapps;
 mod blocks;
 mod briefing;

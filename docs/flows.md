@@ -90,6 +90,13 @@ checked before it is kept and shown in words before it is used; its limits only 
 above the usual one is left out, and building blocks Zetlyn does not have wait for your approval
 (`starts.rs`, kept in `data/starts/`).
 
+**On zetlyn.com** (MILESTONE M5): "Publish to zetlyn.com" sends one of your ready starts, signed
+with your agent's key, for review; a block app is published from its package folder
+(`POST /api/blocks/publish`). Listed only after the founder approved it. "Find on zetlyn.com"
+searches what is listed; "Add" checks the author's signature again here: a ready start comes in
+like one from a file (its limits only narrow), a block app is proposed and waits for your approval
+in Tools, with its author named. No payments (`catalog.rs`).
+
 ## How much a mandate does on its own
 
 On a mandate's Settings, each kind of action it has gets a level: Watch only · Suggest · Prepare ·

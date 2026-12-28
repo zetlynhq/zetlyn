@@ -317,17 +317,20 @@ Answers analysis 10 (phase 04) and the row "controlled browser automation".
   not answer: after 14 days (or your time) a reminder is prepared and goes after your OK; after two,
   Today asks you what now.
 
-## M5 · Ecosystem ○
+## M5 · Ecosystem ◐ (locally, 2026-12-29: open only the proof by e-mail, which needs a mail service, and the business model, decided later)
 
 Answers analysis 8, 10 (phase 05), 12 and the row "agent marketplace".
 
-- Mandates shared with others, extensions.
+- Mandates shared with others, extensions ✅ (done 2026-12-29 locally: ready starts as files (2.6b) and
+  on zetlyn.com with block apps, see below).
 - Identity, trust and a directory on zetlyn.com ◐ (done 2026-12-29 locally: the directory lists only
   public profiles (opt-in), searchable; a profile's own website proves who it is, checked by the
   relay, ✓ shown; `tests/relay-e2e.py`; open: proof by e-mail, which needs a mail service on
   zetlyn.com (the founder's choice of provider)): the
   part where a network effect of Zetlyn's own can arise (analysis 8).
-- A place to find mandates and extensions (P3).
+- A place to find mandates and extensions (P3) ✅ (done 2026-12-29 locally: signed by the author,
+  listed after the founder's review at /catalog/review, added only after the person approves;
+  `tests/catalog-e2e.py`).
 
 Decided 2026-12-28:
 - **Directory:** opt-in; your agent's key shown with what proves it: a code on your own website's

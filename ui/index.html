@@ -1999,10 +1999,19 @@ async function startsBox() {
   let list;
   try { list = await get('/api/starts'); } catch { box.innerHTML = ''; return; }
   const row = x => `<div class="ar-row"><div class="what"><div class="overline">${x.origin === 'file' ? 'From a file' : 'Saved from your mandate'} · ${esc(day(x.saved_at))}</div><b>${esc(x.name)}</b><div class="k">${esc(x.goal)}</div></div>
-    <div class="acts" style="margin:0;flex-wrap:nowrap"><button class="small" data-stuse="${esc(x.id)}">Use it</button><a class="btn small quiet" href="/api/starts/${encodeURIComponent(x.id)}/file" download>Save as file</a><button class="small quiet" data-strm="${esc(x.id)}">Remove</button></div></div>`;
+    <div class="acts" style="margin:0;flex-wrap:nowrap"><button class="small" data-stuse="${esc(x.id)}">Use it</button><a class="btn small quiet" href="/api/starts/${encodeURIComponent(x.id)}/file" download>Save as file</a>${x.origin === 'file' ? '' : `<button class="small quiet" data-stpub="${esc(x.id)}">Publish to zetlyn.com</button>`}<button class="small quiet" data-strm="${esc(x.id)}">Remove</button></div></div>`;
   box.innerHTML = `<h2 style="margin-top:28px">Ready starts</h2><p class="k" style="margin:0 0 10px;max-width:760px">A mandate saved as a ready start keeps only how it works: its steps, goal and limits. Never what it read or found, your folders or your connections. Use it again here, or give it to someone as a file.</p>
     ${list.length ? `<div class="ar-rows">${list.map(row).join('')}</div>` : '<p class="k">None yet: on a mandate’s Settings, “Save as a ready start”.</p>'}
-    <p class="acts" style="margin-top:10px"><label class="btn small quiet" for="stfile">Add a ready start from a file…</label><input type="file" id="stfile" accept="application/json,.json" hidden><span class="k" id="stmsg"></span></p>`;
+    <p class="acts" style="margin-top:10px"><label class="btn small quiet" for="stfile">Add a ready start from a file…</label><input type="file" id="stfile" accept="application/json,.json" hidden><span class="k" id="stmsg"></span></p>
+    <h3 style="margin:20px 0 6px">Find on zetlyn.com</h3><p class="k" style="margin:0 0 6px;max-width:760px">Ready starts and block apps others published, each signed by its author and listed after review. What you add is checked again here; a block app waits for your approval in Tools, as always.</p>
+    <p class="acts" style="margin:0"><input class="field" id="catq" placeholder="contracts, bills, school…" style="max-width:300px"><button class="small quiet" id="catgo">Search</button></p><div id="catlist"></div>`;
+  const catSearch = async () => {
+    try {
+      const d = await get('/api/catalog?q=' + encodeURIComponent($('catq').value));
+      $('catlist').innerHTML = d.entries.length ? `<div class="ar-rows" style="margin-top:8px">${d.entries.map(x => `<div class="ar-row"><div class="what"><div class="overline">${x.kind === 'block' ? 'Block app' : 'Ready start'} · by ${esc(x.author.name)}</div><b>${esc(x.name)}</b><div class="k">${esc(x.about)}</div></div><div class="acts" style="margin:0"><button class="small quiet" data-catadd="${esc(x.id)}">Add</button></div></div>`).join('')}</div>` : '<p class="k">Nothing listed for that.</p>';
+    } catch (e) { $('catlist').innerHTML = '<p class="k">' + esc(e.message) + '</p>'; }
+  };
+  $('catgo').onclick = catSearch;
   $('stfile').onchange = async () => {
     const f = $('stfile').files[0]; if (!f) return;
     try {
@@ -2085,6 +2094,9 @@ document.addEventListener('click', async e => {
   if (current.view === 'home') renderNeeds(); else if (current.view === 'start') guidePage($('startbody').dataset.guide);
 });
 document.addEventListener('click', async e => {
+  const pub = e.target.closest('[data-stpub]'), ca = e.target.closest('[data-catadd]');
+  if (pub) { if (!confirm('Publish this ready start on zetlyn.com? Only how it works goes out (its steps, goal and limits), signed with your key; it is listed after review.')) return; try { await post('/api/starts/' + encodeURIComponent(pub.dataset.stpub) + '/publish'); say('Sent for review: it is listed once approved.'); } catch (err) { say(err.message); } return; }
+  if (ca) { try { const r = await post('/api/catalog/' + ca.dataset.catadd + '/add'); if (r.kind === 'start') { say(`Added: “${r.start.name}”, by ${r.by}. Look at what it does before you use it.`); useStart(r.start.id); } else { say(`Proposed: the block app by ${r.by} waits for your approval in Tools.`); } } catch (err) { say(err.message); } startsBox(); return; }
   const u = e.target.closest('[data-stuse]'), rm = e.target.closest('[data-strm]');
   if (u) useStart(u.dataset.stuse);
   if (rm) { if (!confirm('Remove this ready start? Mandates made from it stay.')) return; try { await post('/api/starts/' + encodeURIComponent(rm.dataset.strm) + '/remove'); say('Removed.'); } catch (err) { say(err.message); } startsBox(); }

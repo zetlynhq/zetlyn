@@ -248,6 +248,10 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/meet", get(meet_list).post(meet_create))
         .route("/api/meet/suggest", get(meet_suggest))
         .route("/api/meet/{id}/{act}", post(meet_act))
+        .route("/api/catalog", get(catalog_list))
+        .route("/api/catalog/{id}/add", post(catalog_add))
+        .route("/api/starts/{id}/publish", post(start_publish))
+        .route("/api/blocks/publish", post(block_publish))
         .route("/api/cases", get(cases_list).post(cases_prepare))
         .route("/api/cases/{id}/letter.pdf", get(case_letter))
         .route("/api/cases/{id}/{act}", post(case_act))
@@ -2825,6 +2829,26 @@ async fn meet_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, String
         _ => return Err(bad("take, seen, confirm, cancel, withdraw or gmail".into())),
     }
     Ok(Json(json!({ "ok": true, "state": i.state })))
+}
+
+/// Ready starts and block apps listed on zetlyn.com (MILESTONE M5): approved by the founder.
+async fn catalog_list(Query(q): Query<std::collections::HashMap<String, String>>) -> ApiResult {
+    Ok(Json(crate::catalog::list(q.get("q").map(String::as_str).unwrap_or("")).await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?))
+}
+
+/// Adds a listed entry after checking its signature: a start like one from a file, a block app
+/// proposed for your approval.
+async fn catalog_add(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    Ok(Json(crate::catalog::add(&z, &id).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?))
+}
+
+async fn start_publish(State(z): State<Zetlyn>, Path(id): Path<String>, body: Option<Json<Value>>) -> ApiResult {
+    let b = body.map(|Json(b)| b).unwrap_or(json!({}));
+    Ok(Json(crate::catalog::publish_start(&z, &id, b["about"].as_str().unwrap_or("")).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?))
+}
+
+async fn block_publish(State(z): State<Zetlyn>, Json(b): Json<Value>) -> ApiResult {
+    Ok(Json(crate::catalog::publish_block(&z, b["path"].as_str().unwrap_or("")).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?))
 }
 
 /// Dealing with companies (MILESTONE M4 4.2): your cases, and whether Zetlyn may send for you.

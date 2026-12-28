@@ -191,7 +191,16 @@ pub fn clean(kind: &str, set: &Value) -> Result<Value, String> {
             if t.is_empty() { return Err("a note needs text".into()); }
             json!({ "text": t })
         }
-        _ => return Err("a title, date, task or note".into()),
+        // A document (3.2b): what the log says about the sealed file at the relay.
+        "doc" => {
+            let (name, file, sha) = (s("name", 120), s("file", 22), s("sha", 64));
+            let size = set["size"].as_u64().unwrap_or(0);
+            if name.is_empty() || unb64(&file).is_none_or(|b| b.len() != 16) || sha.len() != 64 || !sha.bytes().all(|c| c.is_ascii_hexdigit()) || size > 10 * 1024 * 1024 {
+                return Err("a document: name, file, sha, size".into());
+            }
+            json!({ "name": name, "size": size, "type": s("type", 80), "file": file, "sha": sha })
+        }
+        _ => return Err("a title, date, task, note or document".into()),
     })
 }
 
@@ -251,8 +260,8 @@ pub async fn join(link: &str, name: &str, area: &str) -> Result<Matter, String> 
 
 /// A change by you, signed with this computer's key, sealed and added to the log.
 pub async fn change(m: &mut Matter, item: &str, kind: &str, set: Value, del: bool) -> Result<(), String> {
-    if !["title", "date", "task", "note"].contains(&kind) {
-        return Err("a title, date, task or note".into());
+    if !["title", "date", "task", "note", "doc"].contains(&kind) {
+        return Err("a title, date, task, note or document".into());
     }
     let mut opb = [0u8; 12];
     random(&mut opb);
@@ -305,6 +314,50 @@ pub async fn sync(m: &mut Matter) -> Result<usize, String> {
     }
     save(m)?;
     Ok(n)
+}
+
+/// Adds a document: sealed here with the matter's key, kept at the relay, named in the log.
+pub async fn add_doc(m: &mut Matter, name: &str, content_type: &str, bytes: &[u8]) -> Result<(), String> {
+    use sha2::Digest;
+    if bytes.is_empty() || bytes.len() > 10 * 1024 * 1024 {
+        return Err("a document of at most 10 MB".into());
+    }
+    let sha = hex::encode(sha2::Sha256::digest(bytes));
+    let sealed = unb64(&seal_sym(&key_of(m)?, bytes)?).ok_or("could not seal")?;
+    let r = http().post(format!("{}/api/sm/{}/files", m.relay, m.id)).header("content-type", "application/octet-stream").body(sealed).send().await.map_err(|e| format!("the relay cannot be reached: {e}"))?;
+    let v: Value = r.json().await.map_err(|e| e.to_string())?;
+    let file = v["file"].as_str().ok_or_else(|| format!("the relay refused it: {}", v["error"].as_str().unwrap_or("")))?.to_string();
+    let set = clean("doc", &json!({ "name": name, "size": bytes.len(), "type": content_type, "file": file, "sha": sha }))?;
+    let mut r = [0u8; 9];
+    random(&mut r);
+    change(m, &b64(&r), "doc", set, false).await
+}
+
+/// A document's bytes: fetched, opened with the matter's key, checked against what was shared.
+pub async fn get_doc(m: &Matter, item: &str) -> Result<(String, Vec<u8>), String> {
+    use sha2::Digest;
+    let (_, things) = state(&m.ops);
+    let t = things.into_iter().find(|t| t.id == item && t.kind == "doc").ok_or("no such document")?;
+    let file = t.fields["file"].as_str().unwrap_or("");
+    let r = http().get(format!("{}/api/sm/{}/files/{file}", m.relay, m.id)).send().await.map_err(|e| e.to_string())?;
+    if !r.status().is_success() {
+        return Err("the document is not there any more".into());
+    }
+    let sealed = r.bytes().await.map_err(|e| e.to_string())?;
+    let plain = open_sym(&key_of(m)?, &b64(&sealed))?;
+    if hex::encode(sha2::Sha256::digest(&plain)) != t.fields["sha"].as_str().unwrap_or("") {
+        return Err("the document does not match what was shared".into());
+    }
+    Ok((t.fields["name"].as_str().unwrap_or("document").to_string(), plain))
+}
+
+/// Removes a document for everyone: from the log, and its sealed bytes from the relay.
+pub async fn remove_doc(m: &mut Matter, item: &str) -> Result<(), String> {
+    let (_, things) = state(&m.ops);
+    let file = things.iter().find(|t| t.id == item && t.kind == "doc").and_then(|t| t.fields["file"].as_str().map(String::from)).ok_or("no such document")?;
+    change(m, item, "doc", json!({}), true).await?;
+    let _ = http().post(format!("{}/api/sm/{}/files/{file}/delete", m.relay, m.id)).send().await;
+    Ok(())
 }
 
 /// The maker deletes the matter at the relay; a member only leaves (here).

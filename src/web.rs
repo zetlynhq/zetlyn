@@ -241,6 +241,9 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/shared", get(shared_list).post(shared_create))
         .route("/api/shared/join", post(shared_join))
         .route("/api/shared/{id}", get(shared_get))
+        .route("/api/shared/{id}/doc", post(shared_doc_add).layer(DefaultBodyLimit::max(10 * 1024 * 1024 + 1024)))
+        .route("/api/shared/{id}/doc/{item}", get(shared_doc_get))
+        .route("/api/shared/{id}/doc/{item}/remove", post(shared_doc_remove))
         .route("/api/shared/{id}/{act}", post(shared_act))
         .route("/api/meet", get(meet_list).post(meet_create))
         .route("/api/meet/suggest", get(meet_suggest))
@@ -2663,6 +2666,34 @@ async fn shared_join(State(z): State<Zetlyn>, Json(j): Json<SharedJoin>) -> ApiR
     Ok(Json(shared_view(&m, true)))
 }
 
+/// A document added to a shared matter (3.2b): sealed here, kept at the relay.
+async fn shared_doc_add(Path(id): Path<String>, h: axum::http::HeaderMap, body: axum::body::Bytes) -> ApiResult {
+    let mut m = crate::shared::get(&id).ok_or((StatusCode::NOT_FOUND, "no such shared matter".to_string()))?;
+    let name = file_name(&h);
+    let ct = h.get("content-type").and_then(|v| v.to_str().ok()).filter(|c| *c != "application/octet-stream").unwrap_or("").to_string();
+    crate::shared::add_doc(&mut m, &name, &ct, &body).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(shared_view(&m, true)))
+}
+
+/// A document, opened and checked; always as a download, never shown inside Zetlyn's page (it comes
+/// from someone else).
+async fn shared_doc_get(Path((id, item)): Path<(String, String)>) -> Response {
+    let Some(m) = crate::shared::get(&id) else { return (StatusCode::NOT_FOUND, "no such shared matter").into_response() };
+    match crate::shared::get_doc(&m, &item).await {
+        Ok((name, bytes)) => {
+            let safe: String = name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' }).collect();
+            ([(header::CONTENT_TYPE, "application/octet-stream".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{safe}\"")), (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string())], bytes).into_response()
+        }
+        Err(e) => (StatusCode::BAD_GATEWAY, e).into_response(),
+    }
+}
+
+async fn shared_doc_remove(Path((id, item)): Path<(String, String)>) -> ApiResult {
+    let mut m = crate::shared::get(&id).ok_or((StatusCode::NOT_FOUND, "no such shared matter".to_string()))?;
+    crate::shared::remove_doc(&mut m, &item).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(shared_view(&m, true)))
+}
+
 /// change {item?, kind, set, del}, sync, remove (the maker deletes it everywhere; a member leaves).
 async fn shared_act(Path((id, act)): Path<(String, String)>, body: Option<Json<Value>>) -> ApiResult {
     let b = body.map(|Json(b)| b).unwrap_or(json!({}));
@@ -2673,7 +2704,8 @@ async fn shared_act(Path((id, act)): Path<(String, String)>, body: Option<Json<V
             let kind = b["kind"].as_str().unwrap_or("");
             let item = b["item"].as_str().filter(|i| !i.is_empty()).map(String::from).unwrap_or_else(|| { let mut r = [0u8; 9]; zetlyn_relay::core::random(&mut r); zetlyn_relay::core::b64(&r) });
             let del = b["del"].as_bool() == Some(true);
-            if del && !["date", "task", "note"].contains(&kind) { return Err(bad("only a date, task or note is removed".into())); }
+            if del && !["date", "task", "note"].contains(&kind) { return Err(bad("only a date, task or note is removed here (a document: its own remove)".into())); }
+            if kind == "doc" { return Err(bad("documents are added with their file".into())); }
             let set = if del { json!({}) } else { crate::shared::clean(kind, &b["set"]).map_err(bad)? };
             crate::shared::change(&mut m, if kind == "title" { "title" } else { &item }, kind, set, b["del"].as_bool() == Some(true)).await.map_err(bad)?;
         }

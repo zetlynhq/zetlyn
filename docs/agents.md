@@ -83,8 +83,11 @@ author (a browser's own key, or your Zetlyn's), so each shows who made it, and a
 signature does not hold is not taken. Members without Zetlyn open the link; members with Zetlyn
 join with it ("Join one") and their Zetlyn keeps a full copy, fetched every two minutes. What others
 changed comes to Today for your briefing. Only what someone puts in is in it, nothing else of
-yours. The maker can delete it for everyone; a member can leave (`shared.rs`; the relay's
-`shared.rs`).
+yours. **Documents** (up to 10 MB each, 50 MB a matter) are encrypted in the member's browser or
+Zetlyn before they leave, kept at the relay as sealed bytes, and checked against their SHA-256 when
+opened; in Zetlyn a document from someone else is always a download, never shown inside its page,
+and one changed at the relay is refused. The maker can delete it for everyone; a member can leave
+(`shared.rs`; the relay's `shared.rs`).
 
 ## Trying it on one computer
 

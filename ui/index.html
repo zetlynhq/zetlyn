@@ -6326,8 +6326,10 @@ async function sharedPage(box) {
     const dates = m.things.filter(t => t.kind === 'date').sort((a, b) => (f(a).day + (f(a).time || '')).localeCompare(f(b).day + (f(b).time || '')));
     const tasks = m.things.filter(t => t.kind === 'task').sort((a, b) => (f(a).done - f(b).done) || (f(a).due || '9').localeCompare(f(b).due || '9'));
     const notes = m.things.filter(t => t.kind === 'note').sort((a, b) => b.at - a.at);
+    const docs = m.things.filter(t => t.kind === 'doc').sort((a, b) => b.at - a.at);
+    const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
     const row = (t, body) => ed(t) ? form(t, t.kind) : `<div class="ar-row" style="${!f(t).done && soon(f(t).day || f(t).due) ? 'border-left:3px solid var(--signal)' : ''}">${body}<div class="acts" style="margin:0">${acts(t)}</div></div>`;
-    const what = e => { let b = {}; try { b = JSON.parse(e.body); } catch {} return e.kind === 'title' ? `named it “${b.text}”` : `${e.del ? 'removed' : 'set'} ${e.kind === 'task' ? 'the task' : e.kind === 'date' ? 'the date' : 'a note'}${b.title || b.text ? ' “' + String(b.title || b.text).slice(0, 60) + '”' : ''}${e.kind === 'task' && b.done ? ' (done)' : ''}`; };
+    const what = e => { let b = {}; try { b = JSON.parse(e.body); } catch {} return e.kind === 'title' ? `named it “${b.text}”` : `${e.del ? 'removed' : e.kind === 'doc' ? 'added' : 'set'} ${e.kind === 'task' ? 'the task' : e.kind === 'date' ? 'the date' : e.kind === 'doc' ? 'a document' : 'a note'}${b.title || b.text || b.name ? ' “' + String(b.title || b.text || b.name).slice(0, 60) + '”' : ''}${e.kind === 'task' && b.done ? ' (done)' : ''}`; };
     html += `<p class="acts"><button class="small quiet" id="shback">← All shared matters</button></p>
       <div class="ab-card"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><h2 style="margin:0">${esc(m.title || 'Untitled')}</h2><span class="k">you are ${esc(m.name)} · ${esc(areaName(m.area))}${m.maker ? ' · you made it' : ''}</span></div>
       <p class="k" style="margin:8px 0 4px">The link: everyone who has it can read and change everything. Share it only with the people it is for.</p>
@@ -6336,6 +6338,8 @@ async function sharedPage(box) {
       <h3 style="margin:18px 0 6px">Dates</h3>${dates.map(t => row(t, `<div class="what"><b>${esc(f(t).title)}</b><div class="k">${esc(arDay(f(t).day))}${f(t).time ? ' ' + esc(f(t).time) : ''} · ${esc(t.by)}</div></div>`)).join('') || '<p class="k">None yet.</p>'}${form(null, 'date')}
       <h3 style="margin:18px 0 6px">Tasks</h3>${tasks.map(t => row(t, `<label class="what" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-shdone="${esc(t.id)}" ${f(t).done ? 'checked' : ''}><span><span style="${f(t).done ? 'text-decoration:line-through;color:var(--muted)' : ''}">${esc(f(t).title)}</span><div class="k">${f(t).who ? esc(f(t).who) : 'anyone'}${f(t).due ? ' · by ' + esc(arDay(f(t).due)) : ''}</div></span></label>`)).join('') || '<p class="k">None yet.</p>'}${form(null, 'task')}
       <h3 style="margin:18px 0 6px">Notes</h3>${notes.map(t => row(t, `<div class="what"><span>${esc(f(t).text)}</span><div class="k">${esc(t.by)}</div></div>`)).join('') || '<p class="k">None yet.</p>'}${form(null, 'note')}
+      <h3 style="margin:18px 0 6px">Documents</h3>${docs.map(t => `<div class="ar-row"><div class="what"><b>${esc(f(t).name)}</b><div class="k">${esc(size(f(t).size || 0))} · ${esc(t.by)}</div></div><div class="acts" style="margin:0"><a class="btn small quiet" href="/api/shared/${esc(m.id)}/doc/${esc(t.id)}" download>Download</a><button class="small quiet" data-shdocdel="${esc(t.id)}">remove</button></div></div>`).join('') || '<p class="k">None yet.</p>'}
+      <p class="acts" style="margin:6px 0"><label class="btn small quiet" for="shdoc">Add a document…</label><input type="file" id="shdoc" hidden><span class="k" id="shdocmsg">Encrypted here before it leaves this computer; at most 10 MB.</span></p>
       <h3 style="margin:18px 0 6px">Changes</h3><div class="k">${(m.log || []).map(e => `<div>${esc(new Date(e.at).toLocaleString())} · <b>${esc(e.mine ? 'you' : e.by)}</b> ${esc(what(e))}</div>`).join('')}</div>
       <p class="acts" style="margin-top:16px"><button class="small quiet danger" id="shremove">${m.maker ? 'Delete it for everyone' : 'Leave it'}</button></p></div>`;
     box.innerHTML = html;
@@ -6346,6 +6350,7 @@ async function sharedPage(box) {
       const t = e.target;
       try {
         if (t.dataset.shedit) { SHARED.editing = t.dataset.shedit; return sharedPage(box); }
+        if (t.dataset.shdocdel) { if (!confirm('Remove this document for everyone?')) return; await post('/api/shared/' + m.id + '/doc/' + t.dataset.shdocdel + '/remove'); return sharedPage(box); }
         if (t.dataset.shcancel) { SHARED.editing = null; return sharedPage(box); }
         if (t.dataset.shdel) { if (!confirm('Remove it for everyone?')) return; await post('/api/shared/' + m.id + '/change', {item: t.dataset.shdel, kind: t.dataset.kind, del: true}); return sharedPage(box); }
         if (t.dataset.shsave) {
@@ -6358,6 +6363,16 @@ async function sharedPage(box) {
       } catch (err) { say(err.message); }
     };
     box.onchange = async e => {
+      if (e.target.id === 'shdoc') {
+        const file = e.target.files[0]; if (!file) return;
+        $('shdocmsg').textContent = 'Encrypting and adding ' + file.name + '…';
+        try {
+          const r = await fetch('/api/shared/' + m.id + '/doc', {method: 'POST', headers: {'Content-Type': file.type || 'application/octet-stream', 'X-Zetlyn': '1', 'X-Name': encodeURIComponent(file.name)}, body: file});
+          if (!r.ok) throw new Error(await r.text());
+          say('Added for everyone in it.');
+        } catch (err) { $('shdocmsg').textContent = err.message; return; }
+        return sharedPage(box);
+      }
       const d = e.target.dataset.shdone; if (!d) return;
       const t = m.things.find(x => x.id === d);
       try { await post('/api/shared/' + m.id + '/change', {item: d, kind: 'task', set: {...t.fields, done: e.target.checked}}); } catch (err) { say(err.message); }

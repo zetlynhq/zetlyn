@@ -12,7 +12,9 @@ browser opens it and verifies Alex's signatures; everyone may change everything 
 shows who made it; Sam's Zetlyn joins with the link and holds the whole matter; a change whose
 signature does not hold, or that is not sealed with the key, is not taken; the others' changes come
 to Today for the briefing; the page is served under a strict content policy; leaving keeps the
-others' copies; the maker deletes it for everyone; attacks on the relay are refused."""
+others' copies; the maker deletes it for everyone; attacks on the relay are refused. Documents (3.2b): encrypted
+before they leave, opened and checked by members, always a download in Zetlyn, a changed one refused,
+removed for everyone, none over 10 MB."""
 import base64, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
@@ -146,6 +148,51 @@ try:
     req(A, "GET", "/api/shared/" + mid)
     check("… until Alex looked", not [n for n in req(A, "GET", "/api/needs") if n["kind"] == "shared"])
 
+    # Documents (3.2b).
+    def upload(base, name, data):
+        r = urllib.request.Request(base + "/api/shared/%s/doc" % mid, data=data, method="POST", headers={"X-Zetlyn": "1", "Content-Type": "application/pdf", "X-Name": name})
+        try:
+            return json.loads(urllib.request.urlopen(r, timeout=60).read())
+        except urllib.error.HTTPError as e:
+            return {"status": e.code, "error": e.read().decode()[:200]}
+    contract = b"%PDF-1.4 made-up rental contract for the new flat " + os.urandom(2000)
+    d = upload(A, "rental-contract.pdf", contract)
+    check("a document added by Alex, encrypted before it leaves", any(t["kind"] == "doc" and t["fields"]["name"] == "rental-contract.pdf" for t in d.get("things", [])) and b"rental contract" not in relay_bytes(tmp), d.get("error"))
+    doc_op = next(o for o in kim.ops() if o.get("kind") == "doc")
+    body = json.loads(doc_op["body"])
+    with urllib.request.urlopen(R + "/api/sm/%s/files/%s" % (mid, body["file"])) as f:
+        sealed = f.read()
+    plain = AESGCM(kim.key).decrypt(sealed[:12], sealed[12:], None)
+    import hashlib
+    check("Kim's browser fetches it, opens it with the link's key, and it matches", plain == contract and hashlib.sha256(plain).hexdigest() == body["sha"])
+    photo = b"made-up photo of the boxes " + os.urandom(3000)
+    iv = os.urandom(12)
+    r = urllib.request.Request(R + "/api/sm/%s/files" % mid, data=iv + AESGCM(kim.key).encrypt(iv, photo, None), method="POST", headers={"Content-Type": "application/octet-stream"})
+    fid = json.loads(urllib.request.urlopen(r).read())["file"]
+    doc_id = b64(os.urandom(9))
+    kim.change(doc_id, "doc", {"name": "boxes.jpg", "size": len(photo), "type": "image/jpeg", "file": fid, "sha": hashlib.sha256(photo).hexdigest()})
+    req(A, "POST", "/api/shared/%s/sync" % mid, {})
+    with urllib.request.urlopen(A + "/api/shared/%s/doc/%s" % (mid, doc_id)) as f:
+        got, hd = f.read(), {k.lower(): v for k, v in f.headers.items()}
+    check("Alex downloads Kim's document: the same bytes, always as a download", got == photo and "attachment" in hd.get("content-disposition", "") and hd.get("content-type") == "application/octet-stream" and hd.get("x-content-type-options") == "nosniff", hd)
+    fpath = os.path.join(tmp, "relay", "shared", mid, "files", fid)
+    bad_bytes = bytearray(open(fpath, "rb").read()); bad_bytes[40] ^= 1
+    open(fpath, "wb").write(bytes(bad_bytes))
+    try:
+        urllib.request.urlopen(A + "/api/shared/%s/doc/%s" % (mid, doc_id)); tampered = False
+    except urllib.error.HTTPError as e:
+        tampered = e.code == 502
+    check("a document changed at the relay is refused, not handed out", tampered)
+    req(A, "POST", "/api/shared/%s/doc/%s/remove" % (mid, doc_id), {})
+    check("removed for everyone: gone from the matter and from the relay", not os.path.exists(fpath) and not any(t["id"] == doc_id for t in req(A, "GET", "/api/shared/" + mid)["things"]))
+    big = urllib.request.Request(R + "/api/sm/%s/files" % mid, data=os.urandom(11 * 1024 * 1024), method="POST", headers={"Content-Type": "application/octet-stream"})
+    try:
+        urllib.request.urlopen(big); big_ok = False
+    except urllib.error.HTTPError as e:
+        big_ok = e.code in (400, 413)
+    except Exception:
+        big_ok = True
+    check("a document over 10 MB is refused", big_ok)
     req(B, "POST", "/api/shared/%s/remove" % mid, {})
     check("Sam leaves: his copy goes, the matter stays for the others", req(B, "GET", "/api/shared")["matters"] == [] and len(kim.ops()) >= 8)
     bad = {

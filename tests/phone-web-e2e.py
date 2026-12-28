@@ -22,7 +22,9 @@ DRIVER = r"""
 const [, , url, zetlyn] = process.argv;
 const out = {};
 const Z = async (m, p, b) => (await fetch(zetlyn + p, {method: m, headers: {'X-Zetlyn': '1', 'Content-Type': 'application/json'}, body: b ? JSON.stringify(b) : undefined})).json();
-const list = await (await fetch('http://127.0.0.1:9336/json/list')).json();
+// Chrome may still be starting (a busy computer): wait for it, up to 20 s.
+let list = [];
+for (let i = 0; i < 40 && !list.some(t => t.type === 'page'); i++) { try { list = await (await fetch('http://127.0.0.1:9336/json/list')).json(); } catch { await new Promise(r => setTimeout(r, 500)); } }
 const ws = new WebSocket(list.find(t => t.type === 'page').webSocketDebuggerUrl);
 let id = 0; const wait = {}; const errs = [];
 ws.onmessage = m => { const d = JSON.parse(m.data); if (wait[d.id]) { wait[d.id](d.result || d.error); delete wait[d.id]; } if (d.method === 'Runtime.exceptionThrown') errs.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') errs.push(d.params.entry.text); };

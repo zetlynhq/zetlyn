@@ -65,10 +65,13 @@ jobs:
       - name: Unit tests
         run: cargo test --release --locked
 
-      - name: e2e suites (connections, Google sign-in, relay, Today, backups, relief, always on, A2A, narrow keys)
+      - name: Python's cryptography (the phone test plays a phone's keys)
+        run: python3 -m pip install --quiet --user --break-system-packages cryptography || python3 -m pip install --quiet --user cryptography
+
+      - name: e2e suites (connections, Google sign-in, relay, Today, backups, relief, always on, phone, A2A, narrow keys)
         run: |
           failed=""
-          for t in connections oauth relay today backup relief alwayson; do
+          for t in connections oauth relay today backup relief alwayson phone; do
             echo "== tests/$t-e2e.py"; python3 "tests/$t-e2e.py" || failed="$failed $t"
           done
           for t in a2a cards; do

@@ -45,13 +45,16 @@ jobs:
       - name: Unit tests
         run: cargo test --release --locked
 
+      - name: Python's cryptography (the phone test plays a phone's keys)
+        run: python -m pip install --quiet cryptography
+
       - name: e2e suites (connections, Google sign-in and access, relay)
         env:
           ZETLYN_NO_NOTIFY: "1"
           PYTHONUTF8: "1"
         run: |
           $failed = @()
-          foreach ($t in 'connections', 'oauth', 'relay', 'today', 'backup', 'relief', 'alwayson') {
+          foreach ($t in 'connections', 'oauth', 'relay', 'today', 'backup', 'relief', 'alwayson', 'phone') {
             Write-Host "== tests/$t-e2e.py"
             python "tests/$t-e2e.py"
             if ($LASTEXITCODE -ne 0) { $failed += $t }

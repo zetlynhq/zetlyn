@@ -534,6 +534,15 @@ Take all / None needed, approvals, learned things with All right, new results ac
 behind "Show all"; the headline says how many things need you. Your day: the date and at most
 three appointments still ahead, the whole day and reminders one click away; the model's sentence
 only in the notification (it repeated the list). Errors in one plain line, paths shortened.
+**Your phone** (2026-12-28, MILESTONE.md M0 0.5, decided: in the browser through zetlyn.com; content
+leaves the computer only end to end encrypted, only to paired phones): Settings → Your phone pairs a
+phone with a QR code (a token for the relay, a secret only Zetlyn checks), allowed to watch (Today,
+the weekly report, Ahead) or to decide (also dates done or put off, questions answered; never pay,
+sign or delete); messages sealed to the other side and signed inside, so the relay can neither read
+nor forge them; live or kept up to seven days while the computer is off; notifications without
+content; every phone decision in Activity (`devices.rs`; the relay's device channel in zetlyn-relay).
+See [docs/phone.md](docs/phone.md).
+
 **Always on** (2026-12-28, MILESTONE.md M0 0.3): every minute Zetlyn notes that it runs; started
 again after being off, or finding that the computer slept, for 15 minutes or more, Today says once
 from when to when and what it checked late (scheduled runs made now, mail looked at now, dates that

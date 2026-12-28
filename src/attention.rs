@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 use crate::domain::{ATTENTION, Zetlyn};
 
 /// The kinds of ask: what it is, which kind of attention, and its fixed estimate in seconds.
-pub const ASKS: [(&str, &str, u32, &str); 18] = [
+pub const ASKS: [(&str, &str, u32, &str); 19] = [
     ("bubble", "interruption", 5, "a note beside the button"),
     ("notification", "interruption", 15, "a notification on the computer"),
     ("message", "interruption", 15, "a chat message"),
@@ -37,6 +37,7 @@ pub const ASKS: [(&str, &str, u32, &str); 18] = [
     ("allow_once", "decision", 60, "allowed a held-back step once"),
     ("you", "decision", 20, "confirmed or corrected what Zetlyn learned about you"),
     ("wrong", "decision", 30, "said a result was wrong"),
+    ("phone", "decision", 20, "decided on your phone"),
     ("briefing", "reading", 60, "read the morning briefing"),
     ("result_open", "reading", 30, "looked at a result"),
     ("draft", "reading", 90, "read a reply draft"),

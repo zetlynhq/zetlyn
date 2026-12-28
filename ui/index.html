@@ -1028,6 +1028,9 @@ header{transition:opacity .5s}
 <div data-sec="models"><h2>Models</h2>
 <div class="k" id="modelssub">All run on this computer; nothing you hand over leaves it.</div>
 <div id="modelspage"></div></div>
+<div data-sec="phone"><h2>Your phone</h2>
+<div class="k">Today and your decisions on your phone, end to end encrypted through zetlyn.com, which cannot read them.</div>
+<div id="phonecard"></div></div>
 <div data-sec="backups"><h2>Backups</h2>
 <div class="k">Everything Zetlyn keeps, in one file encrypted to your recovery key: restored, Zetlyn is exactly as it was.</div>
 <div id="backupcard"></div></div>
@@ -4403,7 +4406,7 @@ $('areas').addEventListener('click', async e => {
   }
 });
 $('areas').addEventListener('change', e => { if (e.target.id === 'ak') { $('agoal').hidden = e.target.value !== 'goal'; $('afam').hidden = e.target.value !== 'family'; } });
-const SETTINGS = [['connections', 'Connections'], ['agent', 'Your agent'], ['portraits', 'Public agent'], ['tools', 'Tools'], ['areas', 'Areas'], ['models', 'Models'], ['backups', 'Backups'], ['notifications', 'Notifications'], ['about', 'About']];
+const SETTINGS = [['connections', 'Connections'], ['agent', 'Your agent'], ['portraits', 'Public agent'], ['tools', 'Tools'], ['areas', 'Areas'], ['models', 'Models'], ['phone', 'Your phone'], ['backups', 'Backups'], ['notifications', 'Notifications'], ['about', 'About']];
 /// Old addresses still lead somewhere (2026-12-18: Access → Connections and Tools, Advanced → Models and About).
 const SETTINGS_ALIAS = {access: 'connections', blocks: 'tools', advanced: 'models'};
 /// Settings: one section at a time, each with its own address (/settings/<section>).
@@ -4428,6 +4431,40 @@ async function settings(sec) {
   if (sec === 'about') return aboutCard();
   if (sec === 'notifications') return notifCard();
   if (sec === 'backups') return backupCard();
+  if (sec === 'phone') return phoneCard();
+}
+/// Settings → Your phone (MILESTONE M0 0.5b): pair a phone with a QR code, allow it to watch or to
+/// decide, see and remove phones, and say whether messages wait while this computer is off.
+let PHONE_QR = null, PHONE_POLL = null;
+async function phoneCard() {
+  const box = $('phonecard');
+  let st;
+  try { st = await get('/api/devices'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  if (settings.sec !== 'phone') { clearInterval(PHONE_POLL); PHONE_POLL = null; return; }
+  const seen = t => t ? new Date(t * 1000).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : 'not yet';
+  const asking = st.asking.map(d => `<div class="setrow line" style="border:2px solid var(--signal)"><div style="flex:1"><b>“${esc(d.name)}” asks to be paired</b><div class="k">Only allow a phone you just scanned the code with. Watching, it sees Today, what Zetlyn took off your hands and Ahead; deciding, it may also mark dates done, put them off and answer questions. Never pay, sign or delete.</div>
+      <p class="acts" style="margin-top:8px"><button class="small" data-phallow="${esc(d.key)}" data-mode="watch">Allow to watch</button><button class="small" data-phallow="${esc(d.key)}" data-mode="decide">Allow to decide</button><button class="small quiet" data-phrefuse="${esc(d.key)}">Refuse</button></p></div></div>`).join('');
+  const qr = PHONE_QR && st.pairing_until ? `<div class="setrow line"><div style="flex:1"><b>Scan this with your phone's camera</b><div class="k">Valid until ${esc(new Date(st.pairing_until * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}))}, for one phone. It opens Zetlyn's page on zetlyn.com, where the phone makes its own keys; you allow it here.</div><div style="background:#fff;display:inline-block;padding:8px;margin-top:8px">${PHONE_QR.svg}</div></div></div>` : '';
+  const devices = st.devices.map(d => `<div class="setrow"><div style="flex:1"><b>${esc(d.name)}</b><div class="k">paired ${esc(seen(d.paired_at))} · last seen ${esc(seen(d.last_seen))}</div></div><select class="mini" data-phmode="${esc(d.key)}"><option value="watch" ${d.mode === 'watch' ? 'selected' : ''}>may watch</option><option value="decide" ${d.mode === 'decide' ? 'selected' : ''}>may decide</option></select><button class="small quiet" data-phremove="${esc(d.key)}">Remove</button></div>`).join('');
+  box.innerHTML = `${asking}
+    <div class="setrow line"><div style="flex:1"><b>Pair a phone</b><div class="k">Your phone talks to this Zetlyn through ${esc(st.relay.replace(/^https?:\/\//, ''))}: everything end to end encrypted, sealed to this Zetlyn or to that phone and signed by it. The relay sees only that a phone and this Zetlyn talk, when and how much.</div>
+      <p class="acts" style="margin-top:8px"><button class="small" id="phpair" ${st.devices.length >= 10 ? 'disabled' : ''}>Show a pairing code</button></p></div></div>
+    ${qr}
+    ${devices ? `<h3 class="seth">Paired · ${st.devices.length}</h3>${devices}<p class="acts" style="margin-top:8px"><button class="small quiet" id="phwake">Send a test notification</button></p>` : ''}
+    <div class="setrow line"><div style="flex:1"><b>While this computer is off</b>
+      <label style="display:flex;gap:8px;margin-top:6px"><input type="radio" name="phkeep" value="live" ${st.keep === 'live' ? 'checked' : ''}><span>Your phone reaches Zetlyn only while it runs: a message waits two minutes, then it is gone.</span></label>
+      <label style="display:flex;gap:8px;margin-top:4px"><input type="radio" name="phkeep" value="keep" ${st.keep === 'keep' ? 'checked' : ''}><span>Messages wait, encrypted, up to seven days at the relay, and Zetlyn takes them when it is back.</span></label></div></div>
+    <div class="setrow line"><div class="k">Notifications on your phone carry no content (“Zetlyn: something is waiting”); they come when something cannot wait, as Settings → Notifications says.</div></div>`;
+  $('phpair').onclick = async () => { try { PHONE_QR = await post('/api/devices/pair', {}); } catch (e) { say(e.message); } phoneCard(); };
+  if ($('phwake')) $('phwake').onclick = async () => { try { const r = await post('/api/devices/wake', {}); say(r.sent ? `Sent to ${r.sent} phone(s).` : 'No phone has notifications switched on yet.'); } catch (e) { say(e.message); } };
+  box.querySelectorAll('[data-phallow]').forEach(b => b.onclick = async () => { try { await post('/api/devices/' + encodeURIComponent(b.dataset.phallow) + '/allow', {mode: b.dataset.mode}); PHONE_QR = null; say('Paired.'); } catch (e) { say(e.message); } phoneCard(); });
+  box.querySelectorAll('[data-phrefuse]').forEach(b => b.onclick = async () => { try { await post('/api/devices/' + encodeURIComponent(b.dataset.phrefuse) + '/refuse', {}); } catch (e) { say(e.message); } phoneCard(); });
+  box.querySelectorAll('[data-phremove]').forEach(b => b.onclick = async () => { if (!confirm('Remove this phone? It can no longer reach Zetlyn.')) return; try { await post('/api/devices/' + encodeURIComponent(b.dataset.phremove) + '/remove', {}); } catch (e) { say(e.message); } phoneCard(); });
+  box.querySelectorAll('[data-phmode]').forEach(sel => sel.onchange = async () => { try { await post('/api/devices/' + encodeURIComponent(sel.dataset.phmode) + '/mode', {mode: sel.value}); say(sel.value === 'decide' ? 'This phone may decide.' : 'This phone may only watch.'); } catch (e) { say(e.message); } phoneCard(); });
+  box.querySelectorAll('input[name=phkeep]').forEach(r => r.onchange = async () => { try { await post('/api/devices/keep', {keep: r.value}); } catch (e) { say(e.message); } phoneCard(); });
+  // While a code is shown, the phone that scans it appears here by itself.
+  clearInterval(PHONE_POLL); PHONE_POLL = null;
+  if (st.pairing_until && PHONE_QR) PHONE_POLL = setInterval(async () => { if (settings.sec !== 'phone') { clearInterval(PHONE_POLL); return; } const s2 = await get('/api/devices').catch(() => null); if (s2 && (s2.asking.length || !s2.pairing_until)) { clearInterval(PHONE_POLL); phoneCard(); } }, 2000);
 }
 /// Settings → Backups (MILESTONE M0 0.1; founder, 2026-12-28: three things, nothing else): back up
 /// now into a folder you pick; a daily backup into a folder; restore from a file, which replaces this

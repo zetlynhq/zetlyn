@@ -850,6 +850,8 @@ pub fn start(z: Zetlyn) {
             // Many at once are one interruption, not many (C17), and it is counted as one.
             if let Some((title, text)) = bundle(&fresh) {
                 crate::briefing::notify(&title, &text).await;
+                // Paired phones too, woken with an empty push: no content leaves (MILESTONE M0 0.5).
+                let _ = crate::devices::wake().await;
                 crate::attention::record(&z, "notification", &format!("{} thing(s) that cannot wait", fresh.len()), "", "", "mac").await;
             }
         }

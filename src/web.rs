@@ -41,6 +41,11 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/about/reveal", post(about_reveal))
         .route("/api/autostart", get(autostart_get).post(autostart_set))
         .route("/api/awake", get(awake_get).post(awake_set))
+        .route("/api/devices", get(devices_get))
+        .route("/api/devices/pair", post(devices_pair))
+        .route("/api/devices/keep", post(devices_keep))
+        .route("/api/devices/wake", post(devices_wake))
+        .route("/api/devices/{key}/{act}", post(devices_act))
         .route("/api/off/seen", post(off_seen))
         .route("/api/restart", post(restart))
         .route("/api/stop", post(stop))
@@ -2523,6 +2528,41 @@ async fn awake_set(Json(b): Json<Value>) -> ApiResult {
     let on = b["on"].as_bool().ok_or((StatusCode::BAD_REQUEST, "on: true or false".to_string()))?;
     crate::uptime::set_awake(on).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
     Ok(Json(crate::uptime::status()))
+}
+
+/// Your phone (MILESTONE M0 0.5b): paired phones, one asking, a pairing waiting.
+async fn devices_get() -> ApiResult {
+    Ok(Json(crate::devices::status()))
+}
+
+/// Starts pairing a phone: the QR code and its address.
+async fn devices_pair() -> ApiResult {
+    Ok(Json(crate::devices::start_pairing().await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?))
+}
+
+/// "Send a test notification": paired phones woken with an empty push.
+async fn devices_wake() -> ApiResult {
+    let sent = crate::devices::wake().await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
+    Ok(Json(json!({ "ok": true, "sent": sent })))
+}
+
+async fn devices_keep(Json(b): Json<Value>) -> ApiResult {
+    crate::devices::set_keep(b["keep"].as_str().unwrap_or("")).await.map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(crate::devices::status()))
+}
+
+/// A phone: allow (to watch or decide), refuse, change how it may act, remove.
+async fn devices_act(Path((key, act)): Path<(String, String)>, Json(b): Json<Value>) -> ApiResult {
+    let mode = b["mode"].as_str().unwrap_or("");
+    match act.as_str() {
+        "allow" => crate::devices::allow(&key, mode).await,
+        "refuse" => crate::devices::refuse(&key),
+        "mode" => crate::devices::set_mode(&key, mode).await,
+        "remove" => crate::devices::remove(&key).await,
+        _ => return Err((StatusCode::NOT_FOUND, "allow, refuse, mode or remove".into())),
+    }
+    .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(crate::devices::status()))
 }
 
 /// "Got it" on Today's note that Zetlyn was off.

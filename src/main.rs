@@ -22,6 +22,7 @@ mod calendar;
 mod clock;
 mod connections;
 mod conversations;
+mod devices;
 mod domain;
 mod effects;
 mod export;
@@ -179,6 +180,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     backup::init(&ws.root, &kernel)?;
     sealed::init(&kernel.seed);
     portrait::init(&kernel.seed);
+    devices::init(&kernel.seed, &ws.data_dir());
     a2a::init(&kernel.seed, std::env::var("ZETLYN_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(7240));
     secrets::init(&ws.data_dir());
     llm::init(&ws.models_dir());
@@ -210,6 +212,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     portrait::start(domain::card("portrait"));
     backup::start(zetlyn.clone());
     uptime::start(zetlyn.clone());
+    devices::start(zetlyn.clone());
     until_stopped().await?;
     println!("\nstopping Zetlyn…");
     // Today's reads of each connection go into its log so far.

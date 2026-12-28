@@ -33,6 +33,8 @@ quick-xml = "0.37"
 regex = "1.13.2"
 rustls = "0.23"
 flate2 = "1"
+# The QR code that pairs a phone (MILESTONE M0 0.5), drawn as SVG.
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 curve25519-dalek = "5"
 # The relay and what Zetlyn shares with it (profile form, signatures, sealing): its own repository.
 zetlyn-relay = { git = "https://github.com/zetlynhq/zetlyn-relay", rev = "0ad2d0469070ff942a32af636e6451008e4a038b" }

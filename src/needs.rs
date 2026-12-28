@@ -40,6 +40,7 @@ fn rank(kind: &str) -> u8 {
         "sovereign_failed" => 2,
         "meet" => 2,
         "shared" => 4,
+        "shared_due" => 1,
         "unpaid" => 2,
         "recurring" => 4,
         "raise" => 5,
@@ -384,6 +385,18 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
         let mut who: Vec<&str> = new.iter().map(|o| o.by.name.as_str()).collect();
         who.dedup();
         out.push(Need { area: m.area.clone(), kind: "shared", mandate: String::new(), mandate_name: String::new(), title: format!("{title}: {} change(s)", new.len()), detail: format!("By {}.", who.join(", ")), at: new.iter().map(|o| o.at / 1000).max().unwrap_or(0), refs: json!({ "matter": m.id }) });
+    }
+    // Shared matters' reminders (M3 3.2c): your tasks and the dates; for the maker, others' tasks.
+    let today = crate::world::today_days();
+    for m in crate::shared::list() {
+        let (title, _) = crate::shared::state(&m.ops);
+        for r in crate::shared::reminders(&m, today) {
+            let theirs = r.kind == "theirs";
+            out.push(Need { area: m.area.clone(), kind: "shared_due", mandate: String::new(), mandate_name: String::new(),
+                title: if theirs { format!("{}: {} for {}", title, r.title, r.who) } else { format!("{}: {}", title, r.title) },
+                detail: if theirs { format!("{}’s task, by {}, not done yet.", r.who, r.day) } else if r.done_able { format!("Your task, by {}.", r.day) } else { format!("On {}.", r.day) },
+                at: 0, refs: json!({ "matter": m.id, "item": r.item, "key": r.key, "theirs": theirs, "done_able": r.done_able, "text": if theirs { crate::shared::nudge_text(&m, &r) } else { String::new() } }) });
+        }
     }
     // Answers to an invitation to find a time (MILESTONE M3 3.1): new ones, with the best time so far.
     for i in crate::meet::list().into_iter().filter(|i| i.state == "open" && i.answers.len() > i.seen) {

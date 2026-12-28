@@ -14,7 +14,9 @@ signature does not hold, or that is not sealed with the key, is not taken; the o
 to Today for the briefing; the page is served under a strict content policy; leaving keeps the
 others' copies; the maker deletes it for everyone; attacks on the relay are refused. Documents (3.2b): encrypted
 before they leave, opened and checked by members, always a download in Zetlyn, a changed one refused,
-removed for everyone, none over 10 MB."""
+removed for everyone, none over 10 MB. Reminders and invitations (3.2c): my tasks and the dates on
+Today, others' tasks for the maker with a text to send, Done and Got it; a connected agent invited
+through A2A joins only by its person's click."""
 import base64, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
@@ -193,8 +195,45 @@ try:
     except Exception:
         big_ok = True
     check("a document over 10 MB is refused", big_ok)
+    # Reminders (3.2c).
+    import datetime
+    day = lambda n: (datetime.date.today() + datetime.timedelta(days=n)).isoformat()
+    req(A, "POST", "/api/shared/%s/change" % mid, {"kind": "task", "set": {"title": "Cancel the internet", "who": "Alex", "due": day(1)}})
+    req(A, "POST", "/api/shared/%s/change" % mid, {"kind": "task", "set": {"title": "Return the keys", "who": "Kim", "due": day(-1)}})
+    req(A, "POST", "/api/shared/%s/change" % mid, {"kind": "date", "set": {"title": "Electrician", "day": day(1), "time": "09:00"}})
+    req(A, "POST", "/api/shared/%s/change" % mid, {"kind": "task", "set": {"title": "Paint the hall", "who": "Alex", "due": day(9)}})
+    due = {n["title"].split(": ", 1)[1]: n for n in req(A, "GET", "/api/situation")["needs"] if n["kind"] == "shared_due"}
+    check("Today: my task close to its day, and the date tomorrow; not what is far off", "Cancel the internet" in due and "Electrician" in due and not any("Paint" in k for k in due), list(due))
+    kimtask = next((n for k, n in due.items() if k.startswith("Return the keys")), {})
+    check("… and for the maker, another member's task left undone, with a reminder to send", kimtask.get("refs", {}).get("theirs") is True and link in kimtask["refs"]["text"] and "Hi Kim" in kimtask["refs"]["text"], kimtask)
+    mine = due["Cancel the internet"]["refs"]
+    req(A, "POST", "/api/shared/%s/done" % mid, {"item": mine["item"]})
+    req(A, "POST", "/api/shared/%s/reminded" % mid, {"key": due["Electrician"]["refs"]["key"]})
+    left = [n["title"] for n in req(A, "GET", "/api/situation")["needs"] if n["kind"] == "shared_due"]
+    check("Done ticks it for everyone; Got it: not again", not any("Cancel the internet" in t or "Electrician" in t for t in left) and any(o.get("kind") == "task" and '"done": true' in o.get("body", "").replace('":true', '": true') and "Cancel the internet" in o.get("body", "") for o in kim.ops()), left)
+    s_due = [n["title"] for n in req(B, "GET", "/api/situation")["needs"] if n["kind"] == "shared_due"]
+    check("Sam (not the maker) is not asked about Kim's task", not any("Return the keys" in t for t in s_due), s_due)
+
+    # Inviting a connected agent (3.2c, A2A purpose "shared_matter").
+    req(A, "POST", "/api/agents/name", {"name": "Alex-test"}); req(B, "POST", "/api/agents/name", {"name": "Sam-test"})
+    sid = req(A, "POST", "/api/agents/connect", {"url": B, "relationship": "family"}).get("id")
+    req(B, "POST", "/api/agents/connect", {"url": A, "relationship": "family"})
+    m2 = req(A, "POST", "/api/shared", {"title": "Made-up Grandma's 80th", "name": "Alex"})
+    inv = req(A, "POST", "/api/shared/%s/invite" % m2["id"], {"contact": sid})
+    time.sleep(1)
+    ask = next((n for n in req(B, "GET", "/api/situation")["needs"] if n["kind"] == "agent" and n["refs"].get("purpose") == "shared_matter"), None)
+    check("Sam's Zetlyn shows the invitation, with the matter's link", inv.get("ok") and ask and ask["refs"]["link"] == m2["link"] and ask["refs"]["what"] == "Made-up Grandma's 80th", ask or inv)
+    check("… and joins nothing by itself", not any(x["id"] == m2["id"] for x in req(B, "GET", "/api/shared")["matters"]))
+    j2 = req(B, "POST", "/api/shared/join", {"link": ask["refs"]["link"], "name": "Sam"}) if ask else {}
+    req(B, "POST", "/api/exchanges/%s/answer" % ask["refs"]["exchange"], {"text": "Joined."}) if ask else None
+    ans = []
+    for _ in range(45):  # answers to what you asked are fetched every 30 seconds
+        ans = [n for n in req(A, "GET", "/api/needs") if n["kind"] == "agent_answer"]
+        if ans: break
+        time.sleep(1)
+    check("Sam joins with his click; Alex hears it", j2.get("title") == "Made-up Grandma's 80th" and any("Joined" in n["detail"] for n in ans), {"join": j2.get("title"), "answers": ans})
     req(B, "POST", "/api/shared/%s/remove" % mid, {})
-    check("Sam leaves: his copy goes, the matter stays for the others", req(B, "GET", "/api/shared")["matters"] == [] and len(kim.ops()) >= 8)
+    check("Sam leaves: his copy goes, the matter stays for the others", not any(x["id"] == mid for x in req(B, "GET", "/api/shared")["matters"]) and len(kim.ops()) >= 8)
     bad = {
         "an oversized change": req(R, "POST", "/api/sm/%s/ops" % mid, {"sealed": b64(os.urandom(9000))}).get("status") in (400, 413),
         "a malformed id": req(R, "POST", "/api/sm", {"id": "../x", "token_hash": "a" * 64}).get("status") == 400,
@@ -203,7 +242,7 @@ try:
     }
     check("attacks on the relay's shared matters are refused", all(bad.values()), {k: v for k, v in bad.items() if not v})
     req(A, "POST", "/api/shared/%s/remove" % mid, {})
-    check("the maker deletes it for everyone: the link shows nothing", req(R, "GET", "/api/sm/%s/ops" % mid).get("status") == 404 and req(A, "GET", "/api/shared")["matters"] == [])
+    check("the maker deletes it for everyone: the link shows nothing", req(R, "GET", "/api/sm/%s/ops" % mid).get("status") == 404 and not any(x["id"] == mid for x in req(A, "GET", "/api/shared")["matters"]))
 finally:
     for p in (alex, sam, relay):
         stop_group(p, 20)

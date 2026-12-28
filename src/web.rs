@@ -2695,7 +2695,7 @@ async fn shared_doc_remove(Path((id, item)): Path<(String, String)>) -> ApiResul
 }
 
 /// change {item?, kind, set, del}, sync, remove (the maker deletes it everywhere; a member leaves).
-async fn shared_act(Path((id, act)): Path<(String, String)>, body: Option<Json<Value>>) -> ApiResult {
+async fn shared_act(State(z): State<Zetlyn>, Path((id, act)): Path<(String, String)>, body: Option<Json<Value>>) -> ApiResult {
     let b = body.map(|Json(b)| b).unwrap_or(json!({}));
     let mut m = crate::shared::get(&id).ok_or((StatusCode::NOT_FOUND, "no such shared matter".to_string()))?;
     let bad = |e: String| (StatusCode::BAD_REQUEST, e);
@@ -2710,8 +2710,32 @@ async fn shared_act(Path((id, act)): Path<(String, String)>, body: Option<Json<V
             crate::shared::change(&mut m, if kind == "title" { "title" } else { &item }, kind, set, b["del"].as_bool() == Some(true)).await.map_err(bad)?;
         }
         "sync" => { crate::shared::sync(&mut m).await.map_err(bad)?; }
+        // A task done, from Today: its other fields kept.
+        "done" => {
+            let item = b["item"].as_str().unwrap_or("");
+            let (_, things) = crate::shared::state(&m.ops);
+            let t = things.into_iter().find(|t| t.id == item && t.kind == "task").ok_or(bad("no such task".into()))?;
+            let mut f = t.fields.clone();
+            f["done"] = json!(true);
+            crate::shared::change(&mut m, item, "task", crate::shared::clean("task", &f).map_err(bad)?, false).await.map_err(bad)?;
+        }
+        // "Got it" to a reminder (3.2c): not again for this date.
+        "reminded" => {
+            let key = b["key"].as_str().unwrap_or("").chars().take(80).collect::<String>();
+            if !key.contains('|') { return Err(bad("which reminder".into())); }
+            if !m.reminded.contains(&key) { m.reminded.push(key); }
+            crate::shared::save(&m).map_err(fail)?;
+        }
         "remove" => { crate::shared::remove(&m).await.map_err(bad)?; return Ok(Json(json!({ "ok": true, "removed": true }))); }
-        _ => return Err(bad("change, sync or remove".into())),
+        // Invites a connected agent (A2A, purpose "shared_matter"): your own act; their person joins
+        // only by their own click.
+        "invite" => {
+            let contact = b["contact"].as_str().unwrap_or("");
+            let (title, _) = crate::shared::state(&m.ops);
+            let x = crate::a2a::ask_for(&z, contact, "shared_matter", &json!({ "link": crate::shared::link(&m), "what": title }), &format!("{} invites you to the shared matter “{title}”.", m.name), "shared_matter").await.map_err(conflict)?;
+            return Ok(Json(json!({ "ok": true, "exchange": x })));
+        }
+        _ => return Err(bad("change, sync, invite or remove".into())),
     }
     Ok(Json(shared_view(&m, true)))
 }

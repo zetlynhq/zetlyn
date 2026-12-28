@@ -86,8 +86,13 @@ changed comes to Today for your briefing. Only what someone puts in is in it, no
 yours. **Documents** (up to 10 MB each, 50 MB a matter) are encrypted in the member's browser or
 Zetlyn before they leave, kept at the relay as sealed bytes, and checked against their SHA-256 when
 opened; in Zetlyn a document from someone else is always a download, never shown inside its page,
-and one changed at the relay is refused. The maker can delete it for everyone; a member can leave
-(`shared.rs`; the relay's `shared.rs`).
+and one changed at the relay is refused. **Reminders:** your Zetlyn puts your own tasks (by your
+name in the matter) on Today two days before their day or when overdue, and the matter's dates the
+day before and on the day, with Done and Got it; the maker also sees others' tasks left undone close
+to their day, with a short reminder text to send them. **Inviting** someone whose agent you are
+connected to (family, partner, friend) goes through their agent (A2A, purpose "A shared matter"):
+their Zetlyn shows it, and they join only with their own click. The maker can delete it for
+everyone; a member can leave (`shared.rs`; the relay's `shared.rs`).
 
 ## Trying it on one computer
 

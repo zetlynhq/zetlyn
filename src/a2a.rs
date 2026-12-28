@@ -74,7 +74,7 @@ pub fn card_url() -> String {
 /* ---------- purposes and rules ---------- */
 
 /// What another agent may ask about: fixed in code.
-pub const PURPOSES: [(&str, &str); 4] = [("gift_ideas", "Gift ideas"), ("availability", "When I am free"), ("question", "A question"), ("appointment", "A date together")];
+pub const PURPOSES: [(&str, &str); 5] = [("gift_ideas", "Gift ideas"), ("availability", "When I am free"), ("question", "A question"), ("appointment", "A date together"), ("shared_matter", "A shared matter")];
 
 /// Purposes only the person answers, never a standing consent: a free question, and a date (it
 /// commits them).
@@ -112,6 +112,8 @@ fn about(p: &str, dir: &str) -> &'static str {
         ("availability", "in") => "when you are free",
         ("availability", _) => "when they are free",
         ("appointment", _) => "a date together",
+        ("shared_matter", "in") => "to join a shared matter",
+        ("shared_matter", _) => "joining your shared matter",
         _ => "a question",
     }
 }
@@ -712,7 +714,7 @@ async fn handle_inner(z: &Zetlyn, key: &str, time: &str, signature: &str, body: 
             let text: String = parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n").chars().take(500).collect();
             let purpose = data["purpose"].as_str().unwrap_or(if text.is_empty() { "" } else { "question" }).to_string();
             if !PURPOSES.iter().any(|(p, _)| *p == purpose) {
-                return rpc_err(&id, -32602, "unknown purpose: gift_ideas, availability or question");
+                return rpc_err(&id, -32602, "unknown purpose: gift_ideas, availability, question, appointment or shared_matter");
             }
             if contact.relationship == STRANGER && purpose != "question" {
                 return rpc_err(&id, -32602, "someone not connected may ask a question only");
@@ -734,7 +736,8 @@ async fn handle_inner(z: &Zetlyn, key: &str, time: &str, signature: &str, body: 
             if submit(z, "exchange", &xid, "StartExchange", &e).await.is_err() {
                 return rpc_err(&id, -32603, "internal error");
             }
-            let mut level = contact.rules.get(&purpose).cloned().unwrap_or_else(|| "no".into());
+            // A purpose newer than the connection: the usual rule for this relationship.
+            let mut level = contact.rules.get(&purpose).cloned().unwrap_or_else(|| default_rule(&contact.relationship, &purpose).into());
             let mut often = false;
             if level == "alone" && !alone_left(&v.exchanges.values().collect::<Vec<_>>(), &contact.id, &purpose, now()) {
                 level = "ask".into();
@@ -789,6 +792,8 @@ fn clean_context(c: &Value) -> Value {
         // A date together: the time proposed ("Sat 2 18:00–21:00") and what it is for.
         "slot": s("slot", 40),
         "what": s("what", 80),
+        // A shared matter (MILESTONE M3 3.2c): its link, only if it is one; joining is yours alone.
+        "link": c["link"].as_str().filter(|l| l.len() <= 300 && crate::shared::parse_link(l).is_some()),
     })
 }
 
@@ -1186,7 +1191,7 @@ pub async fn needs(z: &Zetlyn) -> Vec<(String, String, String, i64, Value)> {
                 format!("{who} asks: {}", about(&x.purpose, "in")),
                 format!("{}{}", ctx.join(" · "), if x.text.is_empty() { String::new() } else { format!(" · “{}”", x.text.chars().take(200).collect::<String>()) }),
                 x.at,
-                json!({ "exchange": x.id, "contact": x.contact, "purpose": x.purpose, "draft": x.draft, "problems": x.problems, "who": who, "slot": x.context["slot"], "what": x.context["what"] }),
+                json!({ "exchange": x.id, "contact": x.contact, "purpose": x.purpose, "draft": x.draft, "problems": x.problems, "who": who, "slot": x.context["slot"], "what": x.context["what"], "link": x.context["link"] }),
             ));
         }
         if x.direction == "out" && x.state != "waiting" && !x.seen {

@@ -2047,6 +2047,25 @@ document.addEventListener('click', async e => {
   try { const c = await post('/api/sovereign/check'); say(c.ok ? 'Checked: the provider runs its published code again.' : 'The check failed again: still nothing is sent. ' + c.error); } catch (err) { say(err.message); }
   renderNeeds();
 });
+/// Joining a shared matter another agent invited you to (M3 3.2c): your click only.
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-shjoinx]'); if (!b) return;
+  const name = ($('shjn-' + b.dataset.shjoinx) || {}).value || '';
+  if (!name.trim()) { say('Your name in it, please.'); return; }
+  b.disabled = true;
+  try {
+    const m = await post('/api/shared/join', {link: b.dataset.link, name});
+    await post('/api/exchanges/' + b.dataset.shjoinx + '/answer', {text: 'Joined.'}).catch(() => {});
+    say('Joined.'); go('/start/shared?m=' + m.id);
+  } catch (err) { say(err.message); b.disabled = false; }
+});
+/// A shared matter's reminder on Today (M3 3.2c): done, or "Got it".
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-shnd]'); if (!b) return;
+  b.disabled = true;
+  try { await post('/api/shared/' + b.dataset.shnd + '/' + b.dataset.act, {item: b.dataset.item, key: b.dataset.key}); say(b.dataset.act === 'done' ? 'Done: everyone in it sees it.' : 'Got it.'); } catch (err) { say(err.message); }
+  if (current.view === 'home') renderNeeds();
+});
 /// Your word about what the bank statements say (MILESTONE M2 2.7b): it does not come back.
 document.addEventListener('click', async e => {
   const d = e.target.closest('[data-bkdecide]'), w = e.target.closest('[data-bkwatch]');
@@ -2423,7 +2442,7 @@ async function renderBriefing(refresh) {
 }
 
 /* ---------- needs you: everything that waits for you, from every mandate ---------- */
-const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', raise: 'More room?', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you', unusual: 'Worth a look', unpaid: 'Not paid yet', recurring: 'Recurring payments', sovereign_failed: 'Check before sending failed', meet: 'Answers to your invitations', shared: 'Changes in shared matters'};
+const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', raise: 'More room?', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you', unusual: 'Worth a look', unpaid: 'Not paid yet', recurring: 'Recurring payments', sovereign_failed: 'Check before sending failed', meet: 'Answers to your invitations', shared: 'Changes in shared matters', shared_due: 'Due in shared matters'};
 /// Today stays calm (decided 2026-12-18): like things become one card, at most three show,
 /// the rest waits behind "Show all". Paths shrink to their last part.
 let needsAll = false;
@@ -2445,6 +2464,7 @@ function needKey(n) {
   if (n.kind === 'unusual' || n.kind === 'unpaid') return n.kind + ':' + r.key;
   if (n.kind === 'meet') return 'meet:' + r.invitation;
   if (n.kind === 'shared') return 'shared:' + r.matter;
+  if (n.kind === 'shared_due') return 'sd:' + r.key;
   return n.kind;
 }
 /// Today as the attention interface (PRODUCT.md §7.1): the situation in a sentence, what needs
@@ -2473,6 +2493,7 @@ async function renderNeeds() {
     if (n.kind === 'disagree') return pickButtons(r.key, r.field, r.options);
     if (n.kind === 'raise') return `<button class="small" data-raise="${esc(n.mandate)}" data-rkind="${esc(r.kind)}" data-rlevel="${r.level}">Yes, on its own</button><button class="small quiet" data-raiselater="${esc(n.mandate)}" data-rkind="${esc(r.kind)}">Not now</button><button class="small quiet" data-go="/mandates/${esc(n.mandate)}/settings">Look</button>`;
     if (n.kind === 'closed') return `${r.link ? `<a class="btn small quiet" href="${esc(r.link)}" target="_blank" rel="noopener">The mail</a>` : ''}<button class="small" data-wact="seen" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-wact="state" data-state="${esc(((STATE_MOVES[r.kind] || []).find(([st]) => !FINISHED.includes(st)) || ['open'])[0])}" data-wid="${esc(r.thing)}">Open again</button>`;
+    if (n.kind === 'shared_due') return `${r.done_able ? `<button class="small" data-shnd="${esc(r.matter)}" data-item="${esc(r.item)}" data-act="done">Done</button>` : ''}${r.theirs ? `<button class="small" data-copytext="${esc(r.text)}">Copy a reminder for them</button>` : ''}<button class="small quiet" data-shnd="${esc(r.matter)}" data-key="${esc(r.key)}" data-act="reminded">Got it</button><button class="small quiet" data-go="/start/shared?m=${esc(r.matter)}">Look</button>`;
     if (n.kind === 'shared') return `<button class="small" data-go="/start/shared?m=${esc(r.matter)}">Look</button>`;
     if (n.kind === 'meet') return `<button class="small" data-go="/start/meet">Look and fix the time</button>`;
     if (n.kind === 'sovereign_failed') return `<button class="small" data-sovagain="1">Check again</button><button class="small quiet" data-go="/settings/model">Settings</button>`;
@@ -2526,6 +2547,11 @@ async function renderNeeds() {
           ${(r.problems || []).filter(p => !/Only you/.test(p)).map(p => `<div class="k" style="margin-top:2px">${esc(p)}</div>`).join('')}
           <p class="acts" style="margin:8px 0 0"><button class="small" data-agdate="${esc(r.exchange)}" data-accept="1" data-slot="${esc(r.slot || '')}">Yes, that suits me</button><button class="small quiet" data-agdate="${esc(r.exchange)}" data-accept="0" data-slot="${esc(r.slot || '')}">No</button></p>
           <div class="k" style="margin-top:4px">Only you accept a date; nothing is booked by itself.</div></div></div>`;
+      }
+      if (n.kind === 'agent' && r.purpose === 'shared_matter') {
+        return `<div class="need calm" title="${esc(n.why || '')}"><div style="flex:1;min-width:0"><b>${esc(r.who)} invites you to a shared matter${r.what ? ': ' + esc(r.what) : ''}</b>
+          <div class="k" style="margin-top:2px">Dates, tasks, notes and documents of several people; everyone in it can change everything. Your Zetlyn keeps a copy; nothing else of yours goes in.</div>
+          ${r.link ? `<p class="acts" style="margin:8px 0 0"><input class="field" id="shjn-${esc(r.exchange)}" placeholder="Your name in it" value="${esc(localStorage.getItem('zmeetfrom') || '')}" style="max-width:220px"><button class="small" data-shjoinx="${esc(r.exchange)}" data-link="${esc(r.link)}">Join</button><button class="small quiet" data-agdecline="${esc(r.exchange)}">Decline</button></p>` : '<p class="k">The invitation carries no valid link.</p>'}</div></div>`;
       }
       if (n.kind === 'agent') {
         detail = '';
@@ -6341,9 +6367,16 @@ async function sharedPage(box) {
       <h3 style="margin:18px 0 6px">Documents</h3>${docs.map(t => `<div class="ar-row"><div class="what"><b>${esc(f(t).name)}</b><div class="k">${esc(size(f(t).size || 0))} · ${esc(t.by)}</div></div><div class="acts" style="margin:0"><a class="btn small quiet" href="/api/shared/${esc(m.id)}/doc/${esc(t.id)}" download>Download</a><button class="small quiet" data-shdocdel="${esc(t.id)}">remove</button></div></div>`).join('') || '<p class="k">None yet.</p>'}
       <p class="acts" style="margin:6px 0"><label class="btn small quiet" for="shdoc">Add a document…</label><input type="file" id="shdoc" hidden><span class="k" id="shdocmsg">Encrypted here before it leaves this computer; at most 10 MB.</span></p>
       <h3 style="margin:18px 0 6px">Changes</h3><div class="k">${(m.log || []).map(e => `<div>${esc(new Date(e.at).toLocaleString())} · <b>${esc(e.mine ? 'you' : e.by)}</b> ${esc(what(e))}</div>`).join('')}</div>
+      <div id="shinvite"></div>
       <p class="acts" style="margin-top:16px"><button class="small quiet danger" id="shremove">${m.maker ? 'Delete it for everyone' : 'Leave it'}</button></p></div>`;
     box.innerHTML = html;
     $('shback').onclick = () => { SHARED.open = null; SHARED.editing = null; sharedPage(box); };
+    get('/api/agents').then(a => {
+      const cs = (a.contacts || []).filter(c => !c.revoked && c.relationship !== 'stranger');
+      if (!cs.length || !$('shinvite')) return;
+      $('shinvite').innerHTML = `<h3 style="margin:18px 0 6px">Invite someone whose agent you are connected to</h3><p class="acts" style="margin:0"><select id="shic">${cs.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><button class="small quiet" id="shigo">Invite through their agent</button><span class="k">They join with their own click; nothing else of yours goes with it.</span></p>`;
+      $('shigo').onclick = async () => { try { await post('/api/shared/' + m.id + '/invite', {contact: $('shic').value}); say('Invited: their agent shows it to them.'); } catch (err) { say(err.message); } };
+    }).catch(() => {});
     $('shcopy').onclick = async () => { try { await navigator.clipboard.writeText(m.link); say('Copied.'); } catch { $('shlink').select(); } };
     $('shremove').onclick = async () => { if (!confirm(m.maker ? 'Delete this matter for everyone? The link then shows nothing.' : 'Leave this matter? Your copy here is removed; the others keep theirs.')) return; try { await post('/api/shared/' + m.id + '/remove'); say(m.maker ? 'Deleted for everyone.' : 'Left.'); } catch (e) { say(e.message); } SHARED.open = null; sharedPage(box); };
     box.onclick = async e => {

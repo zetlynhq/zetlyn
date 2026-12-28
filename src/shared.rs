@@ -78,6 +78,61 @@ pub struct Matter {
     /// Changes you have seen (by count), for Today.
     #[serde(default)]
     pub seen: usize,
+    /// Reminders you said "Got it" to: `<item>|<day>` (3.2c).
+    #[serde(default)]
+    pub reminded: Vec<String>,
+}
+
+/// A reminder for Today (3.2c): yours (`mine`), or another member's task close to its date, for the
+/// maker to nudge them (`theirs`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Reminder {
+    pub key: String,
+    pub item: String,
+    pub kind: &'static str,
+    pub title: String,
+    pub who: String,
+    pub day: String,
+    pub done_able: bool,
+}
+
+/// What is due: your tasks (by your name) and the matter's dates, within two days or overdue (dates:
+/// today or tomorrow); for the maker, others' tasks too. Not what you said "Got it" to.
+pub fn reminders(m: &Matter, today: i64) -> Vec<Reminder> {
+    let (_, things) = state(&m.ops);
+    let me = m.name.trim().to_lowercase();
+    let mut out = vec![];
+    for t in &things {
+        let f = &t.fields;
+        let (day, kind) = match t.kind.as_str() {
+            "task" if f["done"] != json!(true) => (f["due"].as_str().unwrap_or(""), "task"),
+            "date" => (f["day"].as_str().unwrap_or(""), "date"),
+            _ => continue,
+        };
+        let Some(d) = crate::world::parse_day(day) else { continue };
+        let who = f["who"].as_str().unwrap_or("").trim().to_string();
+        let key = format!("{}|{day}", t.id);
+        if m.reminded.contains(&key) {
+            continue;
+        }
+        let close = if kind == "date" { (today..=today + 1).contains(&d) } else { d <= today + 2 };
+        if !close {
+            continue;
+        }
+        let mine = kind == "date" || who.to_lowercase() == me;
+        let theirs = kind == "task" && !who.is_empty() && !mine && !m.token.is_empty();
+        if mine || theirs {
+            out.push(Reminder { key, item: t.id.clone(), kind: if mine { "mine" } else { "theirs" }, title: f["title"].as_str().unwrap_or("").into(), who, day: day.into(), done_able: kind == "task" && mine });
+        }
+    }
+    out.sort_by(|a, b| a.day.cmp(&b.day).then(a.title.cmp(&b.title)));
+    out
+}
+
+/// The text you can send another member about their task.
+pub fn nudge_text(m: &Matter, r: &Reminder) -> String {
+    let (title, _) = state(&m.ops);
+    format!("Hi {}, a reminder for “{title}”: “{}” by {}. {}", r.who, r.title, r.day, link(m))
 }
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -404,6 +459,26 @@ mod tests {
         assert_eq!(title, "Moving house");
         assert_eq!(things.len(), 1);
         assert_eq!(things[0].fields["done"], json!(true), "the later change wins, whatever order they came in");
+    }
+
+    #[test]
+    fn reminders_for_my_tasks_and_dates_and_for_the_maker_others_tasks() {
+        let today = crate::world::parse_day("2027-03-10").unwrap();
+        let mut m = Matter { name: "Alex".into(), token: "t".into(), ..Default::default() };
+        m.ops = vec![
+            op(1, "a", "t1", "task", json!({ "title": "Pack", "who": "alex", "due": "2027-03-11" }), false),
+            op(2, "b", "t2", "task", json!({ "title": "Boxes", "who": "Kim", "due": "2027-03-09" }), false),
+            op(3, "c", "t3", "task", json!({ "title": "Later", "who": "Alex", "due": "2027-03-20" }), false),
+            op(4, "d", "t4", "task", json!({ "title": "Done", "who": "Alex", "due": "2027-03-10", "done": true }), false),
+            op(5, "e", "d1", "date", json!({ "title": "Van", "day": "2027-03-11" }), false),
+        ];
+        let r = reminders(&m, today);
+        let got: Vec<(&str, &str)> = r.iter().map(|x| (x.title.as_str(), x.kind)).collect();
+        assert_eq!(got, vec![("Boxes", "theirs"), ("Pack", "mine"), ("Van", "mine")]);
+        m.token.clear();
+        assert!(reminders(&m, today).iter().all(|x| x.kind == "mine"), "only the maker nudges others");
+        m.reminded.push("t1|2027-03-11".into());
+        assert!(!reminders(&m, today).iter().any(|x| x.title == "Pack"), "Got it: not again");
     }
 
     #[test]

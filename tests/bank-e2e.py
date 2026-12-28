@@ -9,7 +9,9 @@ Checks: a statement tried is read and nothing is kept; adding one needs "My bank
 over, which is kept in Personal; a Sparkasse-style and a DKB-style export (Latin-1, lines before the
 header) are read by rule with their accounts; month by month counts a booking in two overlapping
 statements once and a double charge twice; the same file twice is read once; a file that is no
-statement says so; a PDF without a model says it needs one; delete one, then all."""
+statement says so; a PDF without a model says it needs one; recurring payments not in Your world
+(the one you know left out), unusual debits (a new direct debit, a double charge, a payment that
+rose) on Today, the recurring ones for the briefing, "That's right" and "Watch it"; delete one, then all."""
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 
 from zproc import BIN, spawn, stop as stop_group
@@ -101,6 +103,34 @@ try:
     check("deleting one statement", call("POST", "/api/bank/%s/delete" % dkb["id"]).get("ok") and len(call("GET", "/api/bank")["statements"]) == 1)
     r = call("POST", "/api/bank/delete-all", {"confirm": True})
     check("deleting all", r.get("deleted") == 1 and call("GET", "/api/bank")["statements"] == [] and call("GET", "/api/bank")["months"] == [], r)
+    # What the bookings say (2.7b): four months of a made-up account.
+    rows = []
+    for m in ("09", "10", "11", "12"):
+        rows.append(("03.%s.26" % m, "LASTSCHRIFT", "Beitrag", "Made-up FitBox Studio GmbH", "DE89370400440532013000", "-29,90"))
+        rows.append(("10.%s.26" % m, "LASTSCHRIFT", "Streamly Abo", "Made-up Streamly", "DE11500105170000000002", "-12,99" if m == "12" else "-9,99"))
+    rows += [("05.09.26", "KARTENZAHLUNG", "Einkauf", "Made-up Bakery", "", "-4,20"),
+             ("14.12.26", "LASTSCHRIFT", "Mitgliedschaft", "Made-up Lotto Club", "DE22500105170000000099", "-49,00"),
+             ("20.12.26", "KARTENZAHLUNG", "Parken", "Made-up Parking", "", "-6,50"), ("20.12.26", "KARTENZAHLUNG", "Parken", "Made-up Parking", "", "-6,50")]
+    four = ('"Buchungstag";"Buchungstext";"Verwendungszweck";"Beguenstigter/Zahlungspflichtiger";"Kontonummer/IBAN";"Betrag"\n' + "".join('"%s";"%s";"%s";"%s";"%s";"%s"\n' % r for r in rows)).encode()
+    call("POST", "/api/world/add", {"kind": "agreement", "name": "Contract · Made-up FitBox Studio", "area": "default", "due": "2027-09-30", "notice": "3 months"})
+    send("/api/bank/drop", "four-months.csv", four)
+    statements(1)
+    f = call("GET", "/api/bank/findings")
+    check("recurring payments not in Your world: the one you know is left out", [r["payee"] for r in f.get("recurring", [])] == ["Made-up Streamly"] and f["recurring"][0]["period"] == "monthly" and f["recurring"][0]["amount"] == 12.99, f.get("recurring"))
+    kinds = sorted(u["kind"] for u in f.get("unusual", []))
+    check("unusual: a new direct debit, a double charge, a payment that rose", kinds == ["new_payee", "rose", "twice"], f.get("unusual"))
+    needs = [n for n in call("GET", "/api/situation")["needs"] if n["kind"] in ("unusual", "recurring")]
+    check("on Today: each unusual debit, in Personal", sorted(n["kind"] for n in needs) == ["unusual", "unusual", "unusual"] and all(n["area"] == "default" and n["level"] == "needs_you" for n in needs), needs)
+    rec = [n for n in call("GET", "/api/needs") if n["kind"] == "recurring"]
+    check("… the recurring ones as one card for the next briefing, nothing waits on it", len(rec) == 1 and rec[0]["refs"]["count"] == 1, rec)
+    twice = next(u for u in f["unusual"] if u["kind"] == "twice")
+    call("POST", "/api/bank/decide", {"key": twice["key"], "what": "fine"})
+    check("That's right: it does not come back", not any(u["key"] == twice["key"] for u in call("GET", "/api/bank/findings")["unusual"]))
+    w = call("POST", "/api/bank/watch", {"key": f["recurring"][0]["key"]})
+    t = next((x for x in call("GET", "/api/world")["things"] if x["id"] == w.get("thing")), {})
+    check("Watch it: a contract in Your world with its fee and term, for you to complete", t.get("kind") == "agreement" and t.get("cost", {}).get("amount") == 12.99 and t.get("every") == "every month" and not t.get("new") and call("GET", "/api/bank/findings")["recurring"] == [], t)
+    check("a decision that is no decision is refused", call("POST", "/api/bank/decide", {"key": "x", "what": "pay"}).get("status") == 400)
+    check("deleted, nothing is said any more", call("POST", "/api/bank/delete-all", {"confirm": True}).get("deleted") == 1 and not [n for n in call("GET", "/api/situation")["needs"] if n["kind"] in ("unusual", "recurring", "unpaid")])
 finally:
     stop_group(inst, 20)
     shutil.rmtree(here, ignore_errors=True)

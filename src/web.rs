@@ -242,6 +242,9 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/bank/try", post(bank_try).layer(DefaultBodyLimit::max(BANK_MAX)))
         .route("/api/bank/drop", post(bank_drop).layer(DefaultBodyLimit::max(BANK_MAX)))
         .route("/api/bank/delete-all", post(bank_delete_all))
+        .route("/api/bank/findings", get(bank_findings))
+        .route("/api/bank/decide", post(bank_decide))
+        .route("/api/bank/watch", post(bank_watch))
         .route("/api/bank/{id}", get(bank_statement))
         .route("/api/bank/{id}/delete", post(bank_delete))
         .route("/api/starts/file", post(start_from_file).layer(DefaultBodyLimit::max(crate::starts::MAX_BYTES + 1024)))
@@ -2649,6 +2652,48 @@ async fn bank_drop(State(z): State<Zetlyn>, h: axum::http::HeaderMap, body: axum
     flows::enter(&z, &item, &e).await.map_err(fail)?;
     crate::access::record(&z, crate::access::FILES, "read a bank statement you added", vec![name], &mid).await;
     Ok(Json(json!({ "ok": true, "id": sha })))
+}
+
+/// What your statements say (MILESTONE M2 2.7b).
+async fn bank_findings(State(z): State<Zetlyn>) -> ApiResult {
+    Ok(Json(crate::bank::findings(&z).await))
+}
+
+#[derive(Deserialize)]
+struct BankDecide {
+    key: String,
+    what: String,
+}
+
+/// Your word about a finding: it does not come back.
+async fn bank_decide(State(z): State<Zetlyn>, Json(d): Json<BankDecide>) -> ApiResult {
+    crate::bank::decide(&d.key, &d.what).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    let _ = spent(&z, "you", "", "", "confirmed").await;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct BankWatch {
+    key: String,
+}
+
+/// A recurring payment you want watched: a contract in Your world, with its fee and term; its end
+/// and notice period are yours to add.
+async fn bank_watch(State(z): State<Zetlyn>, Json(w): Json<BankWatch>) -> ApiResult {
+    let f = crate::bank::findings(&z).await;
+    let r = f["recurring"].as_array().into_iter().flatten().find(|r| r["key"] == json!(w.key)).cloned().ok_or((StatusCode::NOT_FOUND, "this recurring payment is not there (any more)".to_string()))?;
+    let (every, per) = match r["period"].as_str() { Some("monthly") => ("every month", "month"), Some("quarterly") => ("every 3 months", "quarter"), _ => ("every 12 months", "year") };
+    let a = crate::world::Added {
+        kind: "agreement".into(),
+        name: format!("Contract · {}", r["payee"].as_str().unwrap_or("")),
+        note: format!("Paid {every}, last on {}; found in your bank statements. Its end and notice period are not in them: add them, and Zetlyn reminds you in time.", r["last"].as_str().unwrap_or("")),
+        every: every.into(),
+        cost: crate::world::Cost { amount: r["amount"].as_f64().unwrap_or(0.0), currency: "EUR".into(), per: per.into() },
+        ..Default::default()
+    };
+    let id = crate::world::add(&z, &a).await.map_err(conflict)?;
+    crate::bank::decide(&w.key, "watched").map_err(fail)?;
+    Ok(Json(json!({ "ok": true, "thing": id })))
 }
 
 /// Deletes a statement's bookings (and the file, if you dropped it here).

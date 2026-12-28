@@ -1995,6 +1995,16 @@ async function useStart(id) {
     } catch (e) { $('stmsg2').textContent = e.message; $('stgo').disabled = false; }
   };
 }
+/// Your word about what the bank statements say (MILESTONE M2 2.7b): it does not come back.
+document.addEventListener('click', async e => {
+  const d = e.target.closest('[data-bkdecide]'), w = e.target.closest('[data-bkwatch]');
+  if (!d && !w) return;
+  try {
+    if (d) { d.disabled = true; await post('/api/bank/decide', {key: d.dataset.bkdecide, what: d.dataset.what}); say({fine: 'Noted: it is right.', paid: 'Noted: paid.', not_mine: 'Noted: not yours.', not_contract: 'Noted: not a contract.'}[d.dataset.what] || 'Noted.'); }
+    if (w) { w.disabled = true; const r = await post('/api/bank/watch', {key: w.dataset.bkwatch}); say('Watched: it is in Your world. Add its end and notice period there, and Zetlyn reminds you in time.'); void r; }
+  } catch (err) { say(err.message); }
+  if (current.view === 'home') renderNeeds(); else if (current.view === 'start') guidePage($('startbody').dataset.guide);
+});
 document.addEventListener('click', async e => {
   const u = e.target.closest('[data-stuse]'), rm = e.target.closest('[data-strm]');
   if (u) useStart(u.dataset.stuse);
@@ -2361,7 +2371,7 @@ async function renderBriefing(refresh) {
 }
 
 /* ---------- needs you: everything that waits for you, from every mandate ---------- */
-const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', raise: 'More room?', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you'};
+const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', raise: 'More room?', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you', unusual: 'Worth a look', unpaid: 'Not paid yet', recurring: 'Recurring payments'};
 /// Today stays calm (decided 2026-12-18): like things become one card, at most three show,
 /// the rest waits behind "Show all". Paths shrink to their last part.
 let needsAll = false;
@@ -2380,6 +2390,7 @@ function needKey(n) {
   if (n.kind === 'follow_up' || n.kind === 'stuck' || n.kind === 'closed') return n.kind + ':' + r.thing;
   if (n.kind === 'disagree') return 'disagree:' + r.key + ':' + r.field;
   if (n.kind === 'raise') return 'raise:' + n.mandate + ':' + r.kind;
+  if (n.kind === 'unusual' || n.kind === 'unpaid') return n.kind + ':' + r.key;
   return n.kind;
 }
 /// Today as the attention interface (PRODUCT.md §7.1): the situation in a sentence, what needs
@@ -2408,6 +2419,9 @@ async function renderNeeds() {
     if (n.kind === 'disagree') return pickButtons(r.key, r.field, r.options);
     if (n.kind === 'raise') return `<button class="small" data-raise="${esc(n.mandate)}" data-rkind="${esc(r.kind)}" data-rlevel="${r.level}">Yes, on its own</button><button class="small quiet" data-raiselater="${esc(n.mandate)}" data-rkind="${esc(r.kind)}">Not now</button><button class="small quiet" data-go="/mandates/${esc(n.mandate)}/settings">Look</button>`;
     if (n.kind === 'closed') return `${r.link ? `<a class="btn small quiet" href="${esc(r.link)}" target="_blank" rel="noopener">The mail</a>` : ''}<button class="small" data-wact="seen" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-wact="state" data-state="${esc(((STATE_MOVES[r.kind] || []).find(([st]) => !FINISHED.includes(st)) || ['open'])[0])}" data-wid="${esc(r.thing)}">Open again</button>`;
+    if (n.kind === 'unusual') return `<button class="small" data-bkdecide="${esc(r.key)}" data-what="fine">That’s right</button><button class="small quiet" data-go="/start/bank">Look</button>`;
+    if (n.kind === 'unpaid') return `<button class="small" data-bkdecide="${esc(r.key)}" data-what="paid">Paid already</button><button class="small quiet" data-bkdecide="${esc(r.key)}" data-what="not_mine">Not mine</button><button class="small quiet" data-go="/start/bank">Look</button>`;
+    if (n.kind === 'recurring') return `<button class="small" data-go="/start/bank">Look</button>`;
     if (n.kind === 'stuck') return `<button class="small quiet" data-wact="state" data-state="given up" data-wid="${esc(r.thing)}">Give up</button><button class="small quiet" data-wact="later" data-days="7" data-wid="${esc(r.thing)}">Wait a week longer</button><button class="small" data-fuagain="${esc(r.thing)}">Follow up once more</button>`;
     if (n.kind === 'due' && r.kind === 'agreement') return `<button class="small" data-wact="keep" data-wid="${esc(r.thing)}" title="It renews; reminded again before the next last day">Keep it</button><button class="small quiet" data-notice="${esc(r.thing)}">End it…</button><button class="small quiet" data-wact="later" data-wid="${esc(r.thing)}"${r.days > 8 && r.by ? ` data-next="${esc(dayMinus(r.by, 7))}"` : ''}>Later</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button>`;
     if (n.kind === 'due') return `${(STATE_MOVES[r.kind] || []).filter(([st]) => FINISHED.includes(st)).slice(0, 1).map(([st, l]) => `<button class="small" data-wact="state" data-state="${st}" data-wid="${esc(r.thing)}">${esc(l)}</button>`).join('')}<button class="small quiet" data-wact="later" data-wid="${esc(r.thing)}">Later</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button>`;
@@ -6121,11 +6135,14 @@ async function guidePage(k) {
       made ? '<p class="k" style="margin:0">Handed over. Add statements below; month by month shows what came in and went out.</p>'
         : `<p class="k" style="margin-top:0">Read only: Zetlyn never logs into your bank, never pays and never moves money.</p><p class="acts" style="margin:12px 0 0"><button type="button" id="gdgo">Hand it over</button><span class="err" id="gdmsg"></span></p>`);
     if (made) {
-      const d = await get('/api/bank').catch(() => ({statements: [], months: []}));
+      const [d, f] = await Promise.all([get('/api/bank').catch(() => ({statements: [], months: []})), get('/api/bank/findings').catch(() => ({bills: [], recurring: [], unusual: []}))]);
       html += `</div><h2 style="margin-top:28px">Your statements</h2>
         <div class="ar-drop" id="bkdrop"><div class="grow"><b>Add statements: CSV exports or PDFs</b><div class="k">Dropped here or chosen. Read on this computer; nothing leaves it.</div><div class="k" id="bkmsg"></div></div><label class="btn small" for="bkfiles">Choose files…</label><input type="file" id="bkfiles" multiple accept=".csv,.txt,application/pdf,text/csv,image/*" hidden></div>
         ${d.statements.length ? `<div class="ar-rows" style="margin-top:12px">${d.statements.map(x => `<div class="ar-row"><div class="what"><b>${esc(x.name)}</b><div class="k">${esc(arDay(x.from))} to ${esc(arDay(x.to))} · ${x.bookings} booking(s)${x.unsure ? ` · <span class="you">${x.unsure} unsure</span>` : ''}${x.account ? ' · account ' + esc(acct(x.account)) : ''} · ${x.format === 'csv' ? 'CSV' : 'PDF'}</div></div><div class="acts" style="margin:0"><button class="small quiet" data-bkdel="${esc(x.id)}">Delete</button></div></div>`).join('')}</div>
           <p class="acts"><button class="small quiet danger" id="bkdelall">Delete all statements</button></p>` : '<p class="k">No statement read yet.</p>'}
+        ${f.unusual.length ? `<h2 style="margin-top:24px">Worth a look</h2><div class="ar-rows">${f.unusual.map(u => `<div class="ar-row"><div class="what"><b>${esc(u.title)}</b><div class="k">${esc(u.detail)}</div></div><div class="acts" style="margin:0"><button class="small" data-bkdecide="${esc(u.key)}" data-what="fine">That’s right</button></div></div>`).join('')}</div>` : ''}
+        ${f.recurring.length ? `<h2 style="margin-top:24px">Recurring payments not in Your world</h2><p class="k" style="margin:0 0 8px">Subscriptions, insurances, contracts? Watched, they go to Your world, and My contracts reminds you before each can be ended.</p><div class="ar-rows">${f.recurring.map(r => `<div class="ar-row"><div class="what"><b>${esc(r.payee)}</b><div class="k">${eur(r.amount)} ${{monthly: 'every month', quarterly: 'every quarter', yearly: 'every year'}[r.period]}${r.before ? ` (before: ${eur(r.before)})` : ''} · ${r.count} times, last on ${esc(arDay(r.last))}</div></div><div class="acts" style="margin:0"><button class="small" data-bkwatch="${esc(r.key)}">Watch it</button><button class="small quiet" data-bkdecide="${esc(r.key)}" data-what="not_contract">Not a contract</button></div></div>`).join('')}</div>` : ''}
+        ${f.bills.length ? `<h2 style="margin-top:24px">Your bills</h2><table class="gd-tab"><tbody>${f.bills.map(b => `<tr><td>${esc(b.sender || b.name)}</td><td style="text-align:right;white-space:nowrap">${eur(b.amount)}</td><td class="k">${b.due ? 'due ' + esc(arDay(b.due)) : ''}</td><td>${b.state === 'paid' ? `<span style="color:var(--good)">paid ${esc(arDay(b.paid.day))}</span> <span class="k">(by ${esc(b.paid.how)})</span>` : b.state === 'open' ? `<span class="you">not paid yet</span> <button class="small quiet" data-bkdecide="${esc(b.key)}" data-what="paid">Paid already</button>` : '<span class="k">not in your statements yet</span>'}</td></tr>`).join('')}</tbody></table><p class="k">Up to ${esc(arDay(f.covered_until))}, as far as your statements reach.</p>` : ''}
         ${d.months.length ? `<h2 style="margin-top:24px">Month by month</h2><table class="gd-tab bk-months"><thead><tr><th>Month</th><th style="text-align:right">In</th><th style="text-align:right">Out</th><th>Most money went to</th></tr></thead><tbody>${d.months.map(m => `<tr><td>${esc(new Date(m.month + '-15T12:00').toLocaleDateString(undefined, {month: 'long', year: 'numeric'}))}</td><td style="text-align:right;white-space:nowrap">${eur(m.in)}</td><td style="text-align:right;white-space:nowrap">${eur(m.out)}</td><td class="k">${m.payees.slice(0, 4).map(p => `${esc(p.payee)} ${eur(p.out)}`).join(' · ')}</td></tr>`).join('')}</tbody></table><p class="k">A booking in two statements that overlap counts once. No budgeting: just the numbers.</p>` : ''}<div>`;
     }
   }

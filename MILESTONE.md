@@ -187,10 +187,10 @@ Zetlyn takes over recurring work and learns what works. Answers analysis 4.2, 5.
   give notice, Keep it or End it with a drafted notice letter; `tests/contracts-e2e.py`,
   `tests/contracts-model-e2e.py` with the local model. 2.6b: any mandate saved as a ready start, used
   again or given as a file, limits from a file only narrow; `tests/starts-e2e.py`) (P2): "watch my contracts" as a ready start.
-- **2.7 Bank statements, read only** ◐ (2.7a done 2026-12-28 locally: "My bank statements" as a sixth
+- **2.7 Bank statements, read only** ✅ (done 2026-12-28 locally. 2.7a: "My bank statements" as a sixth
   guided start, CSV by rule, PDF by the model with each booking checked, kept until you delete them,
-  month by month; `tests/bank-e2e.py`, `tests/bank-model-e2e.py` with the local model; open: 2.7b,
-  bills paid, recurring payments, unusual debits) (decided 2026-12-28, see below): statements you drop in or save
+  month by month. 2.7b: bills paid or not yet after their due date, recurring payments not in Your
+  world, unusual debits on Today; `tests/bank-e2e.py`, `tests/bank-model-e2e.py` with the local model) (decided 2026-12-28, see below): statements you drop in or save
   to a folder, PDF or CSV, read on this computer.
 
 Decided 2026-12-28 for 2.7:

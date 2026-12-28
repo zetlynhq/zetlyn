@@ -559,9 +559,284 @@ pub fn months(all: &[Statement]) -> Vec<Value> {
         .collect()
 }
 
+/* ---------- what the bookings say (MILESTONE M2 2.7b) ---------- */
+
+/// A bill as the analysis needs it (from a document "My bills" read).
+#[derive(Clone, Debug, Default)]
+pub struct Bill {
+    pub id: String,
+    pub name: String,
+    pub sender: String,
+    pub amount: f64,
+    /// YYYY-MM-DD, or empty.
+    pub date: String,
+    pub due: String,
+    pub iban: String,
+    pub number: String,
+}
+
+fn days(d: &str) -> i64 {
+    crate::world::parse_day(d).unwrap_or(0)
+}
+
+/// Words of four letters or more, lower case: what two names share.
+fn words(s: &str) -> std::collections::HashSet<String> {
+    const SKIP: [&str; 10] = ["gmbh", "made", "co.kg", "mbh", "bank", "online", "service", "deutschland", "germany", "kundenservice"];
+    s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 4 && !SKIP.contains(w)).map(String::from).collect()
+}
+
+/// Whether a bill was paid: an outgoing booking of its amount, in its time, that names its account,
+/// its number or its sender; the amount alone only when it is the one booking that fits.
+pub fn paid(bill: &Bill, all: &[Booking]) -> Option<(Booking, &'static str)> {
+    let from = days(if bill.date.is_empty() { &bill.due } else { &bill.date }) - 5;
+    let to = if bill.due.is_empty() { from + 95 } else { days(&bill.due) + 60 };
+    let fits: Vec<&Booking> = all.iter().filter(|b| b.amount < 0.0 && ((-b.amount - bill.amount).abs() < 0.005) && (from..=to).contains(&days(&b.day))).collect();
+    let iban = bill.iban.replace(' ', "");
+    for b in &fits {
+        if !iban.is_empty() && b.iban.replace(' ', "").eq_ignore_ascii_case(&iban) {
+            return Some(((*b).clone(), "its account number"));
+        }
+    }
+    for b in &fits {
+        if bill.number.len() >= 4 && b.purpose.replace(' ', "").contains(&bill.number.replace(' ', "")) {
+            return Some(((*b).clone(), "its invoice number"));
+        }
+    }
+    let sender = words(&bill.sender);
+    for b in &fits {
+        if !sender.is_disjoint(&words(&format!("{} {}", b.payee, b.purpose))) {
+            return Some(((*b).clone(), "its sender's name"));
+        }
+    }
+    (fits.len() == 1).then(|| (fits[0].clone(), "its amount only"))
+}
+
+/// The last day your statements reach: a bill unpaid before it is "not seen yet", not "open".
+pub fn covered_until(all: &[Booking]) -> String {
+    all.iter().map(|b| b.day.clone()).max().unwrap_or_default()
+}
+
+/// Payments that recur from one payee: every month, quarter or year, the amount alike.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Recurring {
+    pub key: String,
+    pub payee: String,
+    pub iban: String,
+    /// `monthly`, `quarterly`, `yearly`.
+    pub period: &'static str,
+    /// The latest amount (positive).
+    pub amount: f64,
+    /// The one before it, when it differed.
+    pub before: Option<f64>,
+    pub last: String,
+    pub count: usize,
+}
+
+pub fn recurring(all: &[Booking]) -> Vec<Recurring> {
+    let mut groups: BTreeMap<String, Vec<&Booking>> = BTreeMap::new();
+    for b in all.iter().filter(|b| b.amount < 0.0) {
+        let k = if b.iban.len() >= 15 { b.iban.to_uppercase() } else { payee_key(b) };
+        if !k.is_empty() {
+            groups.entry(k).or_default().push(b);
+        }
+    }
+    let mut out = vec![];
+    for (key, mut g) in groups {
+        g.sort_by(|a, b| a.day.cmp(&b.day));
+        if g.len() < 2 {
+            continue;
+        }
+        let gaps: Vec<i64> = g.windows(2).map(|w| days(&w[1].day) - days(&w[0].day)).filter(|d| *d > 3).collect();
+        if gaps.is_empty() {
+            continue;
+        }
+        let mut sorted = gaps.clone();
+        sorted.sort();
+        let median = sorted[sorted.len() / 2];
+        let period = match median {
+            25..=35 => "monthly",
+            80..=100 => "quarterly",
+            350..=380 => "yearly",
+            _ => continue,
+        };
+        let need = if period == "yearly" { 2 } else { 3 };
+        let regular = gaps.iter().filter(|d| (**d - median).abs() <= median / 5 + 2).count();
+        if g.len() < need || regular + 1 < need {
+            continue;
+        }
+        let amounts: Vec<f64> = g.iter().map(|b| -b.amount).collect();
+        let last = *amounts.last().unwrap_or(&0.0);
+        let prev = amounts[amounts.len() - 2];
+        // Alike: within a fifth of each other (an electricity instalment changes a little).
+        if amounts.iter().any(|a| (a - last).abs() > last.max(*a) * 0.2) && (prev - last).abs() > 0.005 && amounts[..amounts.len() - 1].iter().any(|a| (a - prev).abs() > prev * 0.2) {
+            continue;
+        }
+        let b = g.last().unwrap();
+        out.push(Recurring {
+            key: format!("rec:{key}"),
+            payee: if b.payee.is_empty() { b.purpose.chars().take(40).collect() } else { b.payee.clone() },
+            iban: b.iban.clone(),
+            period,
+            amount: (last * 100.0).round() / 100.0,
+            before: ((prev - last).abs() > 0.005).then_some(prev),
+            last: b.day.clone(),
+            count: g.len(),
+        });
+    }
+    out
+}
+
+/// A debit worth a look: a new payee debiting, the same amount twice, a regular payment that rose.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Unusual {
+    pub key: String,
+    /// `new_payee`, `twice`, `rose`.
+    pub kind: &'static str,
+    pub title: String,
+    pub detail: String,
+    pub day: String,
+}
+
+fn is_debit(b: &Booking) -> bool {
+    let k = format!("{} {}", b.kind, b.purpose).to_lowercase();
+    ["lastschrift", "direct debit", "sepa-basis", "einzug", "abbuchung"].iter().any(|w| k.contains(w))
+}
+
+/// Unusual debits in the last `recent` days of what the statements cover.
+pub fn unusual(all: &[Booking], recent: i64) -> Vec<Unusual> {
+    let end = days(&covered_until(all));
+    let start = all.iter().map(|b| days(&b.day)).min().unwrap_or(end);
+    let money = |a: f64| format!("€{:.2}", a.abs());
+    let mut out = vec![];
+    for (i, b) in all.iter().enumerate().filter(|(_, b)| b.amount < 0.0 && days(&b.day) > end - recent) {
+        let k = payee_key(b);
+        // The same amount from the same payee twice within three days.
+        if let Some(o) = all[..i].iter().find(|o| o.amount == b.amount && payee_key(o) == k && (days(&b.day) - days(&o.day)).abs() <= 3) {
+            out.push(Unusual { key: format!("twice:{}:{}:{}", k, b.day, (b.amount * 100.0) as i64), kind: "twice", title: format!("{} debited twice", if b.payee.is_empty() { "The same payee" } else { &b.payee }), detail: format!("{} on {} and on {}: check whether both were meant.", money(b.amount), o.day, b.day), day: b.day.clone() });
+            continue;
+        }
+        // A new payee debiting: never before in at least two months of statements.
+        if is_debit(b) && days(&b.day) - start >= 60 && !all.iter().any(|o| payee_key(o) == k && days(&o.day) < days(&b.day)) {
+            out.push(Unusual { key: format!("new:{k}"), kind: "new_payee", title: format!("New direct debit: {}", if b.payee.is_empty() { &b.purpose } else { &b.payee }), detail: format!("{} on {}, from a payee that never debited before. Did you agree to it?", money(b.amount), b.day), day: b.day.clone() });
+        }
+    }
+    for r in recurring(all).into_iter().filter(|r| days(&r.last) > end - recent) {
+        if let Some(p) = r.before.filter(|p| r.amount > p + 0.005) {
+            out.push(Unusual { key: format!("rose:{}:{}", r.key, (r.amount * 100.0) as i64), kind: "rose", title: format!("{} costs more", r.payee), detail: format!("{} instead of {} ({}), since {}.", money(r.amount), money(p), match r.period { "monthly" => "every month", "quarterly" => "every quarter", _ => "every year" }, r.last), day: r.last.clone() });
+        }
+    }
+    out
+}
+
+/* ---------- the findings, together ---------- */
+
+/// Your bills, from the documents "My bills" read: invoices and reminders with an amount.
+pub async fn bills(z: &crate::domain::Zetlyn) -> Vec<Bill> {
+    let docs = crate::domain::documents(z, None).await.unwrap_or_default();
+    docs.into_iter()
+        .filter_map(|d| {
+            let r = d.read?;
+            if !["invoice", "reminder"].contains(&r.kind.as_str()) {
+                return None;
+            }
+            let f = |k: &str| r.fields.get(k).and_then(|v| v.as_str()).map(str::trim).unwrap_or("").to_string();
+            let amount = r.fields.get("amount").and_then(|v| v.as_f64()).filter(|a| *a > 0.0)?;
+            Some(Bill { id: d.data.sha256.clone(), name: d.data.name.clone(), sender: Some(f("sender")).filter(|s| !s.is_empty()).unwrap_or(d.data.source.sender_name.clone()), amount, date: f("date"), due: f("due"), iban: f("iban"), number: f("number") })
+        })
+        .collect()
+}
+
+/// What your statements say: bills paid or still open, recurring payments not in Your world,
+/// unusual debits; without what you already decided.
+pub async fn findings(z: &crate::domain::Zetlyn) -> Value {
+    let all = bookings(&list());
+    if all.is_empty() {
+        return json!({ "covered_until": "", "bills": [], "recurring": [], "unusual": [] });
+    }
+    let dec = decisions();
+    let until = covered_until(&all);
+    let today = crate::world::today_days();
+    let bills: Vec<Value> = bills(z).await.into_iter().filter(|b| !dec.contains_key(&format!("bill:{}", b.id))).map(|b| {
+        let p = paid(&b, &all);
+        let state = if p.is_some() { "paid" } else if !b.due.is_empty() && b.due < until && days(&b.due) < today { "open" } else { "not_yet" };
+        json!({ "key": format!("bill:{}", b.id), "id": b.id, "name": b.name, "sender": b.sender, "amount": b.amount, "due": b.due, "state": state,
+                "paid": p.map(|(x, how)| json!({ "day": x.day, "payee": x.payee, "how": how })) })
+    }).collect();
+    let w = crate::world::get(z).await.ok();
+    let known = |payee: &str| w.as_ref().is_some_and(|w| w.things.values().any(|t| t.kind == "agreement" && !crate::world::FINISHED.contains(&t.state.as_str()) && (crate::contracts::same_counterpart(&t.name, payee) || words(&t.name).iter().any(|x| words(payee).contains(x)))));
+    let recurring: Vec<Value> = recurring(&all).into_iter().filter(|r| !dec.contains_key(&r.key) && !known(&r.payee)).map(|r| json!({ "key": r.key, "payee": r.payee, "period": r.period, "amount": r.amount, "before": r.before, "last": r.last, "count": r.count })).collect();
+    let unusual: Vec<Value> = unusual(&all, 35).into_iter().filter(|u| !dec.contains_key(&u.key)).map(|u| json!({ "key": u.key, "kind": u.kind, "title": u.title, "detail": u.detail, "day": u.day })).collect();
+    json!({ "covered_until": until, "bills": bills, "recurring": recurring, "unusual": unusual })
+}
+
+/* ---------- your decisions about findings ---------- */
+
+fn decisions_file() -> PathBuf {
+    dir().join("decisions.json")
+}
+
+pub fn decisions() -> BTreeMap<String, String> {
+    std::fs::read_to_string(decisions_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Your word about a finding: `fine` (an unusual debit is right), `not_contract`, `watched`, `paid`, `not_paid`.
+pub fn decide(key: &str, what: &str) -> Result<(), String> {
+    if !["fine", "not_contract", "watched", "paid", "not_mine"].contains(&what) || key.is_empty() || key.len() > 300 {
+        return Err("no such decision".into());
+    }
+    std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
+    let mut d = decisions();
+    d.insert(key.into(), what.into());
+    std::fs::write(decisions_file(), serde_json::to_vec_pretty(&d).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn bk(day: &str, a: f64, p: &str) -> Booking {
+        Booking { day: day.into(), amount: a, payee: p.into(), sure: "checked".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_bill_is_paid_by_the_booking_that_names_it() {
+        let mut stadtwerke = bk("2027-01-20", -84.2, "Made-up Stadtwerke Musterstadt");
+        stadtwerke.purpose = "Rechnung 2026-4471".into();
+        let other = bk("2027-01-21", -84.2, "Someone else");
+        let bill = Bill { id: "d".into(), sender: "Stadtwerke Musterstadt (made up)".into(), amount: 84.2, date: "2026-12-21".into(), due: "2027-01-04".into(), number: "2026-4471".into(), ..Default::default() };
+        let (b, how) = paid(&bill, &[other.clone(), stadtwerke.clone()]).unwrap();
+        assert_eq!((b.payee.as_str(), how), ("Made-up Stadtwerke Musterstadt", "its invoice number"));
+        let no_number = Bill { number: String::new(), ..bill.clone() };
+        assert_eq!(paid(&no_number, &[other.clone(), stadtwerke]).unwrap().1, "its sender's name");
+        assert_eq!(paid(&no_number, &[other.clone(), other.clone()]), None, "two that fit by amount alone: none is taken");
+        assert_eq!(paid(&no_number, &[other]).unwrap().1, "its amount only");
+        assert_eq!(paid(&bill, &[bk("2027-06-01", -84.2, "Stadtwerke")]), None, "long after its due date");
+    }
+
+    #[test]
+    fn recurring_payments_and_one_that_rose() {
+        let all = vec![bk("2026-10-10", -9.99, "Streamly"), bk("2026-11-10", -9.99, "Streamly"), bk("2026-12-10", -9.99, "Streamly"), bk("2027-01-10", -12.99, "Streamly"),
+                       bk("2026-10-03", -29.9, "FitBox"), bk("2026-11-03", -29.9, "FitBox"), bk("2026-12-03", -29.9, "FitBox"), bk("2027-01-03", -29.9, "FitBox"),
+                       bk("2026-11-20", -54.0, "Bakery"), bk("2027-01-02", -3.5, "Bakery"), bk("2026-12-24", 2500.0, "Employer"), bk("2027-01-24", 2500.0, "Employer")];
+        let r = recurring(&all);
+        let names: Vec<(&str, &str, f64)> = r.iter().map(|x| (x.payee.as_str(), x.period, x.amount)).collect();
+        assert_eq!(names, vec![("FitBox", "monthly", 29.9), ("Streamly", "monthly", 12.99)], "money in and irregular payments are not recurring");
+        assert_eq!(r[1].before, Some(9.99));
+        let u = unusual(&all, 35);
+        assert!(u.iter().any(|x| x.kind == "rose" && x.detail.contains("€12.99 instead of €9.99")), "{u:?}");
+    }
+
+    #[test]
+    fn a_double_charge_and_a_new_direct_debit() {
+        let mut new = bk("2027-01-15", -49.0, "Made-up Lotto Club");
+        new.kind = "LASTSCHRIFT".into();
+        let all = vec![bk("2026-10-01", -10.0, "Shop"), bk("2027-01-10", -9.99, "Streamly"), bk("2027-01-11", -9.99, "Streamly"), new.clone()];
+        let u = unusual(&all, 35);
+        assert!(u.iter().any(|x| x.kind == "twice" && x.title.starts_with("Streamly")), "{u:?}");
+        assert!(u.iter().any(|x| x.kind == "new_payee" && x.title.contains("Lotto")), "{u:?}");
+        let short = vec![bk("2027-01-01", -1.0, "Shop"), new];
+        assert!(unusual(&short, 35).iter().all(|x| x.kind != "new_payee"), "not with less than two months to compare");
+    }
 
     #[test]
     fn amounts_in_german_and_english_notation() {

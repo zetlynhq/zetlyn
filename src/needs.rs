@@ -36,6 +36,9 @@ fn rank(kind: &str) -> u8 {
         "stuck" => 1,
         "closed" => 4,
         "disagree" => 2,
+        "unusual" => 2,
+        "unpaid" => 2,
+        "recurring" => 4,
         "raise" => 5,
         "approve" => 2,
         "agent" => 2,
@@ -365,6 +368,24 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
                     mandate: mid.clone(),
                 });
             }
+        }
+    }
+    // What your bank statements say (MILESTONE M2 2.7b): unusual debits, bills still open after
+    // their due date, and recurring payments not in Your world (one card for all of them).
+    if !crate::bank::list().is_empty() {
+        let f = crate::bank::findings(z).await;
+        let at = crate::calendar::unix_now();
+        let personal = crate::domain::PERSONAL.to_string();
+        for u in f["unusual"].as_array().into_iter().flatten() {
+            out.push(Need { area: personal.clone(), kind: "unusual", mandate: String::new(), mandate_name: String::new(), title: u["title"].as_str().unwrap_or("").into(), detail: u["detail"].as_str().unwrap_or("").into(), at, refs: json!({ "key": u["key"], "kind": u["kind"] }) });
+        }
+        for b in f["bills"].as_array().into_iter().flatten().filter(|b| b["state"] == "open") {
+            out.push(Need { area: personal.clone(), kind: "unpaid", mandate: String::new(), mandate_name: String::new(), title: format!("Not paid yet: {}", b["sender"].as_str().filter(|s| !s.is_empty()).or(b["name"].as_str()).unwrap_or("a bill")),
+                detail: format!("€{:.2}, due {}; no booking pays it in your statements up to {}.", b["amount"].as_f64().unwrap_or(0.0), b["due"].as_str().unwrap_or(""), f["covered_until"].as_str().unwrap_or("")), at, refs: json!({ "key": b["key"], "document": b["id"] }) });
+        }
+        let rec = f["recurring"].as_array().map_or(0, Vec::len);
+        if rec > 0 {
+            out.push(Need { area: personal, kind: "recurring", mandate: String::new(), mandate_name: String::new(), title: format!("{rec} recurring payment(s) not in Your world"), detail: "Found in your bank statements: subscriptions, insurances or contracts? Watch them, and My contracts reminds you before each can be ended.".into(), at, refs: json!({ "count": rec }) });
         }
     }
     out.sort_by(|a, b| rank(a.kind).cmp(&rank(b.kind)).then(b.at.cmp(&a.at)));

@@ -68,6 +68,16 @@ unsure. The bookings stay in `data/bank/`, in Personal, until you delete a state
 month shows money in and out and where most of it went; a booking in two overlapping statements
 counts once, a double charge twice (`bank.rs`).
 
+From the bookings Zetlyn also says, each time afresh: which bills "My bills" read were paid (an
+outgoing booking of the amount, in the bill's time, that names its account number, its invoice number
+or its sender; the amount alone only when one booking fits) and which are not paid yet after their
+due date, but only as far as your statements reach; recurring payments (monthly, quarterly, yearly,
+the amount alike) from a payee not in Your world, with Watch it (a contract with its fee and term,
+for you to complete) or Not a contract; and unusual debits: a new payee debiting after at least two
+months of statements, the same amount from the same payee twice within three days, a regular payment
+that rose. Unusual debits and unpaid bills come to Today, the recurring payments as one card for the
+next briefing. Your word (That's right, Paid already, Not mine) keeps a finding from coming back.
+
 ## Ready starts
 
 Any mandate can be saved as a **ready start** (its Settings, "Save as a ready start"): only how it

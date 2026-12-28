@@ -2252,7 +2252,7 @@ async function renderBriefing(refresh) {
 }
 
 /* ---------- needs you: everything that waits for you, from every mandate ---------- */
-const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you'};
+const NEED_GROUP = {problem: 'Something went wrong', due: 'Due now', follow_up: 'Follow-up ready', stuck: 'Still no answer', closed: 'Closed by a mail', disagree: 'Sources disagree', raise: 'More room?', agent: 'Other agents ask', approve: 'Waiting for your OK', answer: 'Waiting for your answer', proposal: 'Changes I propose', agent_answer: 'Answers from other agents', portrait_message: 'Messages via your portraits', learned: 'I learned about you', ready: 'Ready for more', results: 'New for you'};
 /// Today stays calm (decided 2026-12-18): like things become one card, at most three show,
 /// the rest waits behind "Show all". Paths shrink to their last part.
 let needsAll = false;
@@ -2270,6 +2270,7 @@ function needKey(n) {
   if (n.kind === 'due') return n.level === 'interrupt' ? 'd:' + r.thing : 'd:all';
   if (n.kind === 'follow_up' || n.kind === 'stuck' || n.kind === 'closed') return n.kind + ':' + r.thing;
   if (n.kind === 'disagree') return 'disagree:' + r.key + ':' + r.field;
+  if (n.kind === 'raise') return 'raise:' + n.mandate + ':' + r.kind;
   return n.kind;
 }
 /// Today as the attention interface (PRODUCT.md §7.1): the situation in a sentence, what needs
@@ -2296,6 +2297,7 @@ async function renderNeeds() {
     // What you wait for (MILESTONE M1 1.1): a follow-up ready (you send it), or still nothing after two.
     if (n.kind === 'follow_up') return `<button class="small" data-copytext="${esc(r.text)}">Copy text</button>${r.draft ? `<a class="btn small quiet" href="${esc(r.draft)}" target="_blank" rel="noopener">Open the draft</a>` : ''}<button class="small quiet" data-wact="sent" data-wid="${esc(r.thing)}">I sent it</button><button class="small quiet" data-wact="state" data-state="arrived" data-wid="${esc(r.thing)}">It came</button><button class="small quiet" data-wact="later" data-days="3" data-wid="${esc(r.thing)}">Later</button>`;
     if (n.kind === 'disagree') return pickButtons(r.key, r.field, r.options);
+    if (n.kind === 'raise') return `<button class="small" data-raise="${esc(n.mandate)}" data-rkind="${esc(r.kind)}" data-rlevel="${r.level}">Yes, on its own</button><button class="small quiet" data-raiselater="${esc(n.mandate)}" data-rkind="${esc(r.kind)}">Not now</button><button class="small quiet" data-go="/mandates/${esc(n.mandate)}/settings">Look</button>`;
     if (n.kind === 'closed') return `${r.link ? `<a class="btn small quiet" href="${esc(r.link)}" target="_blank" rel="noopener">The mail</a>` : ''}<button class="small" data-wact="seen" data-wid="${esc(r.thing)}">Right</button><button class="small quiet" data-wact="state" data-state="${esc(((STATE_MOVES[r.kind] || []).find(([st]) => !FINISHED.includes(st)) || ['open'])[0])}" data-wid="${esc(r.thing)}">Open again</button>`;
     if (n.kind === 'stuck') return `<button class="small quiet" data-wact="state" data-state="given up" data-wid="${esc(r.thing)}">Give up</button><button class="small quiet" data-wact="later" data-days="7" data-wid="${esc(r.thing)}">Wait a week longer</button><button class="small" data-fuagain="${esc(r.thing)}">Follow up once more</button>`;
     if (n.kind === 'due') return `${(STATE_MOVES[r.kind] || []).filter(([st]) => FINISHED.includes(st)).slice(0, 1).map(([st, l]) => `<button class="small" data-wact="state" data-state="${st}" data-wid="${esc(r.thing)}">${esc(l)}</button>`).join('')}<button class="small quiet" data-wact="later" data-wid="${esc(r.thing)}">Later</button><button class="small quiet" data-go="/world/${esc(r.thing)}">Look</button>`;
@@ -3203,7 +3205,8 @@ async function outcomesBox(box, mid) {
 async function levelsBox(box, mid) {
   let r;
   try { r = await get('/api/mandates/' + encodeURIComponent(mid) + '/levels'); } catch (e) { box.innerHTML = '<h2 style="margin-top:0">How much it does on its own</h2><p class="err">' + esc(e.message) + '</p>'; return; }
-  const row = l => `<tr><td><b>${esc(l.label)}</b><div class="k">${esc(l.means)}</div></td><td>${l.min === l.max
+  const trustOf = t => t ? `<div class="k" title="Since its flow or the model last changed">Trust ${Math.round(t.share * 100)}% · ${t.good} of ${t.of} ${esc(t.what)}</div>` : '';
+  const row = l => `<tr><td><b>${esc(l.label)}</b><div class="k">${esc(l.means)}</div>${trustOf(l.trust)}</td><td>${l.min === l.max
       ? `<span class="k">${esc(r.names[l.level])}${l.kind === 'keep' ? ' · stays on your computer' : ' · always'}</span>`
       : `<select data-level="${esc(l.kind)}" style="width:auto">${l.levels.map(x => `<option value="${x.level}" ${x.level === l.level ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>${l.yours ? '' : ' <span class="k">as before</span>'}`}</td></tr>`;
   box.innerHTML = `<h2 style="margin-top:0">How much it does on its own</h2>
@@ -3214,6 +3217,15 @@ async function levelsBox(box, mid) {
     catch (e) { $('lvmsg').textContent = e.message; $('lvmsg').className = 'err'; }
   });
 }
+document.addEventListener('click', async e => {
+  const y = e.target.closest('[data-raise]'), l = e.target.closest('[data-raiselater]');
+  if (!y && !l) return;
+  try {
+    if (y) { await post('/api/mandates/' + encodeURIComponent(y.dataset.raise) + '/levels', {kind: y.dataset.rkind, level: +y.dataset.rlevel}); say('Done: it does this on its own now and tells you each time. Lower it again on its Settings.'); }
+    if (l) { await post('/api/mandates/' + encodeURIComponent(l.dataset.raiselater) + '/raise/later', {kind: l.dataset.rkind}); say('Not now: it asks again in a month at the earliest.'); }
+  } catch (err) { say(err.message); return; }
+  route();
+});
 /// One button per value two sources give, each opening where it comes from too (MILESTONE M1 1.2).
 function pickButtons(key, field, options) {
   return (options || []).map(o => { const go = '/source?' + new URLSearchParams({archive: o.source.key, mark: o.source.passage || ''});

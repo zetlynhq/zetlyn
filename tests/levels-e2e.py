@@ -9,7 +9,9 @@ its folder.
 Checks: the levels start as the mandate behaved before (it asks, it proposes); sending, paying,
 signing and deleting cannot go past "After your OK"; "On its own" for decisions takes the step and
 says so; "On its own" for Your world takes the thing in, confirmed; "Suggest" proposes nothing; what
-came of it (M2 2.2): decisions taken as suggested or on its own, things kept or not wanted."""
+came of it (M2 2.2): decisions taken as suggested or on its own, things kept or not wanted; trust
+(M2 2.3): a good record (ten made-up things, all kept) makes Zetlyn suggest more room, its trust shows,
+"Not now" holds."""
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 
 from zproc import BIN, spawn, stop as stop_group
@@ -101,6 +103,29 @@ try:
     check("what came of it: one decision taken as suggested, one on its own", out.get("decide", {}).get("accepted") == 1 and out["decide"]["alone"] == 1, out.get("decide"))
     check("what came of it: one thing kept, one you did not want", out.get("world", {}).get("kept") == 1 and out["world"]["not_wanted"] == 1, out.get("world"))
     check("Suggest: nothing proposed, only said", thing("Made-up third thing") is None and items[0]["status"] == "done", [h.get("note") for h in items[0].get("history", [])])
+
+    # Trust per kind (M2 2.3): ten made-up things proposed, all kept → Zetlyn suggests more room.
+    tid = call("POST", "/api/mandates", {"name": "Made-up trust", "kind": "ongoing", "goal": "test trust", "needs": [], "area": "default"})["id"]
+    names = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet"]
+    call("POST", "/api/mandates/%s/flow/set" % tid, {"segments": [
+        {"id": "t", "input": "tick", "every_minutes": 100000, "weekdays_only": False, "blocks": [{"id": "each", "type": "for_each", "settings": {"name": "who", "values": ", ".join(names)}}]},
+        {"id": "per", "input": "each", "blocks": [{"id": "keep", "type": "keep", "settings": {"open_thing": "commitment", "thing_name": "Made-up call {who}"}}]}]})
+    call("POST", "/api/mandates/%s/run" % tid, {})
+    for _ in range(80):
+        found = [thing("Made-up call " + n) for n in names]
+        if all(found): break
+        time.sleep(0.5)
+    check("ten made-up things proposed for your OK", all(f and f.get("new") for f in found), [bool(f) for f in found])
+    raise_needs = lambda: [n for n in call("GET", "/api/situation")["needs"] if n["kind"] == "raise" and n["mandate"] == tid]
+    check("no suggestion before the record", not raise_needs())
+    for f in found:
+        if f: call("POST", "/api/world/%s/confirm" % f["id"], {})
+    r = raise_needs()
+    check("all ten kept: Zetlyn suggests taking them in on its own", len(r) == 1 and r[0]["refs"] == {"kind": "world", "level": 4} and "10 of 10 kept" in r[0]["detail"], r)
+    lv = {l["kind"]: l for l in call("GET", "/api/mandates/%s/levels" % tid)["levels"]}
+    check("its trust shows: 100%, 10 of 10 kept", (lv.get("world", {}).get("trust") or {}).get("share") == 1.0 and lv["world"]["trust"]["of"] == 10 and lv["world"]["level"] == 2, lv.get("world"))
+    call("POST", "/api/mandates/%s/raise/later" % tid, {"kind": "world"})
+    check("Not now: no suggestion for a month", not raise_needs())
 finally:
     stop_group(inst, 20)
     shutil.rmtree(here, ignore_errors=True)

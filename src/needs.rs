@@ -36,6 +36,7 @@ fn rank(kind: &str) -> u8 {
         "stuck" => 1,
         "closed" => 4,
         "disagree" => 2,
+        "raise" => 5,
         "approve" => 2,
         "agent" => 2,
         "agent_answer" => 3,
@@ -342,6 +343,29 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
             refs: json!({ "block": step, "streak": streak }),
             mandate: mid,
         });
+    }
+    // Trust per kind of action (MILESTONE M2 2.3): a good record → Zetlyn suggests a higher level; only
+    // you raise it. Not where "Ready for more" already asks about the same mandate.
+    if let Ok(record) = crate::outcomes::summary(z, None).await {
+        for (mid, m) in o["mandates"].as_object().into_iter().flatten() {
+            let Some(rec) = record.get(mid) else { continue };
+            for (kind, level, why) in crate::autonomy::suggestions(m, rec) {
+                if crate::outcomes::said_not_now(mid, kind) || (kind == "decide" && out.iter().any(|n| n.kind == "ready" && n.mandate == *mid)) {
+                    continue;
+                }
+                let what = if kind == "decide" { "take its decisions on its own" } else { "take what it finds into Your world on its own" };
+                out.push(Need {
+                    area: m["space"].as_str().unwrap_or("").to_string(),
+                    kind: "raise",
+                    mandate_name: name(mid),
+                    title: format!("Let it {what}?"),
+                    detail: format!("{why} since its flow last changed. It would tell you each time; you can lower it again with one click. Sending, paying, signing and deleting stay yours."),
+                    at: now_secs(),
+                    refs: json!({ "kind": kind, "level": level }),
+                    mandate: mid.clone(),
+                });
+            }
+        }
     }
     out.sort_by(|a, b| rank(a.kind).cmp(&rank(b.kind)).then(b.at.cmp(&a.at)));
     Ok(out)

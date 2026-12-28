@@ -57,6 +57,7 @@ pub fn route(n: &Need, loops: &HashMap<String, Loop>) -> (&'static str, String) 
         "follow_up" => ("needs_you", "What you wait for has not come: a follow-up is ready, you send it.".into()),
         "stuck" => ("needs_you", "Two follow-ups and still nothing: only you decide what now.".into()),
         "closed" => ("needs_you", "A mail closed it; say so if it was wrong.".into()),
+        "raise" => ("needs_you", "Only you give it more room.".into()),
         "disagree" => ("needs_you", "Two of your mails or documents say different things; only you know which is right.".into()),
         "problem" => ("needs_you", "Something went wrong; what depends on it waits until it is fixed.".into()),
         "answer" => ("needs_you", "Only you can answer this; the case waits for you.".into()),

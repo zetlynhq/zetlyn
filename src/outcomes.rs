@@ -145,6 +145,15 @@ pub async fn reply_sent(z: &Zetlyn, answers: &[String], sent_text: &str) {
     }
 }
 
+/// "Not now" to raising a kind's level: no new suggestion for 30 days (MILESTONE M2 2.3).
+pub fn not_now(mandate: &str, kind: &str) {
+    add(&Outcome { at: now(), mandate: mandate.into(), kind: "trust".into(), outcome: "not now".into(), score: None, about: kind.into() });
+}
+
+pub fn said_not_now(mandate: &str, kind: &str) -> bool {
+    all().iter().any(|o| o.mandate == mandate && o.kind == "trust" && o.outcome == "not now" && o.about == kind && now() - o.at < 30 * 86_400)
+}
+
 /// What came of each mandate's actions, by kind (one mandate, or all).
 pub async fn summary(z: &Zetlyn, only: Option<&str>) -> Result<Value, kernable::BoxError> {
     let o = crate::domain::overview(z).await?;
@@ -157,14 +166,22 @@ pub async fn summary(z: &Zetlyn, only: Option<&str>) -> Result<Value, kernable::
         }
         let items = crate::flows::items(z, json!({ "mandate": mid })).await.unwrap_or_default();
         let notes: Vec<&str> = items.iter().flat_map(|i| i.history.iter()).map(|h| h.note.as_str()).collect();
+        // Since its flow or the model last changed (milliseconds, as the steps' history): experience
+        // under an older flow is no experience under this one (as "Ready for more").
+        let model_at = o["spaces"][m["space"].as_str().unwrap_or("default")]["model_at"].as_i64().unwrap_or(0);
+        let since = m["flow_at"].as_i64().unwrap_or(0).max(model_at);
+        let recent: Vec<&str> = items.iter().flat_map(|i| i.history.iter()).filter(|h| h.at > since).map(|h| h.note.as_str()).collect();
         let decide = json!({
             "accepted": notes.iter().filter(|n| n.starts_with("taken by you")).count(),
             "declined": notes.iter().filter(|n| n.starts_with("not needed by you")).count(),
             "alone": notes.iter().filter(|n| n.starts_with("Taken alone") || n.starts_with("Taken on its own")).count(),
+            "recent_accepted": recent.iter().filter(|n| n.starts_with("taken by you")).count(),
+            "recent_declined": recent.iter().filter(|n| n.starts_with("not needed by you")).count(),
         });
         let things: Vec<&crate::world::ThingView> = w.things.values().filter(|t| t.from.mandate == *mid).collect();
         let of = |kind: &str, what: &str| kept.iter().filter(|k| k.mandate == *mid && k.kind == kind && k.outcome == what).count();
-        let world = json!({ "kept": things.iter().filter(|t| !t.new).count(), "waiting": things.iter().filter(|t| t.new).count(), "not_wanted": of("world", "not wanted") });
+        let world = json!({ "kept": things.iter().filter(|t| !t.new).count(), "waiting": things.iter().filter(|t| t.new).count(), "not_wanted": of("world", "not wanted"),
+                             "contracts": things.iter().any(|t| matches!(t.kind.as_str(), "agreement" | "decision")) });
         let drafts = json!({
             "made": items.iter().filter(|i| i.data["draft"].as_str().is_some_and(|d| !d.trim().is_empty())).count(),
             "copied": of("drafts", "copied"), "into_gmail": of("drafts", "into gmail"),

@@ -56,6 +56,13 @@ suggested, or not made. **Keeping and sorting** run on their own, on your comput
 your OK every time, and **paying, signing and deleting** are never done alone: they cannot be set
 higher. Until you set a level, a mandate does what it did before (`autonomy.rs`).
 
+**Trust** shows beside each level, from what came of it: for decisions the share taken as suggested
+since its flow or the model last changed, for Your world the share kept, for drafts the share sent as
+drafted. With at least 10 and 90% or more, Zetlyn suggests under Needs you to let it do that on its own;
+only you raise it, "Not now" holds for a month. Never for sending, paying, signing or deleting, never for
+drafts, never in a mandate that pays, signs or deletes, never for Your world where contracts or
+decisions are among what it found.
+
 ## What came of it
 
 A mandate's Settings also show what came of what it did: decisions taken as suggested, not needed or

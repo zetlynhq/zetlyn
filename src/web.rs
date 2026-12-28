@@ -140,6 +140,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/mandates/{id}/flow/set", post(flow_set))
         .route("/api/mandates/{id}/levels", get(levels_get).post(levels_set))
         .route("/api/outcomes", get(outcomes_get))
+        .route("/api/mandates/{id}/raise/later", post(raise_later))
         .route("/api/results/{id}/used", post(result_used))
         .route("/api/mandates/{id}/description", get(mandate_description))
         .route("/api/mandates/{id}/instructions", post(step_instructions))
@@ -2300,6 +2301,17 @@ struct Used {
     how: String,
 }
 
+#[derive(Deserialize)]
+struct RaiseLater {
+    kind: String,
+}
+
+/// "Not now" to a suggested higher level: asked again in 30 days at the earliest (M2 2.3).
+async fn raise_later(Path(id): Path<String>, Json(b): Json<RaiseLater>) -> ApiResult {
+    crate::outcomes::not_now(&id, &b.kind);
+    Ok(Json(json!({ "ok": true })))
+}
+
 /// A draft you used: copied (M2 2.2).
 async fn result_used(State(z): State<Zetlyn>, Path(id): Path<String>, Json(u): Json<Used>) -> ApiResult {
     if u.how != "copied" {
@@ -2314,7 +2326,8 @@ async fn result_used(State(z): State<Zetlyn>, Path(id): Path<String>, Json(u): J
 async fn levels_get(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
     let o = domain::overview(&z).await.map_err(fail)?;
     let m = o["mandates"].get(&id).ok_or((StatusCode::NOT_FOUND, "no such mandate".to_string()))?;
-    Ok(Json(json!({ "levels": crate::autonomy::table(m), "names": crate::autonomy::LEVELS })))
+    let outcome = crate::outcomes::summary(&z, Some(&id)).await.map_err(fail)?;
+    Ok(Json(json!({ "levels": crate::autonomy::table(m, outcome.get(&id)), "names": crate::autonomy::LEVELS })))
 }
 
 /// You set a level; sending, paying, signing and deleting never go past "after your OK".

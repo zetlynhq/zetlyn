@@ -586,6 +586,11 @@ your sent reply was (only a score, from your sent mail read locally), matters cl
 you, given up, days to close, follow-ups, money saved. Derived from the record where possible; the rest
 kept as it happens (`outcomes.rs`). The base for trust per kind of action (2.3).
 
+**Trust per kind of action** (2026-12-28, MILESTONE.md M2 2.3): from those outcomes, by fixed rules: the
+share that worked out, shown beside each level; at least 10 and 90% → Zetlyn suggests more room under
+Needs you, you grant it or say "Not now" (a month); never for sending, paying, signing, deleting, drafts,
+or Your world with contracts or decisions (`autonomy::trust`, `autonomy::suggestions`).
+
 **Sovereign inference, as an exception** (decided 2026-12-28, built after M2): private data stays on
 your computer; the only further exceptions are the phone (end to end encrypted, 0.5) and, once built,
 verified sovereign inference: a model elsewhere whose provider provably cannot see the data (hardware

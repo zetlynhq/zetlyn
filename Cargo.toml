@@ -37,7 +37,7 @@ flate2 = "1"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 curve25519-dalek = "5"
 # The relay and what Zetlyn shares with it (profile form, signatures, sealing): its own repository.
-zetlyn-relay = { git = "https://github.com/zetlynhq/zetlyn-relay", rev = "c1195ddcf71388763938b16c782f2a59d127bf91" }
+zetlyn-relay = { git = "https://github.com/zetlynhq/zetlyn-relay", rev = "5398e988bcba10a5625c10d429ef0eadcf80eb74" }
 rustls-platform-verifier = "0.7"
 # Websites under control (M4 4.1): Zetlyn drives its own browser window over the Chrome DevTools
 # Protocol, a websocket on this computer only (no TLS needed).
@@ -67,9 +67,3 @@ llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["com
 # Local time from Windows' zone (macOS and Linux use the C library's localtime).
 jiff = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_Power", "Win32_UI_WindowsAndMessaging"] }
-
-# LOCAL ONLY while M3 3.1 is built (2026-12-28): the relay's invitation routes are in the local
-# repository, not yet pushed. Before pushing: push zetlyn-relay, set the rev above to its commit,
-# and remove this patch.
-[patch."https://github.com/zetlynhq/zetlyn-relay"]
-zetlyn-relay = { path = "../zetlyn-relay" }

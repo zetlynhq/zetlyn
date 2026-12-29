@@ -7,6 +7,8 @@
 
 <h1 align="center">Zetlyn</h1>
 
+<p align="center"><b>Your personal AI. For life.</b><br>Knows you. Takes care of things. Belongs to you.</p>
+
 <p align="center">
   <a href="https://github.com/zetlynhq/zetlyn/actions/workflows/ci.yml"><img src="https://github.com/zetlynhq/zetlyn/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/zetlynhq/zetlyn/releases/latest"><img src="https://img.shields.io/github/v/release/zetlynhq/zetlyn?include_prereleases&label=release" alt="Latest release"></a>
@@ -22,7 +24,12 @@ Zetlyn waits, watches, follows up and checks the result. A matter is closed only
 mail that settles it) or on your word, never because time passed. Every step that leaves your
 computer is prepared by Zetlyn and approved by you: it never sends, pays, signs or deletes on its
 own. It runs on your own computer (Mac, Linux or Windows) with a language model it runs itself; your
-mail, calendar and documents are read there and stay there.
+mail, calendar and documents are read there and stay there, unless you turn on, for one area, a
+verified confidential model (never for health).
+
+The hand-off is the way in. Where it goes: an assistant that knows your life, notices what needs
+doing, is with you on every device, and stands up for your interests towards other people's agents:
+open source, with a complete export, so it can stay yours for decades.
 
 <p align="center">
   <picture>

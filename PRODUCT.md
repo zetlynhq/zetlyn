@@ -1,35 +1,54 @@
 # Zetlyn
 
-**Your personal agent. It takes work off you, knows your life, and represents you towards other
-people's agents: on your own device, under your control.**
+**Zetlyn — your personal AI. For life. Knows you. Takes care of things. Belongs to you.**
 
-*Status 2026-12-20 · private · the first part is the product in two minutes; below it, the reference
+*Status 2026-12-29 · private · the first part is the product in two minutes; below it, the reference
 (rules, decisions, status, plan, history). The real cases, with checks: [USE-CASES.md](USE-CASES.md).*
 
 ## 1. Zetlyn in two minutes
 
-### The long view (decided 2026-12-28)
+### The direction (decided 2026-12-29)
 
-**Zetlyn — your personal AI. For life.** Knows you. Takes care of things. Belongs to you. The digital
-equivalent of a personal assistant only the very wealthy had: there day and night, with you for
-decades, and yours.
+**Zetlyn — your personal AI. For life.** Knows you. Takes care of things. Belongs to you.
 
-- **It knows you:** your preferences, habits, relationships and circumstances.
+The digital equivalent of a personal assistant only the very wealthy had: there day and night, with
+you for decades, and yours.
+
+- **It knows you:** your preferences, habits, relationships and circumstances. Always visible:
+  what Zetlyn believes about you, where that came from, and a way to correct or forget it.
 - **It goes with you:** at home, on the way, on your phone; later through voice and hardware of its own.
 - **It understands the people around you:** family, friends, shared plans and what you owe each other.
-- **It takes care of things:** takes responsibility, finishes matters, sees on its own what needs doing.
-- **It belongs to you:** your identity, memories and information stay under your control. Private
-  inference is the condition for trusting it with a whole life: local first, verified sovereign
-  inference as an opt-in exception later.
+- **It takes care of things:** takes responsibility, finishes matters, notices what needs doing and
+  proposes it. Acting on its own only as far as you raised its level; never alone: pay, sign, delete.
+- **It belongs to you:** your identity, memories and information stay under your control: open
+  source, stable formats, a complete export. Private inference is the condition for trusting it with
+  a whole life; private is not only local: local by default, a verified confidential model (attested
+  hardware, no storage or training) as an opt-in per area, health never.
 
 **Big vision, small entry.** The way in is the hand-off ("Give it to Zetlyn. Get on with your life."):
 matters handed over are the first reason to use Zetlyn; the relationship built over years is the
-reason to stay. Phases, as an order rather than a technical dependency: 1 delegation (it takes care
-of my matters) · 2 context (it knows me and my life) · 3 proactivity (it knows what to take care of)
-· 4 presence (it goes with me everywhere) · 5 representation (it stands up for my interests). The
-open question that decides everything: whether Zetlyn becomes reliable enough that people entrust it
-with responsibility. The vision line leads the end of the website and this file; the hand-off line
-leads the start, the app and the README.
+reason to stay. The vision line leads the website and the README; the hand-off line leads the start
+and the app.
+
+**The question that decides everything:** whether Zetlyn becomes reliable enough that people entrust
+it with responsibility. Measured, not felt: the share of handed-over matters closed without you
+stepping in, and no date missed (from what came of each mandate, `outcomes`). Every phase is judged by
+this number first.
+
+### The phases
+
+An order, not a technical dependency, followed strictly: one founder, so one phase at a time.
+
+| Phase | | Where it stands (2026-12-29) | Next |
+|---|---|---|---|
+| 1 Delegation | It takes care of my matters | **built**: matters to the end, mandates, follow-ups, writing to companies, websites, contracts, bank statements | make it reliable: the measure above on the founder's real use |
+| 2 Context | It knows me and my life | **started**: Your world with its history, sent mail, the archive | grows as a by-product of 1 (what matters teach), not a project of its own; a page "what Zetlyn knows about you", correctable |
+| 3 Proactivity | It knows what to take care of | **started**: findings, suggestions, trust per kind of action | suggestions only, their acceptance measured; more room only by the trust rules |
+| 4 Presence | It goes with me everywhere | **started**: the phone page, always on | an always-on box at home (Mac mini, NAS; Docker exists) as the place Zetlyn lives; phone and voice are windows onto it; voice after |
+| 5 Representation | It stands up for my interests | **largely built**: A2A, the public agent, finding a time, shared matters, the directory | follows use |
+
+The milestones M0–M5 (MILESTONE.md, 2026-12-27 to 12-29) are done and the file is removed; code and
+docs that name "MILESTONE M…" point to it in the git history.
 
 ### The problem
 
@@ -113,20 +132,6 @@ the first families and circles of friends.
 9. **Share answers, not private worlds:** minimum necessary disclosure.
 10. **Cooperation is not authority:** working together never gives the right to decide or promise.
 11. **Human relationships come first:** agents support relationships, never replace them.
-
-### The path
-
-| Generation | | Where |
-|---|---|---|
-| 01 Personal assistant | It knows me | done |
-| 02 Personal delegation system | It takes work off me | **built**: mandates, durable flows, local model, read-only mail and calendar, your world, the calm Today |
-| 03 Personal representative | It speaks for me, within limits | **started**: A2A 1.0 between agents on one Mac, consent first, the dinner demo; talking portraits with their server, on this Mac |
-| 04 Collaborative agent network | Our agents coordinate shared matters | next |
-| 05 Human-centric agent society | Personal and institutional agents | later; with an insurer's or a hotel's agent, Zetlyn keeps serving you |
-
-**Next:** two weeks of real use on the founder's Mac (the proof) · the trust loop · talking
-portraits on zetlyn.com (one-way published copies; agents find and talk to them) · dates and
-shared matters between agents.
 
 ### Never, whatever happens
 
@@ -1269,20 +1274,7 @@ combined report → keep `RECOMMENDATIONS.md`. Its three programs wait for the f
 
 ## 7. Plan
 
-1. **Two weeks of real use: the proof.** Zetlyn runs every day on the founder's Mac: company mail,
-   the briefing, the swing report, and one more real mandate. Every day: what was wrong, missing,
-   useless; fixed on the way. Done when: no lost item in two weeks; briefing and inbox used, not
-   just shown; a list of what the founder would let Zetlyn do alone. Attention counting runs
-   during it.
-2. **The trust loop** from that data: outcomes → limits → ready for more. Swing report next steps:
-   outcomes from prices, research by hand-off to Claude Code with an explicit cloud permission,
-   sending only once allowed.
-3. **Then:** the model of your life, zetlyn.com, talking from home, since you last looked,
-   missed-run rules, family sharing, acting outside once allowed.
-4. **The proof against a plain agent loop:** same model and tools; crash mid-run, waiting for days,
-   Mac off at the due time, model switch, "why did it do that?".
-
-Not now: users beyond family, cloud hosting, payments, banking access, a marketplace.
+The plan is the phases in §1 (decided 2026-12-29). The earlier plans below are kept as history.
 
 ### 7.1 Calm Delegation UX (founder's concept, 2026-12-19): the plan
 

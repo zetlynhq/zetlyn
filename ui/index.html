@@ -2715,7 +2715,7 @@ function renderArTop(st, sug, c) {
   if ($('aroffer')) $('aroffer').hidden = st.agreed || (mail && !later);
   if (!st.agreed) {
     box.innerHTML = mail && !later ? `<div class="ab-card" style="margin:14px 0"><div class="overline">Step one</div><b>Let me read your mail once</b>
-      <p class="k" style="margin:4px 0 10px;max-width:760px">Contracts and their notice dates, bills, what still waits for you: found in your mail, here on this computer. The last two years first, within hours; older mail when the computer is left alone. Only reading: nothing is sent, moved or changed, and old mail is never acted on. It pauses on battery.</p>
+      <p class="k" style="margin:4px 0 10px;max-width:760px">Contracts and their notice dates, bills, what still waits for you: found in your mail, here on this computer. The last two years first: gently while you use the computer, at full speed when you leave it alone; older mail only when it is left alone. What you ask Zetlyn always goes first. Only reading: nothing is sent, moved or changed, and old mail is never acted on. It pauses on battery.</p>
       <p class="acts" style="margin:0"><button class="small" id="arbegin">Read my mail archive</button><button class="small quiet" id="arlater">Not now</button></p></div>` : '';
     if ($('arbegin')) $('arbegin').onclick = async () => { try { await post('/api/archive/start'); say('Reading your mail: the first findings come here as they are found.'); route(); } catch (e) { say(e.message); } };
     if ($('arlater')) $('arlater').onclick = () => { localStorage.setItem('zarlater', String(Date.now() + 30 * 86400e3)); box.innerHTML = ''; };
@@ -3342,7 +3342,7 @@ function endThread(id, html) {
   const t = threadOf(id);
   if (!t) return;
   if (html) { t.done = true; t.doneHtml = html; }
-  else { THREADS = THREADS.filter(x => x.id !== id); if (CUR_THREAD === id) { CUR_THREAD = null; $('draft').innerHTML = ''; } }
+  else { THREADS = THREADS.filter(x => x.id !== id); if (CUR_THREAD === id) { CUR_THREAD = null; return openThread(null); } }
   saveThreads(); renderThreads(); updatePill();
 }
 document.addEventListener('click', e => {
@@ -3350,7 +3350,8 @@ document.addEventListener('click', e => {
   if (x) { e.stopPropagation(); endThread(x.dataset.thrx); return; }
   const r = e.target.closest('[data-thr]');
   if (r) { openThread(r.dataset.thr || null); if (!r.dataset.thr) renderDrawer(); return; }
-  if (e.target.id === 'dthnew') { keepDraftEdits(); CUR_THREAD = null; $('draft').innerHTML = ''; if (current.view === 'mandate') { current.session = null; current.sessionTitle = null; current.sessionCount = 0; } renderThreads(); renderDrawer(); $('tell').focus(); }
+  // A new thread starts empty (founder, 2026-12-29): nothing of the one before stays in view.
+  if (e.target.id === 'dthnew') { if (current.view === 'mandate') { current.session = null; current.sessionTitle = null; current.sessionCount = 0; } openThread(null); renderDrawer(); $('tell').focus(); }
 });
 /// The panel's width, set with the handle on its edge and kept.
 (function dockWidth() {

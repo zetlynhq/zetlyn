@@ -430,11 +430,35 @@ pub struct Call {
     pub error: Option<String>,
 }
 
+/// Requests to a model on this computer that are being answered right now.
+static ON_THIS_COMPUTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// How many requests the model on this computer is answering: work that waits for nobody (reading
+/// your archive) lets these go first.
+pub fn answering() -> usize {
+    ON_THIS_COMPUTER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Counts a request while it is answered, also when it is dropped half way.
+struct Answering;
+impl Answering {
+    fn start() -> Self {
+        ON_THIS_COMPUTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Answering
+    }
+}
+impl Drop for Answering {
+    fn drop(&mut self) {
+        ON_THIS_COMPUTER.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// Sends an Ollama-shaped chat request to the model its name names: built in, or Ollama.
 async fn send(body: Value, timeout: u64) -> Result<Value, String> {
     if body["model"].as_str().is_some_and(crate::cloud::is_cloud) {
         return crate::cloud::chat(body, timeout).await;
     }
+    let _answering = Answering::start();
     if body["model"].as_str().is_some_and(|m| m.starts_with(crate::llm::PREFIX)) {
         return match tokio::time::timeout(Duration::from_secs(timeout), crate::llm::chat(body)).await {
             Ok(r) => r,

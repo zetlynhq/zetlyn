@@ -389,8 +389,49 @@ pub async fn extract(model: &str, text: &str) -> Result<serde_json::Map<String, 
     }
 }
 
-/// Asks the model about one piece and keeps what it says (or why it could not).
+/// Asks the model about one piece and keeps what it says (or why it could not), gently while you
+/// use the computer (2026-12-29, founder: option 2): what you ask the model goes first, and after each
+/// piece the reading rests twice as long as it took, so the model works about a third of the time;
+/// at full speed once the computer is left alone.
 async fn read_piece(model: &str, p: Piece) -> bool {
+    your_turn_first().await;
+    let started = std::time::Instant::now();
+    let ok = read_piece_now(model, p).await;
+    rest(started.elapsed()).await;
+    ok
+}
+
+/// You are using the computer: input within the last minute; where the system cannot say, assumed.
+fn in_use() -> bool {
+    if std::env::var_os("ZETLYN_ARCHIVE_ANY_POWER").is_some() {
+        return false;
+    }
+    idle_secs().is_none_or(|s| s < IN_USE_FOR)
+}
+
+/// Input within this many seconds means you are using the computer.
+const IN_USE_FOR: u64 = 60;
+
+/// Waits while the model answers something else (a chat, a mandate), at most three minutes.
+async fn your_turn_first() {
+    for _ in 0..180 {
+        if crate::model::answering() == 0 || paused() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+}
+
+/// While you use the computer: rests twice as long as the piece took (at most 30 seconds), and stops
+/// resting as soon as you leave it alone or pause.
+async fn rest(took: std::time::Duration) {
+    let until = std::time::Instant::now() + (took * 2).min(std::time::Duration::from_secs(30));
+    while std::time::Instant::now() < until && in_use() && !paused() {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+}
+
+async fn read_piece_now(model: &str, p: Piece) -> bool {
     if p.sent {
         return read_sent(model, p).await;
     }

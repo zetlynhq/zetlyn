@@ -116,6 +116,12 @@ await tell('Nenn ihn Made-up Großfamilie');
 out.renamed = await until("document.getElementById('maname')?.value === 'Made-up Großfamilie'", 60);
 out.renamed_kind = await ev("document.getElementById('makind')?.value");
 out.shot2 = (await send('Page.captureScreenshot', { format: 'png' })).data;
+// + New starts empty; closing the thread you are in leaves nothing of it in view.
+await ev("document.getElementById('dthnew').click(); 1");
+out.new_empty = await ev("document.getElementById('dsaid').innerText.trim() === '' && document.getElementById('draft').innerText.trim() === ''");
+await ev("[...document.querySelectorAll('#dthreads .dthr')].find(r => (r.title || '').includes('Rechnungen')).click(); 1");
+await ev("document.querySelector('#dthreads .dthr.on .dthx').click(); 1");
+out.closed_empty = await ev("document.getElementById('dsaid').innerText.trim() === '' && document.getElementById('draft').innerText.trim() === '' && ![...document.querySelectorAll('#dthreads .dthr')].some(r => (r.title || '').includes('Rechnungen'))");
 await ev("history.pushState(null, '', '/activity'); dispatchEvent(new PopStateEvent('popstate')); 1");
 await sleep(1500);
 out.stays_open = await ev("!document.getElementById('dock').hidden && location.pathname === '/activity'");
@@ -207,6 +213,8 @@ try:
         check("the threads are compact tabs, not full rows", 0 < (out.get("chip_width") or 0) <= 220, out.get("chip_width"))
         check("a reply stays in its thread: the draft is written again (Tuesday), your two messages shown", out.get("redrafted") and out.get("reply_msgs") == 2 and out.get("same_count"), {k: out.get(k) for k in ("redrafted", "reply_msgs", "same_count")})
         check("… in the area's thread, \"Nenn ihn …\" renames it, kind kept", out.get("renamed") and out.get("renamed_kind") == "family", {k: out.get(k) for k in ("renamed", "renamed_kind")})
+        check("+ New shows an empty thread", out.get("new_empty") is True)
+        check("closing the open thread clears the panel", out.get("closed_empty") is True)
         check("the panel stays open on another page", out.get("stays_open"), out)
         check("a click on the page beside it closes it", out.get("click_beside"), out.get("click_beside"))
         check("no script errors", not out.get("errs"), out.get("errs"))

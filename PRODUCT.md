@@ -635,7 +635,8 @@ model gets your corrections as examples.
 last two years first, top three on Today, on while plugged in): once mail is connected, Today offers
 "Let me read your mail once"; your yes is kept and reading resumes after a restart until it is through
 (a pause holds too); the last 24 months first, older mail when the computer is left alone; it waits on
-battery; the next notice deadline, the newest open request and one offer show on Today with their
+battery; while you use the computer it reads gently (2026-12-29: what you ask the model goes first, and
+after each mail it rests twice as long as the mail took), at full speed once you leave it alone; the next notice deadline, the newest open request and one offer show on Today with their
 buttons.
 
 **Installing without a terminal** (2026-12-28, MILESTONE.md M1 1.4; signing later, as decided): a Mac

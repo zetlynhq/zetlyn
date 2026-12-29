@@ -222,6 +222,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/ocr", get(|| async { Json(crate::ocr::status()) }))
         .route("/api/ocr/download", post(ocr_download))
         .route("/api/mandates/draft", post(mandate_draft))
+        .route("/api/understand", post(understand))
         .route("/api/mandates", post(mandate_open))
         .route("/api/mandates/{id}/change", post(mandate_change))
         .route("/api/mandates/{id}/ask", post(mandate_ask))
@@ -2107,6 +2108,24 @@ struct Said {
 }
 
 /// The model drafts a mandate from what you wrote; nothing is opened until you hand it over.
+/// What a sentence in the box means (founder, 2026-12-29): hand something over, make an area,
+/// connect a mailbox or calendar, or something else. The page then says what exists and where, and
+/// offers the step; only a hand-off becomes a mandate draft.
+async fn understand(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResult {
+    let text = s.text.trim();
+    if text.is_empty() || text.len() > 4000 {
+        return Err((StatusCode::BAD_REQUEST, "say in a few sentences what you want".into()));
+    }
+    let meant = match crate::model::meant_by_words(text) {
+        Some(m) => m,
+        None => match space_model(&z).await? {
+            Some(m) => crate::model::what_is_meant(&m.model, text).await,
+            None => crate::model::Meant { intent: "handover".into(), name: String::new(), kind: String::new() },
+        },
+    };
+    Ok(Json(serde_json::to_value(meant).map_err(fail)?))
+}
+
 async fn mandate_draft(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResult {
     let text = s.text.trim();
     if text.is_empty() || text.len() > 4000 {

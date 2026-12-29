@@ -675,3 +675,140 @@ mod tests {
         assert!(!super::strong("nomic-embed-text:latest", &serde_json::json!({ "parameter_size": "137M", "family": "nomic-bert", "families": ["nomic-bert"] })));
     }
 }
+
+/// What someone meant by a sentence in the box on Today (founder, 2026-12-29: "Erstelle mir einen
+/// neuen Bereich: suspero UG" became a mandate draft): hand something over, make an area, connect a
+/// mailbox or calendar, or something else. Clear words decide in code; the model only where they do not.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Meant {
+    /// `handover`, `area`, `connect` or `other`.
+    pub intent: String,
+    /// For an area: its name as said, and its kind (`company`, `family`, `goal`, `personal`, `other`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+}
+
+const AREA_WORDS: [&str; 4] = ["bereich", "area", "arbeitsbereich", "lebensbereich"];
+const MAKE_WORDS: [&str; 12] = ["erstell", "anleg", "lege ", "leg ", "einricht", "hinzufüg", "create", "add ", "make ", "set up", "open a", "start a"];
+/// "a new area" said as such ("neuen Bereich", "new area"); "neu" alone is not enough ("was neu ist im Bereich Steuern").
+const NEW_AREA: [&str; 8] = ["neuen bereich", "neuer bereich", "neues bereich", "neue bereich", "new area", "another area", "weiteren bereich", "zusätzlichen bereich"];
+const CONNECT_WORDS: [&str; 8] = ["verbind", "connect", "anbind", "einbind", "link", "hinzufüg", "add", "anschließ"];
+const SOURCE_WORDS: [&str; 9] = ["postfach", "mailbox", "e-mail-konto", "mailkonto", "mail account", "gmail", "outlook", "kalender", "calendar"];
+
+fn has(t: &str, words: &[&str]) -> bool {
+    words.iter().any(|w| t.contains(w))
+}
+
+/// An area's kind from its name or the words around it.
+pub fn area_kind(text: &str) -> &'static str {
+    let t = format!(" {} ", text.to_lowercase().replace([',', '.', ':', '(', ')'], " "));
+    if [" ug ", " gmbh ", " ag ", " gbr ", " kg ", " ohg ", " e.k ", " ltd ", " inc ", " llc ", "firma", "unternehmen", "company", "business", "geschäft", "kanzlei", "praxis", "verein"].iter().any(|w| t.contains(w)) {
+        "company"
+    } else if ["familie", "family", "kinder", "children"].iter().any(|w| t.contains(w)) {
+        "family"
+    } else if ["ziel", "goal", "umzug", "move to", "projekt", "project", "hochzeit", "wedding"].iter().any(|w| t.contains(w)) {
+        "goal"
+    } else {
+        "other"
+    }
+}
+
+/// An area's name from the sentence: after a colon, in quotes, or after "area"/"Bereich" (and
+/// "called", "namens", "für", "for").
+pub fn area_name(text: &str) -> String {
+    let t = text.trim().trim_end_matches(['.', '!', '?']);
+    for (open, close) in [('"', '"'), ('“', '”'), ('„', '“'), ('\'', '\''), ('»', '«')] {
+        if let Some(a) = t.find(open) {
+            let rest = &t[a + open.len_utf8()..];
+            if let Some(b) = rest.find(close) {
+                if b > 0 {
+                    return rest[..b].trim().to_string();
+                }
+            }
+        }
+    }
+    if let Some((_, after)) = t.split_once(':') {
+        if !after.trim().is_empty() {
+            return after.trim().to_string();
+        }
+    }
+    let lower = t.to_lowercase();
+    for w in AREA_WORDS {
+        if let Some(i) = lower.find(w) {
+            let mut rest = t[i + w.len()..].trim();
+            for lead in ["namens", "mit dem namen", "called", "named", "für meine", "für mein", "für die", "für den", "für das", "für", "for my", "for the", "for"] {
+                if rest.to_lowercase().starts_with(lead) {
+                    rest = rest[lead.len()..].trim();
+                }
+            }
+            // German verbs that split: "Lege einen Bereich für die Familie an".
+            for tail in [" an", " ein", " hinzu", " auf"] {
+                if rest.to_lowercase().ends_with(tail) {
+                    rest = rest[..rest.len() - tail.len()].trim();
+                }
+            }
+            if !rest.is_empty() {
+                return rest.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+/// Clear words, read by code: `None` where the model has to judge.
+pub fn meant_by_words(text: &str) -> Option<Meant> {
+    let t = text.to_lowercase();
+    if has(&t, &NEW_AREA) || (has(&t, &AREA_WORDS) && has(&t, &MAKE_WORDS)) {
+        return Some(Meant { intent: "area".into(), name: area_name(text), kind: area_kind(text).into() });
+    }
+    if has(&t, &CONNECT_WORDS) && has(&t, &SOURCE_WORDS) {
+        return Some(Meant { intent: "connect".into(), name: String::new(), kind: String::new() });
+    }
+    None
+}
+
+const MEANT_SYSTEM: &str = "Someone typed one sentence to their personal assistant Zetlyn. Say what they want.\n\
+- handover: something to be taken care of, watched, kept track of, reminded of, done regularly or once (\"tell me when a contract ends\", \"keep my invoices\", \"sort my mail\").\n\
+- area: make a new area to keep things apart, such as a company, the family or a goal (\"new area for my company\", \"Bereich für die Familie\"). name: the area's name exactly as they wrote it.\n\
+- connect: connect a mailbox or a calendar.\n\
+- other: a question or anything else.";
+
+pub async fn what_is_meant(model: &str, text: &str) -> Meant {
+    if let Some(m) = meant_by_words(text) {
+        return m;
+    }
+    let schema = json!({
+        "type": "object",
+        "properties": { "intent": { "type": "string", "enum": ["handover", "area", "connect", "other"] }, "name": { "type": "string" } },
+        "required": ["intent", "name"]
+    });
+    let v = ask_json(model, MEANT_SYSTEM, text, schema).await.unwrap_or(json!({ "intent": "handover" }));
+    let intent = v["intent"].as_str().filter(|i| ["handover", "area", "connect", "other"].contains(i)).unwrap_or("handover").to_string();
+    if intent == "area" {
+        let name = Some(area_name(text)).filter(|n| !n.is_empty()).unwrap_or_else(|| v["name"].as_str().unwrap_or("").trim().to_string());
+        return Meant { intent, kind: area_kind(&format!("{text} {name}")).into(), name };
+    }
+    Meant { intent, name: String::new(), kind: String::new() }
+}
+
+#[cfg(test)]
+mod meant_tests {
+    use super::*;
+
+    #[test]
+    fn making_an_area_is_read_from_the_words() {
+        let m = meant_by_words("Erstelle mir einen neuen Bereich: suspero UG").unwrap();
+        assert_eq!((m.intent.as_str(), m.name.as_str(), m.kind.as_str()), ("area", "suspero UG", "company"));
+        let m = meant_by_words("Create a new area called \"Move to Munich\"").unwrap();
+        assert_eq!((m.intent.as_str(), m.name.as_str(), m.kind.as_str()), ("area", "Move to Munich", "goal"));
+        let m = meant_by_words("Lege einen Bereich für die Familie an").unwrap();
+        assert_eq!((m.intent.as_str(), m.name.as_str(), m.kind.as_str()), ("area", "Familie", "family"));
+        assert_eq!(meant_by_words("Verbinde mein Outlook-Postfach").unwrap().intent, "connect");
+        assert!(meant_by_words("Sag mir rechtzeitig, bevor eine Kündigungsfrist abläuft").is_none());
+        assert!(meant_by_words("Behalte im Blick, was offen ist").is_none());
+        assert!(meant_by_words("Sag mir, was neu ist im Bereich Steuern").is_none());
+        assert_eq!(meant_by_words("Neuer Bereich: Umzug nach München").unwrap().kind, "goal");
+    }
+}

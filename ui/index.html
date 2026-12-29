@@ -768,7 +768,6 @@ header{transition:opacity .5s}
 <section id="mandates" hidden>
 <h1 style="margin:0">Mandates</h1>
 <p class="lead" style="margin-top:6px">What Zetlyn takes care of for you.</p>
-<div id="draft"></div>
 <div id="mlist"></div>
 <div id="startsbox"></div>
 <p class="acts" id="morex" style="margin-top:18px"></p>
@@ -1056,6 +1055,7 @@ header{transition:opacity .5s}
 <aside class="dock" id="dock" hidden aria-label="Talk with Zetlyn">
 <div class="dhead"><nav class="crumbs" id="crumbs" aria-label="Where you are" style="flex:1;margin:0"></nav><button class="small quiet" id="dnew" type="button" hidden title="End this session and start a new one">New</button><button class="dockx" id="dockclose" type="button" title="Put away (Esc): the session stays" aria-label="Put away">✕</button></div>
 <div class="dmsgs" id="dmsgs"></div>
+<div id="draft" style="max-height:62vh;overflow:auto"></div>
 <p class="say" id="say">Hello.</p>
 <form class="tell" id="f"><label for="tell" style="position:absolute;width:1px;height:1px;overflow:hidden">Tell your agent</label><textarea id="tell" rows="1" placeholder="Tell me what you want taken care of" autocomplete="off"></textarea><button id="tellbtn">Tell</button></form>
 <div class="k" style="margin-top:6px;font-size:11.5px">Enter sends · Shift+Enter: new line · Esc or a click beside puts it away</div>
@@ -1904,7 +1904,7 @@ let LOOKED_VISIT = false, SINCE = null;
 async function home() {
   LOOKED_VISIT = false;
   show('home');
-  crumbs([{label:'Today', go:'/'}], 'a new mandate');
+  crumbs([{label:'Today', go:'/'}], 'a hand-off or a setting');
   $('tell').placeholder = 'Tell me what you want taken care of';
   let o, m;
   try { [o, m] = await Promise.all([get('/api/overview'), get('/api/model')]); } catch (e) { $('banner').innerHTML = '<p class="err">Could not load: ' + esc(e.message) + '</p>'; return; }
@@ -1925,7 +1925,7 @@ document.addEventListener('click', e => { if (e.target.closest('[data-restartz]'
 /// What is open, by who has the ball: with you, with others, with Zetlyn (the mandates working).
 async function openPage() {
   show('open');
-  crumbs([{label:'Today', go:'/'}, {label:'What is open', go:'/open'}], 'a new mandate');
+  crumbs([{label:'Today', go:'/'}, {label:'What is open', go:'/open'}], 'a hand-off or a setting');
   let o;
   try { [, o] = await Promise.all([loadWorld(), get('/api/overview')]); } catch (e) { $('openbody').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const th = id => WORLD.things.find(t => t.id === id) || {};
@@ -1953,7 +1953,7 @@ async function handOver() {
 let showExamples = false;
 async function mandatesPage() {
   show('mandates');
-  crumbs([{label:'Mandates', go:'/mandates'}], 'a new mandate');
+  crumbs([{label:'Mandates', go:'/mandates'}], 'a hand-off or a setting');
   $('tell').placeholder = 'Tell me what you want taken care of';
   let o;
   try { [o] = await Promise.all([get('/api/overview'), loadWorld()]); } catch (e) { $('mlist').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
@@ -2236,7 +2236,7 @@ async function youPage(thingId) {
   if (thingId) return thingPage(thingId);
   show('you');
   $('worldhead').hidden = false;
-  crumbs([{label:'Your world', go:'/world'}], 'a new mandate');
+  crumbs([{label:'Your world', go:'/world'}], 'a hand-off or a setting');
   hint('What Zetlyn knows about you and your life.');
   $('worldtop').hidden = false; $('aboutyou').hidden = false;
   try { await loadWorld(); } catch (e) { $('worldbody').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
@@ -2301,7 +2301,7 @@ async function thingPage(id) {
   try { await loadWorld(); } catch (e) { $('worldbody').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const t = WORLD.things.find(x => x.id === id);
   if (!t) { $('worldbody').innerHTML = '<p>This is no longer in your world.</p>'; return; }
-  crumbs([{label:'Your world', go:'/world'}, {label:t.name, go:''}], 'a new mandate');
+  crumbs([{label:'Your world', go:'/world'}, {label:t.name, go:''}], 'a hand-off or a setting');
   let o = {mandates: {}};
   try { o = await get('/api/overview'); } catch {}
   const back = WORLD.things.filter(x => x.links.includes(id));
@@ -2868,7 +2868,7 @@ const pause = ms => new Promise(r => setTimeout(r, reduced() ? 0 : ms));
 /// again; what is newer than the backup is lost, which is wanted. Reachable before a model.
 async function restorePage() {
   show('calm');
-  crumbs([{label: 'Restore from a backup', go: ''}], 'a new mandate');
+  crumbs([{label: 'Restore from a backup', go: ''}], 'a hand-off or a setting');
   const box = $('calmbody');
   box.innerHTML = `<div class="overline">Your backup</div><h1 style="margin:4px 0 8px">Restore Zetlyn from a backup</h1>
     <p class="lead" style="margin-top:0;max-width:760px">This Zetlyn is replaced by the backup: everything is exactly as it was when the backup was made. What is newer than the backup is lost.</p>
@@ -2893,7 +2893,7 @@ async function restorePage() {
 }
 async function demoPage() {
   show('calm');
-  crumbs([{label: 'Today', go: '/'}, {label: 'Demo: dinner with friends', go: ''}], 'a new mandate');
+  crumbs([{label: 'Today', go: '/'}, {label: 'Demo: dinner with friends', go: ''}], 'a hand-off or a setting');
   const box = $('calmbody');
   const today = new Date(); today.setHours(12, 0, 0, 0);
   const days = [...Array(7)].map((_, i) => { const d = new Date(today); d.setDate(d.getDate() + i + 1); return d; });
@@ -2959,7 +2959,7 @@ const arIn = d => { if (!d) return ''; const n = Math.round((new Date(d + 'T12:0
 async function archivePage(which) {
   show('calm');
   clearTimeout(ARTIMER);
-  crumbs(which === 'decisions' ? [{label: 'Today', go: '/'}, {label: 'From your mail', go: '/archive'}, {label: 'Decisions', go: ''}] : [{label: 'Today', go: '/'}, {label: 'From your mail', go: ''}], 'a new mandate');
+  crumbs(which === 'decisions' ? [{label: 'Today', go: '/'}, {label: 'From your mail', go: '/archive'}, {label: 'Decisions', go: ''}] : [{label: 'Today', go: '/'}, {label: 'From your mail', go: ''}], 'a hand-off or a setting');
   const box = $('calmbody');
   if (which === 'decisions') return archiveDecisions(box);
   let st, sug;
@@ -3078,7 +3078,7 @@ const CARE_GROUPS = [['needs_you', 'Needs you'], ['running', 'Running as agreed'
 async function calmPage(which) {
   show('calm');
   const titles = {ahead: 'Ahead', care: 'Taken care of', coverage: 'What Zetlyn has in view', relief: 'What Zetlyn took off your hands', did: 'What I did', activity: 'Activity'};
-  crumbs(which === 'activity' ? [{label: 'Activity', go: '/activity'}] : [{label: 'Today', go: '/'}, {label: titles[which], go: ''}], 'a new mandate');
+  crumbs(which === 'activity' ? [{label: 'Activity', go: '/activity'}] : [{label: 'Today', go: '/'}, {label: titles[which], go: ''}], 'a hand-off or a setting');
   if (which === 'activity') document.querySelectorAll('.mainnav a').forEach(a => a.classList.toggle('on', a.dataset.nav === 'activity'));
   const box = $('calmbody');
   box.innerHTML = '<p class="k">Loading…</p>';
@@ -3196,7 +3196,9 @@ function closeDock() {
 function updatePill() {
   const sid = sessionOf();
   const busy = $('tell').disabled;
-  $('pilltext').textContent = !sid && !busy ? 'Tell'
+  const waits = !!$('draft').innerHTML.trim();
+  $('draftdot').hidden = !waits;
+  $('pilltext').textContent = !sid && !busy ? (waits ? 'Tell · it waits for you' : 'Tell')
     : (current.sessionTitle || 'This session') + (busy ? ' · thinking…' : current.sessionCount ? ` · ${current.sessionCount} message${current.sessionCount > 1 ? 's' : ''}` : '');
   $('dockbtn').title = sid ? 'Back to the session ( / )' : 'Tell Zetlyn something ( / )';
 }
@@ -3238,17 +3240,73 @@ $('f').addEventListener('submit', async e => {
     $('tell').disabled = false; $('tellbtn').disabled = false; $('tell').focus(); updatePill();
     return;
   }
-  if (current.view !== 'mandates') go('/mandates');
+  // First what you mean (founder, 2026-12-29): only a hand-off becomes a draft; you stay where you are.
+  openDock(false);
   $('tell').disabled = true; $('tellbtn').disabled = true;
-  say('Let me draft that…');
-  $('draft').innerHTML = '<div class="box"><p class="k">The model is writing a draft from what you said…</p></div>';
+  say('Let me see what you mean…');
+  $('draft').innerHTML = '<div class="box"><p class="k">Reading what you said…</p></div>';
   try {
-    const d = await post('/api/mandates/draft', {text});
+    const m = await post('/api/understand', {text});
     $('tell').value = ''; growTell();
-    showDraft(d);
-  } catch (err) { $('draft').innerHTML = ''; say('That did not work: ' + err.message); }
+    if (m.intent === 'handover') await draftFrom(text);
+    else await showMeant(m, text);
+  } catch (err) { $('draft').innerHTML = ''; $('tell').value = text; growTell(); say('That did not work: ' + err.message); }
   $('tell').disabled = false; $('tellbtn').disabled = false;
 });
+/// Not a hand-off (founder, 2026-12-29): first what exists and where, then the step, right here.
+async function showMeant(m, text) {
+  const box = inner => { $('draft').innerHTML = `<div class="box">${inner}</div>`; };
+  const anyway = `<button class="quiet small" id="mdraft">Hand it over as a mandate instead</button>`;
+  if (m.intent === 'area') {
+    await loadAreas();
+    const list = Object.entries(AREAS);
+    const names = list.map(([, a]) => `<b>${esc(a.name)}</b> <span class="k">(${esc(AREA_KIND[a.kind] || a.kind || '')})</span>`).join(', ');
+    const same = list.find(([, a]) => (a.name || '').trim().toLowerCase() === (m.name || '').trim().toLowerCase());
+    const kinds = Object.entries(AREA_KIND).map(([k, l]) => `<option value="${k}" ${k === (m.kind || 'other') ? 'selected' : ''}>${esc(l)}</option>`).join('');
+    box(`<div class="k">A new area</div>
+      <p style="margin:6px 0">You have ${list.length === 1 ? 'one area' : list.length + ' areas'}: ${names || 'none yet'}. Areas are under <a href="/settings/areas" data-go="/settings/areas">Settings → Areas</a>, where you also change or remove them. Each area keeps its own mandates, mail, calendars and what Zetlyn knows.</p>
+      ${same ? `<p style="margin:6px 0">“${esc(same[1].name)}” is one of them already.</p><p class="acts"><button class="small" data-go="/settings/areas">Open Settings → Areas</button></p>`
+        : `<p><label class="k" for="maname">Name</label><input class="field" id="maname" value="${esc(m.name || '')}"></p>
+      <p><label class="k" for="makind">Kind</label><select id="makind">${kinds}</select></p>
+      <p class="acts" style="margin-top:10px"><button id="mago">Create the area</button><button class="quiet" id="max">Not now</button><span class="err" id="maerr"></span></p>`}
+      <p style="margin:8px 0 0">${anyway}</p>`);
+    if ($('mago')) $('mago').onclick = async () => {
+      const name = $('maname').value.trim();
+      if (!name) { $('maerr').textContent = 'Give it a name.'; return; }
+      $('mago').disabled = true;
+      try {
+        await post('/api/areas', {name, kind: $('makind').value, goal: '', until: ''});
+        await loadAreas();
+        box(`<p style="margin:0">Area added: <b>${esc(name)}</b>. Next, if you like: put its mailbox and calendar under it (Settings → Connections, then pick this area), and hand over what Zetlyn should take care of there.</p>
+          <p class="acts" style="margin-top:10px"><button class="small" data-go="/settings/connections">Settings → Connections</button><button class="small quiet" data-go="/settings/areas">Settings → Areas</button></p>`);
+        say(`Area added: ${name}.`);
+      } catch (err) { $('mago').disabled = false; $('maerr').textContent = err.message; }
+    };
+    if ($('max')) $('max').onclick = () => { $('draft').innerHTML = ''; updatePill(); say('Nothing changed.'); };
+  } else if (m.intent === 'connect') {
+    let cs = [];
+    try { const r = await get('/api/connections'); cs = Array.isArray(r) ? r : (r.connections || []); } catch {}
+    const what = c => `<b>${esc(c.name || c.type)}</b> <span class="k">(${esc(c.kind)}${c.area && AREAS[c.area] ? ', ' + esc(AREAS[c.area].name) : ''}${c.on === false ? ', off' : ''})</span>`;
+    box(`<div class="k">Connect mail or a calendar</div>
+      <p style="margin:6px 0">${cs.length ? `Connected now: ${cs.map(what).join(', ')}.` : 'Nothing is connected yet.'} Connections are under <a href="/settings/connections" data-go="/settings/connections">Settings → Connections</a>; each belongs to one area.</p>
+      <p class="acts" style="margin-top:10px"><button class="small" data-go="/settings/connections/new/mail">Connect a mailbox</button><button class="small quiet" data-go="/settings/connections/new/calendar">Connect a calendar</button></p>
+      <p style="margin:8px 0 0">${anyway}</p>`);
+  } else {
+    box(`<p style="margin:0">I did not take that as something to hand over. Here you hand things over to Zetlyn and set things up. What is open is under <a href="/open" data-go="/open">What is open</a>, what Zetlyn takes care of under <a href="/mandates" data-go="/mandates">Mandates</a>, areas and connections under <a href="/settings" data-go="/settings">Settings</a>.</p>
+      <p style="margin:8px 0 0">${anyway}</p>`);
+  }
+  if ($('mdraft')) $('mdraft').onclick = () => draftFrom(text);
+  updatePill();
+  say(m.intent === 'area' ? 'A new area: here is what you have.' : m.intent === 'connect' ? 'Here is what is connected.' : 'Not something to hand over, I think.');
+}
+/// A mandate draft from your words, in the panel where you are (founder, 2026-12-29).
+async function draftFrom(text) {
+  $('draft').innerHTML = '<div class="box"><p class="k">The model is writing a draft from what you said…</p></div>';
+  say('Let me draft that…');
+  const d = await post('/api/mandates/draft', {text});
+  showDraft(d);
+}
+
 function showDraft(d) {
   const warn = (d.warnings || []).length ? `<div class="problem" style="margin:8px 0"><b>This draft names ${d.warnings.map(esc).join(', ')}.</b> Zetlyn never does that alone, whatever a mandate says; such words often come from pasted or forwarded text. Take them out unless you meant them.</div>` : '';
   $('draft').innerHTML = firstTip('draft') + `<div class="box"><div class="k">Draft · check it, change what is wrong, then hand it over</div>${warn}
@@ -3265,18 +3323,20 @@ function showDraft(d) {
   $('draft').dataset.template = d.template || '';
   $('draft').dataset.feed = d.feed || '';
   say('Here is a draft. Change what is wrong, then hand it over.');
-  $('discard').onclick = () => { $('draft').innerHTML = ''; mandatesPage(); };
+  $('discard').onclick = () => { $('draft').innerHTML = ''; updatePill(); say('Discarded.'); };
   $('handover').onclick = async () => {
     $('handover').disabled = true;
     try {
       const r = await post('/api/mandates', {name: $('dn').value, goal: $('dg').value, kind: $('dk').value, area: $('darea').value, needs: JSON.parse($('draft').dataset.needs), template: $('draft').dataset.template || null, feed: $('draft').dataset.feed || null});
       $('draft').innerHTML = '';
+      updatePill();
       const tmpl = $('draft').dataset.template;
       go('/mandates/' + encodeURIComponent(r.id) + (tmpl ? '' : '/conversations'));
       if (!tmpl) { current.conversation = null; current.session = null; $('tell').value = 'Set up the flow for this mandate.'; setTimeout(() => $('f').requestSubmit(), 300); }
     } catch (err) { $('handover').disabled = false; $('derr').textContent = err.message; }
   };
-  $('draft').scrollIntoView({behavior:'smooth', block:'start'});
+  $('draft').scrollTop = 0;
+  updatePill();
 }
 
 /* ---------- mandate ---------- */
@@ -3600,7 +3660,7 @@ async function renderDrawer() {
   if (!sid) {
     box.innerHTML = current.view === 'mandate'
       ? `<p class="dintro">Ask about this mandate, or say what to change. Your first message starts a session; it knows you are on <b>${esc(TABS[current.tab] || current.tab)}</b>. You stay on this page: answers and proposals come here, and what you apply shows on the page.</p>`
-      : ['home', 'mandates'].includes(current.view) ? '<p class="dintro">Say what you want taken care of, in your own words. Zetlyn drafts a mandate from it; you check it and hand it over.</p>' : '';
+      : ['home', 'mandates'].includes(current.view) ? '<p class="dintro">Say what you want taken care of, or what to set up (an area, a mailbox), in your own words. Zetlyn first shows what it understood and what you have; a mandate starts only when you hand it over.</p>' : '';
     return;
   }
   let conv;
@@ -3772,7 +3832,7 @@ let attDays = 7;
 const mins = s => s < 60 ? `${s} s` : `${Math.round(s / 60)} min`;
 async function attentionPage() {
   show('attention');
-  crumbs([{label:'Today', go:'/'}, {label:'Your attention', go:'/attention'}], 'a new mandate');
+  crumbs([{label:'Today', go:'/'}, {label:'Your attention', go:'/attention'}], 'a hand-off or a setting');
   hint('What Zetlyn cost you.');
   let a;
   try { a = await get('/api/attention?days=' + attDays); } catch (e) { $('attbody').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
@@ -3816,7 +3876,7 @@ function problemRow(p, names, compact) {
 async function problemsPage() {
   show('problems');
   look('problems', 'the problems page', '', new Date().toISOString().slice(0, 13));
-  crumbs([{label:'Today', go:'/'}, {label:'What went wrong', go:'/problems'}], 'a new mandate');
+  crumbs([{label:'Today', go:'/'}, {label:'What went wrong', go:'/problems'}], 'a hand-off or a setting');
   hint('What went wrong, across all mandates.');
   const [list, o] = await Promise.all([get('/api/problems'), get('/api/overview')]);
   const names = Object.fromEntries(Object.entries(o.mandates || {}).map(([id, m]) => [id, m.name]));
@@ -4839,7 +4899,7 @@ async function settings(sec) {
   show('settings');
   settings.sec = sec;
   const label = sec === 'tool' ? 'Tools' : sec === 'conn' ? 'Connections' : Object.fromEntries(SETTINGS)[sec];
-  crumbs([{label:'Settings', go:'/settings'}, {label, go:'/settings/' + sec}], 'a new mandate');
+  crumbs([{label:'Settings', go:'/settings'}, {label, go:'/settings/' + sec}], 'a hand-off or a setting');
   $('tell').placeholder = 'Something new to take care of? It becomes a new mandate';
   hint('Settings · ' + label + '.');
   $('setnav').innerHTML = SETTINGS.map(([k, l]) => `<a href="/settings/${k}" data-go="/settings/${k}" class="${k === sec || (sec === 'tool' && k === (['mail', 'calendar', 'files', 'web'].includes(location.pathname.split('/')[3]) ? 'connections' : 'tools')) || (sec === 'conn' && k === 'connections') ? 'on' : ''}">${esc(l)}</a>`).join('');
@@ -5172,7 +5232,7 @@ async function connPage(id, kind, opt = {}) {
   // The kind as a step of its own and, for Google, the level at the end (2026-12-25, founder): two
   // connections of the same account never look alike.
   const lvl = old && (old.type === 'gmail' || old.type === 'google-calendar') ? (old.access === 'write' ? ' · read and write' : ' · read only') : '';
-  if (!opt.box) crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label: kind === 'mail' ? 'Mail' : 'Calendar', go: connTab(kind)}, {label: old ? old.name + lvl : 'New connection', go:''}], 'a new mandate');
+  if (!opt.box) crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label: kind === 'mail' ? 'Mail' : 'Calendar', go: connTab(kind)}, {label: old ? old.name + lvl : 'New connection', go:''}], 'a hand-off or a setting');
   box.onchange = connChange; box.onclick = connClick;
   box.oninput = e => { if (e.target.id === 'cname') CONN.named = true; };
   box.onfocusout = connBlur;
@@ -5629,7 +5689,7 @@ async function portraitsPage(id) {
   if (id !== 'new' && !old) { box.innerHTML = '<p>No such profile. <a href="/settings/portraits" data-go="/settings/portraits">Your public agent</a></p>'; return; }
   const p = old ? clone(old) : {name: '', handle: '', audience: 'public', intro: '', server: d.server, released: []};
   PORTRAIT = {id: old ? old.id : null, p, d};
-  crumbs([{label:'Settings', go:'/settings'}, {label:'Public agent', go:'/settings/portraits'}, {label: old ? old.name : 'New public profile', go:''}], 'a new mandate');
+  crumbs([{label:'Settings', go:'/settings'}, {label:'Public agent', go:'/settings/portraits'}, {label: old ? old.name : 'New public profile', go:''}], 'a hand-off or a setting');
   const has = (k, i) => p.released.some(r => r.kind === k && r.id === i);
   // Long lists stay short: what is ticked, then the first 8; a search and "Show all" for the rest.
   const group = (title, list, note) => {
@@ -5759,7 +5819,7 @@ async function myAgent() {
 const LEVEL_LABEL = {no: 'Not shared', ask: 'Ask me each time', alone: 'Answer alone (my standing consent)'};
 async function agentConnect() {
   const box = $('conndetail');
-  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label:'Other people’s agents', go: connTab('agents')}, {label:'Connect an agent', go:''}], 'a new mandate');
+  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label:'Other people’s agents', go: connTab('agents')}, {label:'Connect an agent', go:''}], 'a hand-off or a setting');
   let persons = [];
   try { await loadWorld(); persons = WORLD.things.filter(t => t.kind === 'person'); } catch {}
   let mine = 'Zetlyn';
@@ -5793,7 +5853,7 @@ async function agentPage(id) {
   try { d = await get('/api/agents'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const c = d.contacts.find(x => x.id === id);
   if (!c) { box.innerHTML = '<p>No such agent. <a href="/settings/connections?tab=agents" data-go="/settings/connections?tab=agents">Connections</a></p>'; return; }
-  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label:'Other people’s agents', go: connTab('agents')}, {label:c.name, go:''}], 'a new mandate');
+  crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label:'Other people’s agents', go: connTab('agents')}, {label:c.name, go:''}], 'a hand-off or a setting');
   let person = null;
   try { await loadWorld(); person = WORLD.things.find(t => t.id === c.person); } catch {}
   const mine = d.exchanges.filter(x => x.contact === id);
@@ -6003,7 +6063,7 @@ async function toolsCard() {
 async function toolDetail(id) {
   let t;
   try { t = await get('/api/tools/' + encodeURIComponent(id)); } catch (e) { $('tooldetail').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  crumbs([{label:'Settings', go:'/settings'}, {label:'Tools', go:'/settings/tools'}, {label:t.name, go:''}], 'a new mandate');
+  crumbs([{label:'Settings', go:'/settings'}, {label:'Tools', go:'/settings/tools'}, {label:t.name, go:''}], 'a hand-off or a setting');
   const [dot, state] = toolState(t);
   const kind = id.split(':')[0];
   const approve = kind === 'program' ? (t.approval === 'waits for your approval' ? `<button class="small" data-progapprove="${esc(id.slice(8))}">Approve</button>` : t.approval === 'changed since you approved it' ? `<button class="small" data-progagain="${esc(id.slice(8))}">Look again</button>` : '') + `<button class="small quiet" data-progremove="${esc(id.slice(8))}">Remove</button>`
@@ -6085,7 +6145,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-conn
 async function wizard(n) {
   const w = $('wizard');
   clearTimeout(timer);
-  crumbs([{label:'Settings', go:'/settings'}, {label:'Connect Mail', go:''}], 'a new mandate');
+  crumbs([{label:'Settings', go:'/settings'}, {label:'Connect Mail', go:''}], 'a hand-off or a setting');
   // Checks that Zetlyn may read Mail; the accounts are chosen per connection.
   w.innerHTML = '<p class="k">Checking what Zetlyn may read… macOS may ask now whether Zetlyn may control Mail.</p>';
   w.scrollIntoView({behavior:'smooth', block:'start'});

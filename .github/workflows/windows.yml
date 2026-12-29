@@ -141,8 +141,13 @@ jobs:
           $i = 0; while ($i -lt 240) { try { Invoke-RestMethod -Uri http://127.0.0.1:7240/api/about -Headers @{ 'X-Zetlyn' = '1' } | Out-Null; break } catch { Start-Sleep -Milliseconds 500; $i++ } }
           if ($i -ge 240) { throw 'Zetlyn did not start from the installed program' }
           Start-Process -Wait -FilePath (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
-          Start-Sleep -Seconds 3
-          if (Test-Path (Join-Path $app 'zetlyn.exe')) { throw 'the program is still there after uninstalling' }
+          # unins000.exe hands over to a copy of itself in TEMP and returns at once; that copy stops
+          # Zetlyn (up to 5 s) and then removes the files: wait for it.
+          $i = 0; while ($i -lt 120 -and (Test-Path (Join-Path $app 'zetlyn.exe'))) { Start-Sleep -Milliseconds 500; $i++ }
+          if (Test-Path (Join-Path $app 'zetlyn.exe')) {
+            Get-Process | Where-Object { $_.Path -like "$app\*" -or $_.Name -like '_iu*' } | ForEach-Object { Write-Host "still running: $($_.Name) $($_.Path)" }
+            throw 'the program is still there after uninstalling'
+          }
           if (Get-Process zetlyn -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app\*" }) { throw 'Zetlyn still runs after uninstalling' }
           if (-not (Test-Path (Join-Path $env:USERPROFILE 'zetlyn'))) { throw 'the data folder should stay' }
 

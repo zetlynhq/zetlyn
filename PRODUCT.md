@@ -495,7 +495,9 @@ kernable).
   access and mail-kind checks. "For each" is a setting of the schedule. **Block apps** come
   as compiled packages with tests, get a key that may only take their own requests, run in their
   own process; Claude Code builds new ones headless on request, Zetlyn packs and tests them, you
-  approve.
+  approve. Rust blocks are built reproducibly (decided 2026-12-29: blocks stay Rust, no built-in
+  JS runtime for now): before approving, "Check its build" builds the package's source again and
+  compares it byte for byte with its program.
 - **Runs:** "Try again" makes a new attempt (`<id>~2`) that starts at the block where it stopped;
   finished runs are cleaned up after 7 / 30 / 90 days or never (results stay); problems (one per
   cause, closing themselves when the cause is gone); time and tokens per run and step.

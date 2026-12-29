@@ -6173,13 +6173,19 @@ function appCard(x) {
     <b>${esc(a.manifest.name)}</b> <span class="k">${esc(a.kind)}</span><div style="font-size:14px;color:var(--ink2)">${esc(a.manifest.does)}</div>
     ${ap ? `<div class="k">Reaches: ${reaches(ap.manifest)}<br>Its key may: ${ap.grants.map(esc).join(', ')}</div>` : ''}
     ${p ? `<div class="problem" style="margin-top:8px"><b>${ap ? 'A new version' : 'This version'} waits for your approval</b> <span class="k">(${esc(p.code_sha256.slice(0, 8))}, from ${esc(p.source)})</span>
-      <div style="font-size:14px;margin:4px 0">It says it reaches: ${reaches(p.manifest)}.<br>Its key would only be allowed: ${(x.grants_if_approved || []).map(esc).join(', ')}.<br>It runs with your user's rights on this computer: approve only what you trust.</div>
-      <div class="acts"><button class="small quiet" data-btest="${esc(a.kind)}">Run its tests</button><button class="small" data-bapprove="${esc(a.kind)}" data-sha="${esc(p.code_sha256)}" ${p.manifest.reaches.files ? 'data-files="1"' : ''}>Approve this version</button><span class="k" id="bt-${esc(a.kind)}"></span></div></div>` : ''}
+      <div style="font-size:14px;margin:4px 0">It says it reaches: ${reaches(p.manifest)}.<br>Its key would only be allowed: ${(x.grants_if_approved || []).map(esc).join(', ')}.<br>It runs with your user's rights on this computer: approve only what you trust.${p.manifest.build ? `<br>Built reproducibly with ${esc(p.manifest.build.rustc)} for ${esc(p.manifest.build.target)}: “Check its build” builds it again here from its source and compares.` : ''}</div>
+      <div class="acts"><button class="small quiet" data-btest="${esc(a.kind)}">Run its tests</button>${p.manifest.build ? `<button class="small quiet" data-bcheck="${esc(a.kind)}" title="Builds it again here from its source (needs ${esc(p.manifest.build.rustc)}) and compares the program byte for byte">Check its build</button>` : ''}<button class="small" data-bapprove="${esc(a.kind)}" data-sha="${esc(p.code_sha256)}" ${p.manifest.reaches.files ? 'data-files="1"' : ''}>Approve this version</button><span class="k" id="bt-${esc(a.kind)}"></span></div></div>` : ''}
     ${x.log ? `<details><summary class="k">Log</summary><pre style="font-size:12px;white-space:pre-wrap">${esc(x.log)}</pre></details>` : ''}
     ${ap ? `<div class="acts" style="margin-top:6px"><button class="small quiet" data-bremove="${esc(a.kind)}">Remove</button></div>` : ''}</div>`;
 }
 $('blocks').addEventListener('click', async e => {
-  const t = e.target.closest('[data-btest]'), a = e.target.closest('[data-bapprove]'), r = e.target.closest('[data-bremove]');
+  const t = e.target.closest('[data-btest]'), a = e.target.closest('[data-bapprove]'), r = e.target.closest('[data-bremove]'), c = e.target.closest('[data-bcheck]');
+  if (c) {
+    const out = $('bt-' + c.dataset.bcheck); out.textContent = 'Building it again from its source… (a few minutes)'; c.disabled = true;
+    try { const res = await post('/api/blocks/' + c.dataset.bcheck + '/check-build'); out.textContent = res.note; out.dataset.build = res.same ? 'same' : res.checked ? 'differs' : 'unchecked'; }
+    catch (err) { out.textContent = err.message; }
+    c.disabled = false;
+  }
   if (t) {
     const out = $('bt-' + t.dataset.btest); out.textContent = 'Testing…'; t.disabled = true;
     try { const res = await post('/api/blocks/' + t.dataset.btest + '/test'); out.textContent = res.ok ? `Tests pass (${res.output.cases} case(s)).` : 'Tests do not pass: ' + (res.output && res.output.failed != null ? res.output.failed + ' failed' : res.log.slice(-200)); }

@@ -146,8 +146,16 @@ zetlyn block pack examples/blocks/sample_news sample_news-package
 
 This needs [Rust](https://rustup.rs) on the computer where you pack, not where the block runs.
 
-- **Install:** ⚙ Space settings → Building blocks → "Install a block app from a folder". Run its
-  tests there, then approve it.
+The build is reproducible: the same source (with its `Cargo.lock`, which `pack` makes if there is
+none) and the same Rust give byte for byte the same program, on any computer of the same kind.
+`pack` builds in one fixed folder, renames the folders written into the program (`/src`, `/cargo`)
+and leaves out symbols; `block.json` names the Rust, the computer and the program's hash (`build`).
+
+- **Install:** Settings → Tools → Available → "A block app" → install from a folder. Run its tests
+  there, then approve it.
+- **Check its build:** before you approve, "Check its build" builds it again from the package's
+  `source/` and compares: the same bytes mean the program is what the source says. It needs the
+  same Rust as the package names; without it the page says it is not checked.
 - **Build new blocks:** with Claude Code installed and logged in, the same page builds new blocks
   from a description, and Zetlyn packs Claude Code's project itself.
 - **Python blocks:** a package of scripts with `"language": "python"` and a `start` like

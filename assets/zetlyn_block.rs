@@ -158,8 +158,10 @@ where
     F: Fn(Request) -> Fut,
     Fut: Future<Output = Out>,
 {
-    // The app's folder: Zetlyn runs the test there; a plain `cargo run -- --test` works too.
-    let dir = if std::path::Path::new("tests.json").exists() { ".".to_string() } else { env!("CARGO_MANIFEST_DIR").to_string() };
+    // The app's folder: Zetlyn runs the test there; a plain `cargo run -- --test` works too (cargo
+    // names the project's folder when it runs the program). Never a path compiled in: the same
+    // source builds to the same program in any folder.
+    let dir = if std::path::Path::new("tests.json").exists() { ".".to_string() } else { std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".into()) };
     let raw = std::fs::read_to_string(std::path::Path::new(&dir).join("tests.json")).unwrap_or_else(|_| "[]".into());
     let cases: Vec<Value> = serde_json::from_str(&raw).unwrap_or_default();
     let kind = std::env::var("ZETLYN_BLOCK_KIND").unwrap_or_else(|_| "test".into());

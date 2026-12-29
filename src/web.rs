@@ -152,6 +152,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/blocks/install", post(block_install))
         .route("/api/blocks/build", post(block_build))
         .route("/api/blocks/{kind}/test", post(block_test))
+        .route("/api/blocks/{kind}/check-build", post(block_check_build))
         .route("/api/blocks/{kind}/approve", post(block_approve))
         .route("/api/blocks/{kind}/remove", post(block_remove))
         .route("/api/blocks/{kind}/effects", post(block_effects))
@@ -2577,6 +2578,19 @@ async fn block_test(State(z): State<Zetlyn>, Path(kind): Path<String>) -> ApiRes
     };
     let t = blockapps::test(&kind, &sha, &m).await.map_err(conflict)?;
     Ok(Json(serde_json::to_value(t).map_err(fail)?))
+}
+
+/// Builds the version waiting for approval (else the approved one) again here from its source
+/// and compares it with its program.
+async fn block_check_build(State(z): State<Zetlyn>, Path(kind): Path<String>) -> ApiResult {
+    let a = blockapps::list(&z).await.map_err(fail)?.into_iter().find(|a| a.kind == kind).ok_or((StatusCode::NOT_FOUND, "no such block".into()))?;
+    let (sha, m) = match (&a.proposed, &a.approved) {
+        (Some(p), _) => (p.code_sha256.clone(), p.manifest.clone()),
+        (None, Some(x)) => (x.code_sha256.clone(), x.manifest.clone()),
+        _ => return Err((StatusCode::NOT_FOUND, "nothing installed".into())),
+    };
+    let c = blockapps::check_build(&kind, &sha, &m).await.map_err(conflict)?;
+    Ok(Json(serde_json::to_value(c).map_err(fail)?))
 }
 
 #[derive(Deserialize)]

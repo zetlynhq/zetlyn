@@ -293,8 +293,7 @@ async fn run(z: &Zetlyn, id: &str, dir: &PathBuf) -> Result<(), String> {
     update(id, |b| b.steps.push("Zetlyn builds the package (program + source)".into()));
     let package = dir.with_extension("package");
     let _ = std::fs::remove_dir_all(&package);
-    let target = dir.parent().and_then(|b| b.parent()).map(|blocks| blocks.join("target")).unwrap_or_else(|| dir.join("target"));
-    let manifest: Manifest = blockapps::pack(dir, &package, &target).await?;
+    let manifest: Manifest = blockapps::pack(dir, &package).await?;
     let proposal = blockapps::install(z, &package, "claude-code").await.map_err(|e| e.to_string())?;
     let test = blockapps::test(&manifest.kind, &proposal.code_sha256, &manifest).await?;
     update(id, |b| {

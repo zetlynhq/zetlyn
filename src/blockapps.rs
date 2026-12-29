@@ -79,6 +79,21 @@ pub struct Manifest {
     pub reaches: Reaches,
     #[serde(default)]
     pub settings: Value,
+    /// How its program was built (a Rust block, packed by Zetlyn): built again from `source/`
+    /// with the same Rust, it comes out byte for byte the same (`check_build`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<Build>,
+}
+
+/// A reproducible build: the Rust that built it, for which computer, and its program's hash.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Build {
+    /// `rustc` as it names itself (`rustc 1.93.1 (01f6ddf75 2026-02-11)`).
+    pub rustc: String,
+    /// The computer it runs on (`aarch64-apple-darwin`).
+    pub target: String,
+    /// The sha256 of `bin/<program>`.
+    pub sha256: String,
 }
 
 fn ten_minutes() -> String {
@@ -449,11 +464,159 @@ fn package_name(dir: &Path) -> Result<String, String> {
     Err("Cargo.toml has no package name".into())
 }
 
-/// Makes a package from a block's project: a Rust project is built (`cargo build --release`,
-/// into `target`) and its program put into `bin/`, with `block.json` saying how to start and
-/// test it and the source beside it in `source/`; a Python app is copied as it is. Returns the
-/// package's folder (`out`, which must not exist yet).
-pub async fn pack(src: &Path, out: &Path, target: &Path) -> Result<Manifest, String> {
+/// The one folder every Rust block is built in, the same on every computer: the linker writes the
+/// folder's paths into the program's id, so another folder gives another program.
+fn build_root() -> PathBuf {
+    if cfg!(windows) { std::env::temp_dir().join("zetlyn-build") } else { PathBuf::from("/tmp/zetlyn-build") }
+}
+
+/// One build at a time: they share the folder.
+static BUILDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn sha256_file(p: &Path) -> Result<String, String> {
+    Ok(hex::encode(Sha256::digest(std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?)))
+}
+
+async fn rustc_here() -> Result<(String, String), String> {
+    let out = tokio::process::Command::new("rustc").arg("-vV").stdin(Stdio::null()).output().await.map_err(|e| format!("Rust is not installed here (rustc: {e})"))?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let first = text.lines().next().unwrap_or("").trim().to_string();
+    let host = text.lines().find_map(|l| l.strip_prefix("host:")).map(|h| h.trim().to_string()).unwrap_or_default();
+    if !out.status.success() || first.is_empty() || host.is_empty() {
+        return Err("Rust is not installed here (rustc -vV gave no version)".into());
+    }
+    Ok((first, host))
+}
+
+/// The folder the build runs in, made by this user: refused if someone else made it (it is in
+/// the shared temporary folder).
+fn own_dir(dir: &Path) -> Result<(), String> {
+    match std::fs::create_dir(dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(format!("{}: {e}", dir.display())),
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let m = std::fs::symlink_metadata(dir).map_err(|e| e.to_string())?;
+        if !m.is_dir() || m.uid() != unsafe { libc::getuid() } {
+            return Err(format!("{} belongs to someone else: not built there", dir.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Builds a Rust project reproducibly: its `Cargo.toml`, `Cargo.lock` (pinned: `--locked`),
+/// `rust-toolchain.toml` and `src/` copied into the fixed build folder, the folders written into
+/// the program renamed (`/src`, `/cargo`, `/rustup`), symbols left out. Returns the program's
+/// bytes and the build.
+async fn build_rust(project: &Path, name: &str) -> Result<(Vec<u8>, Build), String> {
+    let _one = BUILDING.lock().await;
+    let (rustc, target) = rustc_here().await?;
+    let root = build_root();
+    own_dir(&root)?;
+    let dir = root.join(name);
+    own_dir(&dir)?;
+    let work = std::fs::canonicalize(&dir).map_err(|e| e.to_string())?;
+    let src = work.join("project");
+    let _ = std::fs::remove_dir_all(&src);
+    std::fs::create_dir_all(&src).map_err(|e| e.to_string())?;
+    for f in ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"] {
+        if project.join(f).exists() {
+            std::fs::copy(project.join(f), src.join(f)).map_err(|e| format!("{f}: {e}"))?;
+        }
+    }
+    copy_dir(&project.join("src"), &src.join("src"))?;
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
+    let cargo_home = std::env::var_os("CARGO_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".cargo"));
+    let rustup_home = std::env::var_os("RUSTUP_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".rustup"));
+    // The last that fits wins: the project's folder inside the build folder is `/src`.
+    let flags = format!(
+        "--remap-path-prefix={}=/build --remap-path-prefix={}=/src --remap-path-prefix={}=/cargo --remap-path-prefix={}=/rustup",
+        work.display(),
+        src.display(),
+        cargo_home.display(),
+        rustup_home.display()
+    );
+    let target_dir = work.join("target");
+    let mut cmd = tokio::process::Command::new("cargo");
+    cmd.args(["build", "--release", "--locked", "--quiet"])
+        .current_dir(&src)
+        .env("CARGO_TARGET_DIR", &target_dir)
+        .env("RUSTFLAGS", flags)
+        .env_remove("CARGO_ENCODED_RUSTFLAGS")
+        .env("CARGO_PROFILE_RELEASE_STRIP", "symbols")
+        .env("CARGO_PROFILE_RELEASE_DEBUG", "false")
+        .env("CARGO_INCREMENTAL", "0")
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    let run = tokio::time::timeout(Duration::from_secs(20 * 60), cmd.output())
+        .await
+        .map_err(|_| "building took longer than 20 minutes".to_string())?
+        .map_err(|e| format!("cargo could not start (is Rust installed?): {e}"))?;
+    if !run.status.success() {
+        let err = String::from_utf8_lossy(&run.stderr);
+        let tail: Vec<&str> = err.lines().rev().take(25).collect();
+        return Err(format!("the block does not build:\n{}", tail.into_iter().rev().collect::<Vec<_>>().join("\n")));
+    }
+    let exe = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
+    let bytes = std::fs::read(target_dir.join("release").join(&exe)).map_err(|e| format!("the built program is missing: {e}"))?;
+    let sha256 = hex::encode(Sha256::digest(&bytes));
+    Ok((bytes, Build { rustc, target, sha256 }))
+}
+
+/// What building an installed block again from its source gave.
+#[derive(Clone, Serialize)]
+pub struct BuildCheck {
+    /// Built again here, it is byte for byte the program in the package.
+    pub same: bool,
+    /// Checked at all (Rust here, the same version, it built).
+    pub checked: bool,
+    pub note: String,
+}
+
+/// Builds an installed block's `source/` again here and compares it with its program: the same
+/// bytes mean the program is what the source says. Needs Rust in the version that built it.
+pub async fn check_build(kind: &str, sha: &str, manifest: &Manifest) -> Result<BuildCheck, String> {
+    let not = |note: String| Ok(BuildCheck { same: false, checked: false, note });
+    let Some(b) = &manifest.build else {
+        return not("Not checkable: this package says nothing about its build (packed before Zetlyn built reproducibly, or not Rust). Pack it again with zetlyn block pack.".into());
+    };
+    let dir = app_dir(kind, sha)?;
+    let source = dir.join("source");
+    if !source.join("Cargo.toml").exists() {
+        return not("Not checkable: the package has no source.".into());
+    }
+    let program = program_in(&dir, &manifest.start).ok_or("the package names no program of its own")?;
+    let shipped = sha256_file(&program)?;
+    if shipped != b.sha256 {
+        return Ok(BuildCheck { same: false, checked: true, note: format!("Differs: its program ({}) is not the one its package names ({}). Do not approve it.", &shipped[..12], &b.sha256[..12.min(b.sha256.len())]) });
+    }
+    let (rustc, target) = match rustc_here().await {
+        Ok(r) => r,
+        Err(e) => return not(format!("Not checked: {e}. Install Rust ({}) to check it.", b.rustc)),
+    };
+    if target != b.target {
+        return not(format!("Not checkable here: it was built for {}, this computer is {target}.", b.target));
+    }
+    if rustc != b.rustc {
+        return not(format!("Not checkable with this Rust: it was built with {}, here is {rustc}.", b.rustc));
+    }
+    let name = package_name(&source)?;
+    let (_, again) = build_rust(&source, &name).await?;
+    Ok(if again.sha256 == shipped {
+        BuildCheck { same: true, checked: true, note: format!("Checked: built here from its source, its program is byte for byte the same ({}).", &shipped[..12]) }
+    } else {
+        BuildCheck { same: false, checked: true, note: format!("Differs: built here from its source it gives {}, its program is {}. Do not approve it.", &again.sha256[..12], &shipped[..12]) }
+    })
+}
+
+/// Makes a package from a block's project: a Rust project is built reproducibly (`build_rust`)
+/// and its program put into `bin/`, with `block.json` saying how to start and test it and how it
+/// was built, and the source beside it in `source/`; a Python app is copied as it is. Returns the
+/// package's folder (`out`, which must not exist yet). A project without a `Cargo.lock` gets one.
+pub async fn pack(src: &Path, out: &Path) -> Result<Manifest, String> {
     let raw = std::fs::read_to_string(src.join("block.json")).map_err(|e| format!("block.json: {e}"))?;
     let mut manifest: Manifest = serde_json::from_str(&raw).map_err(|e| format!("block.json: {e}"))?;
     if out.exists() {
@@ -468,23 +631,24 @@ pub async fn pack(src: &Path, out: &Path, target: &Path) -> Result<Manifest, Str
     std::fs::create_dir_all(src.join("src")).map_err(|e| e.to_string())?;
     std::fs::write(src.join("src/zetlyn_block.rs"), HELPER_RS).map_err(|e| e.to_string())?;
     let name = package_name(src)?;
-    let mut cmd = tokio::process::Command::new("cargo");
-    cmd.args(["build", "--release", "--quiet"]).current_dir(src).env("CARGO_TARGET_DIR", target).stdin(Stdio::null()).kill_on_drop(true);
-    let run = tokio::time::timeout(Duration::from_secs(20 * 60), cmd.output())
-        .await
-        .map_err(|_| "building took longer than 20 minutes".to_string())?
-        .map_err(|e| format!("cargo could not start (is Rust installed?): {e}"))?;
-    if !run.status.success() {
-        let err = String::from_utf8_lossy(&run.stderr);
-        let tail: Vec<&str> = err.lines().rev().take(25).collect();
-        return Err(format!("the block does not build:\n{}", tail.into_iter().rev().collect::<Vec<_>>().join("\n")));
+    if !src.join("Cargo.lock").exists() {
+        let lock = tokio::process::Command::new("cargo").arg("generate-lockfile").current_dir(src).stdin(Stdio::null()).output().await.map_err(|e| format!("cargo could not start (is Rust installed?): {e}"))?;
+        if !lock.status.success() {
+            return Err(format!("no Cargo.lock, and cargo could not make one: {}", String::from_utf8_lossy(&lock.stderr).trim()));
+        }
     }
+    let (bytes, build) = build_rust(src, &name).await?;
     std::fs::create_dir_all(out.join("bin")).map_err(|e| e.to_string())?;
     let program = out.join("bin").join(&name);
-    std::fs::copy(target.join("release").join(&name), &program).map_err(|e| format!("the built program is missing: {e}"))?;
+    std::fs::write(&program, bytes).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    }
     let source = out.join("source");
     std::fs::create_dir_all(&source).map_err(|e| e.to_string())?;
-    for f in ["Cargo.toml", "Cargo.lock"] {
+    for f in ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"] {
         if src.join(f).exists() {
             std::fs::copy(src.join(f), source.join(f)).map_err(|e| e.to_string())?;
         }
@@ -496,6 +660,7 @@ pub async fn pack(src: &Path, out: &Path, target: &Path) -> Result<Manifest, Str
     manifest.language = "rust".into();
     manifest.start = vec![format!("bin/{name}")];
     manifest.test = vec![format!("bin/{name}"), "--test".into()];
+    manifest.build = Some(build);
     manifest.check()?;
     std::fs::write(out.join("block.json"), serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())?;
     Ok(manifest)
@@ -508,10 +673,12 @@ pub async fn pack_cli(src: &str, out: Option<&str>) -> Result<(), kernable::BoxE
         Some(o) => PathBuf::from(o),
         None => src.with_file_name(format!("{}-package", src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())),
     };
-    let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| src.join("target"));
-    let m = pack(&src, &out, &target).await?;
+    let m = pack(&src, &out).await?;
     println!("packed {} ({}): {}", m.kind, m.name, out.display());
-    println!("install it in Zetlyn: Space settings → Building blocks → install from a folder");
+    if let Some(b) = &m.build {
+        println!("built reproducibly with {} for {}: program {}", b.rustc, b.target, b.sha256);
+    }
+    println!("install it in Zetlyn: Settings → Tools → Available → A block app → install from a folder");
     Ok(())
 }
 
@@ -819,6 +986,7 @@ mod tests {
             test: vec![],
             reaches: Reaches::default(),
             settings: json!({}),
+            build: None,
         }
     }
 

@@ -139,11 +139,11 @@ try:
 
     s, page, st = sign_in("broker", URL)
     reg = fake.registered[-1] if fake.registered else {}
-    check("the server's 401 leads to its sign-in service, where Zetlyn registers itself (no secret, its way back on this Mac)",
-          s.get("needed") and reg.get("redirect_uris") == [f"http://127.0.0.1:{PORT}/"] and reg.get("token_endpoint_auth_method") == "none" and reg.get("client_name") == "Zetlyn", (s, reg))
+    check("the server's 401 leads to its sign-in service, where Zetlyn registers itself (no secret, its way back on this Mac, valid metadata as Scalable wants it)",
+          s.get("needed") and isinstance(reg.get("scope"), str) and reg.get("redirect_uris") == [f"http://127.0.0.1:{PORT}/"] and reg.get("token_endpoint_auth_method") == "none" and reg.get("client_name") == "Zetlyn", (s, reg))
     q = fake.authorized[-1] if fake.authorized else {}
-    check("the sign-in asks with PKCE (S256), a state, the server as resource and its scope",
-          q.get("code_challenge_method") == "S256" and len(q.get("code_challenge", "")) >= 43 and len(q.get("state", "")) >= 24 and q.get("resource") == URL and q.get("scope") == "portfolio:read" and q.get("client_id") == "made-up-client", q)
+    check("the sign-in asks with PKCE (S256), a state, the server as resource and, as the server names none, its service's scopes",
+          q.get("code_challenge_method") == "S256" and len(q.get("code_challenge", "")) >= 43 and len(q.get("state", "")) >= 24 and q.get("resource") == URL and q.get("scope") == "openid profile offline_access" and q.get("client_id") == "made-up-client", q)
     check("the browser's way back signs Zetlyn in", page and "Signed in" in page and st == {"state": "done"}, (page, st))
     again = urllib.request.urlopen(f"{U}/?code=x&state={q.get('state')}", timeout=30).read().decode()
     check("the same state a second time is refused", "Not" in again, again[:300])

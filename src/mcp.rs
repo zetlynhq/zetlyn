@@ -521,6 +521,9 @@ async fn discover(c: &reqwest::Client, url: &str, www: Option<&str>) -> Result<S
     if m["code_challenge_methods_supported"].as_array().is_some_and(|a| !a.iter().any(|x| x == "S256")) {
         return Err("the sign-in service does not support PKCE (S256): Zetlyn does not sign in there".into());
     }
+    // The server names no scopes: those of its sign-in service (Scalable: openid, profile,
+    // offline_access; without offline_access no lasting token comes back).
+    let scope = scope.or_else(|| m["scopes_supported"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" ")).filter(|s| !s.is_empty()));
     Ok(Service {
         resource,
         scope,
@@ -534,14 +537,17 @@ async fn discover(c: &reqwest::Client, url: &str, www: Option<&str>) -> Result<S
 /// Registers Zetlyn at the service (RFC 7591): its client id, and a secret if it gives one.
 async fn register_client(c: &reqwest::Client, s: &Service) -> Result<(String, Option<String>, bool), String> {
     let at = s.registration_endpoint.as_deref().ok_or("the sign-in service does not let apps register themselves: Zetlyn cannot sign in there yet")?;
-    let body = json!({
+    let mut body = json!({
         "client_name": "Zetlyn",
         "redirect_uris": [crate::oauth::redirect_uri()],
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
         "token_endpoint_auth_method": "none",
-        "scope": s.scope,
     });
+    // Only a scope there is: Scalable refused `"scope": null` as invalid metadata (2026-12-29).
+    if let Some(sc) = &s.scope {
+        body["scope"] = json!(sc);
+    }
     let r = tokio::time::timeout(Duration::from_secs(30), c.post(at).json(&body).send())
         .await
         .map_err(|_| "the sign-in service did not answer in time".to_string())?

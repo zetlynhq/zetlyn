@@ -47,10 +47,12 @@ class FakeMcp:
             def do_GET(self):
                 u = urllib.parse.urlparse(self.path)
                 if u.path == "/.well-known/oauth-protected-resource/mcp":
-                    return self.send_json(200, {"resource": fake.base + "/mcp", "authorization_servers": [fake.base + "/auth"], "scopes_supported": ["portfolio:read"]})
+                    # As Scalable's: the server names no scopes; its service does.
+                    return self.send_json(200, {"resource": fake.base + "/mcp", "authorization_servers": [fake.base + "/auth"], "resource_name": "Made-up broker"})
                 if u.path == "/.well-known/oauth-authorization-server/auth":
                     return self.send_json(200, {"issuer": fake.base + "/auth", "authorization_endpoint": fake.base + "/auth/authorize", "token_endpoint": fake.base + "/auth/token",
-                                                "registration_endpoint": fake.base + "/auth/register", "revocation_endpoint": fake.base + "/auth/revoke", "code_challenge_methods_supported": ["S256"]})
+                                                "registration_endpoint": fake.base + "/auth/register", "revocation_endpoint": fake.base + "/auth/revoke", "code_challenge_methods_supported": ["S256"],
+                                                "token_endpoint_auth_methods_supported": ["none"], "scopes_supported": ["openid", "profile", "offline_access"]})
                 if u.path == "/auth/authorize":
                     q = dict(urllib.parse.parse_qsl(u.query))
                     fake.authorized.append(q)
@@ -81,6 +83,9 @@ class FakeMcp:
                 if u.path == "/auth/register":
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
                     fake.registered.append(body)
+                    # As Scalable's service: a scope that is not text is invalid metadata.
+                    if "scope" in body and not isinstance(body["scope"], str):
+                        return self.send_json(400, {"error": "invalid_client_metadata", "error_description": "Registration metadata is invalid."})
                     return self.send_json(201, {"client_id": "made-up-client", "redirect_uris": body.get("redirect_uris"), "token_endpoint_auth_method": "none"})
                 if u.path == "/auth/token":
                     f = self.form()

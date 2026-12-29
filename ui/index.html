@@ -454,6 +454,18 @@ header{transition:opacity .5s}
 .tl-tile:hover,.tl-tile:focus-visible,.tl-tile.on{transform:translate(-3px,-3px);box-shadow:6px 6px 0 var(--signal);background:var(--card);color:var(--ink);border-color:var(--ink)}
 .tl-tile svg{width:26px;height:26px;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .tl-tile b{font-size:16px}.tl-tile span{font-size:13.5px;color:var(--ink-2)}
+.mcp-head{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13.5px;color:var(--ink-2)}
+.mcp-head .ok{color:var(--good)}.mcp-head .no{color:var(--signal)}
+.mcp-sum{background:var(--white);border:1.5px solid var(--ink);box-shadow:5px 5px 0 var(--shadow);padding:18px 22px;margin:16px 0 8px;max-width:780px}
+.mcp-sum h3{margin:0 0 6px;font-size:17px}.mcp-sum p{margin:0 0 6px}
+.mcp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 28px;max-width:900px;margin-top:6px}
+.mcp-col h4{margin:0 0 6px;font-size:14px;letter-spacing:.02em}.mcp-col.ch h4{color:var(--warn)}
+.mcp-col details{border-top:1px solid var(--line);padding:5px 0}.mcp-col details:last-child{border-bottom:1px solid var(--line)}
+.mcp-col summary{cursor:pointer;font-size:14.5px;list-style:none}.mcp-col summary::-webkit-details-marker{display:none}
+.mcp-col summary code{font-size:11.5px;color:var(--muted);margin-left:6px}.mcp-col.ch summary{color:var(--ink)}
+.mcp-col details p{margin:4px 0 2px;font-size:13px;color:var(--ink-2)}
+.mcp-row{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:baseline;max-width:900px;padding:10px 0;border-top:1px solid var(--line)}
+.mcp-row>b{min-width:90px}.mcp-foot{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px;padding-top:14px;border-top:1px solid var(--line)}
 .tl-forms{margin-top:12px}.tl-form .card{border:0;padding:0;margin:0!important;max-width:none!important;background:transparent}
 /* Settings → Public agent */
 .pt-how{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:stretch;margin:18px 0 6px}
@@ -1044,10 +1056,11 @@ header{transition:opacity .5s}
 <div data-sec="portraits"><div id="portraitbody"></div></div>
 <div data-sec="tools"><h2>Tools</h2>
 <div class="k">What Zetlyn may run for a mandate: programs on this computer, MCP servers, building blocks. Each runs only after you approve it.</div>
+<div class="tabs" role="tablist" id="tltabs"></div>
 <div id="toolsbody"></div>
-<h3 class="tl-h">Add a tool</h3>
+<div id="tlavail" hidden><h3 class="tl-h">Add a tool</h3>
 <div class="tl-add" id="tladd"></div>
-<div class="tl-forms"><div id="programs" hidden></div><div id="mcps" hidden></div><div id="tlclaude" hidden></div><div id="tlinstall" hidden></div></div></div>
+<div class="tl-forms"><div id="programs" hidden></div><div id="mcps" hidden></div><div id="tlclaude" hidden></div><div id="tlinstall" hidden></div></div></div></div>
 <div data-sec="blocks"><h3 class="tl-h">Building blocks</h3>
 <div class="k">The steps flows are made of. Block apps run as their own small apps, each with its own key; only versions you approved run.</div>
 <div id="blocks"></div></div>
@@ -3449,7 +3462,7 @@ async function showMeant(m, text) {
         const r = await post('/api/mcp', {name, command: [m.url]});
         const {ch, rd} = mcpSplit(r.tools);
         const tip = x => esc((x.description || '').split(/(?<=\.)\s/)[0]);
-        const done = `<div class="box"><p style="margin:0"><b>${esc(name)}</b> is added and signed in: ${(r.tools || []).length} tools, ${rd.length} only read${ch.length ? `, <b>${ch.length} change things there</b>` : ''}.</p>
+        const done = `<div class="box"><p style="margin:0"><b>${esc(name)}</b> is added and signed in: ${(r.tools || []).length} tools, ${rd.length} only read${ch.length ? `, <b>${ch.length} change${ch.length === 1 ? 's' : ''} things there</b>` : ''}.</p>
           ${ch.length ? `<p class="k" style="margin:6px 0 0">Change: ${ch.map(x => `<span title="${tip(x)}">${esc(x.name)}</span>`).join(', ')}</p>` : ''}
           <p class="acts" style="margin-top:10px"><button class="small" data-go="/settings/tools/mcp:${esc(name)}">Look and approve</button></p></div>`;
         if (CUR_THREAD === tid) $('draft').innerHTML = done;
@@ -6190,7 +6203,7 @@ function loadMcpForm() {
         if (!(await mcpSignIn(name, cmd, $('mcpmsg')))) { $('mcpadd').disabled = false; return; }
       }
       $('mcpmsg').textContent = 'Asking it for its tools…';
-      await post('/api/mcp', {name, command}); loadMcpForm(); toolsCard();
+      await post('/api/mcp', {name, command}); loadMcpForm(); TL_TAB = 'waiting'; history.replaceState(history.state, '', '/settings/tools?tab=waiting'); toolsCard();
     } catch (e) { $('mcpmsg').textContent = e.message; $('mcpadd').disabled = false; }
   };
 }
@@ -6276,6 +6289,7 @@ const TL_ADD = [
   ['tlclaude', 'claude', 'Build a block', 'Say what it should do; Claude Code builds it, Zetlyn tests it.'],
   ['tlinstall', 'app', 'A block app', 'Install one from a folder with its package.'],
 ];
+var TL_TAB = '';
 async function toolsCard() {
   let list;
   try { list = await get('/api/tools'); } catch (e) { $('toolsbody').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
@@ -6290,12 +6304,22 @@ async function toolsCard() {
     const act = waits(t) || unnamed(t) ? `<button class="small" type="button" data-tool="${esc(t.id)}">${waits(t) ? 'Look and approve' : 'Name it'}</button>` : '';
     const used = t.uses.length ? `used by ${t.uses.length} mandate${t.uses.length > 1 ? 's' : ''}` : 'not used yet';
     return `<section class="ab-card tl-card" data-tool="${esc(t.id)}" tabindex="0" role="button">
-      <div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${TOOL_ICON[k]}</svg><div><b class="ar-name">${esc(t.name)}</b><span class="tl-reach tl-${esc(t.reach)}">${esc(reachName[t.reach] || t.reach)}</span></div><span class="chev" aria-hidden="true">›</span></div>
+      <div class="ar-head"><svg viewBox="0 0 24 24" aria-hidden="true">${TOOL_ICON[k]}</svg><div><b class="ar-name">${esc(t.name)}</b><span class="tl-reach tl-${esc(t.reach)}">${t.remote ? 'on the internet' : esc(reachName[t.reach] || t.reach)}</span></div><span class="chev" aria-hidden="true">›</span></div>
       <p class="tl-state"><span class="dot ${state[0]}"></span>${esc(state[1])}</p>
       <p class="k tl-used">${esc(used)}${t.last ? ` · last ${esc(at(t.last.at))}` : ''}</p>${act}</section>`;
   };
-  $('toolsbody').innerHTML = ts.length ? `<div class="ar-grid">${ts.map(card).join('')}</div>`
-    : `<div class="ab-card tl-empty"><b>No tools yet.</b><p class="k">Zetlyn reads mail, calendars and folders through <a href="/settings/connections" data-go="/settings/connections">Connections</a>. Tools are extra: a program, an MCP server or a building block, each runs only after you approve it.</p></div>`;
+  // Three tabs (founder, 2026-12-29): what is active, what waits for you, what you can add.
+  const groups = {active: ts.filter(t => t.set_up && !waits(t) && !unnamed(t)), waiting: ts.filter(t => t.set_up && (waits(t) || unnamed(t))), available: ts.filter(t => !t.set_up)};
+  const want = new URLSearchParams(location.search).get('tab');
+  if (want && groups[want]) TL_TAB = want;
+  if (!TL_TAB) TL_TAB = groups.waiting.length ? 'waiting' : groups.active.length ? 'active' : 'available';
+  $('tltabs').innerHTML = [['active', 'Active'], ['waiting', 'Waiting for you'], ['available', 'Available']].map(([k, l]) => `<button role="tab" type="button" data-tltab="${k}" aria-selected="${k === TL_TAB}">${l}${k === 'available' ? '' : ` · ${groups[k].length}`}</button>`).join('');
+  const shown = groups[TL_TAB];
+  const empty = {active: 'Nothing is active yet: what you approve shows here.', waiting: 'Nothing waits for you.', available: ''}[TL_TAB];
+  $('toolsbody').innerHTML = shown.length ? `${TL_TAB === 'available' ? '<h3 class="tl-h">Built in, not set up yet</h3>' : ''}<div class="ar-grid">${shown.map(card).join('')}</div>`
+    : empty ? `<div class="ab-card tl-empty"><p class="k" style="margin:0">${empty} Zetlyn reads mail, calendars and folders through <a href="/settings/connections" data-go="/settings/connections">Connections</a>; tools are extra, each runs only after you approve it.</p></div>` : '';
+  $('tlavail').hidden = TL_TAB !== 'available';
+  $('tltabs').onclick = e => { const b = e.target.closest('[data-tltab]'); if (!b) return; TL_TAB = b.dataset.tltab; history.replaceState(history.state, '', '/settings/tools' + (TL_TAB === 'active' ? '' : '?tab=' + TL_TAB)); toolsCard(); };
   if (!$('tladd').childElementCount) {
     $('tladd').innerHTML = TL_ADD.map(([box, icon, name, what]) => `<button class="tl-tile" type="button" data-tladd="${box}"><svg viewBox="0 0 24 24" aria-hidden="true">${TOOL_ICON[icon]}</svg><b>${name}</b><span>${what}</span></button>`).join('');
     $('tladd').onclick = e => {
@@ -6329,6 +6353,7 @@ async function toolDetail(id) {
   const accesses = t.accesses.length ? t.accesses.map(a => `<div class="setrow" style="align-items:flex-start;margin-top:6px"><div style="flex:1;min-width:0"><b>${esc(at(a.at))}</b> · ${esc(a.what)} <span class="k">· for ${who(a.by)}</span>
       ${a.items.length ? `<details ${a.items.length <= 3 ? 'open' : ''}><summary class="k">${a.items.length} thing(s)</summary><div style="font-size:13px">${a.items.map(i => esc(i)).join('<br>')}</div></details>` : ''}</div></div>`).join('')
     : '<p class="k">Nothing recorded' + (t.total ? '' : ' yet') + '.</p>';
+  if (kind === 'mcp') return mcpDetail(t, id, {dot, state, uses, accesses});
   $('tooldetail').innerHTML = `<div class="k"><span class="dot ${dot}"></span>${esc(state)} · ${esc((REACH[t.reach] || [t.reach])[0])}</div>
     <h2 style="margin:4px 0 6px">${esc(t.name)}</h2>
     <p style="max-width:760px">${esc(t.what)}</p>
@@ -6341,6 +6366,42 @@ async function toolDetail(id) {
     <p class="k">The things read are kept sealed on this computer. A look that found nothing is not listed (see "last look").</p>
     ${accesses}
     ${t.total ? `<p class="acts" style="margin-top:14px"><button class="small quiet" data-toolforget="${esc(id)}">Forget its history</button><span class="k">Erases what it read from the record; that it ran stays in the signed log.</span></p>` : ''}`;
+}
+/// A tool's name as words: get_portfolio_holdings → Portfolio holdings.
+function toolWords(n) {
+  const w = (n || '').replace(/^(get|list|fetch|read)_/, '').replace(/[_-]+/g, ' ').trim();
+  return w ? w[0].toUpperCase() + w.slice(1) : n;
+}
+/// An MCP server's page (founder, 2026-12-29): what approving means first, its tools as what only
+/// reads and what changes things, the sign-in as a line, the rare actions quiet at the bottom.
+async function mcpDetail(t, id, {dot, state, uses, accesses}) {
+  const name = id.slice(4);
+  let srv = {};
+  try { srv = ((await get('/api/blocks')).mcp || []).find(x => x.name === name) || {}; } catch {}
+  const tools = srv.tools || [], {ch, rd} = mcpSplit(tools);
+  const where = t.remote ? (() => { try { return new URL(t.remote.url).host; } catch { return t.remote.url; } })() : '';
+  const waits = t.approval === 'waits for your approval';
+  const col = (list, cls, title) => `<div class="mcp-col ${cls}"><h4>${title} (${list.length})</h4>${list.length ? list.map(x => `<details><summary>${esc(toolWords(x.name))}<code>${esc(x.name)}</code></summary><p>${esc(x.description || 'No description.')}</p></details>`).join('') : '<p class="k">None.</p>'}</div>`;
+  const chNames = ch.slice(0, 6).map(x => esc(toolWords(x.name).toLowerCase())).join(', ') + (ch.length > 6 ? ` and ${ch.length - 6} more` : '');
+  const sum = waits ? `<div class="mcp-sum"><h3>Before you approve</h3>
+      <p>${tools.length} tools: <b>${rd.length} only read</b>${ch.length ? `; <b>${ch.length} change${ch.length === 1 ? 's' : ''} things${where ? ' at ' + esc(where) : ''}</b>: ${chNames}` : ', none changes anything'}.</p>
+      <p class="k">A mandate's step calls only the one tool it names, and only tools listed here. ${t.remote ? 'What a tool may do is also limited by the access you set at the service.' : 'It runs as you on this computer.'}</p>
+      <p class="acts" style="margin:10px 0 0"><button class="small" data-mcpapprove="${esc(name)}">Approve</button><button class="small quiet" data-go="/settings/tools">Not now</button></p></div>`
+    : `<p class="k" style="max-width:780px;margin-top:12px">${t.effects ? `Approved. What it does, as you named it: <b>${esc(effectWords(t.effects))}</b>.` : '<b>Approved, but what it does is not named yet:</b> until you name it, Zetlyn holds back every step that uses it.'} <button class="small quiet" data-nameeff="${esc(id)}" data-current="${esc(JSON.stringify(t.effects || []))}">${t.effects ? 'Change' : 'Name what it does'}</button></p>`;
+  const reach = t.remote ? `On the internet: ${esc(where)}` : `Started on this computer: <code>${esc((srv.command || []).join(' '))}</code>`;
+  const signed = t.remote ? (t.remote.signed_in ? '<span class="ok">✓ Signed in</span>' : '<span class="no">Not signed in</span>') : '';
+  $('tooldetail').innerHTML = `<div class="mcp-head"><span><span class="dot ${dot}"></span>${esc(state)}</span><span>${reach}</span>${signed}${ch.length ? `<span>${ch.length === 1 ? '1 tool changes' : ch.length + ' tools change'} things there</span>` : ''}</div>
+    <h2 style="margin:6px 0 2px">${esc(name)}</h2>
+    ${sum}
+    <h3 class="seth">Tools</h3>
+    <div class="mcp-cols">${col(rd, 'rd', 'Only reads')}${col(ch, 'ch', 'Changes things')}</div>
+    <h3 class="seth">Use</h3>
+    ${t.remote ? `<div class="mcp-row"><b>Sign-in</b><span class="k">${t.remote.signed_in ? `Signed in at ${esc(where)}; the access is renewed on its own. If it ends, steps stop and say so.` : `Not signed in: steps that use it stop until you sign in.`}</span><button class="small${t.remote.signed_in ? ' quiet' : ''}" data-mcpsignin="${esc(name)}" data-url="${esc(t.remote.url)}">${t.remote.signed_in ? 'Sign in again' : 'Sign in'}</button></div>` : ''}
+    <div class="mcp-row"><b>Used by</b><div style="flex:1;min-width:0">${uses}</div></div>
+    <div class="mcp-row"><b>When</b><span class="k">${esc(t.when)}${t.off ? ' · its access is off: nothing of it runs' : ''}</span>${t.off ? `<button class="small" data-toolon="${esc(id)}">Allow access again</button>` : ''}</div>
+    <h3 class="seth">What it read and did <span class="k" style="font-weight:400">· ${t.total} in all, newest first${t.total > t.accesses.length ? ', the last ' + t.accesses.length + ' shown' : ''}</span></h3>
+    ${accesses}
+    <div class="mcp-foot">${t.off ? '' : `<button class="small quiet" data-tooloff="${esc(id)}">Take access away</button>`}${t.total ? `<button class="small quiet" data-toolforget="${esc(id)}">Forget its history</button>` : ''}<button class="small quiet" data-mcpremove="${esc(name)}">Remove</button></div>`;
 }
 document.addEventListener('click', async e => {
   const row = e.target.closest('[data-tool]');
@@ -6383,7 +6444,7 @@ $('programs').addEventListener('click', async e => {
       await post('/api/programs', {name: $('progname').value.trim(), title: $('progtitle').value.trim(), folder: $('progfolder').value.trim(), command});
     }
   } catch (err) { if ($('progmsg')) $('progmsg').textContent = err.message; else alert(err.message); return; }
-  if (a || g || r || e.target.id === 'progadd') { loadPrograms(); toolsCard(); }
+  if (a || g || r || e.target.id === 'progadd') { loadPrograms(); if (e.target.id === 'progadd') { TL_TAB = 'waiting'; history.replaceState(history.state, '', '/settings/tools?tab=waiting'); } toolsCard(); }
 });
 $('mcps').addEventListener('click', async e => {
   const a = e.target.closest('[data-mcpapprove]'), r = e.target.closest('[data-mcpremove]');

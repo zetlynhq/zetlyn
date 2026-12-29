@@ -40,7 +40,7 @@ await send('Runtime.enable'); await send('Page.enable');
 // This instance has no model (setup would come first); the tools page needs none: the page is told
 // a made-up one is set up.
 await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/model', requestStage: 'Request' }] });
-await send('Page.navigate', { url: url + '/settings/tools' });
+await send('Page.navigate', { url: url + '/settings/tools?tab=available' });
 await until("!!document.querySelector('[data-tladd=mcps]')");
 await ev("(() => { document.querySelector('[data-tladd=mcps]').click(); return 1; })()");
 if (!(await until("!!document.getElementById('mcpadd') && document.getElementById('mcpadd').getBoundingClientRect().width > 0", 15))) { console.log(JSON.stringify({ added: false, msg: 'no form', where: await ev('location.pathname'), page: await ev("document.body.innerText.slice(0, 300)"), errs })); process.exit(0); }
@@ -58,6 +58,13 @@ for (let i = 0; i < 80; i++) {
   if (/^Not |took too long|refused|could not/.test(m)) break;
 }
 const msg = seen.join(' → ');
+// Added, it waits for you: the Waiting tab shows it (founder, 2026-12-29: tabs Active, Waiting, Available).
+await until("/Waiting for you · [1-9]/i.test(document.getElementById('tltabs').innerText) && !!document.querySelector('#toolsbody [data-tool=\"mcp:browser-broker\"]')", 15);
+await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+await sleep(400);
+const shotTabs = (await send('Page.captureScreenshot', { format: 'png' })).data;
+const tabs = await ev("document.getElementById('tltabs').innerText.replace(/\\s+/g, ' ')");
+const inWaiting = await ev("!!document.querySelector('#toolsbody [data-tool=\"mcp:browser-broker\"]') && /Waiting for you/i.test(document.querySelector('#tltabs [aria-selected=true]').innerText) && document.getElementById('tlavail').hidden");
 // The same from the chat (2026-12-29: "Kannst du für mich ein MCP Tool mit https://… hinzufügen"
 // offered to connect a mailbox): the card to add it, a real click, signed in, added.
 await ev(`(() => { if (document.getElementById('dock').hidden) document.getElementById('chatbtn').click(); const x = document.getElementById('tell'); x.value = ${JSON.stringify('Kannst du für mich ein MCP Tool mit ' + process.argv[3] + ' hinzufügen')}; document.getElementById('f').requestSubmit(); return 1; })()`);
@@ -69,11 +76,12 @@ if (c) { await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: c[0],
 const chatAdded = await until("/is added and signed in/.test(document.getElementById('draft').innerText)", 40);
 const chatDone = await ev("document.getElementById('draft').innerText + ' ' + (document.getElementById('mtmsg')?.textContent || '')");
 // The server's page, for a look (a screenshot in the temporary folder).
+await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url: url + '/settings/tools/mcp%3Achat-broker' });
 await until("!!document.querySelector('#tooldetail h2')", 20);
 await sleep(800);
 const shot = (await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data;
-console.log(JSON.stringify({ added, msg, card, chatReply, chatAdded, chatDone, errs, shot }));
+console.log(JSON.stringify({ added, msg, tabs, inWaiting, shotTabs, card, chatReply, chatAdded, chatDone, errs, shot }));
 ws.close();
 """
 U = f"http://127.0.0.1:{PORT}"
@@ -210,13 +218,17 @@ try:
         srv = next((x for x in call("GET", "/api/tools") if x["id"] == "mcp:browser-broker"), {})
         check("in the browser: name and address, Add, the service's page in a new tab, back, listed and signed in",
               srv.get("remote", {}).get("signed_in") and not res.get("errs"), (res, srv.get("remote")))
+        check("Tools in tabs: added, it shows under Waiting for you (the add forms only under Available)", res.get("inWaiting"), {k: res.get(k) for k in ("tabs", "inWaiting")})
         call("POST", "/api/mcp/browser-broker/remove", {})
+        if res.get("shotTabs"):
+            import base64 as _b64
+            open(os.path.join(tempfile.gettempdir(), "zetlyn-mcp-tabs.png"), "wb").write(_b64.b64decode(res.pop("shotTabs")))
         if res.get("shot"):
             import base64 as _b64
             open(os.path.join(tempfile.gettempdir(), "zetlyn-mcp-page.png"), "wb").write(_b64.b64decode(res.pop("shot")))
         chat = next((x for x in call("GET", "/api/tools") if x["id"] == "mcp:chat-broker"), {})
         check("from the chat: \"ein MCP Tool mit https://… hinzufügen\" shows the card to add it (no mailbox), a click signs in and adds it",
-              res.get("card") and "7 tools, 6 only read, 1 change things there" in (res.get("chatDone") or "").replace("\n", " ") and "Postfach" not in res.get("chatReply", "") and "MCP-Server" in res.get("chatReply", "") and res.get("chatAdded") and chat.get("remote", {}).get("signed_in"),
+              res.get("card") and "7 tools, 6 only read, 1 changes things there" in (res.get("chatDone") or "").replace("\n", " ") and "Postfach" not in res.get("chatReply", "") and "MCP-Server" in res.get("chatReply", "") and res.get("chatAdded") and chat.get("remote", {}).get("signed_in"),
               {k: res.get(k) for k in ("card", "chatReply", "chatAdded", "chatDone")})
         call("POST", "/api/mcp/chat-broker/remove", {})
     else:

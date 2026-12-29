@@ -57,15 +57,31 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 [Run]
 Filename: "{app}\zetlynw.exe"; Description: "Start Zetlyn and open it"; Flags: postinstall nowait skipifsilent
 
-[UninstallRun]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""try {{ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:7240/api/stop -Headers @{{'X-Zetlyn'='1'}} -ContentType application/json -Body '{{}}' | Out-Null }} catch {{}}; Start-Sleep -Seconds 5; Get-Process zetlyn,kernable -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -like '{app}\*' }} | Stop-Process -Force"""; Flags: runhidden waituntilterminated; RunOnceId: "StopZetlyn"
-
 [Code]
-// An update while Zetlyn runs: it stops first (Windows replaces no program that runs).
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+// Stops this Zetlyn (the one in {app}) before an update or uninstalling: Windows replaces or removes no
+// program that runs. Asked to stop first (its kernel ends cleanly); what still runs after 15 s is ended.
+procedure StopZetlyn();
 var
   Code: Integer;
+  Ours: String;
 begin
-  Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "try { Invoke-RestMethod -Method Post -Uri http://127.0.0.1:7240/api/stop -Headers @{''X-Zetlyn''=''1''} -ContentType application/json -Body ''{}'' | Out-Null } catch {}; Start-Sleep -Seconds 3; Get-Process zetlyn,kernable -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' } | Stop-Process -Force"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Ours := '(Get-Process zetlyn,kernable -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' })';
+  if not Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "try { Invoke-RestMethod -Method Post -Uri http://127.0.0.1:7240/api/stop -Headers @{''X-Zetlyn''=''1''} -ContentType application/json -Body ''{}'' -TimeoutSec 5 | Out-Null } catch {}; $i = 0; while ($i -lt 30 -and ' + Ours + ') { Start-Sleep -Milliseconds 500; $i++ }; ' + Ours + ' | Stop-Process -Force; $i = 0; while ($i -lt 20 -and ' + Ours + ') { Start-Sleep -Milliseconds 500; $i++ }"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Log('Could not run PowerShell to stop Zetlyn')
+  else
+    Log('Stopping Zetlyn: PowerShell ended with ' + IntToStr(Code));
+end;
+
+// An update while Zetlyn runs: it stops first.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopZetlyn();
   Result := '';
+end;
+
+// Uninstalling: it stops before its files are removed.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    StopZetlyn();
 end;

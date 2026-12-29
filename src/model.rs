@@ -690,10 +690,10 @@ pub struct Meant {
     pub kind: String,
 }
 
-const AREA_WORDS: [&str; 4] = ["bereich", "area", "arbeitsbereich", "lebensbereich"];
+const AREA_WORDS: [&str; 5] = ["bereich", "area", "arbeitsbereich", "lebensbereich", "space"];
 const MAKE_WORDS: [&str; 12] = ["erstell", "anleg", "lege ", "leg ", "einricht", "hinzufüg", "create", "add ", "make ", "set up", "open a", "start a"];
 /// "a new area" said as such ("neuen Bereich", "new area"); "neu" alone is not enough ("was neu ist im Bereich Steuern").
-const NEW_AREA: [&str; 8] = ["neuen bereich", "neuer bereich", "neues bereich", "neue bereich", "new area", "another area", "weiteren bereich", "zusätzlichen bereich"];
+const NEW_AREA: [&str; 14] = ["neuen bereich", "neuer bereich", "neues bereich", "neue bereich", "new area", "another area", "weiteren bereich", "zusätzlichen bereich", "eigenen bereich", "separaten bereich", "separate area", "own area", "separate space", "own space"];
 const CONNECT_WORDS: [&str; 8] = ["verbind", "connect", "anbind", "einbind", "link", "hinzufüg", "add", "anschließ"];
 const SOURCE_WORDS: [&str; 9] = ["postfach", "mailbox", "e-mail-konto", "mailkonto", "mail account", "gmail", "outlook", "kalender", "calendar"];
 
@@ -738,7 +738,7 @@ pub fn area_name(text: &str) -> String {
     for w in AREA_WORDS {
         if let Some(i) = lower.find(w) {
             let mut rest = t[i + w.len()..].trim();
-            for lead in ["namens", "mit dem namen", "called", "named", "für meine", "für mein", "für die", "für den", "für das", "für", "for my", "for the", "for"] {
+            for lead in ["namens", "mit dem namen", "called", "named", "für meine firma", "für mein unternehmen", "für meine", "für mein", "für die", "für den", "für das", "für", "for my company", "for my business", "for my", "for the", "for"] {
                 if rest.to_lowercase().starts_with(lead) {
                     rest = rest[lead.len()..].trim();
                 }
@@ -798,24 +798,8 @@ pub async fn what_is_meant(model: &str, text: &str) -> Meant {
 /// otherwise the model.
 pub async fn refine_area(model: Option<&str>, name: &str, kind: &str, reply: &str) -> Meant {
     let r = reply.trim().trim_end_matches(['.', '!']);
-    let lower = r.to_lowercase();
     let area = |n: String, k: String| Meant { intent: "area".into(), name: n, kind: k };
-    // "Nenn ihn X", "Name: X", "call it X", "heißen soll er X".
-    for lead in ["nenne ihn ", "nenn ihn ", "nenne es ", "nenn es ", "nenne sie ", "nenn sie ", "name: ", "name ", "call it ", "name it ", "rename it to ", "er soll ", "heißen soll er ", "lieber ", "besser "] {
-        if lower.starts_with(lead) {
-            let n = r[lead.len()..].trim().trim_start_matches("heißen").trim();
-            if !n.is_empty() {
-                return area(n.to_string(), area_kind(&format!("{n} {kind}")).replace("other", kind));
-            }
-        }
-    }
-    let kinds = [("company", ["firma", "company", "unternehmen", "geschäft"]), ("family", ["familie", "family", "privat", "zuhause"]), ("goal", ["ziel", "goal", "projekt", "project"]), ("other", ["sonstig", "other", "anderes", "andere"])];
-    for (k, words) in kinds {
-        if words.iter().any(|w| lower.contains(w)) && r.split_whitespace().count() <= 4 {
-            return area(name.to_string(), k.to_string());
-        }
-    }
-    if let Some(m) = meant_by_words(r).filter(|m| m.intent == "area" && !m.name.is_empty()) {
+    if let Some(m) = refine_area_words(name, kind, r) {
         return m;
     }
     if r.split_whitespace().count() <= 4 && !r.contains('?') {
@@ -828,6 +812,30 @@ pub async fn refine_area(model: Option<&str>, name: &str, kind: &str, reply: &st
         Ok(v) => area(v["name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or(name).trim().to_string(), v["kind"].as_str().unwrap_or(kind).to_string()),
         Err(_) => area(name.to_string(), kind.to_string()),
     }
+}
+
+/// Only clear words change an area being made ("Nenn ihn …", "eher Familie", "neuer Bereich: …"):
+/// in a conversation, "ja bitte" is not a name.
+pub fn refine_area_words(name: &str, kind: &str, reply: &str) -> Option<Meant> {
+    let r = reply.trim().trim_end_matches(['.', '!']);
+    let lower = r.to_lowercase();
+    let area = |n: String, k: String| Meant { intent: "area".into(), name: n, kind: k };
+    // "Nenn ihn X", "Name: X", "call it X", "heißen soll er X".
+    for lead in ["nenne ihn ", "nenn ihn ", "nenne es ", "nenn es ", "nenne sie ", "nenn sie ", "name: ", "name ", "call it ", "name it ", "rename it to ", "er soll ", "heißen soll er ", "lieber ", "besser "] {
+        if lower.starts_with(lead) {
+            let n = r[lead.len()..].trim().trim_start_matches("heißen").trim();
+            if !n.is_empty() {
+                return Some(area(n.to_string(), area_kind(&format!("{n} {kind}")).replace("other", kind)));
+            }
+        }
+    }
+    let kinds = [("company", ["firma", "company", "unternehmen", "geschäft"]), ("family", ["familie", "family", "privat", "zuhause"]), ("goal", ["ziel", "goal", "projekt", "project"]), ("other", ["sonstig", "other", "anderes", "andere"])];
+    for (k, words) in kinds {
+        if words.iter().any(|w| lower.contains(w)) && r.split_whitespace().count() <= 4 {
+            return Some(area(name.to_string(), k.to_string()));
+        }
+    }
+    meant_by_words(r).filter(|m| m.intent == "area" && !m.name.is_empty())
 }
 
 #[cfg(test)]
@@ -847,6 +855,10 @@ mod meant_tests {
         assert!(meant_by_words("Behalte im Blick, was offen ist").is_none());
         assert!(meant_by_words("Sag mir, was neu ist im Bereich Steuern").is_none());
         assert_eq!(meant_by_words("Neuer Bereich: Umzug nach München").unwrap().kind, "goal");
+        let m = meant_by_words("I want a separate space for my company suspero UG").unwrap();
+        assert_eq!((m.intent.as_str(), m.name.as_str(), m.kind.as_str()), ("area", "suspero UG", "company"));
+        let m = meant_by_words("Ich brauche einen eigenen Bereich für meine Firma suspero UG").unwrap();
+        assert_eq!((m.name.as_str(), m.kind.as_str()), ("suspero UG", "company"));
     }
 
     #[tokio::test]
@@ -857,5 +869,6 @@ mod meant_tests {
         assert_eq!((m.name.as_str(), m.kind.as_str()), ("Made-up Haus", "family"));
         let m = refine_area(None, "suspero UG", "company", "suspero UG (haftungsbeschränkt)").await;
         assert_eq!((m.name.as_str(), m.kind.as_str()), ("suspero UG (haftungsbeschränkt)", "company"));
+        assert!(refine_area_words("suspero UG", "company", "ja bitte").is_none(), "in a conversation, a yes is not a name");
     }
 }

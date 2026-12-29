@@ -29,6 +29,7 @@ mod browser;
 mod websites;
 mod cases;
 mod catalog;
+mod talk;
 mod blockapps;
 mod blocks;
 mod briefing;

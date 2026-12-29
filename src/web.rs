@@ -223,6 +223,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/ocr/download", post(ocr_download))
         .route("/api/mandates/draft", post(mandate_draft))
         .route("/api/understand", post(understand))
+        .route("/api/talk", post(talk))
         .route("/api/mandates", post(mandate_open))
         .route("/api/mandates/{id}/change", post(mandate_change))
         .route("/api/mandates/{id}/ask", post(mandate_ask))
@@ -2132,6 +2133,19 @@ async fn understand(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResult {
         },
     };
     Ok(Json(serde_json::to_value(meant).map_err(fail)?))
+}
+
+/// Talking with Zetlyn in the panel (founder, 2026-12-29): a reply from what Zetlyn knows, and the
+/// step it proposes, if any (an area, a draft, a connection); nothing happens until you click it.
+async fn talk(State(z): State<Zetlyn>, Json(b): Json<Value>) -> ApiResult {
+    let said: Vec<(String, String)> = b["said"].as_array().into_iter().flatten().filter_map(|m| Some((if m["from"] == "you" { "you".to_string() } else { "zetlyn".to_string() }, m["text"].as_str()?.chars().take(4000).collect::<String>()))).collect();
+    if said.last().is_none_or(|(w, t)| w != "you" || t.trim().is_empty()) {
+        return Err((StatusCode::BAD_REQUEST, "say something first".into()));
+    }
+    let Some(m) = space_model(&z).await? else {
+        return Err((StatusCode::CONFLICT, "no model is set up yet".into()));
+    };
+    Ok(Json(crate::talk::answer(&z, &m.model, &said, &b["current"]).await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?))
 }
 
 async fn mandate_draft(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResult {

@@ -394,6 +394,21 @@ pub async fn learn_from(z: &Zetlyn, model_name: &str, text: &str, from: From, ar
 /// What the model is told about you before it answers, for a task in `area`: the area's own
 /// statements, and from the personal area what is not sensitive (in the personal area itself:
 /// everything). Newest first, at most `max`.
+/// What Zetlyn learned about the owner, for talking in the panel: all areas, nothing sensitive
+/// (health and the like never go into a conversation, whatever model answers).
+pub async fn for_talk(z: &Zetlyn, max: usize) -> String {
+    let Ok(all) = list(z, None).await else { return String::new() };
+    let list: Vec<StatementView> = all.into_iter().filter(|s| !s.sensitive && s.state != "forgotten").collect();
+    if list.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("ABOUT THE OWNER (what Zetlyn learned; may be incomplete; 'new' = not confirmed yet):\n");
+    for s in list.iter().take(max) {
+        out.push_str(&format!("- {} [{}{}]\n", s.text, s.kind, if s.state == "new" { ", new" } else { "" }));
+    }
+    out
+}
+
 pub async fn for_context(z: &Zetlyn, area: &str, max: usize) -> String {
     let Ok(all) = list(z, None).await else { return String::new() };
     let personal = area == crate::domain::PERSONAL;

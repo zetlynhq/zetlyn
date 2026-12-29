@@ -58,13 +58,21 @@ out.shot = (await send('Page.captureScreenshot', { format: 'png' })).data;
 await ev("document.getElementById('mago').click(); 1");
 out.area_made = await until("document.getElementById('draft').innerText.includes('Area added')", 30);
 await tellNew('Sag mir rechtzeitig, bevor eine Kündigungsfrist meiner Verträge abläuft');
+// A conversation first: Zetlyn answers and offers to draft it; the draft comes on your click.
+out.offered = await until("!!document.getElementById('tdraft') || !!document.getElementById('handover')", 240);
+out.first_reply = await ev("[...document.querySelectorAll('#dsaid .msg:not(.mine) .body')].map(b => b.innerText).join(' | ')");
+await ev("document.getElementById('tdraft')?.click(); 1");
 out.draft_shown = await until("!!document.getElementById('handover')", 240);
 out.draft_path = await ev("location.pathname");
 out.draft_name = await ev("document.getElementById('dn')?.value");
 await ev("document.getElementById('discard').click(); 1");
 await tellNew('Wie spät ist es gerade?');
-out.other_shown = await until("document.getElementById('draft').innerText.includes('did not take that as something to hand over') || !!document.getElementById('handover')", 240);
-out.other_text = await draft();
+out.other_shown = await until("[...document.querySelectorAll('#dsaid .msg:not(.mine) .body')].some(b => !b.classList.contains('k'))", 240);
+out.other_text = await ev("[...document.querySelectorAll('#dsaid .msg:not(.mine) .body')].map(b => b.innerText).join(' | ')");
+out.other_card = await ev("!!document.getElementById('handover') || !!document.getElementById('tdraft')");
+await tellNew('Welche Bereiche habe ich?');
+await until("[...document.querySelectorAll('#dsaid .msg:not(.mine) .body')].some(b => !b.classList.contains('k'))", 240);
+out.areas_answer = await ev("[...document.querySelectorAll('#dsaid .msg:not(.mine) .body')].map(b => b.innerText).join(' | ')");
 // The panel (founder, 2026-12-29): opened and closed with the button beside Settings, over the whole
 // page with its top bar, its width set by dragging its edge, several threads at once.
 await ev("document.getElementById('dockclose').click(); 1");
@@ -84,6 +92,8 @@ out.resized = [Math.round(w0), Math.round(w1), await ev("localStorage.getItem('z
 await tellNew('Neuer Bereich: Made-up Familie');
 await until("document.getElementById('draft').innerText.includes('A new area')", 60);
 await tellNew('Erinnere mich jeden Montag an meine offenen Rechnungen');
+await until("!!document.getElementById('tdraft') || !!document.getElementById('handover')", 240);
+await ev("document.getElementById('tdraft')?.click(); 1");
 out.second_draft = await until("!!document.getElementById('handover')", 240);
 await ev("document.getElementById('dn').value = 'Made-up Montagsrechnungen'; 1");
 out.threads = await ev("[...document.querySelectorAll('#dthreads .dthr[data-thr]')].map(r => r.title)");
@@ -98,7 +108,7 @@ out.chip_width = await ev("Math.max(...[...document.querySelectorAll('#dthreads 
 const before = await ev("document.querySelectorAll('#dthreads .dthr[data-thr]').length");
 await tell('Nicht montags, sondern dienstags');
 out.redrafted = await until("(document.getElementById('dg')?.value || '').toLowerCase().includes('dienstag') || (document.getElementById('dn')?.value || '').toLowerCase().includes('dienstag')", 240);
-out.reply_msgs = await ev("document.querySelectorAll('#dsaid .msg').length");
+out.reply_msgs = await ev("document.querySelectorAll('#dsaid .msg.mine').length");
 out.same_count = (await ev("document.querySelectorAll('#dthreads .dthr[data-thr]').length")) === before;
 await ev("[...document.querySelectorAll('#dthreads .dthr')].find(r => (r.title || '').includes('Made-up Familie')).click(); 1");
 await until("!!document.getElementById('maname')", 20);
@@ -183,8 +193,10 @@ try:
         check("… and offers it with name and kind filled in", out.get("area_name") == "Made-up Test UG" and out.get("area_kind") == "company", out)
         spaces = call("GET", "/api/overview").get("spaces", {})
         check("… made, the area is there", out.get("area_made") and any(s.get("name") == "Made-up Test UG" and s.get("kind") == "company" for s in spaces.values()), spaces)
-        check("a hand-off: its draft in the panel, still on Today", out.get("draft_shown") and out.get("draft_path") == "/" and out.get("draft_name"), out)
-        check("a question is not drafted", "did not take that" in (out.get("other_text") or ""), out.get("other_text"))
+        check("a hand-off: Zetlyn answers first and offers it; on your click the draft, in the panel, still on Today", out.get("offered") and out.get("first_reply") and out.get("draft_shown") and out.get("draft_path") == "/" and out.get("draft_name"), {k: out.get(k) for k in ("offered", "first_reply", "draft_shown", "draft_path", "draft_name")})
+        import re as _re
+        check("a question gets an answer (the time), nothing drafted", _re.search(r"\d{1,2}[:.]\d{2}", out.get("other_text") or "") and not out.get("other_card"), out.get("other_text"))
+        check("… and one about Zetlyn itself, from what it knows (your areas)", "Personal" in (out.get("areas_answer") or "") and "Made-up Test UG" in (out.get("areas_answer") or ""), out.get("areas_answer"))
         check("the panel: closed with ✕, opened with the button beside Settings", out.get("closed") and out.get("opened"), out)
         check("… over the whole page, its top bar too", out.get("over_top"), out)
         r = out.get("resized") or [0, 0, None]

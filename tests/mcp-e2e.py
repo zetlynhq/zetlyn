@@ -77,11 +77,15 @@ const chatAdded = await until("/is added and signed in/.test(document.getElement
 const chatDone = await ev("document.getElementById('draft').innerText + ' ' + (document.getElementById('mtmsg')?.textContent || '')");
 // The server's page, for a look (a screenshot in the temporary folder).
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-await send('Page.navigate', { url: url + '/settings/tools/mcp%3Achat-broker' });
+await send('Page.navigate', { url: url + '/settings/tools/mcp/chat-broker' });
 await until("!!document.querySelector('#tooldetail h2')", 20);
 await sleep(800);
 const shot = (await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data;
-console.log(JSON.stringify({ added, msg, tabs, inWaiting, shotTabs, card, chatReply, chatAdded, chatDone, errs, shot }));
+const pageName = await ev("document.querySelector('#tooldetail h2')?.innerText || ''");
+await send('Page.navigate', { url: url + '/settings/tools/mcp%3Achat-broker' });
+await until("!!document.querySelector('#tooldetail h2')", 20);
+const oldPath = await ev("location.pathname + ' ' + (document.querySelector('#tooldetail h2')?.innerText || '')");
+console.log(JSON.stringify({ added, msg, pageName, oldPath, tabs, inWaiting, shotTabs, card, chatReply, chatAdded, chatDone, errs, shot }));
 ws.close();
 """
 U = f"http://127.0.0.1:{PORT}"
@@ -230,6 +234,7 @@ try:
         check("from the chat: \"ein MCP Tool mit https://… hinzufügen\" shows the card to add it (no mailbox), a click signs in and adds it",
               res.get("card") and "7 tools, 6 only read, 1 changes things there" in (res.get("chatDone") or "").replace("\n", " ") and "Postfach" not in res.get("chatReply", "") and "MCP-Server" in res.get("chatReply", "") and res.get("chatAdded") and chat.get("remote", {}).get("signed_in"),
               {k: res.get(k) for k in ("card", "chatReply", "chatAdded", "chatDone")})
+        check("its page is at /settings/tools/mcp/<name>; the older address leads there", res.get("pageName") == "chat-broker" and res.get("oldPath") == "/settings/tools/mcp/chat-broker chat-broker", {k: res.get(k) for k in ("pageName", "oldPath")})
         call("POST", "/api/mcp/chat-broker/remove", {})
     else:
         print("skip  the settings page in a browser (needs Chrome and node)")

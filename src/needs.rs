@@ -122,7 +122,7 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
             title: format!("The program “{}” waits for your OK", p.title),
             detail: if changed { "It changed since you approved it: look at it again.".into() } else if unnamed { "Say what it does, so Zetlyn may run it.".into() } else { format!("It would run `{}` in {}.", p.command.join(" "), p.folder) },
             at: p.at,
-            refs: json!({ "go": format!("/settings/tools/{}", crate::access::program(&p.name)) }),
+            refs: json!({ "go": format!("/settings/tools/program/{}", p.name) }),
         });
     }
     for m in crate::mcp::servers(z).await.unwrap_or_default() {
@@ -137,7 +137,7 @@ pub async fn gather(z: &Zetlyn) -> Result<Vec<Need>, kernable::BoxError> {
             title: format!("The MCP server “{}” waits for your OK", m.name),
             detail: if m.approved { "Say what its tools do, so Zetlyn may use them.".into() } else { format!("Started with `{}`.", m.command.join(" ")) },
             at: m.at,
-            refs: json!({ "go": format!("/settings/tools/{}", crate::access::mcp(&m.name)) }),
+            refs: json!({ "go": format!("/settings/tools/mcp/{}", m.name) }),
         });
     }
 

@@ -3464,7 +3464,7 @@ async function showMeant(m, text) {
         const tip = x => esc((x.description || '').split(/(?<=\.)\s/)[0]);
         const done = `<div class="box"><p style="margin:0"><b>${esc(name)}</b> is added and signed in: ${(r.tools || []).length} tools, ${rd.length} only read${ch.length ? `, <b>${ch.length} change${ch.length === 1 ? 's' : ''} things there</b>` : ''}.</p>
           ${ch.length ? `<p class="k" style="margin:6px 0 0">Change: ${ch.map(x => `<span title="${tip(x)}">${esc(x.name)}</span>`).join(', ')}</p>` : ''}
-          <p class="acts" style="margin-top:10px"><button class="small" data-go="/settings/tools/mcp:${esc(name)}">Look and approve</button></p></div>`;
+          <p class="acts" style="margin-top:10px"><button class="small" data-go="/settings/tools/mcp/${esc(encodeURIComponent(name))}">Look and approve</button></p></div>`;
         if (CUR_THREAD === tid) $('draft').innerHTML = done;
         endThread(tid, done);
         say(`MCP server added: ${name}.`);
@@ -6290,6 +6290,10 @@ const TL_ADD = [
   ['tlinstall', 'app', 'A block app', 'Install one from a folder with its package.'],
 ];
 var TL_TAB = '';
+/// A tool's page: /settings/tools/mcp/scalable for the tool `mcp:scalable` (founder, 2026-12-29).
+function toolPath(id) { return '/settings/tools/' + String(id).split(':').map(encodeURIComponent).join('/'); }
+/// The tool a page's path names: /settings/tools/mcp/scalable, or the older /settings/tools/mcp%3Ascalable.
+function toolOfPath(path) { return path.split('/').filter(Boolean).slice(2).map(decodeURIComponent).join(':'); }
 async function toolsCard() {
   let list;
   try { list = await get('/api/tools'); } catch (e) { $('toolsbody').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
@@ -6405,7 +6409,7 @@ async function mcpDetail(t, id, {dot, state, uses, accesses}) {
 }
 document.addEventListener('click', async e => {
   const row = e.target.closest('[data-tool]');
-  if (row && !e.target.closest('[data-connect]')) { go('/settings/tools/' + encodeURIComponent(row.dataset.tool)); return; }
+  if (row && !e.target.closest('[data-connect]')) { go(toolPath(row.dataset.tool)); return; }
   const off = e.target.closest('[data-tooloff]'), on = e.target.closest('[data-toolon]'), fg = e.target.closest('[data-toolforget]');
   const pa = e.target.closest('#tooldetail [data-progapprove]'), pg = e.target.closest('#tooldetail [data-progagain]'), pr = e.target.closest('#tooldetail [data-progremove]');
   const ma = e.target.closest('#tooldetail [data-mcpapprove]'), mr = e.target.closest('#tooldetail [data-mcpremove]'), nf = e.target.closest('#tooldetail [data-nameeff]');
@@ -6431,7 +6435,7 @@ document.addEventListener('click', async e => {
     else if (mr && confirm('Remove this MCP server?')) { await post('/api/mcp/' + mr.dataset.mcpremove + '/remove'); return go('/settings/tools'); }
     else return;
   } catch (err) { alert(err.message); return; }
-  if (settings.sec === 'tool') toolDetail(decodeURIComponent(location.pathname.split('/')[3]));
+  if (settings.sec === 'tool') toolDetail(toolOfPath(location.pathname));
 });
 $('programs').addEventListener('click', async e => {
   const a = e.target.closest('[data-progapprove]'), g = e.target.closest('[data-progagain]'), r = e.target.closest('[data-progremove]');
@@ -7263,7 +7267,12 @@ async function route() {
   if (p[0] === 'settings' && p[1] === 'connections' && p[2] === 'macos-mail' && p.length === 3) { await settings('connections'); return wizard(1); }
   if (p[0] === 'settings' && p[1] === 'connections' && p[2] === 'new' && p.length === 4) { await settings('conn'); return connPage(null, p[3]); }
   if (p[0] === 'settings' && p[1] === 'connections' && p.length === 3) { await settings('conn'); return connPage(p[2]); }
-    if (p[0] === 'settings' && p[1] === 'tools' && p.length === 3) { await settings('tool'); return toolDetail(decodeURIComponent(p[2])); }
+    if (p[0] === 'settings' && p[1] === 'tools' && (p.length === 3 || p.length === 4)) {
+      // The older form (mcp%3Ascalable) becomes the new one in the address bar.
+      const tid = toolOfPath(location.pathname);
+      if (p.length === 3 && tid.includes(':')) history.replaceState(history.state, '', toolPath(tid) + location.search);
+      await settings('tool'); return toolDetail(tid);
+    }
   history.replaceState({}, '', '/');
   home();
 }

@@ -134,7 +134,7 @@ class FakeMcp:
                               {"name": "list_portfolio_transactions", "description": "List broker transactions for one portfolio.", "inputSchema": {"type": "object"}}] if page2 else
                              [{"name": "holdings", "description": "Your holdings.", "inputSchema": {"type": "object"}, "annotations": {"readOnlyHint": True}},
                               {"name": "get_portfolio_overview", "description": "Return a compact overview of one broker portfolio.", "inputSchema": {"type": "object"}},
-                              {"name": "get_security_quote", "description": "Return the latest quote for one security.", "inputSchema": {"type": "object"}},
+                              {"name": "get_security_quote", "description": "Return the latest quote for one security.", "inputSchema": {"type": "object", "required": ["isin", "portfolioId"], "properties": {"isin": {"type": "string", "pattern": "^[A-Z]{2}[A-Z0-9]{10}$", "description": "The security."}, "portfolioId": {"type": "string"}, "timeframe": {"type": "string", "enum": ["1D", "1W", "1M", "1Y"]}}}},
                               {"name": "ping", "description": "Basic sanity check.", "inputSchema": {"type": "object"}}])
                     result = {"tools": tools} if page2 else {"tools": tools, "nextCursor": "p2"}
                     return self.send_json(200, {"jsonrpc": "2.0", "id": msg["id"], "result": result})

@@ -464,6 +464,7 @@ header{transition:opacity .5s}
 .mcp-col summary{cursor:pointer;font-size:14.5px;list-style:none}.mcp-col summary::-webkit-details-marker{display:none}
 .mcp-col summary code{font-size:11.5px;color:var(--muted);margin-left:6px}.mcp-col.ch summary{color:var(--ink)}
 .mcp-col details p{margin:4px 0 2px;font-size:13px;color:var(--ink-2)}
+.mcp-args{margin:4px 0 6px;padding-left:18px;font-size:12.5px}.mcp-args li{margin:2px 0}.mcp-args code{font-size:12px}
 .mcp-try{margin:4px 0 6px}.mcp-out{max-height:360px;overflow:auto;background:var(--white);border:1px solid var(--line);padding:8px 10px;font:12px/1.45 var(--mono);white-space:pre-wrap;margin:4px 0 0}
 .mcp-row{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:baseline;max-width:900px;padding:10px 0;border-top:1px solid var(--line)}
 .mcp-row>b{min-width:90px}.mcp-foot{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px;padding-top:14px;border-top:1px solid var(--line)}
@@ -6437,9 +6438,17 @@ async function mcpDetail(t, id, {dot, state, uses, accesses}) {
   const tools = srv.tools || [], {ch, rd} = mcpSplit(tools);
   const where = t.remote ? (() => { try { return new URL(t.remote.url).host; } catch { return t.remote.url; } })() : '';
   const waits = t.approval === 'waits for your approval';
+  // What a tool takes, as its schema says: name, type or allowed values, required, what it is.
+  const argList = x => {
+    const sc = x.input_schema || x.inputSchema || {}, p = sc.properties || {}, req = sc.required || [];
+    const ks = Object.keys(p);
+    if (!ks.length) return '<p class="k" style="font-size:12.5px">Takes no arguments.</p>';
+    const kind = d => d.enum ? 'one of ' + d.enum.map(v => JSON.stringify(v)).join(', ') : (d.type || (d.anyOf || d.oneOf || []).map(o => o.enum ? 'one of ' + o.enum.map(v => JSON.stringify(v)).join(', ') : o.type).filter(Boolean).join(' or ') || 'any') + (d.items && d.items.enum ? ' of ' + d.items.enum.map(v => JSON.stringify(v)).join(', ') : '') + (d.pattern ? ` (pattern ${d.pattern})` : '') + (d.minimum !== undefined || d.maximum !== undefined ? ` (${d.minimum ?? ''}…${d.maximum ?? ''})` : '') + (d.default !== undefined ? `, default ${JSON.stringify(d.default)}` : '');
+    return `<ul class="mcp-args">${ks.map(k => `<li><code>${esc(k)}</code> ${req.includes(k) ? '<b>required</b> · ' : ''}${esc(kind(p[k]))}${p[k].description ? ` <span class="k">— ${esc(p[k].description)}</span>` : ''}</li>`).join('')}</ul>`;
+  };
   // A reading tool can be tried here: its arguments, then its answer or only its structure.
   const tryArgs = x => { const p = (x.input_schema || x.inputSchema || {}).properties || {}, req = (x.input_schema || x.inputSchema || {}).required || []; const o = {}; Object.keys(p).filter(k => req.includes(k)).forEach(k => o[k] = p[k].type === 'number' || p[k].type === 'integer' ? 0 : ''); return JSON.stringify(o); };
-  const col = (list, cls, title) => `<div class="mcp-col ${cls}"><h4>${title} (${list.length})</h4>${list.length ? list.map(x => `<details><summary>${esc(toolWords(x.name))}<code>${esc(x.name)}</code></summary><p>${esc(x.description || 'No description.')}</p>${cls === 'rd' ? `<div class="mcp-try"><input class="field" data-tryargs="${esc(x.name)}" value="${esc(tryArgs(x))}" title="Arguments as JSON" style="font:12.5px var(--mono);max-width:100%"><p class="acts" style="margin:6px 0"><button class="small quiet" type="button" data-trytool="${esc(x.name)}" data-shape="1">Try: structure only</button><button class="small quiet" type="button" data-trytool="${esc(x.name)}">Try: whole answer</button></p><pre class="mcp-out" data-tryout="${esc(x.name)}" hidden></pre></div>` : ''}</details>`).join('') : '<p class="k">None.</p>'}</div>`;
+  const col = (list, cls, title) => `<div class="mcp-col ${cls}"><h4>${title} (${list.length})</h4>${list.length ? list.map(x => `<details><summary>${esc(toolWords(x.name))}<code>${esc(x.name)}</code></summary><p>${esc(x.description || 'No description.')}</p>${argList(x)}${cls === 'rd' ? `<div class="mcp-try"><input class="field" data-tryargs="${esc(x.name)}" value="${esc(tryArgs(x))}" title="Arguments as JSON" style="font:12.5px var(--mono);max-width:100%"><p class="acts" style="margin:6px 0"><button class="small quiet" type="button" data-trytool="${esc(x.name)}" data-shape="1">Try: structure only</button><button class="small quiet" type="button" data-trytool="${esc(x.name)}">Try: whole answer</button></p><pre class="mcp-out" data-tryout="${esc(x.name)}" hidden></pre></div>` : ''}</details>`).join('') : '<p class="k">None.</p>'}</div>`;
   const chNames = ch.slice(0, 6).map(x => esc(toolWords(x.name).toLowerCase())).join(', ') + (ch.length > 6 ? ` and ${ch.length - 6} more` : '');
   const sum = waits ? `<div class="mcp-sum"><h3>Before you approve</h3>
       <p>${tools.length} tools: <b>${rd.length} only read</b>${ch.length ? `; <b>${ch.length} change${ch.length === 1 ? 's' : ''} things${where ? ' at ' + esc(where) : ''}</b>: ${chNames}` : ', none changes anything'}.</p>

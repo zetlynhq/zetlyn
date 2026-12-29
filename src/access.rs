@@ -384,6 +384,15 @@ pub struct ToolInfo {
     pub effects: Option<Vec<String>>,
     /// Whether its effects are named by you here (programs, MCP servers, block apps).
     pub names_effects: bool,
+    /// An MCP server on the internet: its address, and whether Zetlyn is signed in to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<Remote>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Remote {
+    pub url: String,
+    pub signed_in: bool,
 }
 
 /// Every tool Zetlyn has or can use, with how and when it is used. `detail`: with its accesses.
@@ -440,6 +449,12 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
     }
 
     let mut out = vec![];
+    let remotes: HashMap<String, Remote> = crate::mcp::servers(z)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|s| crate::mcp::remote(&s.command).map(|u| (mcp(&s.name), Remote { url: u.to_string(), signed_in: crate::mcp::signed_in(&s.name) })))
+        .collect();
     let mut push = |id: String, name: String, reach: &str, what: String, when: String, set_up: bool, switchable: bool, approval: Option<String>, extra: Vec<Use>| {
         let v = views.get(&id).cloned().unwrap_or_default();
         let mut u = uses.remove(&id).unwrap_or_default();
@@ -466,6 +481,7 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
             accesses: if want { v.accesses } else { vec![] },
             effects: crate::effects::named_for(&id),
             names_effects: id.starts_with("program:") || id.starts_with("mcp:") || id.starts_with("app:"),
+            remote: remotes.get(&id).cloned(),
             id,
         });
     };
@@ -582,7 +598,10 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
             mcp(&s.name),
             format!("MCP server {}", s.name),
             "outside",
-            format!("Started with `{}`; tools: {}. What it reaches depends on the server: it runs as you.", s.command.join(" "), s.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", ")),
+            match crate::mcp::remote(&s.command) {
+                Some(url) => format!("On the internet at {url}; tools: {}. What it can do is what your account at that service allows: Zetlyn calls only the tools listed here.", s.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", ")),
+                None => format!("Started with `{}`; tools: {}. What it reaches depends on the server: it runs as you.", s.command.join(" "), s.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", ")),
+            },
             "when a task calls one of its tools".into(),
             true,
             true,

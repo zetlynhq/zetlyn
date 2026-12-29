@@ -184,7 +184,7 @@ fn now() -> i64 {
     crate::calendar::unix_now()
 }
 
-fn random(n: usize) -> String {
+pub(crate) fn random(n: usize) -> String {
     let mut b = vec![0u8; n];
     OsRng.fill_bytes(&mut b);
     b64url(&b)
@@ -204,7 +204,7 @@ fn b64url(b: &[u8]) -> String {
 }
 
 /// The PKCE challenge of a verifier (S256).
-fn challenge(verifier: &str) -> String {
+pub(crate) fn challenge(verifier: &str) -> String {
     b64url(&Sha256::digest(verifier.as_bytes()))
 }
 
@@ -300,7 +300,7 @@ fn client() -> Result<reqwest::Client, String> {
 }
 
 /// A form body (application/x-www-form-urlencoded), encoded as a URL's query is.
-fn form_body(pairs: &[(&str, &str)]) -> String {
+pub(crate) fn form_body(pairs: &[(&str, &str)]) -> String {
     let mut u = reqwest::Url::parse("http://form.invalid/").expect("a fixed address");
     u.query_pairs_mut().extend_pairs(pairs);
     u.query().unwrap_or("").to_string()
@@ -542,11 +542,19 @@ pub async fn revoke(connection: &str, others: &[String]) -> Result<Option<String
 
 /// The page the browser tab shows after the provider: plain, no script.
 pub fn page(result: &Result<String, String>) -> String {
-    let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let (title, body) = match result {
         Ok(account) => ("Connected".to_string(), format!("Connected as <b>{}</b>. You can close this tab and go back to Zetlyn.", esc(account))),
         Err(note) => ("Not connected".to_string(), format!("{} You can close this tab.", esc(note))),
     };
+    page_with(&title, &body)
+}
+
+pub(crate) fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// The tab's page with its title and body (HTML, escaped by the caller).
+pub(crate) fn page_with(title: &str, body: &str) -> String {
     format!(
         "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Zetlyn · {title}</title><style>body{{font:17px/1.5 -apple-system,system-ui,sans-serif;background:#f2efe8;color:#1b1f24;display:grid;place-items:center;min-height:90vh;margin:0}}main{{max-width:460px;padding:28px 32px;background:#faf9f5;border:1.5px solid #1b1f24;box-shadow:6px 6px 0 #d5d0c4}}h1{{margin:0 0 8px;font-size:24px}}</style></head><body><main><h1>{title}</h1><p>{body}</p></main></body></html>"
     )

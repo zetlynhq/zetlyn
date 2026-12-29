@@ -166,6 +166,8 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/mcp", post(mcp_add))
         .route("/api/mcp/{name}/approve", post(mcp_approve))
         .route("/api/mcp/{name}/remove", post(mcp_remove))
+        .route("/api/mcp/signin", post(mcp_sign_in))
+        .route("/api/mcp/signin/{id}", get(mcp_sign_in_status))
         .route("/api/connections", get(connections))
         .route("/api/connections/macos-mail/check", post(check))
         .route("/api/connections/macos-mail/open-settings", post(open_settings))
@@ -2624,6 +2626,24 @@ async fn mcp_add(State(z): State<Zetlyn>, Json(a): Json<McpAdd>) -> ApiResult {
     Ok(Json(serde_json::to_value(s).map_err(fail)?))
 }
 
+#[derive(Deserialize)]
+struct McpSignIn {
+    name: String,
+    url: String,
+}
+
+/// Starts signing in to an MCP server on the internet: the page to open in your browser, or that
+/// it needs none.
+async fn mcp_sign_in(Json(a): Json<McpSignIn>) -> ApiResult {
+    let s = mcp::start_sign_in(a.name.trim(), a.url.trim()).await.map_err(|e| (StatusCode::CONFLICT, e))?;
+    Ok(Json(serde_json::to_value(s).map_err(fail)?))
+}
+
+async fn mcp_sign_in_status(Path(id): Path<String>) -> ApiResult {
+    let s = mcp::sign_in_status(&id).ok_or((StatusCode::NOT_FOUND, "this sign-in has expired: start it again".to_string()))?;
+    Ok(Json(serde_json::to_value(s).map_err(fail)?))
+}
+
 async fn mcp_approve(State(z): State<Zetlyn>, Path(name): Path<String>, Json(e): Json<Effects>) -> ApiResult {
     mcp::approve(&z, &name, &e.effects).await.map_err(conflict)?;
     spent(&z, "approve", &format!("MCP server {name}"), "", "").await;
@@ -3592,6 +3612,9 @@ fn build() -> &'static str {
 /// The home page; also where a provider sends the browser back after signing in (`oauth`): the
 /// form Google's own libraries use, `http://127.0.0.1:<port>/`. Known by its `state`.
 async fn home(Query(q): Query<std::collections::HashMap<String, String>>) -> Response {
+    if q.get("state").is_some_and(|s| mcp::owns(s)) {
+        return Html(mcp::callback(&q).await).into_response();
+    }
     if q.contains_key("state") {
         return oauth_callback(Query(q)).await.into_response();
     }

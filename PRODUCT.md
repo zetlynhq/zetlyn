@@ -477,6 +477,10 @@ kernable).
   checked; a held step ends as "Held back" (a block cannot fake that); "Allow this once" starts a
   new attempt carrying your approval of that exact content. Programs, MCP servers and block apps
   get their effects named by you at approval (a dialog).
+- **MCP servers on the internet** (2026-12-29, founder: Scalable's MCP): the address in place of the
+  command; if the server wants a sign-in, your browser opens its service's page (MCP authorization:
+  discovery, self-registration, PKCE), you sign in there; the lasting token is sealed, renewed on its
+  own; when it can no longer be renewed, the step ends with "sign in again" (Settings → Tools).
 - **Starts:** Mail app, Schedule, Folder (2026-12-18: each new file in a folder on this Mac, read
   only, optionally the files already there).
 - **Blocks** (general, set by their settings; 20 → 11 on 2026-12-17, USE-CASES.md §9): Fetch from the web (a feed's entries or a web page's text),

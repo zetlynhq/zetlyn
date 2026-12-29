@@ -6154,13 +6154,41 @@ async function loadPrograms() {
     <p class="acts"><input class="field" id="progcmd" placeholder="command, e.g. /usr/bin/python3 make_report.py" style="max-width:420px"><button class="small" id="progadd">Add</button><span class="err" id="progmsg"></span></p></div>`;
 }
 function loadMcpForm() {
-  $('mcps').innerHTML = `<div class="ab-card tl-form"><b>An MCP server</b> <span class="k">calendar, GitHub, web pages, …</span><p class="k">A name and the command that starts it, e.g. <code>uvx mcp-server-fetch</code>. Zetlyn starts it once to list its tools; it is used only after you approve it.</p><p class="acts"><input class="field" id="mcpname" placeholder="name, e.g. fetch" style="max-width:160px"><input class="field" id="mcpcmd" placeholder="command" style="max-width:360px"><button class="small quiet" id="mcpadd">Add</button><span class="err" id="mcpmsg"></span></p></div>`;
+  $('mcps').innerHTML = `<div class="ab-card tl-form"><b>An MCP server</b> <span class="k">calendar, GitHub, your broker, web pages, …</span><p class="k">A name and either the command that starts it on this computer (e.g. <code>uvx mcp-server-fetch</code>) or its address on the internet (e.g. <code>https://mcp.example.com/mcp</code>). If the server wants a sign-in, your browser opens its page: you sign in there yourself, Zetlyn never sees a password. Zetlyn then lists its tools; it is used only after you approve it.</p><p class="acts"><input class="field" id="mcpname" placeholder="name, e.g. fetch" style="max-width:160px"><input class="field" id="mcpcmd" placeholder="command or https:// address" style="max-width:360px"><button class="small quiet" id="mcpadd">Add</button><span class="err" id="mcpmsg"></span></p></div>`;
   $('mcpadd').onclick = async () => {
-    $('mcpadd').disabled = true; $('mcpmsg').textContent = 'Starting it to list its tools…';
-    const cmd = $('mcpcmd').value.trim();
+    $('mcpadd').disabled = true;
+    const name = $('mcpname').value.trim(), cmd = $('mcpcmd').value.trim();
     let command; try { command = cmd.startsWith('[') ? JSON.parse(cmd) : cmd.split(/\s+/); } catch { command = cmd.split(/\s+/); }
-    try { await post('/api/mcp', {name: $('mcpname').value.trim(), command}); loadMcpForm(); toolsCard(); } catch (e) { $('mcpmsg').textContent = e.message; $('mcpadd').disabled = false; }
+    try {
+      if (/^https?:\/\//.test(cmd)) {
+        command = [cmd];
+        if (!(await mcpSignIn(name, cmd, $('mcpmsg')))) { $('mcpadd').disabled = false; return; }
+      }
+      $('mcpmsg').textContent = 'Asking it for its tools…';
+      await post('/api/mcp', {name, command}); loadMcpForm(); toolsCard();
+    } catch (e) { $('mcpmsg').textContent = e.message; $('mcpadd').disabled = false; }
   };
+}
+/// Signs in to an MCP server on the internet: its page opens in your browser, Zetlyn waits for it
+/// (10 minutes at most). `true` once signed in, or when the server needs no sign-in.
+async function mcpSignIn(name, url, msg) {
+  msg.textContent = 'Asking the server…';
+  // The tab opens on your click (a browser lets only that open one), its page once it is known.
+  const tab = window.open('about:blank', '_blank');
+  let s;
+  try { s = await post('/api/mcp/signin', {name, url}); } catch (e) { if (tab) tab.close(); throw e; }
+  if (!s.needed) { if (tab) tab.close(); return true; }
+  msg.innerHTML = `Sign in in the page that opened (<a href="${esc(s.url)}" target="_blank" rel="noopener">open it again</a>); Zetlyn waits for you…`;
+  // The service's page gets no hold on this one.
+  if (tab) { tab.opener = null; tab.location = s.url; } else window.open(s.url, '_blank', 'noopener');
+  for (let i = 0; i < 300; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    let st; try { st = await get('/api/mcp/signin/' + encodeURIComponent(s.id)); } catch (e) { msg.textContent = e.message; return false; }
+    if (st.state === 'done') { msg.textContent = 'Signed in.'; return true; }
+    if (st.state === 'failed') { msg.textContent = 'Not signed in: ' + st.note; return false; }
+  }
+  msg.textContent = 'The sign-in took too long: try again.';
+  return false;
 }
 const REACH = {mac: ['Reads and runs on this computer', 'It reaches what you can reach on this computer.'], outside: ['Reads from outside', 'What it asks for is seen by the other side.'], sends: ['Sends out', 'What it gets leaves this computer.']};
 /// A moment as "today 07:30", "Thu 07:30", "18 Dec 07:30".
@@ -6246,7 +6274,7 @@ async function toolDetail(id) {
   const [dot, state] = toolState(t);
   const kind = id.split(':')[0];
   const approve = kind === 'program' ? (t.approval === 'waits for your approval' ? `<button class="small" data-progapprove="${esc(id.slice(8))}">Approve</button>` : t.approval === 'changed since you approved it' ? `<button class="small" data-progagain="${esc(id.slice(8))}">Look again</button>` : '') + `<button class="small quiet" data-progremove="${esc(id.slice(8))}">Remove</button>`
-    : kind === 'mcp' ? (t.approval === 'waits for your approval' ? `<button class="small" data-mcpapprove="${esc(id.slice(4))}">Approve</button>` : '') + `<button class="small quiet" data-mcpremove="${esc(id.slice(4))}">Remove</button>`
+    : kind === 'mcp' ? (t.approval === 'waits for your approval' ? `<button class="small" data-mcpapprove="${esc(id.slice(4))}">Approve</button>` : '') + (t.remote ? `<button class="small${t.remote.signed_in ? ' quiet' : ''}" data-mcpsignin="${esc(id.slice(4))}" data-url="${esc(t.remote.url)}">${t.remote.signed_in ? 'Sign in again' : 'Sign in'}</button>` : '') + `<button class="small quiet" data-mcpremove="${esc(id.slice(4))}">Remove</button>`
     : kind === 'app' ? `<button class="small quiet" data-go="/settings/blocks">Approve or remove in Building blocks</button>` : '';
   const control = t.switchable ? (t.off
       ? `<div class="box" style="max-width:none;margin-top:12px"><b>Its access is off.</b> <span class="k">Nothing of it runs: mandates that need it stop at that step and show it under Problems.</span><p class="acts" style="margin:8px 0 0"><button class="small" data-toolon="${esc(id)}">Allow access again</button></p></div>`
@@ -6279,6 +6307,8 @@ document.addEventListener('click', async e => {
   const off = e.target.closest('[data-tooloff]'), on = e.target.closest('[data-toolon]'), fg = e.target.closest('[data-toolforget]');
   const pa = e.target.closest('#tooldetail [data-progapprove]'), pg = e.target.closest('#tooldetail [data-progagain]'), pr = e.target.closest('#tooldetail [data-progremove]');
   const ma = e.target.closest('#tooldetail [data-mcpapprove]'), mr = e.target.closest('#tooldetail [data-mcpremove]'), nf = e.target.closest('#tooldetail [data-nameeff]');
+  const ms = e.target.closest('#tooldetail [data-mcpsignin]');
+  if (ms) { ms.disabled = true; const m = document.createElement('span'); m.className = 'k'; ms.after(m); try { if (await mcpSignIn(ms.dataset.mcpsignin, ms.dataset.url, m)) toolDetail('mcp:' + ms.dataset.mcpsignin); } catch (err) { m.textContent = err.message; } ms.disabled = false; return; }
   const id = (off || on || fg || {dataset: {}}).dataset.tooloff || (on || {dataset: {}}).dataset.toolon || (fg || {dataset: {}}).dataset.toolforget;
   try {
     if (off && confirm('Take its access away now? Mandates that need it stop at that step until you allow it again.')) { await post('/api/tools/' + encodeURIComponent(id) + '/switch', {on: false}); say('Access taken away.'); }

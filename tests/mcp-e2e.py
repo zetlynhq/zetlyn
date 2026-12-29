@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""End-to-end check of an MCP server on the internet with a sign-in (2026-12-29, founder: Scalable's
+MCP), against a made-up server and sign-in service on this Mac (tests/fakemcp.py). Made-up data
+only. Builds nothing: run `cargo build --release` first. Stops what it started, removes its folder.
+
+    python3 tests/mcp-e2e.py     ports 7346 (Zetlyn), 7347 (its kernel), 7348 (the made-up server)
+
+Checks: the server's 401 leads Zetlyn to its sign-in service, where it registers itself; the sign-in
+asks with PKCE (S256), a state and the server as resource; the browser's way back signs Zetlyn in, a
+state counts once; the lasting token is never in the folder in plain; the server's tools are listed
+over two pages; after your approval a mandate's step calls one tool and is done although the server
+keeps its stream open; spent refresh tokens are renewed; an access the service withdrew ends the
+step at once with "sign in again", and signing in again makes it work; saying no at the service is
+said; removing the server withdraws its access at the service; no other tool is ever called."""
+import json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fakemcp import FakeMcp  # noqa: E402
+from zproc import BIN, spawn, stop as stop_group  # noqa: E402
+
+PORT = 7346
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+# The settings page in headless Chrome (where Chrome and node are, not in CI): name and address, Add
+# (a real click: a browser opens a tab only on one), the service's page in that tab, back, listed.
+DRIVER = r"""
+const [, , url] = process.argv;
+let list = [];
+for (let i = 0; i < 40 && !list.some(t => t.type === 'page'); i++) { try { list = await (await fetch('http://127.0.0.1:9339/json/list')).json(); } catch { await new Promise(r => setTimeout(r, 500)); } }
+const ws = new WebSocket(list.find(t => t.type === 'page').webSocketDebuggerUrl);
+let id = 0; const wait = {}; const errs = [];
+const MODEL = Buffer.from(JSON.stringify({ space: { model: 'builtin/made-up' }, models: [], running: false })).toString('base64');
+ws.onmessage = m => { const d = JSON.parse(m.data); if (wait[d.id]) { wait[d.id](d.result || d.error); delete wait[d.id]; } if (d.method === 'Runtime.exceptionThrown') errs.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
+  if (d.method === 'Fetch.requestPaused') ws.send(JSON.stringify({ id: ++id, method: 'Fetch.fulfillRequest', params: { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: MODEL } })); };
+await new Promise(r => ws.onopen = r);
+const send = (method, params = {}) => new Promise(r => { const i = ++id; wait[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async e => (await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result?.value;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (e, secs = 30) => { for (let i = 0; i < secs * 2; i++) { if (await ev(e)) return true; await sleep(500); } return false; };
+await send('Runtime.enable'); await send('Page.enable');
+// This instance has no model (setup would come first); the tools page needs none: the page is told
+// a made-up one is set up.
+await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/model', requestStage: 'Request' }] });
+await send('Page.navigate', { url: url + '/settings/tools' });
+await until("!!document.querySelector('[data-tladd=mcps]')");
+await ev("(() => { document.querySelector('[data-tladd=mcps]').click(); return 1; })()");
+if (!(await until("!!document.getElementById('mcpadd') && document.getElementById('mcpadd').getBoundingClientRect().width > 0", 15))) { console.log(JSON.stringify({ added: false, msg: 'no form', where: await ev('location.pathname'), page: await ev("document.body.innerText.slice(0, 300)"), errs })); process.exit(0); }
+await ev(`(() => { document.getElementById('mcpname').value = 'browser-broker'; document.getElementById('mcpcmd').value = ${JSON.stringify(process.argv[3])}; return 1; })()`);
+const r = await ev("(() => { document.getElementById('mcpadd').scrollIntoView({ block: 'center' }); const b = document.getElementById('mcpadd').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()");
+await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r[0], y: r[1], button: 'left', clickCount: 1 });
+await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r[0], y: r[1], button: 'left', clickCount: 1 });
+const seen = [];
+let added = false;
+for (let i = 0; i < 80; i++) {
+  await sleep(500);
+  const m = await ev("document.getElementById('mcpmsg')?.textContent || ''");
+  if (m && seen[seen.length - 1] !== m) seen.push(m);
+  if (await ev("document.getElementById('mcpname')?.value === ''")) { added = true; break; }
+  if (/^Not |took too long|refused|could not/.test(m)) break;
+}
+const msg = seen.join(' → ');
+console.log(JSON.stringify({ added, msg, errs }));
+ws.close();
+"""
+U = f"http://127.0.0.1:{PORT}"
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("ok  " if ok else "FAIL") + "  " + name + ("" if ok else f"\n      {str(detail)[:600]}"))
+
+
+def call(m, p, b=None, t=60):
+    r = urllib.request.Request(U + p, data=None if b is None else json.dumps(b).encode(), method=m, headers={"X-Zetlyn": "1", "Content-Type": "application/json"})
+    try:
+        return json.loads(urllib.request.urlopen(r, timeout=t).read() or b"null")
+    except urllib.error.HTTPError as e:
+        return {"status": e.code, "error": e.read().decode()[:300]}
+
+
+def browser(url):
+    """What the person's browser does: open the service's page, follow it back to Zetlyn."""
+    try:
+        return urllib.request.urlopen(url, timeout=60).read().decode()
+    except urllib.error.HTTPError as e:
+        return e.read().decode()
+
+
+def sign_in(name, url):
+    s = call("POST", "/api/mcp/signin", {"name": name, "url": url})
+    if not s.get("needed"):
+        return s, None, None
+    page = browser(s["url"])
+    st = call("GET", "/api/mcp/signin/" + s["id"])
+    return s, page, st
+
+
+def run_and_wait(mid, n):
+    call("POST", "/api/mandates/%s/run" % mid, {})
+    for _ in range(120):
+        items = call("GET", "/api/mandates/%s/items" % mid)
+        if isinstance(items, list) and len(items) >= n and items[0]["status"] not in ("new", "running"):
+            return items
+        time.sleep(0.25)
+    return call("GET", "/api/mandates/%s/items" % mid)
+
+
+def notes(item):
+    return " | ".join(h.get("note", "") for h in item.get("history", []))
+
+
+if not os.path.isfile(BIN):
+    sys.exit("build first: cargo build --release")
+fake = FakeMcp(7348)
+URL = fake.base + "/mcp"
+here = tempfile.mkdtemp(prefix="zetlyn-mcp-e2e-")
+inst = spawn([BIN], cwd=here, env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": str(PORT), "ZETLYN_KERNEL_UI": str(PORT + 1)}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    for _ in range(120):
+        time.sleep(0.5)
+        try:
+            urllib.request.urlopen(U + "/api/overview", timeout=2); break
+        except Exception:
+            pass
+
+    # Without a sign-in the server is not added.
+    r = call("POST", "/api/mcp", {"name": "broker", "command": [URL]})
+    check("without a sign-in the server is not added: it says to sign in", r.get("status") and "sign in" in r.get("error", ""), r)
+
+    s, page, st = sign_in("broker", URL)
+    reg = fake.registered[-1] if fake.registered else {}
+    check("the server's 401 leads to its sign-in service, where Zetlyn registers itself (no secret, its way back on this Mac)",
+          s.get("needed") and reg.get("redirect_uris") == [f"http://127.0.0.1:{PORT}/"] and reg.get("token_endpoint_auth_method") == "none" and reg.get("client_name") == "Zetlyn", (s, reg))
+    q = fake.authorized[-1] if fake.authorized else {}
+    check("the sign-in asks with PKCE (S256), a state, the server as resource and its scope",
+          q.get("code_challenge_method") == "S256" and len(q.get("code_challenge", "")) >= 43 and len(q.get("state", "")) >= 24 and q.get("resource") == URL and q.get("scope") == "portfolio:read" and q.get("client_id") == "made-up-client", q)
+    check("the browser's way back signs Zetlyn in", page and "Signed in" in page and st == {"state": "done"}, (page, st))
+    again = urllib.request.urlopen(f"{U}/?code=x&state={q.get('state')}", timeout=30).read().decode()
+    check("the same state a second time is refused", "Not" in again, again[:300])
+    plain = []
+    for root, _, files in os.walk(here):
+        for f in files:
+            try:
+                data = open(os.path.join(root, f), "rb").read()
+            except OSError:
+                continue
+            if any(t.encode() in data for t in list(fake.refresh) + list(fake.access)):
+                plain.append(f)
+    check("no token is in Zetlyn's folder in plain", fake.refresh and not plain, plain)
+
+    r = call("POST", "/api/mcp", {"name": "broker", "command": [URL]})
+    names = [t["name"] for t in r.get("tools", [])]
+    check("its tools are listed, over two pages", names == ["holdings", "trade_buy"], r)
+    tool = next((t for t in call("GET", "/api/tools") if t["id"] == "mcp:broker"), {})
+    check("Tools shows it on the internet, signed in, waiting for your approval", tool.get("remote") == {"url": URL, "signed_in": True} and tool.get("approval") == "waits for your approval", tool)
+    call("POST", "/api/mcp/broker/approve", {"effects": ["reads"]})
+
+    mid = call("POST", "/api/mandates", {"name": "Made-up holdings", "kind": "ongoing", "goal": "read made-up holdings", "needs": [], "area": "default"})["id"]
+    call("POST", "/api/mandates/%s/flow/set" % mid, {"segments": [{"id": "t", "input": "tick", "every_minutes": 100000, "weekdays_only": False, "blocks": [
+        {"id": "h", "type": "mcp_tool", "settings": {"server": "broker", "tool": "holdings", "arguments": {}}}]}]})
+    t0 = time.time()
+    items = run_and_wait(mid, 1)
+    took = time.time() - t0
+    check("a mandate's step calls the tool and is done, without waiting for the open stream to end",
+          items[0]["status"] == "done" and "broker.holdings" in notes(items[0]) and took < 7, (items[0]["status"], notes(items[0]), round(took, 1)))
+    check("… its session is ended at the server", len(fake.deleted) >= 1, fake.deleted)
+    refreshed = [f for f in fake.token_forms if f.get("grant_type") == "refresh_token"]
+    items = run_and_wait(mid, 2)
+    refreshed2 = [f for f in fake.token_forms if f.get("grant_type") == "refresh_token"]
+    check("a short access is renewed with the lasting token, which the service replaces each time", items[0]["status"] == "done" and len(refreshed2) > len(refreshed) >= 1, (items[0]["status"], len(refreshed), len(refreshed2)))
+
+    fake.end_all()
+    items = run_and_wait(mid, 3)
+    check("an access the service withdrew ends the step at once, saying to sign in again", items[0]["status"] == "failed" and "sign in" in notes(items[0]), (items[0]["status"], notes(items[0])))
+    tool = next((t for t in call("GET", "/api/tools") if t["id"] == "mcp:broker"), {})
+    s, page, st = sign_in("broker", URL)
+    items = run_and_wait(mid, 4)
+    check("signing in again (Tools) makes it work again", st == {"state": "done"} and items[0]["status"] == "done", (st, items[0]["status"], notes(items[0])))
+
+    fake.deny = True
+    s, page, st = sign_in("other", URL)
+    check("saying no at the service is said in words", page and "did not allow" in page and st.get("state") == "failed", (page, st))
+    fake.deny = False
+
+    import shutil as _sh
+    if os.path.exists(CHROME) and _sh.which("node"):
+        drv = os.path.join(here, "drv.mjs")
+        open(drv, "w").write(DRIVER)
+        chrome = spawn([CHROME, "--headless=new", "--remote-debugging-port=9339", "--user-data-dir=" + os.path.join(here, "chrome"), "--no-first-run", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            out = subprocess.run(["node", drv, U, URL], capture_output=True, text=True, timeout=120)
+            res = json.loads(out.stdout.strip().splitlines()[-1]) if out.stdout.strip() else {"err": out.stderr[-400:]}
+        finally:
+            stop_group(chrome, 10)
+        srv = next((x for x in call("GET", "/api/tools") if x["id"] == "mcp:browser-broker"), {})
+        check("in the browser: name and address, Add, the service's page in a new tab, back, listed and signed in",
+              srv.get("remote", {}).get("signed_in") and not res.get("errs"), (res, srv.get("remote")))
+        call("POST", "/api/mcp/browser-broker/remove", {})
+    else:
+        print("skip  the settings page in a browser (needs Chrome and node)")
+
+    last_refresh = [k for k in fake.refresh]
+    call("POST", "/api/mcp/broker/remove", {})
+    check("removing the server withdraws its access at the service", fake.revoked and fake.revoked[-1].get("token") in last_refresh, (fake.revoked, last_refresh))
+    check("no other tool was ever called (only holdings)", all(n in ("", "holdings") for _, n in fake.calls) and ("tools/call", "holdings") in fake.calls, fake.calls)
+finally:
+    stop_group(inst)
+    fake.stop()
+    shutil.rmtree(here, ignore_errors=True)
+
+print(f"{sum(results)}/{len(results)} passed")
+sys.exit(0 if all(results) else 1)

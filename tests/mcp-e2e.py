@@ -58,7 +58,17 @@ for (let i = 0; i < 80; i++) {
   if (/^Not |took too long|refused|could not/.test(m)) break;
 }
 const msg = seen.join(' → ');
-console.log(JSON.stringify({ added, msg, errs }));
+// The same from the chat (2026-12-29: "Kannst du für mich ein MCP Tool mit https://… hinzufügen"
+// offered to connect a mailbox): the card to add it, a real click, signed in, added.
+await ev(`(() => { if (document.getElementById('dock').hidden) document.getElementById('chatbtn').click(); const x = document.getElementById('tell'); x.value = ${JSON.stringify('Kannst du für mich ein MCP Tool mit ' + process.argv[3] + ' hinzufügen')}; document.getElementById('f').requestSubmit(); return 1; })()`);
+const card = await until("!!document.getElementById('mtgo')", 30);
+const chatReply = await ev("[...document.querySelectorAll('#dsaid .msg:not(.mine) .body')].map(b => b.innerText).join(' | ')");
+await ev("(() => { document.getElementById('mtname').value = 'chat-broker'; document.getElementById('mtgo').scrollIntoView({ block: 'center' }); return 1; })()");
+const c = await ev("(() => { const b = document.getElementById('mtgo').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()");
+if (c) { await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: c[0], y: c[1], button: 'left', clickCount: 1 }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c[0], y: c[1], button: 'left', clickCount: 1 }); }
+const chatAdded = await until("/MCP server added/.test(document.getElementById('draft').innerText)", 40);
+const chatDone = await ev("document.getElementById('draft').innerText + ' ' + (document.getElementById('mtmsg')?.textContent || '')");
+console.log(JSON.stringify({ added, msg, card, chatReply, chatAdded, chatDone, errs }));
 ws.close();
 """
 U = f"http://127.0.0.1:{PORT}"
@@ -196,6 +206,11 @@ try:
         check("in the browser: name and address, Add, the service's page in a new tab, back, listed and signed in",
               srv.get("remote", {}).get("signed_in") and not res.get("errs"), (res, srv.get("remote")))
         call("POST", "/api/mcp/browser-broker/remove", {})
+        chat = next((x for x in call("GET", "/api/tools") if x["id"] == "mcp:chat-broker"), {})
+        check("from the chat: \"ein MCP Tool mit https://… hinzufügen\" shows the card to add it (no mailbox), a click signs in and adds it",
+              res.get("card") and "Postfach" not in res.get("chatReply", "") and "MCP-Server" in res.get("chatReply", "") and res.get("chatAdded") and chat.get("remote", {}).get("signed_in"),
+              {k: res.get(k) for k in ("card", "chatReply", "chatAdded", "chatDone")})
+        call("POST", "/api/mcp/chat-broker/remove", {})
     else:
         print("skip  the settings page in a browser (needs Chrome and node)")
 

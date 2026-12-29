@@ -3295,7 +3295,7 @@ function keepDraftEdits() {
 }
 /// Waits for you: a draft or an offer to decide; an answer only (the intent "other") does not.
 /// Waits for you: a draft, an offer (an area, a connection) or a proposed hand-off; a conversation alone does not.
-function threadWaits(t) { return !t.done && !t.busy && (t.kind === 'draft' || (t.kind === 'meant' && t.m && ['area', 'connect'].includes(t.m.intent)) || (t.kind === 'talk' && !!t.offer)); }
+function threadWaits(t) { return !t.done && !t.busy && (t.kind === 'draft' || (t.kind === 'meant' && t.m && ['area', 'connect', 'tool'].includes(t.m.intent)) || (t.kind === 'talk' && !!t.offer)); }
 /// The conversation of a thread: yours and Zetlyn's messages (older threads kept only yours).
 function msgsOf(t) { return t.msgs || (t.said || [t.text]).map(x => ({from: 'you', text: x})); }
 function renderThreads() {
@@ -3327,7 +3327,7 @@ function openThread(id) {
   }
   if (t) $('dthread').scrollTop = $('dthread').scrollHeight;
   // The line above the field speaks of this thread, not the last one.
-  hint(!t ? '' : t.busy ? 'Thinking…' : t.done ? 'Done.' : t.kind === 'draft' ? 'A draft: change what is wrong, then hand it over, or tell me.' : t.m?.intent === 'area' ? 'A new area: create it, or tell me what to change.' : t.m?.intent === 'connect' ? 'Here is what is connected.' : '');
+  hint(!t ? '' : t.busy ? 'Thinking…' : t.done ? 'Done.' : t.kind === 'draft' ? 'A draft: change what is wrong, then hand it over, or tell me.' : t.m?.intent === 'area' ? 'A new area: create it, or tell me what to change.' : t.m?.intent === 'connect' ? 'Here is what is connected.' : t.m?.intent === 'tool' ? 'An MCP server: add it, then approve it.' : '');
   saveThreads(); renderThreads(); updatePill();
 }
 function newThread(text) {
@@ -3434,13 +3434,35 @@ async function showMeant(m, text) {
       <p style="margin:6px 0">${cs.length ? `Connected now: ${cs.map(what).join(', ')}.` : 'Nothing is connected yet.'} Connections are under <a href="/settings/connections" data-go="/settings/connections">Settings → Connections</a>; each belongs to one area.</p>
       <p class="acts" style="margin-top:10px"><button class="small" data-go="/settings/connections/new/mail">Connect a mailbox</button><button class="small quiet" data-go="/settings/connections/new/calendar">Connect a calendar</button></p>
       <p style="margin:8px 0 0">${anyway}</p>`);
+  } else if (m.intent === 'tool') {
+    box(`<div class="k">Add an MCP server</div>
+      <p style="margin:6px 0">Address: <code>${esc(m.url)}</code>. Tools are under <a href="/settings/tools" data-go="/settings/tools">Settings → Tools</a>. If the server wants a sign-in, its page opens in your browser: you sign in there yourself, Zetlyn never sees a password. A mandate may use it only after you approved it.</p>
+      <p><label class="k" for="mtname">Name</label><input class="field" id="mtname" value="${esc(m.name || '')}" style="max-width:220px"></p>
+      <p class="acts" style="margin-top:10px"><button id="mtgo">Add and sign in</button><button class="quiet" id="mtx">Not now</button></p><p class="k" id="mtmsg" style="margin:6px 0 0"></p>`);
+    if ($('mtgo')) $('mtgo').onclick = async () => {
+      const name = $('mtname').value.trim().toLowerCase(), msg = $('mtmsg');
+      if (!/^[a-z0-9-]+$/.test(name)) { msg.textContent = 'Name: lowercase letters, digits and -.'; return; }
+      $('mtgo').disabled = true;
+      try {
+        if (!(await mcpSignIn(name, m.url, msg))) { $('mtgo').disabled = false; return; }
+        msg.textContent = 'Asking it for its tools…';
+        const r = await post('/api/mcp', {name, command: [m.url]});
+        const tools = (r.tools || []).map(x => `<b>${esc(x.name)}</b>${x.description ? ` <span class="k">(${esc(x.description)})</span>` : ''}`).join(', ');
+        const done = `<div class="box"><p style="margin:0">MCP server added: <b>${esc(name)}</b>, signed in. Its tools: ${tools || 'none'}. Look at them before you approve it: a mandate may use it only after that.</p>
+          <p class="acts" style="margin-top:10px"><button class="small" data-go="/settings/tools/mcp:${esc(name)}">Look and approve</button></p></div>`;
+        if (CUR_THREAD === tid) $('draft').innerHTML = done;
+        endThread(tid, done);
+        say(`MCP server added: ${name}.`);
+      } catch (err) { $('mtgo').disabled = false; msg.textContent = err.message; }
+    };
+    if ($('mtx')) $('mtx').onclick = () => { endThread(tid); say('Nothing changed.'); };
   } else {
     box(`<p style="margin:0">I did not take that as something to hand over. Here you hand things over to Zetlyn and set things up. What is open is under <a href="/open" data-go="/open">What is open</a>, what Zetlyn takes care of under <a href="/mandates" data-go="/mandates">Mandates</a>, areas and connections under <a href="/settings" data-go="/settings">Settings</a>.</p>
       <p style="margin:8px 0 0">${anyway}</p>`);
   }
   if ($('mdraft')) $('mdraft').onclick = () => { const t = threadOf(tid); if (t) draftInto(t, text); };
   updatePill();
-  say(m.intent === 'area' ? 'A new area: here is what you have.' : m.intent === 'connect' ? 'Here is what is connected.' : 'Not something to hand over, I think.');
+  say(m.intent === 'area' ? 'A new area: here is what you have.' : m.intent === 'connect' ? 'Here is what is connected.' : m.intent === 'tool' ? 'An MCP server: add it here.' : 'Not something to hand over, I think.');
 }
 /// A message in a thread: Zetlyn answers from what it knows and may propose a step (an area, a
 /// connection, a hand-off). A changed draft is written again; an area takes its new name or kind.
@@ -3460,6 +3482,7 @@ async function talkIn(t, text) {
     if (r.reply) t.msgs.push({from: 'zetlyn', text: r.reply});
     if (r.step === 'area' && r.area) { t.kind = 'meant'; t.m = {intent: 'area', name: r.area.name, kind: r.area.kind}; t.offer = null; }
     else if (r.step === 'connect') { t.kind = 'meant'; t.m = {intent: 'connect'}; t.offer = null; }
+    else if (r.step === 'tool' && r.tool) { t.kind = 'meant'; t.m = {intent: 'tool', name: r.tool.name, url: r.tool.url}; t.offer = null; }
     else if (r.step === 'handover' && r.handover_text) {
       if (t.kind === 'draft') { saveThreads(); return await draftInto(t, r.handover_text); }
       if (!(t.kind === 'meant' && t.m)) { t.kind = 'talk'; t.offer = r.handover_text; }

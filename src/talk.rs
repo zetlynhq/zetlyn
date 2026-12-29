@@ -14,6 +14,7 @@ const GUIDE: &str = "HOW ZETLYN WORKS (only these places exist):\n\
 - A mandate is something handed over to Zetlyn (\"tell me before a notice period ends\", \"keep my invoices\", \"keep track of what is open\"). It starts as a draft; nothing runs until the owner presses Hand over. Mandates are on the Mandates page.\n\
 - Areas keep apart personal life, the family, a company or a goal: each has its own mandates, mail, calendars and what Zetlyn knows. Settings → Areas.\n\
 - Connections: mailboxes (Gmail, Outlook, IMAP, the Mail app) and calendars, each in one area. Settings → Connections.\n\
+- Tools: programs on this computer and MCP servers (started by a command, or on the internet by their https address, with a sign-in in the browser where the server wants one). The owner adds and approves them under Settings → Tools; only then may a mandate's step use them.\n\
 - Today shows what needs the owner; What is open shows matters by who has the ball; Your world shows people, contracts, dates; Activity shows what Zetlyn did. Settings → Models for the language model.\n\
 - Zetlyn never pays, signs or deletes alone, never sends without the owner's OK, and reads mail read-only unless the owner let a Google account write.";
 
@@ -27,7 +28,8 @@ const SYSTEM: &str = "You are Zetlyn, the owner's personal assistant, talking wi
 EXAMPLES\n\
 Owner: \"Sag mir rechtzeitig, bevor eine Kündigungsfrist meiner Verträge abläuft.\" → reply: \"Gern. Übergibst du mir das, lese ich deine Verträge aus der Mail und erinnere dich vier Wochen und eine Woche vor jeder Frist. Unten kannst du den Entwurf erstellen.\" step handover, handover_text: \"Sag mir rechtzeitig, bevor eine Kündigungsfrist meiner Verträge abläuft.\"\n\
 Owner: \"Welche Bereiche habe ich?\" → reply naming the areas from the CONTEXT and where they are, step none.\n\
-Owner: \"Wie spät ist es?\" → reply with the time from the CONTEXT, step none.";
+Owner: \"Wie spät ist es?\" → reply with the time from the CONTEXT, step none.\n\
+Owner: \"Füge ein MCP Tool hinzu\" → reply: \"Ein MCP-Server kommt unter Einstellungen → Tools dazu: mit dem Befehl, der ihn startet, oder mit seiner https-Adresse. Nenn mir die Adresse, dann bereite ich es hier vor.\" step none.";
 
 /// What Zetlyn knows right now, for the conversation.
 pub async fn context(z: &Zetlyn) -> String {
@@ -57,10 +59,39 @@ pub async fn context(z: &Zetlyn) -> String {
     c
 }
 
+/// An MCP server's address in what the owner wrote ("add an MCP tool with https://…/mcp"), with a
+/// name for it from its host: then the card to add it comes, without the model (2026-12-29: the
+/// model offered to connect a mailbox).
+pub fn mcp_wanted(text: &str) -> Option<(String, String)> {
+    let url = text.split_whitespace().map(|w| w.trim_matches(|c: char| matches!(c, '"' | '\'' | '<' | '>' | '(' | ')' | ',' | ';' | '.' | '!' | '?' | '“' | '”' | '„'))).find(|w| w.starts_with("https://") || w.starts_with("http://"))?;
+    let low = text.to_lowercase();
+    if !(low.contains("mcp") || ["tool", "werkzeug", "server"].iter().any(|w| low.contains(w))) {
+        return None;
+    }
+    let host = reqwest::Url::parse(url).ok()?.host_str()?.to_lowercase();
+    let label = host.split('.').find(|l| !matches!(*l, "mcp" | "www" | "api")).unwrap_or("server");
+    let name: String = label.chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-').collect();
+    Some((if name.is_empty() { "server".into() } else { name }, url.to_string()))
+}
+
+/// Mail or calendars in what the owner wrote: only then is connecting one the step.
+fn about_mail_or_calendar(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["mail", "postfach", "kalender", "calendar", "gmail", "outlook", "imap", "konto", "account"].iter().any(|w| t.contains(w))
+}
+
 /// A turn of the conversation: Zetlyn's reply and the step it proposes, if any.
 pub async fn answer(z: &Zetlyn, model_name: &str, said: &[(String, String)], current: &Value) -> Result<Value, String> {
-    let ctx = context(z).await;
     let last = said.iter().rev().find(|(who, _)| who == "you").map(|(_, t)| t.as_str()).unwrap_or("");
+    if let Some((name, url)) = mcp_wanted(last) {
+        let reply = if german(last) {
+            format!("Unten fügst du den MCP-Server „{name}“ ({url}) hinzu. Will er eine Anmeldung, öffnet sich seine Seite in deinem Browser und du meldest dich dort selbst an. Danach siehst du seine Werkzeuge und genehmigst ihn unter Einstellungen → Tools; erst dann darf ein Mandat ihn nutzen.")
+        } else {
+            format!("Below you add the MCP server “{name}” ({url}). If it wants a sign-in, its page opens in your browser and you sign in there yourself. Then you see its tools and approve it under Settings → Tools; only then may a mandate use it.")
+        };
+        return Ok(json!({ "reply": reply, "step": "tool", "tool": { "name": name, "url": url }, "area": Value::Null, "handover_text": Value::Null }));
+    }
+    let ctx = context(z).await;
     // What code reads from clear words is settled before the model answers, so its reply fits the
     // card below it (it asked "what should it be called?" with the name known, 2026-12-29).
     let by_words = if current["kind"] == "area" {
@@ -107,6 +138,10 @@ pub async fn answer(z: &Zetlyn, model_name: &str, said: &[(String, String)], cur
     } else if current["kind"] == "area" && step == "area" && name.is_empty() {
         name = current["name"].as_str().unwrap_or("").to_string();
         kind = current["area_kind"].as_str().unwrap_or("").to_string();
+    }
+    // Connecting is for mail and calendars only (it offered a mailbox for an MCP server).
+    if step == "connect" && !settled_connect && !about_mail_or_calendar(last) {
+        step = "none".into();
     }
     // The model named an area but forgot the step.
     if step == "none" && !name.is_empty() {
@@ -158,6 +193,20 @@ fn german(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_mcp_address_is_read_from_the_words() {
+        assert_eq!(super::mcp_wanted("Kannst du für mich ein MCP Tool mit  https://mcp.scalable.capital/mcp hinzufügen"), Some(("scalable".into(), "https://mcp.scalable.capital/mcp".into())));
+        assert_eq!(super::mcp_wanted("Add the MCP server at <https://tools.example.org/mcp>."), Some(("tools".into(), "https://tools.example.org/mcp".into())));
+        assert_eq!(super::mcp_wanted("Schau dir https://example.org an"), None, "an address alone is no MCP server");
+        assert_eq!(super::mcp_wanted("Füge ein MCP Tool hinzu"), None, "no address: the model answers where Tools are");
+    }
+
+    #[test]
+    fn connecting_is_for_mail_and_calendars() {
+        assert!(super::about_mail_or_calendar("Verbinde meinen Kalender"));
+        assert!(!super::about_mail_or_calendar("Kannst du ein MCP Tool hinzufügen"));
+    }
+
     #[test]
     fn short_german_replies_are_german() {
         assert!(super::german("Nenn ihn Made-up Großfamilie"));

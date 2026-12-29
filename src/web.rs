@@ -2144,10 +2144,13 @@ async fn talk(State(z): State<Zetlyn>, Json(b): Json<Value>) -> ApiResult {
     if said.last().is_none_or(|(w, t)| w != "you" || t.trim().is_empty()) {
         return Err((StatusCode::BAD_REQUEST, "say something first".into()));
     }
-    let Some(m) = space_model(&z).await? else {
-        return Err((StatusCode::CONFLICT, "no model is set up yet".into()));
+    // An MCP server's address is read without the model: its card needs none.
+    let model = match space_model(&z).await? {
+        Some(m) => m.model,
+        None if said.last().is_some_and(|(_, t)| crate::talk::mcp_wanted(t).is_some()) => String::new(),
+        None => return Err((StatusCode::CONFLICT, "no model is set up yet".into())),
     };
-    Ok(Json(crate::talk::answer(&z, &m.model, &said, &b["current"]).await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?))
+    Ok(Json(crate::talk::answer(&z, &model, &said, &b["current"]).await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?))
 }
 
 async fn mandate_draft(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResult {

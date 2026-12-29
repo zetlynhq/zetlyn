@@ -260,7 +260,7 @@ try:
               res.get("card") and "7 tools: 6 only read; 1 changes things there" in (res.get("chatOfferText") or "").replace("\n", " ") and "Postfach" not in res.get("chatReply", "") and "MCP-Server" in res.get("chatReply", "") and res.get("chatAdded") and chat.get("remote", {}).get("signed_in") and chat.get("approval") == "approved",
               {**{k: res.get(k) for k in ("card", "chatReply", "chatOfferText", "chatAdded", "chatDone")}, "approval": chat.get("approval")})
         check("on its page a reading tool can be tried, shown as structure only (names, types, lengths; no values); tools that change things cannot", "positions: list of 1" in (res.get("tryShape") or "") and "Made-up Fund" not in (res.get("tryShape") or "") and res.get("tryNoChange"), res.get("tryShape"))
-        check("each tool says what it takes: names, required, allowed values, pattern; the try field starts with the required ones", all(w in (res.get("argsShown") or "") for w in ("isin required", "pattern ^[A-Z]{2}", "timeframe one of \"1D\", \"1W\", \"1M\", \"1Y\"", '{"isin":"","portfolioId":""}')), res.get("argsShown"))
+        check("each tool says what it takes: names, required, allowed values, pattern; the try field starts with the required ones", all(w in (res.get("argsShown") or "") for w in ("isin required", "pattern ^[A-Z]{2}", "timeframe one of \"1D\", \"1W\", \"1M\", \"1Y\"", '{"isin":"US0378331005","portfolioId":""}')), res.get("argsShown"))
         check("its page is at /settings/tools/mcp/<name>; the older address leads there", res.get("pageName") == "chat-broker" and res.get("oldPath") == "/settings/tools/mcp/chat-broker chat-broker", {k: res.get(k) for k in ("pageName", "oldPath")})
         call("POST", "/api/mcp/chat-broker/remove", {})
     else:

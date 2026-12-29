@@ -481,6 +481,8 @@ kernable).
   command; if the server wants a sign-in, your browser opens its service's page (MCP authorization:
   discovery, self-registration, PKCE), you sign in there; the lasting token is sealed, renewed on its
   own; when it can no longer be renewed, the step ends with "sign in again" (Settings → Tools).
+  Approving an MCP server is yes or no (2026-12-29): approved, mandates call only its tools that read
+  (as the server marks them, else by their names); the tools that change things stay off.
 - **Starts:** Mail app, Schedule, Folder (2026-12-18: each new file in a folder on this Mac, read
   only, optionally the files already there).
 - **Blocks** (general, set by their settings; 20 → 11 on 2026-12-17, USE-CASES.md §9): Fetch from the web (a feed's entries or a web page's text),

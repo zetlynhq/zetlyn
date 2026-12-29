@@ -51,6 +51,23 @@ pub struct Tool {
     pub annotations: Value,
 }
 
+impl Tool {
+    /// Whether it changes something at its server: as the server marks it (readOnlyHint,
+    /// destructiveHint), else by its name (get_, list_, search_ … read). Unknown counts as changing.
+    /// Mandates call only tools that read (founder, 2026-12-29: approving is yes or no).
+    pub fn changes(&self) -> bool {
+        if self.annotations["readOnlyHint"] == json!(true) {
+            return false;
+        }
+        if self.annotations["readOnlyHint"] == json!(false) || self.annotations["destructiveHint"] == json!(true) {
+            return true;
+        }
+        let n = self.name.to_lowercase();
+        let first = n.split(['_', '-']).next().unwrap_or("");
+        !matches!(first, "get" | "list" | "search" | "find" | "read" | "fetch" | "lookup" | "query" | "describe" | "explain" | "check" | "ping" | "show" | "view")
+    }
+}
+
 /// A running MCP session over the server's stdin and stdout.
 struct Session {
     child: tokio::process::Child,
@@ -876,8 +893,11 @@ pub async fn run_tool(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, 
     if !crate::access::allowed(&tool_id) {
         return Ok(done(outcome::FAILED, json!({}), crate::access::off_note(&format!("the MCP server '{server}'"))));
     }
-    if !s.tools.iter().any(|t| t.name == tool) {
+    let Some(t) = s.tools.iter().find(|t| t.name == tool) else {
         return Ok(done(outcome::FAILED, json!({}), format!("'{server}' has no tool '{tool}'")));
+    };
+    if t.changes() {
+        return Ok(done(outcome::FAILED, json!({}), format!("{server}.{tool} changes things at the server: Zetlyn calls only the tools that read")));
     }
     let args = fill(&r.settings["arguments"], r);
     crate::access::record(z, &tool_id, &format!("called {tool}"), vec![format!("{tool} {}", args)], &r.mandate).await;
@@ -908,6 +928,19 @@ mod tests {
         let (text, error) = call_tool("echo", &server, "echo", json!({ "text": "hello" })).await.unwrap();
         assert_eq!(text, "echo: hello");
         assert!(!error);
+    }
+
+    #[test]
+    fn a_tool_changes_things_unless_it_is_marked_or_named_as_reading() {
+        let t = |name: &str, a: Value| Tool { name: name.into(), description: String::new(), input_schema: Value::Null, annotations: a };
+        assert!(!t("get_portfolio_holdings", Value::Null).changes());
+        assert!(!t("list_portfolio_transactions", Value::Null).changes());
+        assert!(!t("ping", Value::Null).changes());
+        assert!(t("add_watchlist_item", Value::Null).changes());
+        assert!(t("remove_price_alert", Value::Null).changes());
+        assert!(t("holdings", Value::Null).changes(), "unknown counts as changing");
+        assert!(!t("holdings", json!({ "readOnlyHint": true })).changes(), "the server's mark decides");
+        assert!(t("get_and_delete", json!({ "destructiveHint": true })).changes());
     }
 
     #[test]

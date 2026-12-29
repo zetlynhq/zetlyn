@@ -75,12 +75,10 @@ const chatReply = await ev("[...document.querySelectorAll('#dsaid .msg:not(.mine
 await ev("(() => { document.getElementById('mtname').value = 'chat-broker'; document.getElementById('mtgo').scrollIntoView({ block: 'center' }); return 1; })()");
 const c = await ev("(() => { const b = document.getElementById('mtgo').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()");
 if (c) { await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: c[0], y: c[1], button: 'left', clickCount: 1 }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c[0], y: c[1], button: 'left', clickCount: 1 }); }
-// After the sign-in: what its tools do, and Approve right there (its dialog: what it does, reads).
+// After the sign-in: what its tools do, and Approve right there: yes or no, no dialog.
 const chatOffer = await until("!!document.querySelector('#draft [data-offer=ok]')", 40);
 const chatOfferText = await ev("document.querySelector('#draft .mcp-sum')?.innerText || ''");
 await ev("(() => { document.querySelector('#draft [data-offer=ok]').click(); return 1; })()");
-await until("!!document.querySelector('#effdlg[open] button[value=ok]')", 10);
-await ev("(() => { document.querySelector('#effdlg button[value=ok]').click(); return 1; })()");
 const chatAdded = await until("/added, signed in and approved/.test(document.getElementById('draft').innerText)", 20);
 const chatDone = await ev("document.getElementById('draft').innerText + ' ' + (document.getElementById('mtmsg')?.textContent || '')");
 // The server's page, for a look (a screenshot in the temporary folder).
@@ -204,12 +202,20 @@ try:
     refreshed2 = [f for f in fake.token_forms if f.get("grant_type") == "refresh_token"]
     check("a short access is renewed with the lasting token, which the service replaces each time", items[0]["status"] == "done" and len(refreshed2) > len(refreshed) >= 1, (items[0]["status"], len(refreshed), len(refreshed2)))
 
-    fake.end_all()
+    # A step that names a tool which changes things is refused: only reading tools are called.
+    call("POST", "/api/mandates/%s/flow/set" % mid, {"segments": [{"id": "t", "input": "tick", "every_minutes": 100000, "weekdays_only": False, "blocks": [
+        {"id": "h", "type": "mcp_tool", "settings": {"server": "broker", "tool": "trade_buy", "arguments": {}}}]}]})
     items = run_and_wait(mid, 3)
+    check("a step that names a tool which changes things is refused; the server never gets the call", items[0]["status"] == "failed" and "only the tools that read" in notes(items[0]) and ("tools/call", "trade_buy") not in fake.calls, (items[0]["status"], notes(items[0])))
+    call("POST", "/api/mandates/%s/flow/set" % mid, {"segments": [{"id": "t", "input": "tick", "every_minutes": 100000, "weekdays_only": False, "blocks": [
+        {"id": "h", "type": "mcp_tool", "settings": {"server": "broker", "tool": "holdings", "arguments": {}}}]}]})
+
+    fake.end_all()
+    items = run_and_wait(mid, 4)
     check("an access the service withdrew ends the step at once, saying to sign in again", items[0]["status"] == "failed" and "sign in" in notes(items[0]), (items[0]["status"], notes(items[0])))
     tool = next((t for t in call("GET", "/api/tools") if t["id"] == "mcp:broker"), {})
     s, page, st = sign_in("broker", URL)
-    items = run_and_wait(mid, 4)
+    items = run_and_wait(mid, 5)
     check("signing in again (Tools) makes it work again", st == {"state": "done"} and items[0]["status"] == "done", (st, items[0]["status"], notes(items[0])))
 
     fake.deny = True

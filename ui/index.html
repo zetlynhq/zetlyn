@@ -6244,14 +6244,12 @@ function mcpOffer(box, name, tools) {
   const tip = x => esc((x.description || '').split(/(?<=\.)\s/)[0]);
   box.innerHTML = `<div class="mcp-sum" style="margin:10px 0 0"><h3>${esc(name)} is added</h3>
     <p>${tools.length} tools: <b>${rd.length} only read</b>${ch.length ? `; <b>${ch.length} change${ch.length === 1 ? 's' : ''} things there</b>: ${ch.map(x => `<span title="${tip(x)}">${esc(toolWords(x.name).toLowerCase())}</span>`).join(', ')}` : ', none changes anything'}.</p>
-    <p class="k">A mandate's step calls only the one tool it names, and only these. <a href="/settings/tools/mcp/${esc(encodeURIComponent(name))}" data-go="/settings/tools/mcp/${esc(encodeURIComponent(name))}">All tools with what they do</a></p>
+    <p class="k">Approved, a mandate's step may call ${ch.length ? `its ${rd.length} reading tools; the ${ch.length} that change things stay off` : 'its tools'}. <a href="/settings/tools/mcp/${esc(encodeURIComponent(name))}" data-go="/settings/tools/mcp/${esc(encodeURIComponent(name))}">All tools with what they do</a></p>
     <p class="acts" style="margin:10px 0 0"><button class="small" type="button" data-offer="ok">Approve</button><button class="small quiet" type="button" data-offer="later">Not now</button><span class="err"></span></p></div>`;
   return new Promise(done => {
     box.querySelector('[data-offer=later]').onclick = () => done('later');
     box.querySelector('[data-offer=ok]').onclick = async () => {
-      const fx = await nameEffects(`Approve ${name}? A mandate's step may then call its tools.`, ['reads']);
-      if (!fx) return;
-      try { await post('/api/mcp/' + encodeURIComponent(name) + '/approve', {effects: fx}); done('approved'); }
+      try { await post('/api/mcp/' + encodeURIComponent(name) + '/approve', {effects: ['reads']}); done('approved'); }
       catch (e) { box.querySelector('.err').textContent = e.message; }
     };
   });
@@ -6422,16 +6420,16 @@ async function mcpDetail(t, id, {dot, state, uses, accesses}) {
   const chNames = ch.slice(0, 6).map(x => esc(toolWords(x.name).toLowerCase())).join(', ') + (ch.length > 6 ? ` and ${ch.length - 6} more` : '');
   const sum = waits ? `<div class="mcp-sum"><h3>Before you approve</h3>
       <p>${tools.length} tools: <b>${rd.length} only read</b>${ch.length ? `; <b>${ch.length} change${ch.length === 1 ? 's' : ''} things${where ? ' at ' + esc(where) : ''}</b>: ${chNames}` : ', none changes anything'}.</p>
-      <p class="k">A mandate's step calls only the one tool it names, and only tools listed here. ${t.remote ? 'What a tool may do is also limited by the access you set at the service.' : 'It runs as you on this computer.'}</p>
+      <p class="k">Approved, a mandate's step may call ${ch.length ? `its ${rd.length} reading tools; the ${ch.length} that change things stay off` : 'its tools'}, and only the one it names.</p>
       <p class="acts" style="margin:10px 0 0"><button class="small" data-mcpapprove="${esc(name)}">Approve</button><button class="small quiet" data-go="/settings/tools">Not now</button></p></div>`
-    : `<p class="k" style="max-width:780px;margin-top:12px">${t.effects ? `Approved. What it does, as you named it: <b>${esc(effectWords(t.effects))}</b>.` : '<b>Approved, but what it does is not named yet:</b> until you name it, Zetlyn holds back every step that uses it.'} <button class="small quiet" data-nameeff="${esc(id)}" data-current="${esc(JSON.stringify(t.effects || []))}">${t.effects ? 'Change' : 'Name what it does'}</button></p>`;
+    : `<p class="k" style="max-width:780px;margin-top:12px">Approved: mandates may call ${ch.length ? `its ${rd.length} reading tools; the ${ch.length} that change things stay off` : 'its tools'}.</p>`;
   const reach = t.remote ? `On the internet: ${esc(where)}` : `Started on this computer: <code>${esc((srv.command || []).join(' '))}</code>`;
   const signed = t.remote ? (t.remote.signed_in ? '<span class="ok">✓ Signed in</span>' : '<span class="no">Not signed in</span>') : '';
   $('tooldetail').innerHTML = `<div class="mcp-head"><span><span class="dot ${dot}"></span>${esc(state)}</span><span>${reach}</span>${signed}${ch.length ? `<span>${ch.length === 1 ? '1 tool changes' : ch.length + ' tools change'} things there</span>` : ''}</div>
     <h2 style="margin:6px 0 2px">${esc(name)}</h2>
     ${sum}
     <h3 class="seth">Tools</h3>
-    <div class="mcp-cols">${col(rd, 'rd', 'Only reads')}${col(ch, 'ch', 'Changes things')}</div>
+    <div class="mcp-cols">${col(rd, 'rd', 'Only reads')}${col(ch, 'ch', 'Changes things · off')}</div>
     <h3 class="seth">Use</h3>
     ${t.remote ? `<div class="mcp-row"><b>Sign-in</b><span class="k">${t.remote.signed_in ? `Signed in at ${esc(where)}; the access is renewed on its own. If it ends, steps stop and say so.` : `Not signed in: steps that use it stop until you sign in.`}</span><button class="small${t.remote.signed_in ? ' quiet' : ''}" data-mcpsignin="${esc(name)}" data-url="${esc(t.remote.url)}">${t.remote.signed_in ? 'Sign in again' : 'Sign in'}</button></div>` : ''}
     <div class="mcp-row"><b>Used by</b><div style="flex:1;min-width:0">${uses}</div></div>
@@ -6456,7 +6454,8 @@ document.addEventListener('click', async e => {
     else if (pa) { const fx = await nameEffects('Approve this program? Mandates may then run exactly this command in this folder, as you, until a script changes.', ['reads', 'writes_local']); if (!fx) return; await post('/api/programs/' + pa.dataset.progapprove + '/approve', {effects: fx}); }
     else if (pg) { const p = (await get('/api/programs')).find(x => x.name === pg.dataset.progagain); await post('/api/programs', {name: p.name, title: p.title, folder: p.folder, command: p.command}); say('Read again: look at the scripts, then approve.'); }
     else if (pr && confirm('Remove this program? Mandates that run it stop at that step.')) { await post('/api/programs/' + pr.dataset.progremove + '/remove'); return go('/settings/tools'); }
-    else if (ma) { const fx = await nameEffects('Approve this MCP server? The block "MCP tool" may then start it and call its tools.', ['reads']); if (!fx) return; await post('/api/mcp/' + ma.dataset.mcpapprove + '/approve', {effects: fx}); }
+    // Yes or no (founder, 2026-12-29): approved, mandates call only its tools that read.
+    else if (ma) { await post('/api/mcp/' + ma.dataset.mcpapprove + '/approve', {effects: ['reads']}); say('Approved: mandates may call its tools that read.'); }
     else if (nf) {
       const [k, n] = [nf.dataset.nameeff.split(':')[0], nf.dataset.nameeff.slice(nf.dataset.nameeff.indexOf(':') + 1)];
       const fx = await nameEffects('What does it do?', JSON.parse(nf.dataset.current || '[]')); if (!fx) return;

@@ -88,10 +88,15 @@ await until("!!document.querySelector('#tooldetail h2')", 20);
 await sleep(800);
 const shot = (await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data;
 const pageName = await ev("document.querySelector('#tooldetail h2')?.innerText || ''");
+// Try a reading tool on its page: only the structure (names, types, lengths), no values.
+const tryStart = await ev("(() => { try { const d = [...document.querySelectorAll('.mcp-col.rd details')].find(x => x.querySelector('code').textContent === 'holdings'); d.open = true; d.querySelector('[data-trytool][data-shape]').click(); return 'ok'; } catch (e) { return 'ERR ' + e.message + ' · ' + document.querySelectorAll('.mcp-col.rd details').length + ' · ' + location.pathname; } })()");
+await until("/positions: list of 1/.test(document.querySelector('[data-tryout=holdings]')?.textContent || '')", 20);
+const tryShape = tryStart + ' ' + await ev("document.querySelector('[data-tryout=holdings]')?.textContent");
+const tryNoChange = await ev("!document.querySelector('.mcp-col.ch [data-trytool]')");
 await send('Page.navigate', { url: url + '/settings/tools/mcp%3Achat-broker' });
 await until("!!document.querySelector('#tooldetail h2')", 20);
 const oldPath = await ev("location.pathname + ' ' + (document.querySelector('#tooldetail h2')?.innerText || '')");
-console.log(JSON.stringify({ added, msg, offer, chatOfferText, pageName, oldPath, tabs, inWaiting, shotTabs, card, chatReply, chatAdded, chatDone, errs, shot }));
+console.log(JSON.stringify({ added, msg, tryShape, tryNoChange, offer, chatOfferText, pageName, oldPath, tabs, inWaiting, shotTabs, card, chatReply, chatAdded, chatDone, errs, shot }));
 ws.close();
 """
 U = f"http://127.0.0.1:{PORT}"
@@ -210,6 +215,10 @@ try:
     call("POST", "/api/mandates/%s/flow/set" % mid, {"segments": [{"id": "t", "input": "tick", "every_minutes": 100000, "weekdays_only": False, "blocks": [
         {"id": "h", "type": "mcp_tool", "settings": {"server": "broker", "tool": "holdings", "arguments": {}}}]}]})
 
+    t = call("POST", "/api/mcp/broker/try", {"tool": "get_security_quote", "arguments": {"isin": "XX0000000001"}})
+    bad = call("POST", "/api/mcp/broker/try", {"tool": "trade_buy", "arguments": {}})
+    check("trying: a reading tool answers; one that changes things is refused before the server gets it", "positions" in t.get("text", "") and bad.get("status") == 409 and ("tools/call", "trade_buy") not in fake.calls, (t, bad))
+
     fake.end_all()
     items = run_and_wait(mid, 4)
     check("an access the service withdrew ends the step at once, saying to sign in again", items[0]["status"] == "failed" and "sign in" in notes(items[0]), (items[0]["status"], notes(items[0])))
@@ -249,6 +258,7 @@ try:
         check("from the chat: \"ein MCP Tool mit https://… hinzufügen\" shows the card to add it (no mailbox), a click signs in and adds it, Approve right there approves it",
               res.get("card") and "7 tools: 6 only read; 1 changes things there" in (res.get("chatOfferText") or "").replace("\n", " ") and "Postfach" not in res.get("chatReply", "") and "MCP-Server" in res.get("chatReply", "") and res.get("chatAdded") and chat.get("remote", {}).get("signed_in") and chat.get("approval") == "approved",
               {**{k: res.get(k) for k in ("card", "chatReply", "chatOfferText", "chatAdded", "chatDone")}, "approval": chat.get("approval")})
+        check("on its page a reading tool can be tried, shown as structure only (names, types, lengths; no values); tools that change things cannot", "positions: list of 1" in (res.get("tryShape") or "") and "Made-up Fund" not in (res.get("tryShape") or "") and res.get("tryNoChange"), res.get("tryShape"))
         check("its page is at /settings/tools/mcp/<name>; the older address leads there", res.get("pageName") == "chat-broker" and res.get("oldPath") == "/settings/tools/mcp/chat-broker chat-broker", {k: res.get(k) for k in ("pageName", "oldPath")})
         call("POST", "/api/mcp/chat-broker/remove", {})
     else:
@@ -257,7 +267,7 @@ try:
     last_refresh = [k for k in fake.refresh]
     call("POST", "/api/mcp/broker/remove", {})
     check("removing the server withdraws its access at the service", fake.revoked and fake.revoked[-1].get("token") in last_refresh, (fake.revoked, last_refresh))
-    check("no other tool was ever called (only holdings)", all(n in ("", "holdings") for _, n in fake.calls) and ("tools/call", "holdings") in fake.calls, fake.calls)
+    check("no tool that changes things was ever called", all(n in ("", "holdings", "get_security_quote") for _, n in fake.calls) and ("tools/call", "holdings") in fake.calls, fake.calls)
 finally:
     stop_group(inst)
     fake.stop()

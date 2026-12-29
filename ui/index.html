@@ -464,6 +464,7 @@ header{transition:opacity .5s}
 .mcp-col summary{cursor:pointer;font-size:14.5px;list-style:none}.mcp-col summary::-webkit-details-marker{display:none}
 .mcp-col summary code{font-size:11.5px;color:var(--muted);margin-left:6px}.mcp-col.ch summary{color:var(--ink)}
 .mcp-col details p{margin:4px 0 2px;font-size:13px;color:var(--ink-2)}
+.mcp-try{margin:4px 0 6px}.mcp-out{max-height:360px;overflow:auto;background:var(--white);border:1px solid var(--line);padding:8px 10px;font:12px/1.45 var(--mono);white-space:pre-wrap;margin:4px 0 0}
 .mcp-row{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:baseline;max-width:900px;padding:10px 0;border-top:1px solid var(--line)}
 .mcp-row>b{min-width:90px}.mcp-foot{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px;padding-top:14px;border-top:1px solid var(--line)}
 .tl-forms{margin-top:12px}.tl-form .card{border:0;padding:0;margin:0!important;max-width:none!important;background:transparent}
@@ -6402,6 +6403,26 @@ async function toolDetail(id) {
     ${accesses}
     ${t.total ? `<p class="acts" style="margin-top:14px"><button class="small quiet" data-toolforget="${esc(id)}">Forget its history</button><span class="k">Erases what it read from the record; that it ran stays in the signed log.</span></p>` : ''}`;
 }
+/// The structure of an answer without its values: field names, types, list lengths (to show or
+/// pass on what a tool gives, without what it says).
+function shapeOf(v, depth = 0) {
+  const pad = '  '.repeat(depth);
+  if (Array.isArray(v)) return v.length ? `list of ${v.length}, each:\n${pad}  ${shapeOf(v[0], depth + 1)}` : 'empty list';
+  if (v && typeof v === 'object') { const ks = Object.keys(v); return ks.length ? '{\n' + ks.map(k => `${pad}  ${k}: ${shapeOf(v[k], depth + 1)}`).join('\n') + `\n${pad}}` : '{}'; }
+  return v === null ? 'null' : typeof v;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-trytool]'); if (!b) return;
+  const tool = b.dataset.trytool, out = document.querySelector(`[data-tryout="${CSS.escape(tool)}"]`), name = location.pathname.split('/').filter(Boolean).slice(-1)[0];
+  let args; try { args = JSON.parse(document.querySelector(`[data-tryargs="${CSS.escape(tool)}"]`).value || '{}'); } catch { out.hidden = false; out.textContent = 'The arguments are not valid JSON, e.g. {"isin": "US0378331005"}.'; return; }
+  out.hidden = false; out.textContent = 'Asking…'; b.disabled = true;
+  try {
+    const r = await post('/api/mcp/' + encodeURIComponent(decodeURIComponent(name)) + '/try', {tool, arguments: args});
+    let v = null; try { v = JSON.parse(r.text); } catch {}
+    out.textContent = (r.error ? 'The server answered with an error.\n' : '') + (b.dataset.shape ? (v === null ? `Text, ${r.text.length} characters (not JSON).` : shapeOf(v)) : (v === null ? r.text : JSON.stringify(v, null, 2)));
+  } catch (err) { out.textContent = err.message; }
+  b.disabled = false;
+});
 /// A tool's name as words: get_portfolio_holdings → Portfolio holdings.
 function toolWords(n) {
   const w = (n || '').replace(/^(get|list|fetch|read)_/, '').replace(/[_-]+/g, ' ').trim();
@@ -6416,7 +6437,9 @@ async function mcpDetail(t, id, {dot, state, uses, accesses}) {
   const tools = srv.tools || [], {ch, rd} = mcpSplit(tools);
   const where = t.remote ? (() => { try { return new URL(t.remote.url).host; } catch { return t.remote.url; } })() : '';
   const waits = t.approval === 'waits for your approval';
-  const col = (list, cls, title) => `<div class="mcp-col ${cls}"><h4>${title} (${list.length})</h4>${list.length ? list.map(x => `<details><summary>${esc(toolWords(x.name))}<code>${esc(x.name)}</code></summary><p>${esc(x.description || 'No description.')}</p></details>`).join('') : '<p class="k">None.</p>'}</div>`;
+  // A reading tool can be tried here: its arguments, then its answer or only its structure.
+  const tryArgs = x => { const p = (x.input_schema || x.inputSchema || {}).properties || {}, req = (x.input_schema || x.inputSchema || {}).required || []; const o = {}; Object.keys(p).filter(k => req.includes(k)).forEach(k => o[k] = p[k].type === 'number' || p[k].type === 'integer' ? 0 : ''); return JSON.stringify(o); };
+  const col = (list, cls, title) => `<div class="mcp-col ${cls}"><h4>${title} (${list.length})</h4>${list.length ? list.map(x => `<details><summary>${esc(toolWords(x.name))}<code>${esc(x.name)}</code></summary><p>${esc(x.description || 'No description.')}</p>${cls === 'rd' ? `<div class="mcp-try"><input class="field" data-tryargs="${esc(x.name)}" value="${esc(tryArgs(x))}" title="Arguments as JSON" style="font:12.5px var(--mono);max-width:100%"><p class="acts" style="margin:6px 0"><button class="small quiet" type="button" data-trytool="${esc(x.name)}" data-shape="1">Try: structure only</button><button class="small quiet" type="button" data-trytool="${esc(x.name)}">Try: whole answer</button></p><pre class="mcp-out" data-tryout="${esc(x.name)}" hidden></pre></div>` : ''}</details>`).join('') : '<p class="k">None.</p>'}</div>`;
   const chNames = ch.slice(0, 6).map(x => esc(toolWords(x.name).toLowerCase())).join(', ') + (ch.length > 6 ? ` and ${ch.length - 6} more` : '');
   const sum = waits ? `<div class="mcp-sum"><h3>Before you approve</h3>
       <p>${tools.length} tools: <b>${rd.length} only read</b>${ch.length ? `; <b>${ch.length} change${ch.length === 1 ? 's' : ''} things${where ? ' at ' + esc(where) : ''}</b>: ${chNames}` : ', none changes anything'}.</p>

@@ -851,6 +851,24 @@ pub async fn remove(z: &Zetlyn, name: &str) -> Result<(), kernable::BoxError> {
     Ok(())
 }
 
+/// Tries one of a server's tools that read, from its page (2026-12-29: to see what a tool gives
+/// before a mandate uses it). Never one that changes things; recorded like a step's call.
+pub async fn try_tool(z: &Zetlyn, server: &str, tool: &str, arguments: Value) -> Result<(String, bool), String> {
+    let servers = servers(z).await.map_err(|e| e.to_string())?;
+    let s = servers.iter().find(|s| s.name == server).ok_or("no such MCP server")?;
+    let t = s.tools.iter().find(|t| t.name == tool).ok_or_else(|| format!("'{server}' has no tool '{tool}'"))?;
+    if t.changes() {
+        return Err(format!("{tool} changes things at the server: only tools that read can be tried"));
+    }
+    let tool_id = crate::access::mcp(server);
+    if !crate::access::allowed(&tool_id) {
+        return Err(crate::access::off_note(&format!("the MCP server '{server}'")));
+    }
+    crate::access::record(z, &tool_id, &format!("tried {tool}"), vec![format!("{tool} {arguments}")], "").await;
+    let (text, error) = call_tool(server, &s.command, tool, arguments).await?;
+    Ok((text.chars().take(200_000).collect(), error))
+}
+
 /// Fills `{{data.x.y}}` (or `{{settings.x}}`) in the argument values from the request.
 fn fill(v: &Value, r: &BlockRequested) -> Value {
     match v {

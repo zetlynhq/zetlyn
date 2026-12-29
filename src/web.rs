@@ -166,6 +166,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/mcp", post(mcp_add))
         .route("/api/mcp/{name}/approve", post(mcp_approve))
         .route("/api/mcp/{name}/remove", post(mcp_remove))
+        .route("/api/mcp/{name}/try", post(mcp_try))
         .route("/api/mcp/signin", post(mcp_sign_in))
         .route("/api/mcp/signin/{id}", get(mcp_sign_in_status))
         .route("/api/connections", get(connections))
@@ -2645,6 +2646,20 @@ async fn mcp_sign_in(Json(a): Json<McpSignIn>) -> ApiResult {
 async fn mcp_sign_in_status(Path(id): Path<String>) -> ApiResult {
     let s = mcp::sign_in_status(&id).ok_or((StatusCode::NOT_FOUND, "this sign-in has expired: start it again".to_string()))?;
     Ok(Json(serde_json::to_value(s).map_err(fail)?))
+}
+
+#[derive(Deserialize)]
+struct McpTry {
+    tool: String,
+    #[serde(default)]
+    arguments: Value,
+}
+
+/// Tries a tool that reads, from the server's page: its answer as it came.
+async fn mcp_try(State(z): State<Zetlyn>, Path(name): Path<String>, Json(t): Json<McpTry>) -> ApiResult {
+    let args = if t.arguments.is_object() { t.arguments } else { json!({}) };
+    let (text, error) = mcp::try_tool(&z, &name, &t.tool, args).await.map_err(|e| (StatusCode::CONFLICT, e))?;
+    Ok(Json(json!({ "text": text, "error": error })))
 }
 
 async fn mcp_approve(State(z): State<Zetlyn>, Path(name): Path<String>, Json(e): Json<Effects>) -> ApiResult {

@@ -317,7 +317,7 @@ Answers analysis 10 (phase 04) and the row "controlled browser automation".
   not answer: after 14 days (or your time) a reminder is prepared and goes after your OK; after two,
   Today asks you what now.
 
-## M5 · Ecosystem ◐ (locally, 2026-12-29: open only the proof by e-mail, which needs a mail service, and the business model, decided later)
+## M5 · Ecosystem ◐ (live on zetlyn.com 2026-12-29; open: the proof by e-mail, left out until a mail service is chosen, and the business model, decided later)
 
 Answers analysis 8, 10 (phase 05), 12 and the row "agent marketplace".
 
@@ -328,7 +328,7 @@ Answers analysis 8, 10 (phase 05), 12 and the row "agent marketplace".
   relay, ✓ shown; `tests/relay-e2e.py`; open: proof by e-mail, which needs a mail service on
   zetlyn.com (the founder's choice of provider)): the
   part where a network effect of Zetlyn's own can arise (analysis 8).
-- A place to find mandates and extensions (P3) ✅ (done 2026-12-29 locally: signed by the author,
+- A place to find mandates and extensions (P3) ✅ (live 2026-12-29; the founder sets the review token on the server himself, see zetlyn-relay deploy/README.md: signed by the author,
   listed after the founder's review at /catalog/review, added only after the person approves;
   `tests/catalog-e2e.py`).
 
@@ -340,6 +340,10 @@ Decided 2026-12-28:
   approve, as today. No payments.
 - **How Zetlyn earns money** (analysis 12; never with your data): (c) decided later; nothing built for
   it now. Managed private hosting stays out.
+
+Decided 2026-12-29: proof by e-mail is left out for now (proof by your own domain is live); it is
+built once the founder chooses a mail service for zetlyn.com. The catalog's review token is set on
+the server by the founder, not by Claude.
 
 End of the run (founder, 2026-12-28): after all milestones, all suites and the Windows and Linux
 builds pass: push zetlyn-relay, set Zetlyn's pin to it and drop the local patch, push Zetlyn, deploy

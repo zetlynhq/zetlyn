@@ -46,6 +46,9 @@ pub struct Tool {
     pub description: String,
     #[serde(default, rename = "inputSchema")]
     pub input_schema: Value,
+    /// What the server says about it (MCP's tool annotations: `readOnlyHint`, `destructiveHint`, …).
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub annotations: Value,
 }
 
 /// A running MCP session over the server's stdin and stdout.

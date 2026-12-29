@@ -128,7 +128,14 @@ class FakeMcp:
                 if method == "tools/list":
                     fake.calls.append((method, ""))
                     page2 = (msg.get("params") or {}).get("cursor") == "p2"
-                    tools = [{"name": "trade_buy", "description": "Buys", "inputSchema": {"type": "object"}}] if page2 else [{"name": "holdings", "description": "Your holdings", "inputSchema": {"type": "object"}}]
+                    # Like Scalable's: mostly reading tools, some marked, one that changes (marked destructive).
+                    tools = ([{"name": "trade_buy", "description": "Buys a security.", "inputSchema": {"type": "object"}, "annotations": {"destructiveHint": True}},
+                              {"name": "get_security_news", "description": "Return a localized summary and source list for one ISIN.", "inputSchema": {"type": "object"}},
+                              {"name": "list_portfolio_transactions", "description": "List broker transactions for one portfolio.", "inputSchema": {"type": "object"}}] if page2 else
+                             [{"name": "holdings", "description": "Your holdings.", "inputSchema": {"type": "object"}, "annotations": {"readOnlyHint": True}},
+                              {"name": "get_portfolio_overview", "description": "Return a compact overview of one broker portfolio.", "inputSchema": {"type": "object"}},
+                              {"name": "get_security_quote", "description": "Return the latest quote for one security.", "inputSchema": {"type": "object"}},
+                              {"name": "ping", "description": "Basic sanity check.", "inputSchema": {"type": "object"}}])
                     result = {"tools": tools} if page2 else {"tools": tools, "nextCursor": "p2"}
                     return self.send_json(200, {"jsonrpc": "2.0", "id": msg["id"], "result": result})
                 if method == "tools/call":

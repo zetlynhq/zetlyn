@@ -66,9 +66,14 @@ const chatReply = await ev("[...document.querySelectorAll('#dsaid .msg:not(.mine
 await ev("(() => { document.getElementById('mtname').value = 'chat-broker'; document.getElementById('mtgo').scrollIntoView({ block: 'center' }); return 1; })()");
 const c = await ev("(() => { const b = document.getElementById('mtgo').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()");
 if (c) { await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: c[0], y: c[1], button: 'left', clickCount: 1 }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c[0], y: c[1], button: 'left', clickCount: 1 }); }
-const chatAdded = await until("/MCP server added/.test(document.getElementById('draft').innerText)", 40);
+const chatAdded = await until("/is added and signed in/.test(document.getElementById('draft').innerText)", 40);
 const chatDone = await ev("document.getElementById('draft').innerText + ' ' + (document.getElementById('mtmsg')?.textContent || '')");
-console.log(JSON.stringify({ added, msg, card, chatReply, chatAdded, chatDone, errs }));
+// The server's page, for a look (a screenshot in the temporary folder).
+await send('Page.navigate', { url: url + '/settings/tools/mcp%3Achat-broker' });
+await until("!!document.querySelector('#tooldetail h2')", 20);
+await sleep(800);
+const shot = (await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data;
+console.log(JSON.stringify({ added, msg, card, chatReply, chatAdded, chatDone, errs, shot }));
 ws.close();
 """
 U = f"http://127.0.0.1:{PORT}"
@@ -160,7 +165,7 @@ try:
 
     r = call("POST", "/api/mcp", {"name": "broker", "command": [URL]})
     names = [t["name"] for t in r.get("tools", [])]
-    check("its tools are listed, over two pages", names == ["holdings", "trade_buy"], r)
+    check("its tools are listed, over two pages, with what the server says about them", names[0] == "holdings" and "trade_buy" in names and len(names) == 7 and r["tools"][0].get("annotations") == {"readOnlyHint": True}, r)
     tool = next((t for t in call("GET", "/api/tools") if t["id"] == "mcp:broker"), {})
     check("Tools shows it on the internet, signed in, waiting for your approval", tool.get("remote") == {"url": URL, "signed_in": True} and tool.get("approval") == "waits for your approval", tool)
     call("POST", "/api/mcp/broker/approve", {"effects": ["reads"]})
@@ -206,9 +211,12 @@ try:
         check("in the browser: name and address, Add, the service's page in a new tab, back, listed and signed in",
               srv.get("remote", {}).get("signed_in") and not res.get("errs"), (res, srv.get("remote")))
         call("POST", "/api/mcp/browser-broker/remove", {})
+        if res.get("shot"):
+            import base64 as _b64
+            open(os.path.join(tempfile.gettempdir(), "zetlyn-mcp-page.png"), "wb").write(_b64.b64decode(res.pop("shot")))
         chat = next((x for x in call("GET", "/api/tools") if x["id"] == "mcp:chat-broker"), {})
         check("from the chat: \"ein MCP Tool mit https://… hinzufügen\" shows the card to add it (no mailbox), a click signs in and adds it",
-              res.get("card") and "Postfach" not in res.get("chatReply", "") and "MCP-Server" in res.get("chatReply", "") and res.get("chatAdded") and chat.get("remote", {}).get("signed_in"),
+              res.get("card") and "7 tools, 6 only read, 1 change things there" in (res.get("chatDone") or "").replace("\n", " ") and "Postfach" not in res.get("chatReply", "") and "MCP-Server" in res.get("chatReply", "") and res.get("chatAdded") and chat.get("remote", {}).get("signed_in"),
               {k: res.get(k) for k in ("card", "chatReply", "chatAdded", "chatDone")})
         call("POST", "/api/mcp/chat-broker/remove", {})
     else:

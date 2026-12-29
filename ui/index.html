@@ -3447,8 +3447,10 @@ async function showMeant(m, text) {
         if (!(await mcpSignIn(name, m.url, msg))) { $('mtgo').disabled = false; return; }
         msg.textContent = 'Asking it for its tools…';
         const r = await post('/api/mcp', {name, command: [m.url]});
-        const tools = (r.tools || []).map(x => `<b>${esc(x.name)}</b>${x.description ? ` <span class="k">(${esc(x.description)})</span>` : ''}`).join(', ');
-        const done = `<div class="box"><p style="margin:0">MCP server added: <b>${esc(name)}</b>, signed in. Its tools: ${tools || 'none'}. Look at them before you approve it: a mandate may use it only after that.</p>
+        const {ch, rd} = mcpSplit(r.tools);
+        const tip = x => esc((x.description || '').split(/(?<=\.)\s/)[0]);
+        const done = `<div class="box"><p style="margin:0"><b>${esc(name)}</b> is added and signed in: ${(r.tools || []).length} tools, ${rd.length} only read${ch.length ? `, <b>${ch.length} change things there</b>` : ''}.</p>
+          ${ch.length ? `<p class="k" style="margin:6px 0 0">Change: ${ch.map(x => `<span title="${tip(x)}">${esc(x.name)}</span>`).join(', ')}</p>` : ''}
           <p class="acts" style="margin-top:10px"><button class="small" data-go="/settings/tools/mcp:${esc(name)}">Look and approve</button></p></div>`;
         if (CUR_THREAD === tid) $('draft').innerHTML = done;
         endThread(tid, done);
@@ -6191,6 +6193,22 @@ function loadMcpForm() {
       await post('/api/mcp', {name, command}); loadMcpForm(); toolsCard();
     } catch (e) { $('mcpmsg').textContent = e.message; $('mcpadd').disabled = false; }
   };
+}
+/// Whether an MCP tool changes something at its server: as the server marks it (readOnlyHint,
+/// destructiveHint), else by its name (get_, list_, search_ read; add_, create_, remove_ … change).
+/// Unknown counts as changing.
+function mcpChanges(t) {
+  const a = t.annotations || {};
+  if (a.readOnlyHint === true) return false;
+  if (a.readOnlyHint === false || a.destructiveHint === true) return true;
+  const n = (t.name || '').toLowerCase();
+  if (/^(get|list|search|find|read|fetch|lookup|query|describe|explain|check|ping|show|view)(_|$)/.test(n) || n === 'ping') return false;
+  return true;
+}
+/// The tools of an MCP server as two short lists: what only reads, what changes things.
+function mcpSplit(tools) {
+  const ch = (tools || []).filter(mcpChanges), rd = (tools || []).filter(t => !mcpChanges(t));
+  return {ch, rd};
 }
 /// Signs in to an MCP server on the internet: its page opens in your browser, Zetlyn waits for it
 /// (10 minutes at most). `true` once signed in, or when the server needs no sign-in.

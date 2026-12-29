@@ -382,6 +382,24 @@ struct Seen {
 async fn seen(z: &Zetlyn, r: &BlockRequested) -> Result<Result<Seen, BlockCompleted>, Retry> {
     let b = r.block.as_str();
     let d = &r.data;
+    // Only the fields the step names (`read: signals_table, news`): what a step before wrote for it,
+    // not the whole item cut off (2026-12-29, the swing report: holdings and 60 rows came first).
+    let read = setting(r, "read");
+    if !read.is_empty() {
+        let parts: Vec<String> = read
+            .split([',', ' '])
+            .filter(|k| !k.is_empty())
+            .filter_map(|k| match &d[k] {
+                Value::Null => None,
+                Value::String(t) => Some(format!("{k}:\n{t}")),
+                v => Some(format!("{k}:\n{}", serde_json::to_string(v).unwrap_or_default())),
+            })
+            .collect();
+        if parts.is_empty() {
+            return Ok(Err(done(b, outcome::FAILED, json!({}), format!("Nothing to read: the item has none of {read} (a step before writes them)"))));
+        }
+        return Ok(Ok(Seen { text: Some(parts.join("\n\n").chars().take(reader::MODEL_CHARS).collect()), real: false, added: json!({}) }));
+    }
     if let Some(t) = text_of(z, d).await? {
         return Ok(Ok(Seen { text: Some(t.chars().take(reader::MODEL_CHARS).collect()), real: true, added: json!({}) }));
     }
@@ -1009,10 +1027,70 @@ async fn summary(z: &Zetlyn, r: &BlockRequested, s: &Seen) -> Result<BlockComple
     match res {
         Ok(v) => {
             let brief = v["brief"].as_str().unwrap_or("").trim().to_string();
+            // Numbers only from the field the step names (`numbers_from`): a number the model wrote
+            // that is not there means its text is not used; that field's own text is kept instead.
+            let from = setting(r, "numbers_from");
+            if !from.is_empty() {
+                let source = match &r.data[&from] {
+                    Value::String(t) => t.clone(),
+                    Value::Null => String::new(),
+                    v => v.to_string(),
+                };
+                let foreign = numbers_not_in(&brief, &source);
+                if !foreign.is_empty() {
+                    let note = format!("The model's text named {} not in {from}: kept {from} itself instead", foreign.join(", "));
+                    return Ok(with_call(done(b, outcome::NEXT, json!({ "brief": source, "brief_from_model": false, "foreign_numbers": foreign }), note), call));
+                }
+            }
             Ok(with_call(done(b, outcome::NEXT, json!({ "brief": brief }), brief.chars().take(140).collect::<String>()), call))
         }
         Err(e) => model_failed(b, e, call),
     }
+}
+
+/// The numbers in `text` (12, 3.5, 1.234,56, -2,1 %) that `source` does not have, compared by
+/// value whatever the decimal mark; 1-digit counts (1, 2, 3) are left out: lists and days.
+fn numbers_not_in(text: &str, source: &str) -> Vec<String> {
+    fn numbers(t: &str) -> Vec<(String, f64)> {
+        let mut out = vec![];
+        let chars: Vec<char> = t.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            if chars[i].is_ascii_digit() && (i == 0 || !chars[i - 1].is_alphanumeric()) {
+                let start = i;
+                while i < chars.len() && (chars[i].is_ascii_digit() || ((chars[i] == '.' || chars[i] == ',') && i + 1 < chars.len() && chars[i + 1].is_ascii_digit())) {
+                    i += 1;
+                }
+                if i < chars.len() && chars[i].is_alphabetic() {
+                    continue;
+                }
+                let raw: String = chars[start..i].iter().collect();
+                let vals = [raw.replace(',', ""), raw.replace('.', "").replace(',', "."), raw.replace(',', ".")];
+                for v in vals {
+                    if let Ok(x) = v.parse::<f64>() {
+                        out.push((raw.clone(), x));
+                    }
+                }
+            } else {
+                i += 1;
+            }
+        }
+        out
+    }
+    let have: Vec<f64> = numbers(source).into_iter().map(|(_, x)| x).collect();
+    let mut foreign: Vec<String> = vec![];
+    let mut seen: Vec<String> = vec![];
+    for (raw, _) in numbers(text) {
+        if seen.contains(&raw) || raw.len() < 2 {
+            continue;
+        }
+        seen.push(raw.clone());
+        let candidates: Vec<f64> = numbers(&raw).into_iter().map(|(_, x)| x).collect();
+        if !candidates.iter().any(|c| have.iter().any(|h| (h - c).abs() < 1e-9)) {
+            foreign.push(raw);
+        }
+    }
+    foreign
 }
 
 /// The language a summary is written in: the item's, by name when the detector is sure, else the
@@ -1471,6 +1549,10 @@ async fn keep_result(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<Block
         for k in ["items", "kept", "model_error", "text_key", "text_sha256", "output_key"] {
             o.remove(k);
         }
+        // What the steps fetched only to work with (`leave_out: holdings, watchlist`) stays out.
+        for k in setting(r, "leave_out").split([',', ' ']).filter(|k| !k.is_empty()) {
+            o.remove(k);
+        }
     }
     // A mail is itself (two mails titled "Re: Invoice" are two results): its link opens it in
     // Mail on your click; nothing in Mail changes.
@@ -1756,6 +1838,14 @@ pub async fn run_now(z: &Zetlyn, mandate: &str) -> Result<String, kernable::BoxE
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_model_text_may_name_only_the_numbers_of_its_source() {
+        let source = "KAUFEN (Zone) · Made-up A (AAA) · JETZT 9 Stück kaufen (11 → 20); Stop 182.4 USD (≈168 €) · Ziel 1.234,50";
+        assert!(super::numbers_not_in("Kaufe 9 Stück A, Stop 182,4, Ziel 1234.5 (≈168 €), heute 2 Namen.", source).is_empty(), "same values, any decimal mark; one digit left out");
+        assert_eq!(super::numbers_not_in("Stop 181.9 und Ziel 1.234,50", source), vec!["181.9"]);
+        assert_eq!(super::numbers_not_in("RSI 72 bei AAA", source), vec!["72"]);
+    }
+
     #[test]
     fn some_senders_take_no_replies() {
         assert!(super::takes_no_replies("notifications@github.com"));

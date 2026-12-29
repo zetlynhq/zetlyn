@@ -5,7 +5,7 @@
 //!   "MCP tool" may call them. A changed command is a new approval.
 //! - The block "MCP tool" calls one tool per item. Its settings name the server, the tool and the
 //!   arguments; an argument can take a value from the item (`"{{data.url}}"`). The tool's text
-//!   answer goes on in `data.mcp_text`.
+//!   answer goes on in `data.mcp_text`, or under the name in the setting `as` (`holdings`).
 //! - The client speaks MCP over stdio (JSON-RPC, one message per line) and starts the server for
 //!   each call, so nothing keeps running in between.
 //! - **A server on the internet** (2026-12-29, founder: Scalable's MCP): its address
@@ -921,9 +921,12 @@ pub async fn run_tool(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, 
     crate::access::record(z, &tool_id, &format!("called {tool}"), vec![format!("{tool} {}", args)], &r.mandate).await;
     match call_tool(server, &s.command, tool, args).await {
         Ok((text, false)) => {
-            let text: String = text.chars().take(20_000).collect();
-            let note = format!("{server}.{tool}: {} characters", text.chars().count());
-            Ok(done(outcome::NEXT, json!({ "mcp_text": text }), note))
+            // Under the name the step gives (`as`, e.g. "holdings"), so a later step's answer does
+            // not take its place; else `mcp_text`.
+            let key = r.settings["as"].as_str().filter(|k| !k.is_empty() && k.len() <= 40 && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).unwrap_or("mcp_text");
+            let text: String = text.chars().take(200_000).collect();
+            let note = format!("{server}.{tool}: {} characters{}", text.chars().count(), if key == "mcp_text" { String::new() } else { format!(", kept as {key}") });
+            Ok(done(outcome::NEXT, json!({ key: text }), note))
         }
         Ok((text, true)) => Ok(done(outcome::FAILED, json!({}), format!("{server}.{tool}: {}", text.chars().take(300).collect::<String>()))),
         // Signed out at the service: trying again does not help, you do (Settings → Tools).

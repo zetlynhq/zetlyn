@@ -22,6 +22,8 @@ class FakeMcp:
         self.sessions = set()
         self.access_secs = 30     # under a minute: Zetlyn renews before every session
         self.deny = False         # the person says no at the service
+        self.tools = None         # a test's own tools (one page) in place of the made-up broker's
+        self.answers = {}         # a tool's answer text by its name
         fake = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -125,6 +127,9 @@ class FakeMcp:
                 if "id" not in msg:
                     self.send_response(202); self.send_header("Content-Length", "0"); self.end_headers()
                     return
+                if method == "tools/list" and fake.tools is not None:
+                    fake.calls.append((method, ""))
+                    return self.send_json(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {"tools": fake.tools}})
                 if method == "tools/list":
                     fake.calls.append((method, ""))
                     page2 = (msg.get("params") or {}).get("cursor") == "p2"
@@ -141,7 +146,7 @@ class FakeMcp:
                 if method == "tools/call":
                     name = msg["params"]["name"]
                     fake.calls.append((method, name))
-                    text = json.dumps({"positions": [{"isin": "XX0000000001", "name": "Made-up Fund", "quantity": 12}]})
+                    text = fake.answers.get(name) or json.dumps({"positions": [{"isin": "XX0000000001", "name": "Made-up Fund", "quantity": 12}]})
                     # A progress note first, then the answer; the stream stays open a while after it.
                     return self.stream([{"jsonrpc": "2.0", "method": "notifications/progress", "params": {"progress": 1}},
                                         {"jsonrpc": "2.0", "id": msg["id"], "result": {"content": [{"type": "text", "text": text}], "isError": False}}], {}, hold=8)

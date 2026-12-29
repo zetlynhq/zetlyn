@@ -376,7 +376,7 @@ pub fn built_ins() -> Vec<BlockType> {
             ),
             "Keep",
         ),
-        group(bt("mcp_tool", "MCP tool", "Calls a tool of a connected MCP server with the item's data", "any", "same", false, "10m", json!({ "server": "", "tool": "", "arguments": {} })), "Tools"),
+        group(bt("mcp_tool", "MCP tool", "Calls a tool of a connected MCP server with the item's data", "any", "same", false, "10m", json!({ "server": "", "tool": "", "arguments": {}, "as": "" })), "Tools"),
     ]
 }
 

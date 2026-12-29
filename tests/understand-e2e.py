@@ -33,18 +33,18 @@ let id = 0; const wait = {}; const errs = [];
 ws.onmessage = m => { const d = JSON.parse(m.data); if (wait[d.id]) { wait[d.id](d.result || d.error); delete wait[d.id]; } if (d.method === 'Runtime.exceptionThrown') errs.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); };
 await new Promise(r => ws.onopen = r);
 const send = (method, params = {}) => new Promise(r => { const i = ++id; wait[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
-const ev = async e => (await send('Runtime.evaluate', { expression: e, awaitPromise: true })).result?.value;
+const ev = async e => (await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result?.value;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (e, secs = 30) => { for (let i = 0; i < secs * 2; i++) { if (await ev(e)) return true; await sleep(500); } return false; };
-const tell = async t => { await ev(`(() => { if (document.getElementById('dock').hidden) document.getElementById('dockbtn').click(); const x = document.getElementById('tell'); x.value = ${JSON.stringify(t)}; document.getElementById('f').requestSubmit(); return 1; })()`); };
+const tell = async t => { await ev(`(() => { if (document.getElementById('dock').hidden) document.getElementById('chatbtn').click(); const x = document.getElementById('tell'); x.value = ${JSON.stringify(t)}; document.getElementById('f').requestSubmit(); return 1; })()`); };
 const draft = () => ev("document.getElementById('draft').innerText");
 await send('Runtime.enable'); await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url });
-out.home = await until("!!document.getElementById('dockbtn') && location.pathname === '/' && !document.getElementById('empty').hidden", 30);
+out.home = await until("!!document.getElementById('chatbtn') && location.pathname === '/' && !document.getElementById('empty').hidden", 30);
 await sleep(800);
-// One way to tell Zetlyn: with the box on Today in view, the floating Tell button steps aside.
-out.one_tell = await ev("getComputedStyle(document.querySelector('.fab')).display === 'none'");
+// No floating Tell button any more: the panel opens with the button beside Settings.
+out.one_tell = await ev("getComputedStyle(document.getElementById('dockbtn')).display === 'none' && !!document.getElementById('chatbtn')");
 // As the founder typed it: in the box at the bottom of Today.
 await ev("document.getElementById('frchatin').value = 'Erstelle mir einen neuen Bereich: Made-up Test UG'; document.getElementById('frchat').requestSubmit(); 1");
 out.area_shown = await until("document.getElementById('draft').innerText.includes('A new area')", 60);
@@ -63,6 +63,38 @@ await ev("document.getElementById('discard').click(); 1");
 await tell('Wie spät ist es gerade?');
 out.other_shown = await until("document.getElementById('draft').innerText.includes('did not take that as something to hand over') || !!document.getElementById('handover')", 240);
 out.other_text = await draft();
+// The panel (founder, 2026-12-29): opened and closed with the button beside Settings, over the whole
+// page with its top bar, its width set by dragging its edge, several threads at once.
+await ev("document.getElementById('dockclose').click(); 1");
+out.closed = await ev("document.getElementById('dock').hidden && document.getElementById('chatbtn').getAttribute('aria-pressed') === 'false'");
+await ev("document.getElementById('chatbtn').click(); 1");
+out.opened = await ev("!document.getElementById('dock').hidden && document.getElementById('chatbtn').getAttribute('aria-pressed') === 'true'");
+out.over_top = await ev("(() => { const d = document.getElementById('dock').getBoundingClientRect(); return d.top === 0 && +getComputedStyle(document.getElementById('dock')).zIndex > +getComputedStyle(document.querySelector('header')).zIndex; })()");
+const w0 = await ev("document.getElementById('dock').getBoundingClientRect().width");
+const g = await ev("(() => { const r = document.getElementById('dgrip').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()");
+await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: g[0], y: g[1], button: 'left', clickCount: 1 });
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: g[0] - 120, y: g[1], button: 'left' });
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: g[0] - 200, y: g[1], button: 'left' });
+await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: g[0] - 200, y: g[1], button: 'left', clickCount: 1 });
+const w1 = await ev("document.getElementById('dock').getBoundingClientRect().width");
+out.resized = [Math.round(w0), Math.round(w1), await ev("localStorage.getItem('zetlyn.dockw')")];
+// Two threads at once: an area and a hand-off; the draft keeps what you changed when you switch.
+await tell('Neuer Bereich: Made-up Familie');
+await until("document.getElementById('draft').innerText.includes('A new area')", 60);
+await tell('Erinnere mich jeden Montag an meine offenen Rechnungen');
+out.second_draft = await until("!!document.getElementById('handover')", 240);
+await ev("document.getElementById('dn').value = 'Made-up Montagsrechnungen'; 1");
+out.threads = await ev("[...document.querySelectorAll('#dthreads .dthr[data-thr]')].map(r => r.title)");
+await ev("[...document.querySelectorAll('#dthreads .dthr')].find(r => (r.title || '').includes('Made-up Familie')).click(); 1");
+await until("!!document.getElementById('maname')", 20);
+out.back_to_area = await ev("document.getElementById('maname')?.value");
+await ev("[...document.querySelectorAll('#dthreads .dthr')].find(r => (r.title || '').includes('Rechnungen')).click(); 1");
+out.draft_kept = await ev("document.getElementById('dn')?.value");
+out.dot = await ev("!document.getElementById('chatdot').hidden");
+out.shot2 = (await send('Page.captureScreenshot', { format: 'png' })).data;
+await ev("history.pushState(null, '', '/activity'); dispatchEvent(new PopStateEvent('popstate')); 1");
+await sleep(1500);
+out.stays_open = await ev("!document.getElementById('dock').hidden && location.pathname === '/activity'");
 out.errs = errs;
 console.log(JSON.stringify(out));
 ws.close();
@@ -125,13 +157,23 @@ try:
             out = {"stdout": r.stdout[-600:], "stderr": r.stderr[-600:]}
         if out.get("shot"):
             open(os.path.join(tempfile.gettempdir(), "zetlyn-understand-area.png"), "wb").write(base64.b64decode(out.pop("shot")))
-        check("in the browser: with the box on Today in view, only one Tell (the floating button steps aside)", out.get("one_tell"), out)
+        if out.get("shot2"):
+            open(os.path.join(tempfile.gettempdir(), "zetlyn-understand-threads.png"), "wb").write(base64.b64decode(out.pop("shot2")))
+        check("in the browser: no floating Tell button; the button beside Settings opens the panel", out.get("one_tell"), out)
         check("in the browser: the area sentence, typed in the box at the bottom of Today, shows what you have and where; the page stays", out.get("area_shown") and out.get("area_path") == "/" and "Personal" in (out.get("area_text") or "") and "Settings → Areas" in (out.get("area_text") or ""), out)
         check("… and offers it with name and kind filled in", out.get("area_name") == "Made-up Test UG" and out.get("area_kind") == "company", out)
         spaces = call("GET", "/api/overview").get("spaces", {})
         check("… made, the area is there", out.get("area_made") and any(s.get("name") == "Made-up Test UG" and s.get("kind") == "company" for s in spaces.values()), spaces)
         check("a hand-off: its draft in the panel, still on Today", out.get("draft_shown") and out.get("draft_path") == "/" and out.get("draft_name"), out)
         check("a question is not drafted", "did not take that" in (out.get("other_text") or ""), out.get("other_text"))
+        check("the panel: closed with ✕, opened with the button beside Settings", out.get("closed") and out.get("opened"), out)
+        check("… over the whole page, its top bar too", out.get("over_top"), out)
+        r = out.get("resized") or [0, 0, None]
+        check("… its width set by dragging its edge, and kept", r[1] - r[0] > 150 and r[2] and abs(int(r[2]) - r[1]) <= 2, r)
+        check("two threads at once, both in the list", any("Made-up Familie" in t for t in out.get("threads") or []) and any("Rechnungen" in t for t in out.get("threads") or []) and out.get("second_draft"), out.get("threads"))
+        check("… switching keeps each one: the area offer, and the draft with what you changed", out.get("back_to_area") == "Made-up Familie" and out.get("draft_kept") == "Made-up Montagsrechnungen", {k: out.get(k) for k in ("back_to_area", "draft_kept", "threads")})
+        check("… the button shows that something waits", out.get("dot"), out)
+        check("the panel stays open on another page", out.get("stays_open"), out)
         check("no script errors", not out.get("errs"), out.get("errs"))
 finally:
     if chrome:

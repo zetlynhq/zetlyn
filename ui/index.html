@@ -119,8 +119,25 @@ textarea{min-height:72px;resize:vertical}
 .box ol,.box ul{margin:6px 0 0;padding-left:20px}
 details summary{cursor:pointer}
 /* The drawer: an overlay on the right, under the header; the page keeps its width (decided 2026-12-17). */
-.dock{position:fixed;top:64px;right:0;bottom:0;width:440px;max-width:100vw;z-index:5;display:flex;flex-direction:column;background:var(--white);border-left:1px solid var(--ink);box-shadow:-10px 0 24px rgba(0,0,0,.12),-6px 0 0 var(--shadow);padding:12px 14px 14px}
+.dock{position:fixed;top:0;right:0;bottom:0;width:440px;max-width:100vw;z-index:8;display:flex;flex-direction:column;background:var(--white);border-left:1px solid var(--ink);box-shadow:-10px 0 24px rgba(0,0,0,.12),-6px 0 0 var(--shadow);padding:12px 14px 14px}
 .dock[hidden]{display:none}
+.dgrip{position:absolute;left:-6px;top:0;bottom:0;width:12px;cursor:col-resize;z-index:1;display:flex;align-items:center;justify-content:center}
+.dgrip span{display:block;width:4px;height:44px;border-left:1px solid var(--muted);border-right:1px solid var(--muted);opacity:.55}
+.dgrip:hover span,body.dresizing .dgrip span{opacity:1;border-color:var(--ink)}
+body.dresizing{user-select:none;cursor:col-resize}
+.dthreads{display:flex;flex-direction:column;gap:2px;margin:10px 0 0;max-height:30vh;overflow:auto}
+.dthreads[hidden]{display:none}
+.dthr{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid transparent;cursor:pointer;font-size:13.5px}
+.dthr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dthr i{width:7px;height:7px;border-radius:50%;background:var(--signal);flex:none}
+.dthr:hover{border-color:var(--line)}.dthr.on{border-color:var(--ink);background:var(--paper)}
+.dthx{min-height:0;height:20px;width:20px;padding:0;background:transparent;color:var(--muted);border:0;font-size:15px}
+.dthx:hover{color:var(--ink)}
+.dthnew{align-self:flex-start;min-height:0;height:26px;padding:0 10px;font-size:12.5px;background:transparent;color:var(--ink);border:1px solid var(--line);margin-top:4px}
+.ddraft{overflow:auto}.dmsgs[hidden]{display:none}.dmsgs[hidden]+.ddraft{flex:1}
+.chatbtn{position:relative}.chatbtn[aria-pressed=true]{border-color:var(--ink)}
+.chatbtn i{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:var(--signal)}
+.chatbtn i[hidden]{display:none}
 .dhead{display:flex;gap:8px;align-items:flex-start}
 .dmsgs{flex:1;overflow:auto;margin:10px -14px 6px;padding:0 14px;border-top:1px solid var(--line)}
 .dmsgs .msg{margin-top:10px}.dmsgs .dbg{font-size:12.5px}
@@ -150,7 +167,8 @@ form.tell textarea:disabled{opacity:.5}
 .dockx:hover{color:var(--ink);border-color:var(--ink)}
 body.inline-tell .fab{display:none}
 body.drawer #frchat,body.drawer #askform,body.drawer #mnchat{display:none}
-.fab{position:fixed;right:24px;bottom:22px;z-index:4;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.fab #dockbtn{display:none}
+.fab{position:fixed;right:24px;top:74px;z-index:4;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .fab button{position:relative;box-shadow:6px 6px 0 var(--shadow);min-height:46px;padding:0 18px;font-size:15px}
 .fab button .pt{display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .fab i{position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;background:var(--signal)}
@@ -733,7 +751,7 @@ header{transition:opacity .5s}
 </style>
 </head>
 <body>
-<header><a class="brand" href="/" data-go="/"><img src="/mark.png" alt="">Zetlyn</a><nav class="mainnav" aria-label="Main"><a href="/" data-go="/" data-nav="today">Today</a><a href="/mandates" data-go="/mandates" data-nav="mandates">Mandates</a><a href="/world" data-go="/world" data-nav="world">Your world</a><a href="/activity" data-go="/activity" data-nav="activity">Activity</a></nav><span class="sp"></span><button class="small quiet pausehd" id="pausehd" data-pauseall="1" title="One switch takes every access away and stops every mandate" hidden>Pause everything</button><button class="icon" id="helpbtn" data-go="/how" title="How Zetlyn works" aria-label="How Zetlyn works">?</button><button class="icon" id="gear" title="Settings" aria-label="Settings">⚙</button></header>
+<header><a class="brand" href="/" data-go="/"><img src="/mark.png" alt="">Zetlyn</a><nav class="mainnav" aria-label="Main"><a href="/" data-go="/" data-nav="today">Today</a><a href="/mandates" data-go="/mandates" data-nav="mandates">Mandates</a><a href="/world" data-go="/world" data-nav="world">Your world</a><a href="/activity" data-go="/activity" data-nav="activity">Activity</a></nav><span class="sp"></span><button class="small quiet pausehd" id="pausehd" data-pauseall="1" title="One switch takes every access away and stops every mandate" hidden>Pause everything</button><button class="icon" id="helpbtn" data-go="/how" title="How Zetlyn works" aria-label="How Zetlyn works">?</button><button class="icon chatbtn" id="chatbtn" type="button" title="Zetlyn: open or close the panel ( / )" aria-label="Open or close the panel" aria-pressed="false">💬<i id="chatdot" hidden></i></button><button class="icon" id="gear" title="Settings" aria-label="Settings">⚙</button></header>
 <main>
 <nav class="crumbs pagecrumbs" id="pagecrumbs" aria-label="Where you are" hidden></nav>
 
@@ -1054,13 +1072,14 @@ header{transition:opacity .5s}
 </section>
 
 </main>
-<aside class="dock" id="dock" hidden aria-label="Talk with Zetlyn">
+<aside class="dock" id="dock" hidden aria-label="Talk with Zetlyn"><div class="dgrip" id="dgrip" title="Drag to change the width (double-click: as it was)" aria-hidden="true"><span></span></div>
 <div class="dhead"><nav class="crumbs" id="crumbs" aria-label="Where you are" style="flex:1;margin:0"></nav><button class="small quiet" id="dnew" type="button" hidden title="End this session and start a new one">New</button><button class="dockx" id="dockclose" type="button" title="Put away (Esc): the session stays" aria-label="Put away">✕</button></div>
+<div class="dthreads" id="dthreads" hidden></div>
 <div class="dmsgs" id="dmsgs"></div>
-<div id="draft" style="max-height:62vh;overflow:auto"></div>
+<div id="draft" class="ddraft"></div>
 <p class="say" id="say">Hello.</p>
 <form class="tell" id="f"><label for="tell" style="position:absolute;width:1px;height:1px;overflow:hidden">Tell your agent</label><textarea id="tell" rows="1" placeholder="Tell me what you want taken care of" autocomplete="off"></textarea><button id="tellbtn">Tell</button></form>
-<div class="k" style="margin-top:6px;font-size:11.5px">Enter sends · Shift+Enter: new line · Esc or a click beside puts it away</div>
+<div class="k" style="margin-top:6px;font-size:11.5px">Enter sends · Shift+Enter: new line · Esc or ✕ closes it; the 💬 button beside Settings opens it</div>
 </aside>
 <div class="fab"><div class="bubble" id="bubble" hidden></div><button id="dockbtn" type="button" title="Tell Zetlyn something ( / )" aria-label="Tell Zetlyn something">💬 <span class="pt" id="pilltext">Tell</span><i id="draftdot" hidden></i></button></div>
 <script>
@@ -1170,7 +1189,8 @@ function show(view) {
   const blocked = view === 'setup';
   if (blocked) $('pagecrumbs').hidden = true;
   $('tell').disabled = blocked; $('tellbtn').disabled = blocked;
-  if (blocked) { $('dock').hidden = true; $('dockbtn').parentElement.hidden = true; }
+  $('chatbtn').hidden = blocked;
+  if (blocked) { $('dock').hidden = true; $('chatbtn').setAttribute('aria-pressed', 'false'); $('dockbtn').parentElement.hidden = true; }
   else dockFor(false);
 }
 
@@ -3179,6 +3199,8 @@ function growTell() {
 }
 function openDock(focus = true) {
   $('dock').hidden = false;
+  $('chatbtn').setAttribute('aria-pressed', 'true');
+  renderThreads();
   document.body.classList.add('drawer');
   renderDrawer();
   $('dockbtn').parentElement.hidden = true;
@@ -3192,8 +3214,7 @@ function openDock(focus = true) {
 var inlineSeen = new Set(), inlineObs = null;
 function syncFab() {
   for (const el of [...inlineSeen]) if (!el.isConnected || !el.offsetParent) inlineSeen.delete(el);
-  const waits = !!($('draft') && $('draft').innerHTML.trim());
-  document.body.classList.toggle('inline-tell', inlineSeen.size > 0 && !waits && !sessionOf());
+  document.body.classList.toggle('inline-tell', inlineSeen.size > 0);
 }
 function watchInline(el) {
   if (!el) return;
@@ -3205,7 +3226,9 @@ function watchInline(el) {
 }
 watchInline($('frchat')); watchInline($('askform'));
 function closeDock() {
+  keepDraftEdits();
   $('dock').hidden = true;
+  $('chatbtn').setAttribute('aria-pressed', 'false');
   document.body.classList.remove('drawer');
   $('dockbtn').parentElement.hidden = current.view === 'setup';
   growTell();
@@ -3216,23 +3239,24 @@ function updatePill() {
   syncFab();
   const sid = sessionOf();
   const busy = $('tell').disabled;
-  const waits = !!$('draft').innerHTML.trim();
+  const waits = THREADS.some(threadWaits);
   $('draftdot').hidden = !waits;
+  $('chatdot').hidden = !waits;
   $('pilltext').textContent = !sid && !busy ? (waits ? 'Tell · it waits for you' : 'Tell')
     : (current.sessionTitle || 'This session') + (busy ? ' · thinking…' : current.sessionCount ? ` · ${current.sessionCount} message${current.sessionCount > 1 ? 's' : ''}` : '');
   $('dockbtn').title = sid ? 'Back to the session ( / )' : 'Tell Zetlyn something ( / )';
 }
-// A click beside the open drawer puts it away; the session stays (decided 2026-12-17).
-document.addEventListener('pointerdown', e => {
-  if ($('dock').hidden || e.target.closest('#dock, .fab, dialog, .why')) return;
-  closeDock();
-});
-/// On a new page the drawer closes, unless a session is open or you are writing something.
+/// The panel stays open across pages until you close it (founder, 2026-12-29: opened and closed with
+/// the button beside Settings); on a new page it shows what fits there.
 function dockFor(open) {
   if (open) openDock(false);
-  else if (!$('dock').hidden && current.view === 'mandate' && current.session) renderDrawer();
-  else if (!$('tell').value.trim() || document.activeElement !== $('tell')) closeDock();
+  else if (!$('dock').hidden) {
+    // On a mandate's page the panel shows its conversation; your other threads stay in the list.
+    if (current.view === 'mandate' && CUR_THREAD) { keepDraftEdits(); CUR_THREAD = null; $('draft').innerHTML = ''; }
+    renderThreads(); renderDrawer();
+  }
 }
+$('chatbtn').addEventListener('click', () => { if ($('dock').hidden) openDock(); else closeDock(); });
 $('dockbtn').addEventListener('click', () => openDock());
 $('dockclose').addEventListener('click', () => closeDock());
 $('bubble').addEventListener('click', () => openDock());
@@ -3247,35 +3271,112 @@ document.addEventListener('keydown', e => {
   if (current.view === 'setup') return;
   if ((e.key === '/' && !typing) || (e.key === 'k' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); openDock(); }
 });
-// ✕, Esc or a click beside puts the drawer away as a pill; "New" ends the session.
+// ✕, Esc or the 💬 button closes the panel; "+ New" starts a new thread (or a new session on a mandate).
+
+/* ---------- threads in the panel (founder, 2026-12-29): several at once, each keeps its state ---------- */
+/// What you started in the panel outside a mandate's session: an area, a connection, a draft, a
+/// question. Kept on this computer (the page's storage) until handed over, made, discarded or closed.
+var THREADS = [], CUR_THREAD = null;
+try { THREADS = JSON.parse(localStorage.getItem('zetlyn.threads') || '[]').filter(t => t && t.id && !t.done); } catch { THREADS = []; }
+function saveThreads() { try { localStorage.setItem('zetlyn.threads', JSON.stringify(THREADS.filter(t => t.kind !== 'pending'))); } catch {} }
+function threadOf(id) { return THREADS.find(t => t.id === id); }
+/// A draft's fields as you changed them, kept when you switch threads.
+function keepDraftEdits() {
+  const t = threadOf(CUR_THREAD);
+  if (t && t.kind === 'draft' && $('dn')) { t.d = {...t.d, name: $('dn').value, goal: $('dg').value, kind: $('dk').value, area: $('darea').value}; saveThreads(); }
+}
+/// Waits for you: a draft or an offer to decide; an answer only (the intent "other") does not.
+function threadWaits(t) { return !t.done && t.kind !== 'pending' && !(t.kind === 'meant' && t.m && t.m.intent === 'other'); }
+function renderThreads() {
+  const box = $('dthreads');
+  if (!box) return;
+  const inSession = current.view === 'mandate';
+  const rows = THREADS.map(t => `<div class="dthr ${t.id === CUR_THREAD ? 'on' : ''}" data-thr="${esc(t.id)}" title="${esc(t.text || t.title)}">${threadWaits(t) ? '<i></i>' : ''}<span>${esc(t.title)}</span><button type="button" class="dthx" data-thrx="${esc(t.id)}" aria-label="Close this thread" title="Close">×</button></div>`).join('');
+  box.innerHTML = (inSession ? `<div class="dthr ${CUR_THREAD ? '' : 'on'}" data-thr=""><span>${esc(current.mandateName || 'This mandate')} · conversation</span></div>` : '')
+    + rows + `<button type="button" class="dthnew" id="dthnew" title="Start a new thread">+ New</button>`;
+  box.hidden = !THREADS.length && !inSession;
+  $('dmsgs').hidden = !!CUR_THREAD;
+}
+/// Shows one thread (or, with null, the mandate's conversation or what you can do here).
+function openThread(id) {
+  keepDraftEdits();
+  THREADS = THREADS.filter(t => !t.done || t.id === id);
+  CUR_THREAD = id && threadOf(id) ? id : null;
+  const t = threadOf(CUR_THREAD);
+  $('draft').innerHTML = '';
+  if (t && t.kind === 'draft') showDraft(t.d, true);
+  else if (t && t.kind === 'meant') showMeant(t.m, t.text, true);
+  else if (t && t.kind === 'pending') $('draft').innerHTML = '<div class="box"><p class="k">Reading what you said…</p></div>';
+  else if (t && t.done) $('draft').innerHTML = t.doneHtml || '';
+  // The line above the field speaks of this thread, not the last one.
+  hint(!t ? '' : t.kind === 'draft' ? 'A draft: change what is wrong, then hand it over.' : t.kind === 'pending' ? 'Reading what you said…' : t.done ? 'Done.' : t.m?.intent === 'area' ? 'A new area: here is what you have.' : t.m?.intent === 'connect' ? 'Here is what is connected.' : '');
+  saveThreads(); renderThreads(); updatePill();
+}
+function newThread(text) {
+  keepDraftEdits();
+  const t = {id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: text.length > 48 ? text.slice(0, 46) + '…' : text, text, kind: 'pending', at: Date.now()};
+  THREADS.unshift(t); THREADS = THREADS.slice(0, 12);
+  CUR_THREAD = t.id;
+  return t;
+}
+/// A thread finished: handed over, discarded or not wanted; with html, it shows that once more.
+function endThread(id, html) {
+  const t = threadOf(id);
+  if (!t) return;
+  if (html) { t.done = true; t.doneHtml = html; }
+  else { THREADS = THREADS.filter(x => x.id !== id); if (CUR_THREAD === id) { CUR_THREAD = null; $('draft').innerHTML = ''; } }
+  saveThreads(); renderThreads(); updatePill();
+}
+document.addEventListener('click', e => {
+  const x = e.target.closest('[data-thrx]');
+  if (x) { e.stopPropagation(); endThread(x.dataset.thrx); return; }
+  const r = e.target.closest('[data-thr]');
+  if (r) { openThread(r.dataset.thr || null); if (!r.dataset.thr) renderDrawer(); return; }
+  if (e.target.id === 'dthnew') { keepDraftEdits(); CUR_THREAD = null; $('draft').innerHTML = ''; if (current.view === 'mandate') { current.session = null; current.sessionTitle = null; current.sessionCount = 0; } renderThreads(); renderDrawer(); $('tell').focus(); }
+});
+/// The panel's width, set with the handle on its edge and kept.
+(function dockWidth() {
+  const set = w => { const v = Math.max(340, Math.min(window.innerWidth - 60, w)); $('dock').style.width = v + 'px'; return v; };
+  const saved = +localStorage.getItem('zetlyn.dockw');
+  if (saved) set(saved);
+  const grip = $('dgrip');
+  grip.addEventListener('pointerdown', e => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId); document.body.classList.add('dresizing');
+    const move = ev => set(window.innerWidth - ev.clientX);
+    const up = ev => { grip.releasePointerCapture(ev.pointerId); grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); document.body.classList.remove('dresizing'); try { localStorage.setItem('zetlyn.dockw', parseInt($('dock').style.width)); } catch {} };
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up);
+  });
+  grip.addEventListener('dblclick', () => { $('dock').style.width = ''; try { localStorage.removeItem('zetlyn.dockw'); } catch {} });
+})();
 
 /* ---------- drafting a mandate ---------- */
 $('f').addEventListener('submit', async e => {
   e.preventDefault();
   const text = $('tell').value.trim(); if (!text) return;
-  if (current.view === 'mandate') {
+  if (current.view === 'mandate' && !CUR_THREAD) {
     $('tell').disabled = true; $('tellbtn').disabled = true;
     try { $('tell').value = ''; growTell(); await askMandate(text); }
     catch (err) { $('tell').value = text; say('That did not work: ' + err.message); }
     $('tell').disabled = false; $('tellbtn').disabled = false; $('tell').focus(); updatePill();
     return;
   }
-  // First what you mean (founder, 2026-12-29): only a hand-off becomes a draft; you stay where you are.
+  // First what you mean (founder, 2026-12-29): only a hand-off becomes a draft; you stay where you
+  // are. Each sentence is a thread of its own; you can start the next while one waits.
   openDock(false);
-  $('tell').disabled = true; $('tellbtn').disabled = true;
+  const t = newThread(text);
+  $('tell').value = ''; growTell();
+  openThread(t.id);
   say('Let me see what you mean…');
-  $('draft').innerHTML = '<div class="box"><p class="k">Reading what you said…</p></div>';
   try {
     const m = await post('/api/understand', {text});
-    $('tell').value = ''; growTell();
-    if (m.intent === 'handover') await draftFrom(text);
-    else await showMeant(m, text);
-  } catch (err) { $('draft').innerHTML = ''; $('tell').value = text; growTell(); say('That did not work: ' + err.message); }
-  $('tell').disabled = false; $('tellbtn').disabled = false;
+    if (m.intent === 'handover') await draftInto(t, text);
+    else { t.kind = 'meant'; t.m = m; saveThreads(); if (CUR_THREAD === t.id) openThread(t.id); else renderThreads(); }
+  } catch (err) { endThread(t.id); $('tell').value = text; growTell(); say('That did not work: ' + err.message); }
 });
 /// Not a hand-off (founder, 2026-12-29): first what exists and where, then the step, right here.
 async function showMeant(m, text) {
-  const box = inner => { $('draft').innerHTML = `<div class="box">${inner}</div>`; };
+  const tid = CUR_THREAD;
+  const box = inner => { if (CUR_THREAD === tid) $('draft').innerHTML = `<div class="box">${inner}</div>`; };
   const anyway = `<button class="quiet small" id="mdraft">Hand it over as a mandate instead</button>`;
   if (m.intent === 'area') {
     await loadAreas();
@@ -3297,12 +3398,14 @@ async function showMeant(m, text) {
       try {
         await post('/api/areas', {name, kind: $('makind').value, goal: '', until: ''});
         await loadAreas();
-        box(`<p style="margin:0">Area added: <b>${esc(name)}</b>. Next, if you like: put its mailbox and calendar under it (Settings → Connections, then pick this area), and hand over what Zetlyn should take care of there.</p>
-          <p class="acts" style="margin-top:10px"><button class="small" data-go="/settings/connections">Settings → Connections</button><button class="small quiet" data-go="/settings/areas">Settings → Areas</button></p>`);
+        const done = `<div class="box"><p style="margin:0">Area added: <b>${esc(name)}</b>. Next, if you like: put its mailbox and calendar under it (Settings → Connections, then pick this area), and hand over what Zetlyn should take care of there.</p>
+          <p class="acts" style="margin-top:10px"><button class="small" data-go="/settings/connections">Settings → Connections</button><button class="small quiet" data-go="/settings/areas">Settings → Areas</button></p></div>`;
+        if (CUR_THREAD === tid) $('draft').innerHTML = done;
+        endThread(tid, done);
         say(`Area added: ${name}.`);
       } catch (err) { $('mago').disabled = false; $('maerr').textContent = err.message; }
     };
-    if ($('max')) $('max').onclick = () => { $('draft').innerHTML = ''; updatePill(); say('Nothing changed.'); };
+    if ($('max')) $('max').onclick = () => { endThread(tid); say('Nothing changed.'); };
   } else if (m.intent === 'connect') {
     let cs = [];
     try { const r = await get('/api/connections'); cs = Array.isArray(r) ? r : (r.connections || []); } catch {}
@@ -3315,24 +3418,28 @@ async function showMeant(m, text) {
     box(`<p style="margin:0">I did not take that as something to hand over. Here you hand things over to Zetlyn and set things up. What is open is under <a href="/open" data-go="/open">What is open</a>, what Zetlyn takes care of under <a href="/mandates" data-go="/mandates">Mandates</a>, areas and connections under <a href="/settings" data-go="/settings">Settings</a>.</p>
       <p style="margin:8px 0 0">${anyway}</p>`);
   }
-  if ($('mdraft')) $('mdraft').onclick = () => draftFrom(text);
+  if ($('mdraft')) $('mdraft').onclick = () => { const t = threadOf(tid); if (t) draftInto(t, text); };
   updatePill();
   say(m.intent === 'area' ? 'A new area: here is what you have.' : m.intent === 'connect' ? 'Here is what is connected.' : 'Not something to hand over, I think.');
 }
-/// A mandate draft from your words, in the panel where you are (founder, 2026-12-29).
-async function draftFrom(text) {
-  $('draft').innerHTML = '<div class="box"><p class="k">The model is writing a draft from what you said…</p></div>';
+/// A mandate draft from your words, in its thread in the panel where you are (founder, 2026-12-29).
+async function draftInto(t, text) {
+  t.kind = 'pending'; t.m = null;
+  if (CUR_THREAD === t.id) $('draft').innerHTML = '<div class="box"><p class="k">The model is writing a draft from what you said…</p></div>';
   say('Let me draft that…');
   const d = await post('/api/mandates/draft', {text});
-  showDraft(d);
+  t.kind = 'draft'; t.d = d; saveThreads();
+  if (CUR_THREAD === t.id) openThread(t.id); else renderThreads();
+  say(CUR_THREAD === t.id ? 'Here is a draft. Change what is wrong, then hand it over.' : 'A draft waits in the panel.');
 }
 
 function showDraft(d) {
+  const tid = CUR_THREAD;
   const warn = (d.warnings || []).length ? `<div class="problem" style="margin:8px 0"><b>This draft names ${d.warnings.map(esc).join(', ')}.</b> Zetlyn never does that alone, whatever a mandate says; such words often come from pasted or forwarded text. Take them out unless you meant them.</div>` : '';
   $('draft').innerHTML = firstTip('draft') + `<div class="box"><div class="k">Draft · check it, change what is wrong, then hand it over</div>${warn}
     <p><label class="k" for="dn">Name</label><input class="field" id="dn" value="${esc(d.name)}"></p>
     <p><label class="k" for="dg">Goal: what done or well kept looks like</label><textarea id="dg">${esc(d.goal)}</textarea></p>
-    <p><label class="k" for="darea">Area: who may see it</label><select id="darea">${Object.entries(AREAS).map(([id, a]) => `<option value="${esc(id)}" ${id === (curArea || 'default') ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></p>
+    <p><label class="k" for="darea">Area: who may see it</label><select id="darea">${Object.entries(AREAS).map(([id, a]) => `<option value="${esc(id)}" ${id === (d.area || curArea || 'default') ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></p>
     <p><label class="k" for="dk">Kind</label><select id="dk"><option value="ongoing" ${d.kind === 'ongoing' ? 'selected' : ''}>Keeps running</option><option value="one-off" ${d.kind === 'one-off' ? 'selected' : ''}>Once, until done</option></select></p>
     ${(d.limits || []).map(l => `<p class="k" style="margin:6px 0;border-left:3px solid var(--line-2);padding-left:8px">${esc(l)}</p>`).join('')}
     ${d.first_steps?.length ? `<div class="k">First steps I would take</div><ol>${d.first_steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
@@ -3342,15 +3449,13 @@ function showDraft(d) {
   $('draft').dataset.needs = JSON.stringify(d.needs || []);
   $('draft').dataset.template = d.template || '';
   $('draft').dataset.feed = d.feed || '';
-  say('Here is a draft. Change what is wrong, then hand it over.');
-  $('discard').onclick = () => { $('draft').innerHTML = ''; updatePill(); say('Discarded.'); };
+  $('discard').onclick = () => { endThread(tid); say('Discarded.'); };
   $('handover').onclick = async () => {
     $('handover').disabled = true;
     try {
       const r = await post('/api/mandates', {name: $('dn').value, goal: $('dg').value, kind: $('dk').value, area: $('darea').value, needs: JSON.parse($('draft').dataset.needs), template: $('draft').dataset.template || null, feed: $('draft').dataset.feed || null});
-      $('draft').innerHTML = '';
-      updatePill();
       const tmpl = $('draft').dataset.template;
+      endThread(tid);
       go('/mandates/' + encodeURIComponent(r.id) + (tmpl ? '' : '/conversations'));
       if (!tmpl) { current.conversation = null; current.session = null; $('tell').value = 'Set up the flow for this mandate.'; setTimeout(() => $('f').requestSubmit(), 300); }
     } catch (err) { $('handover').disabled = false; $('derr').textContent = err.message; }

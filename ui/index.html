@@ -148,6 +148,8 @@ form.tell button{min-height:46px;border:0;align-self:stretch}
 form.tell textarea:disabled{opacity:.5}
 .dockx{min-height:0;height:26px;width:26px;padding:0;background:transparent;color:var(--muted);border:1px solid var(--line)}
 .dockx:hover{color:var(--ink);border-color:var(--ink)}
+body.inline-tell .fab{display:none}
+body.drawer #frchat,body.drawer #askform,body.drawer #mnchat{display:none}
 .fab{position:fixed;right:24px;bottom:22px;z-index:4;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .fab button{position:relative;box-shadow:6px 6px 0 var(--shadow);min-height:46px;padding:0 18px;font-size:15px}
 .fab button .pt{display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
@@ -1438,8 +1440,8 @@ function frTiles() {
     const t = $('frchatin').value.trim();
     if (!t) { $('frchatin').focus(); return; }
     $('frchatin').value = '';
-    await go('/mandates');
-    openDock();
+    // The panel opens beside Today; the page stays (founder, 2026-12-29).
+    openDock(false);
     $('tell').value = t; growTell(); $('f').requestSubmit();
   };
 }
@@ -1941,10 +1943,8 @@ async function openPage() {
     ${loops.filter(l => l.ball === 'zetlyn').map(item).join('')}</div></div>`;
   void th;
 }
-/// "Hand something over": the drawer opens; what you say becomes a draft on Mandates.
+/// "Hand something over": the panel opens where you are; what you say becomes a draft there.
 async function handOver() {
-  // Open the dock once Mandates is shown: switching views closes a dock opened before.
-  if (current.view !== 'mandates') await go('/mandates');
   openDock();
   say('What should I take care of? Say it in your own words.');
 }
@@ -1974,6 +1974,7 @@ async function mandatesPage() {
       <div class="fr-chatbar"><input class="field" id="mnchatin" autocomplete="off" placeholder="“Sort my bills every Monday and tell me what is due”"><button type="submit">Tell</button></div></form>
       <p class="mn-down">Or start from one of the examples below ↓</p></section>`);
   // Nothing handed over: the same chat bar as on Today; what you write goes straight to Zetlyn.
+  watchInline($('mnchat'));
   if ($('mnchat')) $('mnchat').onsubmit = e => {
     e.preventDefault();
     const t = $('mnchatin').value.trim();
@@ -2755,8 +2756,8 @@ async function setMode(mode, until) {
 $('askform').addEventListener('submit', e => {
   e.preventDefault();
   const t = $('askin').value.trim();
-  openDock();
-  if (t) { $('tell').value = t; $('askin').value = ''; growTell(); }
+  openDock(!t);
+  if (t) { $('tell').value = t; $('askin').value = ''; growTell(); $('f').requestSubmit(); }
 });
 $('needs').addEventListener('click', async e => {
   const all = e.target.closest('[data-allright]');
@@ -3185,6 +3186,24 @@ function openDock(focus = true) {
   growTell();
   if (focus && !$('tell').disabled) $('tell').focus();
 }
+/// One way to tell Zetlyn, not two (founder, 2026-12-29): while a box on the page is in view (Today,
+/// Mandates), it is the panel's field and the floating Tell button steps aside; out of view, or with a
+/// draft waiting, the button is there.
+var inlineSeen = new Set(), inlineObs = null;
+function syncFab() {
+  for (const el of [...inlineSeen]) if (!el.isConnected || !el.offsetParent) inlineSeen.delete(el);
+  const waits = !!($('draft') && $('draft').innerHTML.trim());
+  document.body.classList.toggle('inline-tell', inlineSeen.size > 0 && !waits && !sessionOf());
+}
+function watchInline(el) {
+  if (!el) return;
+  inlineObs ??= new IntersectionObserver(es => {
+    for (const e of es) { if (e.isIntersecting && e.target.offsetParent) inlineSeen.add(e.target); else inlineSeen.delete(e.target); }
+    syncFab();
+  });
+  inlineObs.observe(el);
+}
+watchInline($('frchat')); watchInline($('askform'));
 function closeDock() {
   $('dock').hidden = true;
   document.body.classList.remove('drawer');
@@ -3194,6 +3213,7 @@ function closeDock() {
 }
 /// Put away, the drawer becomes a pill: the open session's title and size, or just "Tell".
 function updatePill() {
+  syncFab();
   const sid = sessionOf();
   const busy = $('tell').disabled;
   const waits = !!$('draft').innerHTML.trim();

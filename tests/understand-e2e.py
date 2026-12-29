@@ -41,8 +41,12 @@ const draft = () => ev("document.getElementById('draft').innerText");
 await send('Runtime.enable'); await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url });
-out.home = await until("!!document.getElementById('dockbtn') && location.pathname === '/'", 30);
-await tell('Erstelle mir einen neuen Bereich: Made-up Test UG');
+out.home = await until("!!document.getElementById('dockbtn') && location.pathname === '/' && !document.getElementById('empty').hidden", 30);
+await sleep(800);
+// One way to tell Zetlyn: with the box on Today in view, the floating Tell button steps aside.
+out.one_tell = await ev("getComputedStyle(document.querySelector('.fab')).display === 'none'");
+// As the founder typed it: in the box at the bottom of Today.
+await ev("document.getElementById('frchatin').value = 'Erstelle mir einen neuen Bereich: Made-up Test UG'; document.getElementById('frchat').requestSubmit(); 1");
 out.area_shown = await until("document.getElementById('draft').innerText.includes('A new area')", 60);
 out.area_text = await draft();
 out.area_path = await ev("location.pathname");
@@ -121,7 +125,8 @@ try:
             out = {"stdout": r.stdout[-600:], "stderr": r.stderr[-600:]}
         if out.get("shot"):
             open(os.path.join(tempfile.gettempdir(), "zetlyn-understand-area.png"), "wb").write(base64.b64decode(out.pop("shot")))
-        check("in the browser: the area sentence shows what you have and where, on Today", out.get("area_shown") and out.get("area_path") == "/" and "Personal" in (out.get("area_text") or "") and "Settings → Areas" in (out.get("area_text") or ""), out)
+        check("in the browser: with the box on Today in view, only one Tell (the floating button steps aside)", out.get("one_tell"), out)
+        check("in the browser: the area sentence, typed in the box at the bottom of Today, shows what you have and where; the page stays", out.get("area_shown") and out.get("area_path") == "/" and "Personal" in (out.get("area_text") or "") and "Settings → Areas" in (out.get("area_text") or ""), out)
         check("… and offers it with name and kind filled in", out.get("area_name") == "Made-up Test UG" and out.get("area_kind") == "company", out)
         spaces = call("GET", "/api/overview").get("spaces", {})
         check("… made, the area is there", out.get("area_made") and any(s.get("name") == "Made-up Test UG" and s.get("kind") == "company" for s in spaces.values()), spaces)

@@ -793,6 +793,43 @@ pub async fn what_is_meant(model: &str, text: &str) -> Meant {
     Meant { intent, name: String::new(), kind: String::new() }
 }
 
+/// A reply in the thread of an area being made ("nenn ihn suspero GmbH", "eher Familie"): its name
+/// and kind as they are now. Clear words in code; a short reply without a verb is the new name;
+/// otherwise the model.
+pub async fn refine_area(model: Option<&str>, name: &str, kind: &str, reply: &str) -> Meant {
+    let r = reply.trim().trim_end_matches(['.', '!']);
+    let lower = r.to_lowercase();
+    let area = |n: String, k: String| Meant { intent: "area".into(), name: n, kind: k };
+    // "Nenn ihn X", "Name: X", "call it X", "heißen soll er X".
+    for lead in ["nenne ihn ", "nenn ihn ", "nenne es ", "nenn es ", "nenne sie ", "nenn sie ", "name: ", "name ", "call it ", "name it ", "rename it to ", "er soll ", "heißen soll er ", "lieber ", "besser "] {
+        if lower.starts_with(lead) {
+            let n = r[lead.len()..].trim().trim_start_matches("heißen").trim();
+            if !n.is_empty() {
+                return area(n.to_string(), area_kind(&format!("{n} {kind}")).replace("other", kind));
+            }
+        }
+    }
+    let kinds = [("company", ["firma", "company", "unternehmen", "geschäft"]), ("family", ["familie", "family", "privat", "zuhause"]), ("goal", ["ziel", "goal", "projekt", "project"]), ("other", ["sonstig", "other", "anderes", "andere"])];
+    for (k, words) in kinds {
+        if words.iter().any(|w| lower.contains(w)) && r.split_whitespace().count() <= 4 {
+            return area(name.to_string(), k.to_string());
+        }
+    }
+    if let Some(m) = meant_by_words(r).filter(|m| m.intent == "area" && !m.name.is_empty()) {
+        return m;
+    }
+    if r.split_whitespace().count() <= 4 && !r.contains('?') {
+        return area(r.to_string(), area_kind(r).replace("other", kind));
+    }
+    let Some(model) = model else { return area(name.to_string(), kind.to_string()) };
+    let schema = json!({ "type": "object", "properties": { "name": { "type": "string" }, "kind": { "type": "string", "enum": ["personal", "family", "company", "goal", "other"] } }, "required": ["name", "kind"] });
+    let user = format!("The area so far: name \"{name}\", kind {kind}.\nThe person's reply: {r}");
+    match ask_json(model, "Someone is making a new area in their assistant Zetlyn and replied to refine it. Give the area's name and kind as they want them now; keep what they did not change.", &user, schema).await {
+        Ok(v) => area(v["name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or(name).trim().to_string(), v["kind"].as_str().unwrap_or(kind).to_string()),
+        Err(_) => area(name.to_string(), kind.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod meant_tests {
     use super::*;
@@ -810,5 +847,15 @@ mod meant_tests {
         assert!(meant_by_words("Behalte im Blick, was offen ist").is_none());
         assert!(meant_by_words("Sag mir, was neu ist im Bereich Steuern").is_none());
         assert_eq!(meant_by_words("Neuer Bereich: Umzug nach München").unwrap().kind, "goal");
+    }
+
+    #[tokio::test]
+    async fn a_reply_refines_the_area_being_made() {
+        let m = refine_area(None, "suspero UG", "company", "Nenn ihn suspero GmbH").await;
+        assert_eq!((m.name.as_str(), m.kind.as_str()), ("suspero GmbH", "company"));
+        let m = refine_area(None, "Made-up Haus", "other", "eher Familie").await;
+        assert_eq!((m.name.as_str(), m.kind.as_str()), ("Made-up Haus", "family"));
+        let m = refine_area(None, "suspero UG", "company", "suspero UG (haftungsbeschränkt)").await;
+        assert_eq!((m.name.as_str(), m.kind.as_str()), ("suspero UG (haftungsbeschränkt)", "company"));
     }
 }

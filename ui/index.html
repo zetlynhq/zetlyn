@@ -125,16 +125,17 @@ details summary{cursor:pointer}
 .dgrip span{display:block;width:4px;height:44px;border-left:1px solid var(--muted);border-right:1px solid var(--muted);opacity:.55}
 .dgrip:hover span,body.dresizing .dgrip span{opacity:1;border-color:var(--ink)}
 body.dresizing{user-select:none;cursor:col-resize}
-.dthreads{display:flex;flex-direction:column;gap:2px;margin:10px 0 0;max-height:30vh;overflow:auto}
+.dthreads{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;max-height:30vh;overflow:auto;align-items:center}
 .dthreads[hidden]{display:none}
-.dthr{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid transparent;cursor:pointer;font-size:13.5px}
+.dthr{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 9px;border:1px solid var(--line);cursor:pointer;font-size:13px;max-width:210px;background:var(--white)}
 .dthr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dthr i{width:7px;height:7px;border-radius:50%;background:var(--signal);flex:none}
-.dthr:hover{border-color:var(--line)}.dthr.on{border-color:var(--ink);background:var(--paper)}
+.dthr:hover{border-color:var(--muted)}.dthr.on{border-color:var(--ink);background:var(--paper)}
 .dthx{min-height:0;height:20px;width:20px;padding:0;background:transparent;color:var(--muted);border:0;font-size:15px}
 .dthx:hover{color:var(--ink)}
-.dthnew{align-self:flex-start;min-height:0;height:26px;padding:0 10px;font-size:12.5px;background:transparent;color:var(--ink);border:1px solid var(--line);margin-top:4px}
-.ddraft{overflow:auto}.dmsgs[hidden]{display:none}.dmsgs[hidden]+.ddraft{flex:1}
+.dthnew{min-height:0;height:26px;padding:0 10px;font-size:12.5px;background:transparent;color:var(--ink);border:1px dashed var(--line)}
+.ddraft{overflow:auto}.dmsgs[hidden]{display:none}.dmsgs[hidden]+.ddraft{flex:1;margin-top:10px}
+.dsaid .msg{margin:0 0 8px}.dsaid:empty{display:none}
 .chatbtn{position:relative}.chatbtn[aria-pressed=true]{border-color:var(--ink)}
 .chatbtn i{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:var(--signal)}
 .chatbtn i[hidden]{display:none}
@@ -1076,10 +1077,10 @@ header{transition:opacity .5s}
 <div class="dhead"><nav class="crumbs" id="crumbs" aria-label="Where you are" style="flex:1;margin:0"></nav><button class="small quiet" id="dnew" type="button" hidden title="End this session and start a new one">New</button><button class="dockx" id="dockclose" type="button" title="Put away (Esc): the session stays" aria-label="Put away">✕</button></div>
 <div class="dthreads" id="dthreads" hidden></div>
 <div class="dmsgs" id="dmsgs"></div>
-<div id="draft" class="ddraft"></div>
+<div class="ddraft" id="dthread"><div id="dsaid" class="dsaid"></div><div id="draft"></div></div>
 <p class="say" id="say">Hello.</p>
 <form class="tell" id="f"><label for="tell" style="position:absolute;width:1px;height:1px;overflow:hidden">Tell your agent</label><textarea id="tell" rows="1" placeholder="Tell me what you want taken care of" autocomplete="off"></textarea><button id="tellbtn">Tell</button></form>
-<div class="k" style="margin-top:6px;font-size:11.5px">Enter sends · Shift+Enter: new line · Esc or ✕ closes it; the 💬 button beside Settings opens it</div>
+<div class="k" style="margin-top:6px;font-size:11.5px">Enter sends · Shift+Enter: new line · Esc, ✕ or a click beside closes it; 💬 beside Settings opens it</div>
 </aside>
 <div class="fab"><div class="bubble" id="bubble" hidden></div><button id="dockbtn" type="button" title="Tell Zetlyn something ( / )" aria-label="Tell Zetlyn something">💬 <span class="pt" id="pilltext">Tell</span><i id="draftdot" hidden></i></button></div>
 <script>
@@ -1462,6 +1463,7 @@ function frTiles() {
     $('frchatin').value = '';
     // The panel opens beside Today; the page stays (founder, 2026-12-29).
     openDock(false);
+    keepDraftEdits(); CUR_THREAD = null;
     $('tell').value = t; growTell(); $('f').requestSubmit();
   };
 }
@@ -2001,6 +2003,7 @@ async function mandatesPage() {
     if (!t) { $('mnchatin').focus(); return; }
     $('mnchatin').value = '';
     openDock();
+    keepDraftEdits(); CUR_THREAD = null;
     $('tell').value = t; growTell(); $('f').requestSubmit();
   };
   // The examples: right away while nothing is handed over; later one click away, so they are
@@ -2777,7 +2780,7 @@ $('askform').addEventListener('submit', e => {
   e.preventDefault();
   const t = $('askin').value.trim();
   openDock(!t);
-  if (t) { $('tell').value = t; $('askin').value = ''; growTell(); $('f').requestSubmit(); }
+  if (t) { keepDraftEdits(); CUR_THREAD = null; $('tell').value = t; $('askin').value = ''; growTell(); $('f').requestSubmit(); }
 });
 $('needs').addEventListener('click', async e => {
   const all = e.target.closest('[data-allright]');
@@ -3257,6 +3260,11 @@ function dockFor(open) {
   }
 }
 $('chatbtn').addEventListener('click', () => { if ($('dock').hidden) openDock(); else closeDock(); });
+// A click on the page beside the panel closes it (founder, 2026-12-29); threads and drafts stay.
+document.addEventListener('pointerdown', e => {
+  if ($('dock').hidden || e.target.closest('#dock, #chatbtn, .fab, dialog, .why')) return;
+  closeDock();
+});
 $('dockbtn').addEventListener('click', () => openDock());
 $('dockclose').addEventListener('click', () => closeDock());
 $('bubble').addEventListener('click', () => openDock());
@@ -3304,6 +3312,8 @@ function openThread(id) {
   CUR_THREAD = id && threadOf(id) ? id : null;
   const t = threadOf(CUR_THREAD);
   $('draft').innerHTML = '';
+  $('dsaid').innerHTML = t ? (t.said || [t.text]).map(x => `<div class="msg mine"><div class="who">You</div><div class="body">${esc(x)}</div></div>`).join('') : '';
+  $('tell').placeholder = t && !t.done ? 'Reply in this thread, or + New for another' : current.view === 'mandate' ? 'Ask this mandate or tell it something' : 'Tell me what you want taken care of';
   if (t && t.kind === 'draft') showDraft(t.d, true);
   else if (t && t.kind === 'meant') showMeant(t.m, t.text, true);
   else if (t && t.kind === 'pending') $('draft').innerHTML = '<div class="box"><p class="k">Reading what you said…</p></div>';
@@ -3314,7 +3324,7 @@ function openThread(id) {
 }
 function newThread(text) {
   keepDraftEdits();
-  const t = {id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: text.length > 48 ? text.slice(0, 46) + '…' : text, text, kind: 'pending', at: Date.now()};
+  const t = {id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: text.length > 48 ? text.slice(0, 46) + '…' : text, text, said: [text], kind: 'pending', at: Date.now()};
   THREADS.unshift(t); THREADS = THREADS.slice(0, 12);
   CUR_THREAD = t.id;
   return t;
@@ -3353,6 +3363,12 @@ document.addEventListener('click', e => {
 $('f').addEventListener('submit', async e => {
   e.preventDefault();
   const text = $('tell').value.trim(); if (!text) return;
+  // A reply in the thread you are in (founder, 2026-12-29): it continues there, no new thread.
+  const cur = threadOf(CUR_THREAD);
+  if (cur && !cur.done && cur.kind !== 'pending') {
+    $('tell').value = ''; growTell();
+    return replyIn(cur, text);
+  }
   if (current.view === 'mandate' && !CUR_THREAD) {
     $('tell').disabled = true; $('tellbtn').disabled = true;
     try { $('tell').value = ''; growTell(); await askMandate(text); }
@@ -3421,6 +3437,28 @@ async function showMeant(m, text) {
   if ($('mdraft')) $('mdraft').onclick = () => { const t = threadOf(tid); if (t) draftInto(t, text); };
   updatePill();
   say(m.intent === 'area' ? 'A new area: here is what you have.' : m.intent === 'connect' ? 'Here is what is connected.' : 'Not something to hand over, I think.');
+}
+/// Your reply in a thread: a draft is written again from all you said there; an area takes the new
+/// name or kind; anything else is read anew in the same thread.
+async function replyIn(t, text) {
+  keepDraftEdits();
+  // An area's name and kind as you may have changed them in the fields.
+  if (t.kind === 'meant' && t.m && t.m.intent === 'area' && $('maname')) t.m = {...t.m, name: $('maname').value.trim() || t.m.name, kind: $('makind').value};
+  t.said = [...(t.said || [t.text]), text];
+  const was = t.kind, m0 = t.m;
+  t.kind = 'pending'; saveThreads(); openThread(t.id);
+  try {
+    if (was === 'draft') return await draftInto(t, t.said.join('\n'));
+    if (was === 'meant' && m0 && m0.intent === 'area') {
+      t.m = await post('/api/understand', {text, refine: {name: m0.name, kind: m0.kind}});
+      t.kind = 'meant';
+    } else {
+      const m = await post('/api/understand', {text});
+      if (m.intent === 'handover') return await draftInto(t, text);
+      t.kind = 'meant'; t.m = m;
+    }
+    saveThreads(); if (CUR_THREAD === t.id) openThread(t.id); else renderThreads();
+  } catch (err) { t.kind = was; t.m = m0; t.said.pop(); saveThreads(); openThread(t.id); $('tell').value = text; growTell(); say('That did not work: ' + err.message); }
 }
 /// A mandate draft from your words, in its thread in the panel where you are (founder, 2026-12-29).
 async function draftInto(t, text) {

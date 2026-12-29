@@ -2105,6 +2105,9 @@ struct Said {
     /// For telling Zetlyn about you: the area it belongs to (default: personal).
     #[serde(default)]
     area: Option<String>,
+    /// A reply in the thread of an area being made: that area as it is so far ({name, kind}).
+    #[serde(default)]
+    refine: Option<Value>,
 }
 
 /// The model drafts a mandate from what you wrote; nothing is opened until you hand it over.
@@ -2115,6 +2118,11 @@ async fn understand(State(z): State<Zetlyn>, Json(s): Json<Said>) -> ApiResult {
     let text = s.text.trim();
     if text.is_empty() || text.len() > 4000 {
         return Err((StatusCode::BAD_REQUEST, "say in a few sentences what you want".into()));
+    }
+    if let Some(a) = s.refine.as_ref().filter(|a| a.is_object()) {
+        let m = space_model(&z).await?;
+        let r = crate::model::refine_area(m.as_ref().map(|m| m.model.as_str()), a["name"].as_str().unwrap_or(""), a["kind"].as_str().unwrap_or("other"), text).await;
+        return Ok(Json(serde_json::to_value(r).map_err(fail)?));
     }
     let meant = match crate::model::meant_by_words(text) {
         Some(m) => m,

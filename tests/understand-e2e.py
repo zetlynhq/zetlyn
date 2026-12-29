@@ -38,6 +38,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (e, secs = 30) => { for (let i = 0; i < secs * 2; i++) { if (await ev(e)) return true; await sleep(500); } return false; };
 const tell = async t => { await ev(`(() => { if (document.getElementById('dock').hidden) document.getElementById('chatbtn').click(); const x = document.getElementById('tell'); x.value = ${JSON.stringify(t)}; document.getElementById('f').requestSubmit(); return 1; })()`); };
 const draft = () => ev("document.getElementById('draft').innerText");
+// A new thread: "+ New" first, so the sentence is not a reply in the thread you are in.
+const tellNew = async t => { await ev("(() => { if (document.getElementById('dock').hidden) document.getElementById('chatbtn').click(); document.getElementById('dthnew')?.click(); return 1; })()"); await tell(t); };
 await send('Runtime.enable'); await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url });
@@ -55,12 +57,12 @@ out.area_kind = await ev("document.getElementById('makind')?.value");
 out.shot = (await send('Page.captureScreenshot', { format: 'png' })).data;
 await ev("document.getElementById('mago').click(); 1");
 out.area_made = await until("document.getElementById('draft').innerText.includes('Area added')", 30);
-await tell('Sag mir rechtzeitig, bevor eine Kündigungsfrist meiner Verträge abläuft');
+await tellNew('Sag mir rechtzeitig, bevor eine Kündigungsfrist meiner Verträge abläuft');
 out.draft_shown = await until("!!document.getElementById('handover')", 240);
 out.draft_path = await ev("location.pathname");
 out.draft_name = await ev("document.getElementById('dn')?.value");
 await ev("document.getElementById('discard').click(); 1");
-await tell('Wie spät ist es gerade?');
+await tellNew('Wie spät ist es gerade?');
 out.other_shown = await until("document.getElementById('draft').innerText.includes('did not take that as something to hand over') || !!document.getElementById('handover')", 240);
 out.other_text = await draft();
 // The panel (founder, 2026-12-29): opened and closed with the button beside Settings, over the whole
@@ -79,9 +81,9 @@ await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: g[0] - 200, y
 const w1 = await ev("document.getElementById('dock').getBoundingClientRect().width");
 out.resized = [Math.round(w0), Math.round(w1), await ev("localStorage.getItem('zetlyn.dockw')")];
 // Two threads at once: an area and a hand-off; the draft keeps what you changed when you switch.
-await tell('Neuer Bereich: Made-up Familie');
+await tellNew('Neuer Bereich: Made-up Familie');
 await until("document.getElementById('draft').innerText.includes('A new area')", 60);
-await tell('Erinnere mich jeden Montag an meine offenen Rechnungen');
+await tellNew('Erinnere mich jeden Montag an meine offenen Rechnungen');
 out.second_draft = await until("!!document.getElementById('handover')", 240);
 await ev("document.getElementById('dn').value = 'Made-up Montagsrechnungen'; 1");
 out.threads = await ev("[...document.querySelectorAll('#dthreads .dthr[data-thr]')].map(r => r.title)");
@@ -91,10 +93,27 @@ out.back_to_area = await ev("document.getElementById('maname')?.value");
 await ev("[...document.querySelectorAll('#dthreads .dthr')].find(r => (r.title || '').includes('Rechnungen')).click(); 1");
 out.draft_kept = await ev("document.getElementById('dn')?.value");
 out.dot = await ev("!document.getElementById('chatdot').hidden");
+out.chip_width = await ev("Math.max(...[...document.querySelectorAll('#dthreads .dthr')].map(r => r.getBoundingClientRect().width))");
+// Replies stay in their thread: the draft is written again, the area takes its new name.
+const before = await ev("document.querySelectorAll('#dthreads .dthr[data-thr]').length");
+await tell('Nicht montags, sondern dienstags');
+out.redrafted = await until("(document.getElementById('dg')?.value || '').toLowerCase().includes('dienstag') || (document.getElementById('dn')?.value || '').toLowerCase().includes('dienstag')", 240);
+out.reply_msgs = await ev("document.querySelectorAll('#dsaid .msg').length");
+out.same_count = (await ev("document.querySelectorAll('#dthreads .dthr[data-thr]').length")) === before;
+await ev("[...document.querySelectorAll('#dthreads .dthr')].find(r => (r.title || '').includes('Made-up Familie')).click(); 1");
+await until("!!document.getElementById('maname')", 20);
+await tell('Nenn ihn Made-up Großfamilie');
+out.renamed = await until("document.getElementById('maname')?.value === 'Made-up Großfamilie'", 60);
+out.renamed_kind = await ev("document.getElementById('makind')?.value");
 out.shot2 = (await send('Page.captureScreenshot', { format: 'png' })).data;
 await ev("history.pushState(null, '', '/activity'); dispatchEvent(new PopStateEvent('popstate')); 1");
 await sleep(1500);
 out.stays_open = await ev("!document.getElementById('dock').hidden && location.pathname === '/activity'");
+// A click on the page beside the panel closes it.
+await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 120, y: 400, button: 'left', clickCount: 1 });
+await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 120, y: 400, button: 'left', clickCount: 1 });
+await sleep(300);
+out.click_beside = await ev("document.getElementById('dock').hidden");
 out.errs = errs;
 console.log(JSON.stringify(out));
 ws.close();
@@ -173,7 +192,11 @@ try:
         check("two threads at once, both in the list", any("Made-up Familie" in t for t in out.get("threads") or []) and any("Rechnungen" in t for t in out.get("threads") or []) and out.get("second_draft"), out.get("threads"))
         check("… switching keeps each one: the area offer, and the draft with what you changed", out.get("back_to_area") == "Made-up Familie" and out.get("draft_kept") == "Made-up Montagsrechnungen", {k: out.get(k) for k in ("back_to_area", "draft_kept", "threads")})
         check("… the button shows that something waits", out.get("dot"), out)
+        check("the threads are compact tabs, not full rows", 0 < (out.get("chip_width") or 0) <= 220, out.get("chip_width"))
+        check("a reply stays in its thread: the draft is written again (Tuesday), your two messages shown", out.get("redrafted") and out.get("reply_msgs") == 2 and out.get("same_count"), {k: out.get(k) for k in ("redrafted", "reply_msgs", "same_count")})
+        check("… in the area's thread, \"Nenn ihn …\" renames it, kind kept", out.get("renamed") and out.get("renamed_kind") == "family", {k: out.get(k) for k in ("renamed", "renamed_kind")})
         check("the panel stays open on another page", out.get("stays_open"), out)
+        check("a click on the page beside it closes it", out.get("click_beside"), out.get("click_beside"))
         check("no script errors", not out.get("errs"), out.get("errs"))
 finally:
     if chrome:

@@ -49,11 +49,13 @@ const r = await ev("(() => { document.getElementById('mcpadd').scrollIntoView({ 
 await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r[0], y: r[1], button: 'left', clickCount: 1 });
 await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r[0], y: r[1], button: 'left', clickCount: 1 });
 const seen = [];
-let added = false;
+let added = false, offer = '';
 for (let i = 0; i < 80; i++) {
   await sleep(500);
   const m = await ev("document.getElementById('mcpmsg')?.textContent || ''");
   if (m && seen[seen.length - 1] !== m) seen.push(m);
+  // Added: what its tools do, and approving it right there; here "Not now" (it then waits for you).
+  if (await ev("!!document.querySelector('#mcps [data-offer=later]')")) { offer = await ev("document.querySelector('#mcps .mcp-sum').innerText"); await ev("(() => { document.querySelector('#mcps [data-offer=later]').click(); return 1; })()"); }
   if (await ev("document.getElementById('mcpname')?.value === ''")) { added = true; break; }
   if (/^Not |took too long|refused|could not/.test(m)) break;
 }
@@ -73,7 +75,13 @@ const chatReply = await ev("[...document.querySelectorAll('#dsaid .msg:not(.mine
 await ev("(() => { document.getElementById('mtname').value = 'chat-broker'; document.getElementById('mtgo').scrollIntoView({ block: 'center' }); return 1; })()");
 const c = await ev("(() => { const b = document.getElementById('mtgo').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()");
 if (c) { await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: c[0], y: c[1], button: 'left', clickCount: 1 }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c[0], y: c[1], button: 'left', clickCount: 1 }); }
-const chatAdded = await until("/is added and signed in/.test(document.getElementById('draft').innerText)", 40);
+// After the sign-in: what its tools do, and Approve right there (its dialog: what it does, reads).
+const chatOffer = await until("!!document.querySelector('#draft [data-offer=ok]')", 40);
+const chatOfferText = await ev("document.querySelector('#draft .mcp-sum')?.innerText || ''");
+await ev("(() => { document.querySelector('#draft [data-offer=ok]').click(); return 1; })()");
+await until("!!document.querySelector('#effdlg[open] button[value=ok]')", 10);
+await ev("(() => { document.querySelector('#effdlg button[value=ok]').click(); return 1; })()");
+const chatAdded = await until("/added, signed in and approved/.test(document.getElementById('draft').innerText)", 20);
 const chatDone = await ev("document.getElementById('draft').innerText + ' ' + (document.getElementById('mtmsg')?.textContent || '')");
 // The server's page, for a look (a screenshot in the temporary folder).
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -85,7 +93,7 @@ const pageName = await ev("document.querySelector('#tooldetail h2')?.innerText |
 await send('Page.navigate', { url: url + '/settings/tools/mcp%3Achat-broker' });
 await until("!!document.querySelector('#tooldetail h2')", 20);
 const oldPath = await ev("location.pathname + ' ' + (document.querySelector('#tooldetail h2')?.innerText || '')");
-console.log(JSON.stringify({ added, msg, pageName, oldPath, tabs, inWaiting, shotTabs, card, chatReply, chatAdded, chatDone, errs, shot }));
+console.log(JSON.stringify({ added, msg, offer, chatOfferText, pageName, oldPath, tabs, inWaiting, shotTabs, card, chatReply, chatAdded, chatDone, errs, shot }));
 ws.close();
 """
 U = f"http://127.0.0.1:{PORT}"
@@ -222,7 +230,8 @@ try:
         srv = next((x for x in call("GET", "/api/tools") if x["id"] == "mcp:browser-broker"), {})
         check("in the browser: name and address, Add, the service's page in a new tab, back, listed and signed in",
               srv.get("remote", {}).get("signed_in") and not res.get("errs"), (res, srv.get("remote")))
-        check("Tools in tabs: added, it shows under Waiting for you (the add forms only under Available)", res.get("inWaiting"), {k: res.get(k) for k in ("tabs", "inWaiting")})
+        check("added in Settings: what its tools do is shown at once, with Approve and Not now", "7 tools: 6 only read; 1 changes things there: trade buy" in (res.get("offer") or "").replace("\n", " "), res.get("offer"))
+        check("Tools in tabs: Not now, it shows under Waiting for you (the add forms only under Available)", res.get("inWaiting"), {k: res.get(k) for k in ("tabs", "inWaiting")})
         call("POST", "/api/mcp/browser-broker/remove", {})
         if res.get("shotTabs"):
             import base64 as _b64
@@ -231,9 +240,9 @@ try:
             import base64 as _b64
             open(os.path.join(tempfile.gettempdir(), "zetlyn-mcp-page.png"), "wb").write(_b64.b64decode(res.pop("shot")))
         chat = next((x for x in call("GET", "/api/tools") if x["id"] == "mcp:chat-broker"), {})
-        check("from the chat: \"ein MCP Tool mit https://… hinzufügen\" shows the card to add it (no mailbox), a click signs in and adds it",
-              res.get("card") and "7 tools, 6 only read, 1 changes things there" in (res.get("chatDone") or "").replace("\n", " ") and "Postfach" not in res.get("chatReply", "") and "MCP-Server" in res.get("chatReply", "") and res.get("chatAdded") and chat.get("remote", {}).get("signed_in"),
-              {k: res.get(k) for k in ("card", "chatReply", "chatAdded", "chatDone")})
+        check("from the chat: \"ein MCP Tool mit https://… hinzufügen\" shows the card to add it (no mailbox), a click signs in and adds it, Approve right there approves it",
+              res.get("card") and "7 tools: 6 only read; 1 changes things there" in (res.get("chatOfferText") or "").replace("\n", " ") and "Postfach" not in res.get("chatReply", "") and "MCP-Server" in res.get("chatReply", "") and res.get("chatAdded") and chat.get("remote", {}).get("signed_in") and chat.get("approval") == "approved",
+              {**{k: res.get(k) for k in ("card", "chatReply", "chatOfferText", "chatAdded", "chatDone")}, "approval": chat.get("approval")})
         check("its page is at /settings/tools/mcp/<name>; the older address leads there", res.get("pageName") == "chat-broker" and res.get("oldPath") == "/settings/tools/mcp/chat-broker chat-broker", {k: res.get(k) for k in ("pageName", "oldPath")})
         call("POST", "/api/mcp/chat-broker/remove", {})
     else:

@@ -1156,8 +1156,14 @@ function nameEffects(question, preset) {
     d.innerHTML = `<form method="dialog"><h3 style="margin:0 0 6px">${esc(question)}</h3>
       <p class="k" style="margin:0 0 10px">Say what it does. Zetlyn checks this before every step: what sends is never run; what pays, signs or deletes runs only with your approval each time, for exactly that content.</p>
       ${EFFECTS.map(([k, l, h]) => `<label class="effrow"><input type="checkbox" value="${k}" ${(preset || []).includes(k) ? 'checked' : ''}> <b>${esc(l)}</b> <span class="k">· ${esc(h)}</span></label>`).join('')}
-      <div class="acts" style="margin-top:12px"><button class="small" value="ok">Approve</button><button class="small quiet" value="cancel">Cancel</button></div></form>`;
-    d.onclose = () => done(d.returnValue === 'ok' ? [...d.querySelectorAll('input:checked')].map(i => i.value) : null);
+      <div class="acts" style="margin-top:12px"><button class="small" type="button" value="ok">Approve</button><button class="small quiet" type="button" value="cancel">Cancel</button></div></form>`;
+    // The buttons answer themselves (the dialog's close event did not always arrive, 2026-12-29);
+    // Esc counts as Cancel.
+    let answered = false;
+    const answer = v => { if (answered) return; answered = true; if (d.open) d.close(); done(v); };
+    d.querySelectorAll('button[value]').forEach(b => { b.onclick = () => answer(b.value === 'ok' ? [...d.querySelectorAll('input:checked')].map(i => i.value) : null); });
+    d.oncancel = () => answer(null);
+    d.onclose = () => answer(null);
     d.returnValue = '';
     d.showModal();
   });
@@ -3460,14 +3466,16 @@ async function showMeant(m, text) {
         if (!(await mcpSignIn(name, m.url, msg))) { $('mtgo').disabled = false; return; }
         msg.textContent = 'Asking it for its tools…';
         const r = await post('/api/mcp', {name, command: [m.url]});
-        const {ch, rd} = mcpSplit(r.tools);
-        const tip = x => esc((x.description || '').split(/(?<=\.)\s/)[0]);
-        const done = `<div class="box"><p style="margin:0"><b>${esc(name)}</b> is added and signed in: ${(r.tools || []).length} tools, ${rd.length} only read${ch.length ? `, <b>${ch.length} change${ch.length === 1 ? 's' : ''} things there</b>` : ''}.</p>
-          ${ch.length ? `<p class="k" style="margin:6px 0 0">Change: ${ch.map(x => `<span title="${tip(x)}">${esc(x.name)}</span>`).join(', ')}</p>` : ''}
-          <p class="acts" style="margin-top:10px"><button class="small" data-go="/settings/tools/mcp/${esc(encodeURIComponent(name))}">Look and approve</button></p></div>`;
+        msg.textContent = '';
+        const holder = document.createElement('div'); $('mtgo').closest('.box').replaceChildren(holder);
+        const how = await mcpOffer(holder, name, r.tools || []);
+        const page = `/settings/tools/mcp/${esc(encodeURIComponent(name))}`;
+        const done = how === 'approved'
+          ? `<div class="box"><p style="margin:0"><b>${esc(name)}</b> is added, signed in and approved: a mandate's step may use its tools now.</p><p class="acts" style="margin-top:10px"><button class="small quiet" data-go="${page}">Its page</button></p></div>`
+          : `<div class="box"><p style="margin:0"><b>${esc(name)}</b> is added and signed in; it waits for your approval under Settings → Tools.</p><p class="acts" style="margin-top:10px"><button class="small" data-go="${page}">Look and approve</button></p></div>`;
         if (CUR_THREAD === tid) $('draft').innerHTML = done;
         endThread(tid, done);
-        say(`MCP server added: ${name}.`);
+        say(how === 'approved' ? `${name} is approved.` : `${name} waits for your approval.`);
       } catch (err) { $('mtgo').disabled = false; msg.textContent = err.message; }
     };
     if ($('mtx')) $('mtx').onclick = () => { endThread(tid); say('Nothing changed.'); };
@@ -6203,7 +6211,13 @@ function loadMcpForm() {
         if (!(await mcpSignIn(name, cmd, $('mcpmsg')))) { $('mcpadd').disabled = false; return; }
       }
       $('mcpmsg').textContent = 'Asking it for its tools…';
-      await post('/api/mcp', {name, command}); loadMcpForm(); TL_TAB = 'waiting'; history.replaceState(history.state, '', '/settings/tools?tab=waiting'); toolsCard();
+      const added = await post('/api/mcp', {name, command});
+      $('mcpmsg').textContent = '';
+      const box = document.createElement('div'); $('mcps').appendChild(box);
+      const how = await mcpOffer(box, name, added.tools || []);
+      TL_TAB = how === 'approved' ? 'active' : 'waiting';
+      history.replaceState(history.state, '', '/settings/tools' + (TL_TAB === 'active' ? '' : '?tab=waiting'));
+      loadMcpForm(); toolsCard(); say(how === 'approved' ? `${name} is approved.` : `${name} waits for your approval.`);
     } catch (e) { $('mcpmsg').textContent = e.message; $('mcpadd').disabled = false; }
   };
 }
@@ -6222,6 +6236,25 @@ function mcpChanges(t) {
 function mcpSplit(tools) {
   const ch = (tools || []).filter(mcpChanges), rd = (tools || []).filter(t => !mcpChanges(t));
   return {ch, rd};
+}
+/// A server you just added yourself: what its tools do, and approving it right there (founder,
+/// 2026-12-29: "why approve what I just added?"). Resolves 'approved' or 'later'.
+function mcpOffer(box, name, tools) {
+  const {ch, rd} = mcpSplit(tools);
+  const tip = x => esc((x.description || '').split(/(?<=\.)\s/)[0]);
+  box.innerHTML = `<div class="mcp-sum" style="margin:10px 0 0"><h3>${esc(name)} is added</h3>
+    <p>${tools.length} tools: <b>${rd.length} only read</b>${ch.length ? `; <b>${ch.length} change${ch.length === 1 ? 's' : ''} things there</b>: ${ch.map(x => `<span title="${tip(x)}">${esc(toolWords(x.name).toLowerCase())}</span>`).join(', ')}` : ', none changes anything'}.</p>
+    <p class="k">A mandate's step calls only the one tool it names, and only these. <a href="/settings/tools/mcp/${esc(encodeURIComponent(name))}" data-go="/settings/tools/mcp/${esc(encodeURIComponent(name))}">All tools with what they do</a></p>
+    <p class="acts" style="margin:10px 0 0"><button class="small" type="button" data-offer="ok">Approve</button><button class="small quiet" type="button" data-offer="later">Not now</button><span class="err"></span></p></div>`;
+  return new Promise(done => {
+    box.querySelector('[data-offer=later]').onclick = () => done('later');
+    box.querySelector('[data-offer=ok]').onclick = async () => {
+      const fx = await nameEffects(`Approve ${name}? A mandate's step may then call its tools.`, ['reads']);
+      if (!fx) return;
+      try { await post('/api/mcp/' + encodeURIComponent(name) + '/approve', {effects: fx}); done('approved'); }
+      catch (e) { box.querySelector('.err').textContent = e.message; }
+    };
+  });
 }
 /// Signs in to an MCP server on the internet: its page opens in your browser, Zetlyn waits for it
 /// (10 minutes at most). `true` once signed in, or when the server needs no sign-in.

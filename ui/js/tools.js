@@ -445,7 +445,8 @@ async function toolsCard() {
   const want = location.pathname.split('/')[3];
   if (want && groups[want]) TL_TAB = want;
   if (!TL_TAB) TL_TAB = groups.waiting.length ? 'waiting' : groups.active.length ? 'active' : 'available';
-  $('tltabs').innerHTML = [['active', 'Active'], ['waiting', 'Waiting for you'], ['available', 'Available']].map(([k, l]) => `<button role="tab" type="button" data-tltab="${k}" aria-selected="${k === TL_TAB}">${l}${k === 'available' ? '' : ` · ${groups[k].length}`}</button>`).join('');
+  // The same tabs as Connections (founder, 2026-12-30): framed, a count in a small badge.
+  $('tltabs').innerHTML = [['active', 'Active'], ['waiting', 'Waiting for you'], ['available', 'Available']].map(([k, l]) => `<button role="tab" type="button" data-tltab="${k}" aria-selected="${k === TL_TAB}" class="${k === TL_TAB ? 'on' : ''}">${l}${k === 'available' ? '' : `<span class="n">${groups[k].length}</span>`}</button>`).join('');
   const shown = groups[TL_TAB];
   const empty = {active: 'Nothing is active yet: what you approve shows here.', waiting: 'Nothing waits for you.', available: ''}[TL_TAB];
   $('toolsbody').innerHTML = shown.length ? `${TL_TAB === 'available' ? '<h3 class="tl-h">Built in, not set up yet</h3>' : ''}<div class="ar-grid">${shown.map(card).join('')}</div>`

@@ -51,7 +51,7 @@ for (let i = 0; i < 80; i++) {
 }
 const msg = seen.join(' → ');
 // Added, it waits for you: the Waiting tab shows it (founder, 2026-12-29: tabs Active, Waiting, Available).
-await until("/Waiting for you · [1-9]/i.test(document.getElementById('tltabs').innerText) && !!document.querySelector('#toolsbody [data-tool=\"mcp:browser-broker\"]')", 15);
+await until("/Waiting for you\\s*[1-9]/i.test(document.getElementById('tltabs').innerText) && !!document.querySelector('#toolsbody [data-tool=\"mcp:browser-broker\"]')", 15);
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 await sleep(400);
 const shotTabs = (await send('Page.captureScreenshot', { format: 'png' })).data;

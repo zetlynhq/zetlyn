@@ -16,30 +16,16 @@ import json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.r
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakemcp import FakeMcp  # noqa: E402
-from zproc import BIN, spawn, stop as stop_group  # noqa: E402
+from zproc import BIN, browser as in_chrome, spawn, stop as stop_group  # noqa: E402
 
 PORT = 7346
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 # The settings page in headless Chrome (where Chrome and node are, not in CI): name and address, Add
 # (a real click: a browser opens a tab only on one), the service's page in that tab, back, listed.
 DRIVER = r"""
+import { connect } from './browser.mjs';
 const [, , url] = process.argv;
-let list = [];
-for (let i = 0; i < 40 && !list.some(t => t.type === 'page'); i++) { try { list = await (await fetch('http://127.0.0.1:9339/json/list')).json(); } catch { await new Promise(r => setTimeout(r, 500)); } }
-const ws = new WebSocket(list.find(t => t.type === 'page').webSocketDebuggerUrl);
-let id = 0; const wait = {}; const errs = [];
-const MODEL = Buffer.from(JSON.stringify({ space: { model: 'builtin/made-up' }, models: [], running: false })).toString('base64');
-ws.onmessage = m => { const d = JSON.parse(m.data); if (wait[d.id]) { wait[d.id](d.result || d.error); delete wait[d.id]; } if (d.method === 'Runtime.exceptionThrown') errs.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
-  if (d.method === 'Fetch.requestPaused') ws.send(JSON.stringify({ id: ++id, method: 'Fetch.fulfillRequest', params: { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: MODEL } })); };
-await new Promise(r => ws.onopen = r);
-const send = (method, params = {}) => new Promise(r => { const i = ++id; wait[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
-const ev = async e => (await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result?.value;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const until = async (e, secs = 30) => { for (let i = 0; i < secs * 2; i++) { if (await ev(e)) return true; await sleep(500); } return false; };
-await send('Runtime.enable'); await send('Page.enable');
-// This instance has no model (setup would come first); the tools page needs none: the page is told
-// a made-up one is set up.
-await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/model', requestStage: 'Request' }] });
+const b = await connect(9339);
+const { send, ev, until, sleep, errs } = b;
 await send('Page.navigate', { url: url + '/settings/tools?tab=available' });
 await until("!!document.querySelector('[data-tladd=mcp]')");
 const tabPath = await ev('location.pathname');
@@ -51,9 +37,7 @@ await ev(`(() => { document.getElementById('adurl').value = ${JSON.stringify(pro
 await until("!!document.getElementById('admname')", 10);
 const suggested = await ev("document.getElementById('admname').value");
 await ev("(() => { document.getElementById('admname').value = 'browser-broker'; return 1; })()");
-const r = await ev("(() => { document.getElementById('adnext').scrollIntoView({ block: 'center' }); const b = document.getElementById('adnext').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()");
-await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r[0], y: r[1], button: 'left', clickCount: 1 });
-await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r[0], y: r[1], button: 'left', clickCount: 1 });
+await b.click('#adnext');
 const seen = [];
 let added = false, offer = '';
 for (let i = 0; i < 80; i++) {
@@ -78,9 +62,8 @@ const inWaiting = await ev("!!document.querySelector('#toolsbody [data-tool=\"mc
 await ev(`(() => { if (document.getElementById('dock').hidden) document.getElementById('chatbtn').click(); const x = document.getElementById('tell'); x.value = ${JSON.stringify('Kannst du für mich ein MCP Tool mit ' + process.argv[3] + ' hinzufügen')}; document.getElementById('f').requestSubmit(); return 1; })()`);
 const card = await until("!!document.getElementById('mtgo')", 30);
 const chatReply = await ev("[...document.querySelectorAll('#dsaid .msg:not(.mine) .body')].map(b => b.innerText).join(' | ')");
-await ev("(() => { document.getElementById('mtname').value = 'chat-broker'; document.getElementById('mtgo').scrollIntoView({ block: 'center' }); return 1; })()");
-const c = await ev("(() => { const b = document.getElementById('mtgo').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()");
-if (c) { await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: c[0], y: c[1], button: 'left', clickCount: 1 }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c[0], y: c[1], button: 'left', clickCount: 1 }); }
+await ev("(() => { document.getElementById('mtname').value = 'chat-broker'; return 1; })()");
+await b.click('#mtgo');
 // After the sign-in: what its tools do, and Approve right there: yes or no, no dialog.
 const chatOffer = await until("!!document.querySelector('#draft [data-offer=ok]')", 40);
 const chatOfferText = await ev("document.querySelector('#draft .mcp-sum')?.innerText || ''");
@@ -104,7 +87,7 @@ await send('Page.navigate', { url: url + '/settings/tools/mcp%3Achat-broker' });
 await until("!!document.querySelector('#tooldetail h2')", 20);
 const oldPath = await ev("location.pathname + ' ' + (document.querySelector('#tooldetail h2')?.innerText || '')");
 console.log(JSON.stringify({ added, msg, tabPath, dialogPath, suggested, tryShape, tryNoChange, argsShown, offer, chatOfferText, pageName, oldPath, tabs, inWaiting, shotTabs, card, chatReply, chatAdded, chatDone, errs, shot }));
-ws.close();
+b.close();
 """
 U = f"http://127.0.0.1:{PORT}"
 results = []
@@ -239,16 +222,8 @@ try:
     check("saying no at the service is said in words", page and "did not allow" in page and st.get("state") == "failed", (page, st))
     fake.deny = False
 
-    import shutil as _sh
-    if os.path.exists(CHROME) and _sh.which("node"):
-        drv = os.path.join(here, "drv.mjs")
-        open(drv, "w").write(DRIVER)
-        chrome = spawn([CHROME, "--headless=new", "--remote-debugging-port=9339", "--user-data-dir=" + os.path.join(here, "chrome"), "--no-first-run", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            out = subprocess.run(["node", drv, U, URL], capture_output=True, text=True, timeout=120)
-            res = json.loads(out.stdout.strip().splitlines()[-1]) if out.stdout.strip() else {"err": out.stderr[-400:]}
-        finally:
-            stop_group(chrome, 10)
+    res = in_chrome(DRIVER, [U, URL], os.path.join(here, "b"), 9339, timeout=180)
+    if res is not None:
         srv = next((x for x in call("GET", "/api/tools") if x["id"] == "mcp:browser-broker"), {})
         check("in the browser: the dialog (address, name, Add), the service's page in a new tab, back, listed and signed in",
               srv.get("remote", {}).get("signed_in") and not res.get("errs"), (res, srv.get("remote")))

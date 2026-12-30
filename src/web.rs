@@ -25,7 +25,8 @@ use crate::{
 /// The space the app shows (the only one for now).
 const SPACE: &str = "default";
 
-const INDEX: &str = include_str!("../ui/index.html");
+/// The page, assembled from ui/ when Zetlyn was built (`uipage`).
+pub(crate) const INDEX: &str = include_str!(concat!(env!("OUT_DIR"), "/index.html"));
 /// Zetlyn's mark and favicon, from the first zetlyn.com.
 const MARK: &[u8] = include_bytes!("../assets/mark.png");
 const FAVICON: &[u8] = include_bytes!("../assets/favicon.png");
@@ -3656,7 +3657,12 @@ async fn home(Query(q): Query<std::collections::HashMap<String, String>>) -> Res
 }
 
 async fn page() -> Response {
-    let html = INDEX.replace("__ZETLYN_BUILD__", build());
+    // Working on the page: assembled from that folder on every request (`uipage`).
+    let page = match std::env::var_os("ZETLYN_UI_DIR") {
+        Some(dir) => crate::uipage::assemble(std::path::Path::new(&dir)).unwrap_or_else(|e| format!("<!DOCTYPE html><p>{}</p>", crate::oauth::esc(&e))),
+        None => INDEX.to_string(),
+    };
+    let html = page.replace("__ZETLYN_BUILD__", build());
     ([(header::CACHE_CONTROL, "no-store")], Html(html)).into_response()
 }
 

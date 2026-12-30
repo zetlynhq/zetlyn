@@ -15,7 +15,14 @@
 //!     ZETLYN_MICROSOFT_CLIENT_ID=…   (Microsoft 365 and Outlook, MILESTONE M2 2.5: a public desktop
 //!                                     app, no secret; read only)
 
+#[path = "src/uipage.rs"]
+mod uipage;
+
 fn main() {
+    // The page, assembled from ui/ (2026-12-30): one file for the program to carry.
+    println!("cargo:rerun-if-changed=ui");
+    let page = uipage::assemble(std::path::Path::new("ui")).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("index.html"), page).unwrap();
     // Windows (2026-12-26): onnxruntime's prebuilt library always comes with DirectML, so Windows
     // would want DirectML.dll (not on every Windows) as Zetlyn starts. Zetlyn computes on the
     // processor only: these are loaded only if ever used, which they are not.

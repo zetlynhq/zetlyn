@@ -63,6 +63,36 @@ Results, documents and knowledge are kept; things learned are proposed to Your w
 | Programs | their own folder, plain environment, no input | the files they write | nothing Zetlyn gives them |
 | Relay | `zetlyn-relay`, its own repository; running on zetlyn.com (`zetlyn relay` for tests) | public profiles, requests and answers sealed, message drops | visitors, agents; no model |
 
+## The page
+
+The interface is one page, kept in parts in `ui/` (split 2026-12-30) and assembled into one file
+when Zetlyn is built (`build.rs`, `src/uipage.rs`): `ui/index.html` holds the markup and names the
+other parts on lines of their own, `<!--include js/tools.js-->`, in the order they run. All scripts
+end up in one `<script>`, so they share one scope: a name declared twice anywhere stops the page
+(`tests/ui-check.sh` catches that).
+
+| File | What is in it |
+|---|---|
+| `ui/index.html` | the markup of every view; the order of the parts |
+| `ui/style.css` | all styles |
+| `ui/js/core.js` | small helpers (`$`, `esc`, `get`, `post`), the effects dialog, shared state |
+| `ui/js/setup.js` | where you are (crumbs, `show`), first run, the setup steps, the model |
+| `ui/js/today.js` | Today: the dashboard, briefing, what needs you; Your world; areas |
+| `ui/js/views.js` | the demo, the archive, the perspectives (Ahead, Taken care of, …) |
+| `ui/js/chat.js` | the chat panel, its threads, drafting a mandate |
+| `ui/js/mandate.js` | a mandate's page and tabs: overview, conversations, results, runs, problems |
+| `ui/js/flow.js` | the flow editor and the flow in words |
+| `ui/js/settings.js` | Settings: sections, areas, models, phone, backups; Connections |
+| `ui/js/agents.js` | the public agent, other people's agents |
+| `ui/js/tools.js` | Tools: building blocks, MCP servers, programs, the Add a tool dialogs, tool pages |
+| `ui/js/start.js` | the guided Start pages |
+| `ui/js/routes.js` | every address and the view it opens (`route`) |
+
+Working on the page: start a test instance with `ZETLYN_UI_DIR=/path/to/ui` and it assembles the
+page from that folder on every request, so a change shows on reload without building Zetlyn again.
+Browser checks use `tests/browser.mjs` (headless Chrome, one helper for every suite);
+`tests/ui-smoke-e2e.py` opens every page once and fails on any script error.
+
 ## Keys: one seed, narrow cards
 
 `.keys/instance.key` is the one secret; every other key is derived from it at each start. What you

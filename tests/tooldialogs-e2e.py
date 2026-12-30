@@ -11,10 +11,9 @@ are not clicked: they open the system's own dialog. Needs Chrome and node. Build
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from zproc import BIN, spawn, stop as stop_group
+from zproc import BIN, browser, spawn, stop as stop_group
 
 Z = "http://127.0.0.1:7452"
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 checks = []
 
 
@@ -32,23 +31,11 @@ def call(m, p, b=None):
 
 
 DRIVER = r"""
+import { connect } from './browser.mjs';
 const [, , url, pkg, folder, shotPath] = process.argv;
-let list = [];
-for (let i = 0; i < 40 && !list.some(t => t.type === 'page'); i++) { try { list = await (await fetch('http://127.0.0.1:9341/json/list')).json(); } catch { await new Promise(r => setTimeout(r, 500)); } }
-const ws = new WebSocket(list.find(t => t.type === 'page').webSocketDebuggerUrl);
-let id = 0; const wait = {}; const errs = [];
-const MODEL = Buffer.from(JSON.stringify({ space: { model: 'builtin/made-up' }, models: [], running: false })).toString('base64');
-ws.onmessage = m => { const d = JSON.parse(m.data); if (wait[d.id]) { wait[d.id](d.result || d.error); delete wait[d.id]; } if (d.method === 'Runtime.exceptionThrown') errs.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
-  if (d.method === 'Fetch.requestPaused') ws.send(JSON.stringify({ id: ++id, method: 'Fetch.fulfillRequest', params: { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: MODEL } })); };
-await new Promise(r => ws.onopen = r);
-const send = (method, params = {}) => new Promise(r => { const i = ++id; wait[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
-const ev = async e => (await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result?.value;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const until = async (e, secs = 20) => { for (let i = 0; i < secs * 2; i++) { if (await ev(e)) return true; await sleep(500); } return false; };
+const b = await connect(9341);
+const { send, ev, until, sleep, errs } = b;
 const out = {};
-await send('Runtime.enable'); await send('Page.enable');
-await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/model', requestStage: 'Request' }] });
 const open = "!!document.getElementById('addlg') && document.getElementById('addlg').open";
 const step = "[...document.querySelectorAll('#addlg .ad-steps li')].findIndex(l => l.classList.contains('on'))";
 
@@ -100,8 +87,7 @@ await until(`!(${open}) && location.pathname === '/settings/tools/available'`, 1
 out.back = await ev(`location.pathname + ' ' + (${open})`);
 await ev("document.querySelector('[data-tladd=program]').click()");
 await until(open);
-await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+await b.key('Escape');
 await until(`!(${open}) && location.pathname === '/settings/tools/available'`, 10);
 out.esc = await ev(`location.pathname + ' ' + (${open})`);
 
@@ -131,16 +117,13 @@ const fs = await import('node:fs');
 fs.writeFileSync(shotPath + '-check.png', Buffer.from(s1, 'base64'));
 fs.writeFileSync(shotPath + '-program.png', Buffer.from(s2, 'base64'));
 console.log(JSON.stringify(out));
-ws.close();
+b.close();
 """
 
 if not os.path.isfile(BIN):
     sys.exit("build first: cargo build --release")
-if not (os.path.exists(CHROME) and shutil.which("node")):
-    print("skip  needs Chrome and node")
-    sys.exit(0)
 tmp = tempfile.mkdtemp(prefix="zetlyn-tooldialogs-e2e-")
-z = chrome = None
+z = None
 try:
     pkg = os.path.join(tmp, "made-up-note")
     os.makedirs(pkg)
@@ -159,12 +142,11 @@ try:
             urllib.request.urlopen(Z + "/api/overview", timeout=2); break
         except Exception:
             pass
-    drv = os.path.join(tmp, "drv.mjs")
-    open(drv, "w").write(DRIVER)
-    chrome = spawn([CHROME, "--headless=new", "--remote-debugging-port=9341", "--user-data-dir=" + os.path.join(tmp, "chrome"), "--no-first-run", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     shots = os.environ.get("ZETLYN_SHOTS", os.path.join(tmp, "shot"))
-    r = subprocess.run(["node", drv, Z, pkg, folder, shots], capture_output=True, text=True, timeout=240)
-    res = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {"err": r.stderr[-600:]}
+    res = browser(DRIVER, [Z, pkg, folder, shots], os.path.join(tmp, "b"), 9341)
+    if res is None:
+        print("skip  needs Chrome and node")
+        sys.exit(0)
     check("the Available tab is at /settings/tools/available", res.get("availTab", "").lower().startswith("available"), res)
     check("A block app opens a dialog at /settings/tools/available/block-app, in steps, with Choose folder…", res.get("bPath") == "/settings/tools/available/block-app" and res.get("bSteps") == "1 Choose 2 Check 3 Approve" and res.get("bChoose") == "Choose folder…", {k: res.get(k) for k in ("bPath", "bSteps", "bChoose")})
     check("its folder given: what it is, what it reaches, its tests to run", all(w in (res.get("bCheck") or "") for w in ("Made-up note", "Writes a made-up note", "the internet: example.org", "Run its tests")), res.get("bCheck"))
@@ -182,8 +164,6 @@ try:
     check("/settings/tools/waiting opens on that tab", (res.get("wTab") or "").lower().startswith("/settings/tools/waiting waiting"), res.get("wTab"))
     check("no script errors on the page", res.get("errs") == [], res.get("errs") or res.get("err"))
 finally:
-    if chrome:
-        stop_group(chrome, 10)
     if z:
         stop_group(z)
     if not os.environ.get("ZETLYN_SHOTS"):

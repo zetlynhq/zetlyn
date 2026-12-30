@@ -10,6 +10,7 @@ pub const VERSION: &str = match option_env!("ZETLYN_BUILD_VERSION") {
 };
 
 mod activity;
+mod uipage;
 #[cfg(windows)]
 mod win;
 mod backup;

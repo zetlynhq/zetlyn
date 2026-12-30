@@ -52,3 +52,32 @@ def commands():
     else:
         out = subprocess.run(["ps", "-A", "-o", "command="], capture_output=True, text=True).stdout
     return out
+
+
+CHROME = {
+    "darwin": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+}.get(__import__("sys").platform, "")
+
+
+def browser(driver, args, here, port, timeout=240):
+    """Runs a suite's node driver against headless Chrome (tests/browser.mjs): Chrome on `port` with its
+    own profile in `here`, the driver as `here/drv.mjs` (it imports `connect` from `./browser.mjs`),
+    its last printed line read as JSON. None when this computer has no Chrome or node (the suite
+    then says it skipped that part)."""
+    import json, shutil
+    if not (CHROME and os.path.exists(CHROME) and shutil.which("node")):
+        return None
+    os.makedirs(here, exist_ok=True)
+    shutil.copy(os.path.join(ROOT, "tests", "browser.mjs"), os.path.join(here, "browser.mjs"))
+    drv = os.path.join(here, "drv.mjs")
+    open(drv, "w").write(driver)
+    chrome = spawn([CHROME, "--headless=new", "--remote-debugging-port=%d" % port, "--user-data-dir=" + os.path.join(here, "chrome-profile"), "--no-first-run", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        out = subprocess.run(["node", drv, *[str(a) for a in args]], capture_output=True, text=True, timeout=timeout)
+    finally:
+        stop(chrome, 10)
+    lines = out.stdout.strip().splitlines()
+    try:
+        return json.loads(lines[-1]) if lines else {"driver_error": out.stderr[-1500:]}
+    except ValueError:
+        return {"driver_error": (out.stdout[-800:] + out.stderr[-800:])}

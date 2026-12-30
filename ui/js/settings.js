@@ -60,6 +60,8 @@ async function modelsPage() {
   if (st.search.busy || st.ocr.busy || st.spell.busy) modelsPoll = setTimeout(modelsPage, 1500);
 }
 
+/// How a text correction ended, in words (lost 2026-12-22 with the Models redesign, back 2026-12-30).
+const NORM_OUTCOME = {corrected: 'Corrected', unchanged: 'Nothing to correct', original: 'Kept as written', skipped: 'Nothing to correct', off: 'Off'};
 function normView(n) {
   return `<div style="margin-top:8px"><div class="k">${esc(NORM_OUTCOME[n.outcome] || n.outcome)}${n.note ? ': ' + esc(n.note) : ''} · ${n.ms} ms${n.tokens_in || n.tokens_out ? ` · ${(n.tokens_in || 0) + (n.tokens_out || 0)} tokens` : ''}${(n.protected || []).length ? ` · protected: ${esc([...new Set(n.protected)].join(', '))}` : ''}</div>
     ${n.outcome === 'corrected' ? `<pre style="white-space:pre-wrap">${esc(n.text)}</pre>${(n.changes || []).length ? `<div class="k">${n.changes.map(([a, b]) => `<s>${esc(a)}</s> → ${esc(b)}`).join(' · ')}</div>` : ''}` : ''}</div>`;

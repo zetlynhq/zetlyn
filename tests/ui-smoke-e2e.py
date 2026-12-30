@@ -58,7 +58,9 @@ await b.until("!!document.querySelector('#examples [data-example]')?.offsetParen
 await b.click('#examples [data-example]');
 await b.until("!document.getElementById('dock').hidden && !!document.getElementById('dn')", 10);
 const example = { dock: await b.ev("!document.getElementById('dock').hidden"), name: await b.ev("document.getElementById('dn')?.value"), thread: await b.ev("document.querySelector('#dthreads .dthr.on')?.innerText") };
-console.log(JSON.stringify({ seen, example, logs: b.logs }));
+// A step's text correction, as a run shows it (2026-12-30: its words were lost, the chat broke on it).
+const norm = await b.ev("(() => { try { return normView({ outcome: 'corrected', text: 'made-up text', ms: 3, changes: [['teh', 'the']] }).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim(); } catch (e) { return 'ERR ' + e.message; } })()");
+console.log(JSON.stringify({ seen, example, norm, logs: b.logs }));
 b.close();
 """
 
@@ -120,6 +122,7 @@ try:
         check("each stays at its address (none falls back to Today)", not moved, moved)
         empty = [s["p"] for s in seen if (s.get("text") or 0) < 40]
         check("each shows something", not empty, empty)
+        check("a step's text correction shows how it ended (Corrected, the change)", (res.get("norm") or "").startswith("Corrected · 3 ms") and "teh → the" in (res.get("norm") or ""), res.get("norm"))
         ex = res.get("example") or {}
         check("an example (behind \"Start from an example\") opens its draft in the panel", ex.get("dock") is True and ex.get("name") and ex.get("thread"), ex)
 finally:

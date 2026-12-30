@@ -53,7 +53,8 @@ export async function connect(port, { fakeModel = true, model = null, width = 12
       return true;
     },
     key: async (key, code = key, keyCode = { Escape: 27, Enter: 13, Tab: 9 }[key] || 0) => {
-      await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: keyCode });
+      // Enter carries its character, as a real key press does (a form is sent only then).
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: keyCode, ...(key === 'Enter' ? { text: '\r' } : {}) });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode });
     },
     /// A screenshot as base64 PNG (the whole page with `full`).

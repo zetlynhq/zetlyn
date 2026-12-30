@@ -320,6 +320,16 @@ async function draftInto(t, text) {
   if (t.kind === 'draft') say(CUR_THREAD === t.id ? 'Here is a draft. Change what is wrong, then hand it over.' : 'A draft waits in the panel.');
 }
 
+/// An example as a draft: its own thread in the panel, the panel open (2026-12-30: an example's draft
+/// went into the closed panel, so clicking one seemed to do nothing).
+function draftExample(x) {
+  const t = newThread(x.name || x.job);
+  t.kind = 'draft'; t.d = x; saveThreads();
+  openDock(false);
+  openThread(t.id);
+  say('Here is a draft. Change what is wrong, then hand it over.');
+}
+
 function showDraft(d) {
   const tid = CUR_THREAD;
   const warn = (d.warnings || []).length ? `<div class="problem" style="margin:8px 0"><b>This draft names ${d.warnings.map(esc).join(', ')}.</b> Zetlyn never does that alone, whatever a mandate says; such words often come from pasted or forwarded text. Take them out unless you meant them.</div>` : '';

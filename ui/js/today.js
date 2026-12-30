@@ -946,13 +946,16 @@ $('needs').addEventListener('click', async e => {
   }
 });
 function openCard(e) {
+  if (e.target.closest('input, textarea, select, button, a, form')) return;
   const c = e.target.closest('.card.open'); if (!c) return;
-  if (c.dataset.example) { const x = EXAMPLES[+c.dataset.example]; showDraft(x); }
+  if (c.dataset.example) draftExample(EXAMPLES[+c.dataset.example]);
   else go('/mandates/' + encodeURIComponent(c.dataset.id));
 }
 for (const id of ['mlist', 'examples']) {
   $(id).addEventListener('click', openCard);
-  $(id).addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCard(e); } });
+  // Only a card that has the focus opens with Enter or Space, never while you type in a field in
+  // the list (2026-12-30: the text field on Mandates took no spaces).
+  $(id).addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card.open')) { e.preventDefault(); openCard(e); } });
 }
 document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); go(g.dataset.go); } });
 $('gear').addEventListener('click', () => go('/settings'));

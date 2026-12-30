@@ -621,7 +621,7 @@ document.addEventListener('click', async e => {
     if (b.dataset.briefdraft) {
       history.pushState({}, '', '/mandates');
       await mandatesPage();
-      showDraft(EXAMPLES[+b.dataset.briefdraft]);
+      draftExample(EXAMPLES[+b.dataset.briefdraft]);
     }
   } catch (err) { say(err.message); b.disabled = false; }
 });

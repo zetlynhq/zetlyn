@@ -50,7 +50,30 @@ for (const p of JSON.parse(pagesJson)) {
   for (let i = 0; i < 30 && same < 3; i++) { await b.sleep(250); const t = await b.ev("document.querySelector('main, body').innerText.length + ':' + location.pathname"); same = t === last ? same + 1 : 0; last = t; }
   seen.push({ p, at: await b.ev('location.pathname'), text: await b.ev("document.body.innerText.replace(/\\s+/g, ' ').trim().length"), errs: b.errs.slice(before) });
 }
-console.log(JSON.stringify({ seen, logs: b.logs }));
+// With a mandate the examples are one click away (2026-12-30: clicking one seemed to do nothing).
+await b.go(url + '/mandates');
+await b.until("!!document.getElementById('morexbtn')");
+await b.click('#morexbtn');
+await b.until("!!document.querySelector('#examples [data-example]')?.offsetParent");
+await b.click('#examples [data-example]');
+await b.until("!document.getElementById('dock').hidden && !!document.getElementById('dn')", 10);
+const example = { dock: await b.ev("!document.getElementById('dock').hidden"), name: await b.ev("document.getElementById('dn')?.value"), thread: await b.ev("document.querySelector('#dthreads .dthr.on')?.innerText") };
+console.log(JSON.stringify({ seen, example, logs: b.logs }));
+b.close();
+"""
+
+TYPING = r"""
+import { connect } from './browser.mjs';
+const [, , url, modelJson] = process.argv;
+const b = await connect(9343, { model: JSON.parse(modelJson) });
+await b.go(url + '/mandates');
+await b.until("!!document.getElementById('mnchatin')");
+await b.click('#mnchatin');
+for (const ch of 'a b c') await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code: ch === ' ' ? 'Space' : 'Key' + ch.toUpperCase(), text: ch, windowsVirtualKeyCode: ch === ' ' ? 32 : ch.toUpperCase().charCodeAt(0) }), await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code: ch === ' ' ? 'Space' : 'Key' + ch.toUpperCase(), windowsVirtualKeyCode: ch === ' ' ? 32 : ch.toUpperCase().charCodeAt(0) });
+const value = await b.ev("document.getElementById('mnchatin').value");
+await b.key('Enter');
+const sent = await b.until("!document.getElementById('dock').hidden", 10);
+console.log(JSON.stringify({ value, sent, errs: b.errs }));
 b.close();
 """
 
@@ -77,12 +100,15 @@ try:
     second = urllib.request.urlopen(Z + "/", timeout=10).read().decode()
     check("with ZETLYN_UI_DIR the page is assembled from that folder: a change shows at once, no build", "<!--include" not in first and "made-up change while Zetlyn runs" not in first and "made-up change while Zetlyn runs" in second)
 
+    model = call("GET", "/api/model")
+    model["space"] = {**(model.get("space") or {}), "model": "builtin/made-up"}
+    # Mandates with none yet (2026-12-30: its text field took no spaces): real key presses.
+    typed = browser(TYPING, [Z, json.dumps(model)], os.path.join(tmp, "b0"), 9343)
+    if typed is not None:
+        check("on Mandates with none yet, the text field takes spaces as you type, and Enter sends it to the panel", typed.get("value") == "a b c" and typed.get("sent") is True and not typed.get("errs"), typed)
     mid = call("POST", "/api/mandates", {"name": "Made-up reports", "kind": "ongoing", "goal": "A made-up report every week.", "needs": [], "area": "default"}).get("id")
     pages = PAGES + ([f"/mandates/{mid}/{t}" for t in MANDATE_TABS] if mid else [])
     check("a made-up mandate to open", mid, mid)
-    # The instance's own model answer, with a made-up model set: setup is done as far as the page knows.
-    model = call("GET", "/api/model")
-    model["space"] = {**(model.get("space") or {}), "model": "builtin/made-up"}
     res = browser(DRIVER, [Z, json.dumps(pages), json.dumps(model)], os.path.join(tmp, "b"), 9343, timeout=600)
     if res is None:
         print("skip  the pages in a browser (needs Chrome and node)")
@@ -94,6 +120,8 @@ try:
         check("each stays at its address (none falls back to Today)", not moved, moved)
         empty = [s["p"] for s in seen if (s.get("text") or 0) < 40]
         check("each shows something", not empty, empty)
+        ex = res.get("example") or {}
+        check("an example (behind \"Start from an example\") opens its draft in the panel", ex.get("dock") is True and ex.get("name") and ex.get("thread"), ex)
 finally:
     if z:
         stop_group(z)

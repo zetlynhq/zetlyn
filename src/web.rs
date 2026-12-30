@@ -2568,6 +2568,13 @@ async fn block_install(State(z): State<Zetlyn>, Json(i): Json<Install>) -> ApiRe
     if !path.is_absolute() || !path.join("block.json").exists() {
         return Err((StatusCode::BAD_REQUEST, "give the absolute path of a folder with a block.json".into()));
     }
+    // A block's project (its Rust source, no program yet) is not its package (2026-12-30, founder).
+    if path.join("Cargo.toml").exists() && !path.join("bin").is_dir() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            format!("{} is the block's project (its source), not its package: choose the package folder, the one with bin/ and source/ (made with zetlyn block pack {} <package>)", path.display(), path.display()),
+        ));
+    }
     let p = blockapps::install(&z, &path, &format!("folder {}", path.display())).await.map_err(conflict)?;
     Ok(Json(serde_json::to_value(p).map_err(fail)?))
 }

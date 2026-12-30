@@ -147,6 +147,12 @@ try:
     if res is None:
         print("skip  needs Chrome and node")
         sys.exit(0)
+    proj = os.path.join(tmp, "a-project")
+    os.makedirs(proj)
+    open(os.path.join(proj, "Cargo.toml"), "w").write("[package]\nname = \"made-up\"\n")
+    json.dump({"kind": "made_up_project", "name": "Made-up", "does": "x", "version": "1", "input": "record", "output": "record", "reaches": {"network": [], "files": False, "paths": []}}, open(os.path.join(proj, "block.json"), "w"))
+    r = call("POST", "/api/blocks/install", {"path": proj})
+    check("a block's project instead of its package: said so, with what to choose", r.get("status") == 400 and "the block's project" in r.get("error", "") and "bin/ and source/" in r.get("error", ""), r)
     check("the Available tab is at /settings/tools/available", res.get("availTab", "").lower().startswith("available"), res)
     check("A block app opens a dialog at /settings/tools/available/block-app, in steps, with Choose folder…", res.get("bPath") == "/settings/tools/available/block-app" and res.get("bSteps") == "1 Choose 2 Check 3 Approve" and res.get("bChoose") == "Choose folder…", {k: res.get(k) for k in ("bPath", "bSteps", "bChoose")})
     check("its folder given: what it is, what it reaches, its tests to run", all(w in (res.get("bCheck") or "") for w in ("Made-up note", "Writes a made-up note", "the internet: example.org", "Run its tests")), res.get("bCheck"))

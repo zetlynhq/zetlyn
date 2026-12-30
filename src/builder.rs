@@ -37,16 +37,16 @@ pub struct Status {
 }
 
 pub async fn status() -> Status {
-    let cargo = tokio::process::Command::new("cargo").arg("--version").output().await.is_ok_and(|o| o.status.success());
+    let cargo = blockapps::tool("cargo").arg("--version").output().await.is_ok_and(|o| o.status.success());
     let mut s = Status { cargo, installed: false, version: None, logged_in: false, how: None };
-    if let Ok(o) = tokio::process::Command::new("claude").arg("--version").output().await {
+    if let Ok(o) = blockapps::tool("claude").arg("--version").output().await {
         if o.status.success() {
             s.installed = true;
             s.version = Some(String::from_utf8_lossy(&o.stdout).trim().to_string());
         }
     }
     if s.installed {
-        if let Ok(o) = tokio::process::Command::new("claude").args(["auth", "status"]).output().await {
+        if let Ok(o) = blockapps::tool("claude").args(["auth", "status"]).output().await {
             if let Ok(v) = serde_json::from_slice::<Value>(&o.stdout) {
                 s.logged_in = v["loggedIn"].as_bool().unwrap_or(false);
                 s.how = v["authMethod"].as_str().map(String::from);
@@ -225,7 +225,7 @@ pub fn start(z: Zetlyn, internal: PathBuf, wish: String) -> Result<String, Strin
 }
 
 async fn run(z: &Zetlyn, id: &str, dir: &PathBuf) -> Result<(), String> {
-    let mut child = tokio::process::Command::new("claude")
+    let mut child = blockapps::tool("claude")
         .args([
             "-p",
             "Read JOB.md in this folder and do exactly what it says.",

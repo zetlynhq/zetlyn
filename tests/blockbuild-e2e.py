@@ -100,7 +100,10 @@ try:
 
     here = os.path.join(tmp, "z")
     os.makedirs(here)
-    z = spawn([BIN], cwd=here, env={**os.environ, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": "7450", "ZETLYN_KERNEL_UI": "7451"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # With only the search path macOS gives an app (2026-12-30: the app found no Rust): Zetlyn finds
+    # Rust in its own folder (~/.cargo/bin) itself.
+    app_path = "/usr/bin:/bin:/usr/sbin:/sbin" if sys.platform == "darwin" else os.environ.get("PATH", "")
+    z = spawn([BIN], cwd=here, env={**os.environ, "PATH": app_path, "ZETLYN_NO_NOTIFY": "1", "ZETLYN_PORT": "7450", "ZETLYN_KERNEL_UI": "7451"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(120):
         time.sleep(0.5)
         try:
@@ -113,7 +116,7 @@ try:
         return inst, req("POST", "/api/blocks/made_up_echo/check-build", timeout=1500)
 
     inst, c = install_and_check(pa)
-    check("installed, its build checks out: built here from its source, the same program", c.get("same") is True and c.get("checked") is True and "byte for byte" in c.get("note", ""), [inst, c])
+    check("installed, its build checks out (Zetlyn with an app's search path finds Rust itself): built here from its source, the same program", c.get("same") is True and c.get("checked") is True and "byte for byte" in c.get("note", ""), [inst, c])
 
     changed = os.path.join(tmp, "changed-source")
     shutil.copytree(pa, changed)

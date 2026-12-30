@@ -464,6 +464,31 @@ fn package_name(dir: &Path) -> Result<String, String> {
     Err("Cargo.toml has no package name".into())
 }
 
+/// Where developer tools are, besides the search path a Mac app gets from macOS (only /usr/bin, /bin,
+/// /usr/sbin, /sbin): Rust's (~/.cargo/bin), Claude Code's (~/.local/bin, ~/.claude/local) and
+/// Homebrew's folders (2026-12-30: the app found no Rust that a terminal finds).
+pub fn tool_path() -> std::ffi::OsString {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
+    let cargo = std::env::var_os("CARGO_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".cargo")).join("bin");
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+    for d in [cargo, home.join(".local/bin"), home.join(".claude/local"), PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")] {
+        if d.is_dir() && !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    std::env::join_paths(dirs).unwrap_or_default()
+}
+
+/// A developer tool (`cargo`, `rustc`, `claude`) found on `tool_path`, to start with that path.
+pub fn tool(name: &str) -> tokio::process::Command {
+    let path = tool_path();
+    let exe = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let found = std::env::split_paths(&path).map(|d| d.join(&exe)).find(|p| p.is_file()).unwrap_or_else(|| PathBuf::from(name));
+    let mut c = tokio::process::Command::new(found);
+    c.env("PATH", path);
+    c
+}
+
 /// The one folder every Rust block is built in, the same on every computer: the linker writes the
 /// folder's paths into the program's id, so another folder gives another program.
 fn build_root() -> PathBuf {
@@ -478,7 +503,7 @@ fn sha256_file(p: &Path) -> Result<String, String> {
 }
 
 async fn rustc_here() -> Result<(String, String), String> {
-    let out = tokio::process::Command::new("rustc").arg("-vV").stdin(Stdio::null()).output().await.map_err(|e| format!("Rust is not installed here (rustc: {e})"))?;
+    let out = tool("rustc").arg("-vV").stdin(Stdio::null()).output().await.map_err(|e| format!("Rust is not installed here (rustc: {e})"))?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     let first = text.lines().next().unwrap_or("").trim().to_string();
     let host = text.lines().find_map(|l| l.strip_prefix("host:")).map(|h| h.trim().to_string()).unwrap_or_default();
@@ -540,7 +565,7 @@ async fn build_rust(project: &Path, name: &str) -> Result<(Vec<u8>, Build), Stri
         rustup_home.display()
     );
     let target_dir = work.join("target");
-    let mut cmd = tokio::process::Command::new("cargo");
+    let mut cmd = tool("cargo");
     cmd.args(["build", "--release", "--locked", "--quiet"])
         .current_dir(&src)
         .env("CARGO_TARGET_DIR", &target_dir)
@@ -632,7 +657,7 @@ pub async fn pack(src: &Path, out: &Path) -> Result<Manifest, String> {
     std::fs::write(src.join("src/zetlyn_block.rs"), HELPER_RS).map_err(|e| e.to_string())?;
     let name = package_name(src)?;
     if !src.join("Cargo.lock").exists() {
-        let lock = tokio::process::Command::new("cargo").arg("generate-lockfile").current_dir(src).stdin(Stdio::null()).output().await.map_err(|e| format!("cargo could not start (is Rust installed?): {e}"))?;
+        let lock = tool("cargo").arg("generate-lockfile").current_dir(src).stdin(Stdio::null()).output().await.map_err(|e| format!("cargo could not start (is Rust installed?): {e}"))?;
         if !lock.status.success() {
             return Err(format!("no Cargo.lock, and cargo could not make one: {}", String::from_utf8_lossy(&lock.stderr).trim()));
         }

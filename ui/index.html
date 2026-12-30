@@ -177,6 +177,24 @@ body.drawer #frchat,body.drawer #askform,body.drawer #mnchat{display:none}
 .why[hidden]{display:none}.why .field{min-width:220px;flex:1}
 .effdlg{border:1px solid var(--ink);box-shadow:8px 8px 0 var(--shadow);padding:18px 20px;max-width:520px}
 .effdlg::backdrop{background:rgba(0,0,0,.25)}
+.addlg{width:min(600px,94vw);max-width:none;padding:18px 22px}
+.ad-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.ad-head h3{margin:0}
+.ad-steps{display:flex;gap:16px;list-style:none;padding:0;margin:10px 0 14px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.ad-steps li{display:flex;align-items:center;gap:6px}.ad-steps span{display:inline-grid;place-items:center;width:20px;height:20px;border:1px solid var(--line-2);font:11px var(--mono)}
+.ad-steps li.on{color:var(--ink);font-weight:600}.ad-steps li.on span{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.ad-steps li.done span{border-color:var(--ink);color:var(--ink)}
+.ad-body p{margin:0 0 10px}.ad-body textarea{width:100%;box-sizing:border-box}
+.ad-path{display:flex;gap:8px;align-items:center;margin:4px 0 10px}.ad-path .field{flex:1;min-width:0;max-width:none}
+.ad-lab{display:block;font-size:13px;color:var(--ink-2);margin:0 0 10px}.ad-lab .field{display:block;width:100%;max-width:none;box-sizing:border-box;margin-top:3px}
+.ad-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ad-choice{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}
+.ad-opt{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line-2);padding:10px 12px;cursor:pointer}
+.ad-opt:has(input:checked){border-color:var(--ink);box-shadow:4px 4px 0 var(--signal)}.ad-opt input{margin:0 0 4px}
+.ad-name{margin:0 0 4px}.ad-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;margin:10px 0 12px}.ad-facts dt{color:var(--muted)}.ad-facts dd{margin:0}
+.ad-checks{display:grid;gap:8px}.ad-log{font-size:13px;margin:0;padding-left:20px}
+.ad-foot{margin:6px 0 0;align-items:center}.ad-foot .grow{flex:1}
+[data-build=same]{color:var(--ok,#2e7d32)}[data-build=differs]{color:var(--bad,#b00020)}
+@media (max-width:560px){.ad-choice,.ad-two{grid-template-columns:1fr}}
 .effrow{display:block;padding:5px 0;font-size:14.5px}
 .viewchips{margin:14px 0 4px;gap:6px}
 .vchip{border:1px solid var(--line-2);background:transparent;color:var(--ink-2);padding:3px 10px;font-size:13px;min-height:0;cursor:pointer}
@@ -1062,7 +1080,7 @@ header{transition:opacity .5s}
 <div id="toolsbody"></div>
 <div id="tlavail" hidden><h3 class="tl-h">Add a tool</h3>
 <div class="tl-add" id="tladd"></div>
-<div class="tl-forms"><div id="programs" hidden></div><div id="mcps" hidden></div><div id="tlclaude" hidden></div><div id="tlinstall" hidden></div></div></div></div>
+</div></div>
 <div data-sec="blocks"><h3 class="tl-h">Building blocks</h3>
 <div class="k">The steps flows are made of. Block apps run as their own small apps, each with its own key; only versions you approved run.</div>
 <div id="blocks"></div></div>
@@ -5136,7 +5154,7 @@ async function settings(sec) {
   if (sec === 'connections') return connList();
   if (sec === 'agent') return myAgent();
   if (sec === 'portraits') return portraitsPage(location.pathname.split('/')[3]);
-  if (sec === 'tools') { loadPrograms(); loadMcpForm(); loadBlocks(); return toolsCard(); }
+  if (sec === 'tools') { loadBlocks(); return toolsCard(); }
   if (sec === 'models') return modelsPage();
   if (sec === 'about') return aboutCard();
   if (sec === 'notifications') return notifCard();
@@ -5405,7 +5423,7 @@ async function connList() {
   // One tab per kind (2026-12-24, founder): Mail, Calendar, other people's agents, what else Zetlyn reads.
   const n = k => d.connections.filter(c => c.kind === k).length;
   const tabs = [['mail', 'Mail', n('mail')], ['calendar', 'Calendar', n('calendar')], ['agents', 'Other people’s agents', ag ? live : null], ['other', 'Also reads', null]];
-  const want = new URLSearchParams(location.search).get('tab');
+  const want = location.pathname.split('/')[3];
   const tab = tabs.some(([k]) => k === want) ? want : 'mail';
   const body = {
     mail: () => group('mail', 'Add a mail connection', (d.platform && d.platform !== 'macos' ? 'Your Google account (Gmail)' : 'The Mail app on this Mac, your Google account (Gmail)') + ', or an account through IMAP with an app password. Read only.'),
@@ -5415,10 +5433,12 @@ async function connList() {
   }[tab]();
   $('connlist').innerHTML = `<div class="fr-tabs cn-tabs" role="tablist" aria-label="Kinds of connection">${tabs.map(([k, l, c]) =>
     `<button role="tab" type="button" data-conntab="${k}" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}">${esc(l)}${c === null ? '' : `<span class="n">${c}</span>`}</button>`).join('')}</div><div role="tabpanel">${body}</div>`;
-  $('connlist').querySelectorAll('[data-conntab]').forEach(b => b.onclick = () => go('/settings/connections' + (b.dataset.conntab === 'mail' ? '' : '?tab=' + b.dataset.conntab), true));
+  $('connlist').querySelectorAll('[data-conntab]').forEach(b => b.onclick = () => go(connTab(b.dataset.conntab), true));
 }
 /// The Connections page on the tab of a kind (mail, calendar, agents).
-const connTab = kind => '/settings/connections' + (kind && kind !== 'mail' ? '?tab=' + kind : '');
+/// A tab of Connections has its own address (2026-12-30): /settings/connections/calendar; Mail is the first.
+const CONN_TABS = ['mail', 'calendar', 'agents', 'other'];
+const connTab = kind => '/settings/connections' + (kind && kind !== 'mail' ? '/' + kind : '');
 document.addEventListener('click', async e => {
   const on = e.target.closest('[data-connon]');
   if (on) {
@@ -6079,7 +6099,7 @@ async function agentPage(id) {
   let d;
   try { d = await get('/api/agents'); } catch (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const c = d.contacts.find(x => x.id === id);
-  if (!c) { box.innerHTML = '<p>No such agent. <a href="/settings/connections?tab=agents" data-go="/settings/connections?tab=agents">Connections</a></p>'; return; }
+  if (!c) { box.innerHTML = '<p>No such agent. <a href="/settings/connections/agents" data-go="/settings/connections/agents">Connections</a></p>'; return; }
   crumbs([{label:'Settings', go:'/settings'}, {label:'Connections', go:'/settings/connections'}, {label:'Other people’s agents', go: connTab('agents')}, {label:c.name, go:''}], 'a hand-off or a setting');
   let person = null;
   try { await loadWorld(); person = WORLD.things.find(t => t.id === c.person); } catch {}
@@ -6135,12 +6155,6 @@ async function loadBlocks() {
   clearTimeout(blocksTimer);
   let d;
   try { d = await get('/api/blocks'); } catch (e) { $('blocks').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
-  const c = d.claude;
-  const claude = `<details class="setmore"><summary class="k">Build a block with Claude Code</summary><div class="card" style="max-width:760px;margin-top:8px"><div class="k"><span class="dot ${c.installed && c.logged_in && c.cargo ? 'ok' : ''}"></span>${!c.installed ? 'Claude Code is not on this computer' : !c.logged_in ? 'Claude Code is not logged in' : !c.cargo ? 'Rust is not on this computer' : 'Claude Code and Rust are ready'}</div>
-    <b>Build a block with Claude Code</b>
-    <div class="k">Say what the block should do. Claude Code builds it in Rust in its own folder; Zetlyn builds it again from the source, runs its tests, and you decide. Only your description and made-up test data go to Claude, never your mail or documents. The first block takes a minute longer to build; later ones share the build.</div>
-    ${c.installed && c.logged_in && c.cargo ? `<textarea id="wish" placeholder="e.g. Watch the tenders of the city of Munich and give me new ones about IT services"></textarea><p class="acts"><button class="small" id="build">Build it</button><span class="err" id="buildmsg"></span></p>` :
-      `<p class="k">${!c.installed ? 'Install Claude Code (claude.com/claude-code), then log in.' : !c.logged_in ? 'Run <code>claude</code> once in the terminal and log in.' : 'Blocks are built in Rust: install it from rustup.rs.'}</p>`}</div></details>`;
   const builds = d.builds.map(b => `<div class="card" style="max-width:760px;margin-top:8px"><div class="k">${esc(day(b.started))} · ${esc({building:'Claude Code builds…', testing:'Zetlyn tests…', proposed:'Built: waits for your approval below', failed:'Failed'}[b.state] || b.state)}</div>
     <b>${esc(b.manifest ? b.manifest.name : b.wish.slice(0, 80))}</b>
     ${b.error ? `<div class="err">${esc(b.error)}</div>` : ''}
@@ -6148,20 +6162,7 @@ async function loadBlocks() {
   const apps = d.apps.map(x => appCard(x)).join('') || '<p class="k">No block apps yet.</p>';
   const origin = {'built-in': 'Built in', app: 'Block app', mcp: 'MCP'};
   const cat = `<details class="setmore"><summary class="k">All building blocks (${d.catalogue.length})</summary><table><thead><tr><th>Block</th><th>Does</th><th>Takes → gives</th><th></th></tr></thead><tbody>${d.catalogue.map(b => `<tr><td><b>${esc(b.name)}</b><div class="k">${esc(b.kind)}</div></td><td>${esc(b.does)}</td><td class="k">${esc(b.input)} → ${esc(b.output)}</td><td class="k">${esc(origin[b.origin] || b.origin)}</td></tr>`).join('')}</tbody></table></details>`;
-  const install = `<details class="setmore"><summary class="k">Install a block app from a folder</summary><p class="k">A block app's package: a folder with <code>block.json</code> (what it does, what it reaches, how it starts and tests) and its finished program, its source beside it to read. Zetlyn does not compile: a Rust project becomes a package with <code>zetlyn block pack</code>. You see everything before it runs.</p><p class="acts"><input class="field" id="instpath" placeholder="/path/to/block-folder" style="max-width:460px"><button class="small quiet" id="inst">Install</button><span class="err" id="instmsg"></span></p></details>`;
-  // Their forms open from the tiles under "Add a tool" (2026-12-22).
-  const unwrap = h => h.replace(/^\s*<details[^>]*>\s*<summary[^>]*>[\s\S]*?<\/summary>/, '').replace(/<\/details>\s*$/, '');
-  $('tlclaude').innerHTML = `<div class="ab-card tl-form">${unwrap(claude)}</div>`;
-  $('tlinstall').innerHTML = `<div class="ab-card tl-form"><b>A block app from a folder</b>${unwrap(install)}</div>`;
   $('blocks').innerHTML = (d.apps.length || d.builds.length ? apps + builds : '<p class="k">No block apps yet. Build one with Claude Code or install one from a folder, under “Add a tool”.</p>') + cat;
-  if ($('build')) $('build').onclick = async () => {
-    $('build').disabled = true;
-    try { await post('/api/blocks/build', {wish: $('wish').value}); say('Claude Code is building the block. You can watch it here.'); loadBlocks(); }
-    catch (e) { $('buildmsg').textContent = e.message; $('build').disabled = false; }
-  };
-  $('inst').onclick = async () => {
-    try { await post('/api/blocks/install', {path: $('instpath').value}); loadBlocks(); } catch (e) { $('instmsg').textContent = e.message; }
-  };
   if (d.builds.some(b => b.state === 'building' || b.state === 'testing')) blocksTimer = setTimeout(() => { if (current.view === 'settings') loadBlocks(); }, 3000);
 }
 function appCard(x) {
@@ -6200,35 +6201,6 @@ $('blocks').addEventListener('click', async e => {
     try { await post('/api/blocks/' + r.dataset.bremove + '/remove'); loadBlocks(); } catch (err) { alert(err.message); }
   }
 });
-async function loadPrograms() {
-  $('programs').innerHTML = `<div class="ab-card tl-form"><b>A program on this computer</b> <span class="k">e.g. the scripts that prepare a report</span>
-    <p class="k">Zetlyn takes a fingerprint over the command and the folder's scripts; it runs only the version you approved and refuses it once a script changed. It cannot see what a program does: approve only what prepares, never what sends. A command with <code>--send</code> is never run. You can also say it to a task: "Add a program: in the folder … it starts with …".</p>
-    <p class="acts"><input class="field" id="progname" placeholder="name, e.g. swing-signals" style="max-width:200px"><input class="field" id="progtitle" placeholder="title, e.g. Swing signals" style="max-width:240px"></p>
-    <p class="acts"><input class="field" id="progfolder" placeholder="folder, e.g. /Users/you/Documents/invest" style="max-width:420px"></p>
-    <p class="acts"><input class="field" id="progcmd" placeholder="command, e.g. /usr/bin/python3 make_report.py" style="max-width:420px"><button class="small" id="progadd">Add</button><span class="err" id="progmsg"></span></p></div>`;
-}
-function loadMcpForm() {
-  $('mcps').innerHTML = `<div class="ab-card tl-form"><b>An MCP server</b> <span class="k">calendar, GitHub, your broker, web pages, …</span><p class="k">A name and either the command that starts it on this computer (e.g. <code>uvx mcp-server-fetch</code>) or its address on the internet (e.g. <code>https://mcp.example.com/mcp</code>). If the server wants a sign-in, your browser opens its page: you sign in there yourself, Zetlyn never sees a password. Zetlyn then lists its tools; it is used only after you approve it.</p><p class="acts"><input class="field" id="mcpname" placeholder="name, e.g. fetch" style="max-width:160px"><input class="field" id="mcpcmd" placeholder="command or https:// address" style="max-width:360px"><button class="small quiet" id="mcpadd">Add</button><span class="err" id="mcpmsg"></span></p></div>`;
-  $('mcpadd').onclick = async () => {
-    $('mcpadd').disabled = true;
-    const name = $('mcpname').value.trim(), cmd = $('mcpcmd').value.trim();
-    let command; try { command = cmd.startsWith('[') ? JSON.parse(cmd) : cmd.split(/\s+/); } catch { command = cmd.split(/\s+/); }
-    try {
-      if (/^https?:\/\//.test(cmd)) {
-        command = [cmd];
-        if (!(await mcpSignIn(name, cmd, $('mcpmsg')))) { $('mcpadd').disabled = false; return; }
-      }
-      $('mcpmsg').textContent = 'Asking it for its tools…';
-      const added = await post('/api/mcp', {name, command});
-      $('mcpmsg').textContent = '';
-      const box = document.createElement('div'); $('mcps').appendChild(box);
-      const how = await mcpOffer(box, name, added.tools || []);
-      TL_TAB = how === 'approved' ? 'active' : 'waiting';
-      history.replaceState(history.state, '', '/settings/tools' + (TL_TAB === 'active' ? '' : '?tab=waiting'));
-      loadMcpForm(); toolsCard(); say(how === 'approved' ? `${name} is approved.` : `${name} waits for your approval.`);
-    } catch (e) { $('mcpmsg').textContent = e.message; $('mcpadd').disabled = false; }
-  };
-}
 /// Whether an MCP tool changes something at its server: as the server marks it (readOnlyHint,
 /// destructiveHint), else by its name (get_, list_, search_ read; add_, create_, remove_ … change).
 /// Unknown counts as changing.
@@ -6283,6 +6255,274 @@ async function mcpSignIn(name, url, msg) {
   msg.textContent = 'The sign-in took too long: try again.';
   return false;
 }
+/* ---------- Add a tool: one dialog in steps (founder, 2026-12-30: a dialog instead of a form,
+   a few things per step, a button to choose a folder or file instead of only typing a path).
+   Each has its own address: /settings/tools/available/<kind>. ---------- */
+const ADD_KINDS = {
+  'block-app': {title: 'A block app', steps: ['Choose', 'Check', 'Approve']},
+  program: {title: 'A program', steps: ['Folder', 'What runs', 'Approve']},
+  mcp: {title: 'An MCP server', steps: ['Where', 'Name', 'Approve']},
+  build: {title: 'Build a block', steps: ['Describe', 'Build', 'Check', 'Approve']},
+};
+let ADD = null;
+function addDlg() {
+  let d = $('addlg');
+  if (!d) {
+    document.body.insertAdjacentHTML('beforeend', '<dialog id="addlg" class="effdlg addlg" aria-labelledby="adtitle"></dialog>');
+    d = $('addlg');
+    d.addEventListener('cancel', e => { e.preventDefault(); addClose(ADD && ADD.left ? 'waiting' : undefined); });
+    // Esc may close it without a cancel event (Chrome, without a click since): then the same.
+    // A late close event after another dialog opened (it is open again) is not about that one.
+    d.addEventListener('close', () => { if (ADD && !d.open) addClose(ADD.left ? 'waiting' : undefined); });
+  }
+  return d;
+}
+function addOpen(kind, push = true) {
+  if (!ADD_KINDS[kind]) return;
+  if (ADD && ADD.kind === kind && $('addlg') && $('addlg').open) return;
+  ADD = {kind, step: 0, d: {}};
+  const path = '/settings/tools/available/' + kind;
+  if (push && location.pathname !== path) history.pushState({}, '', path);
+  const d = addDlg();
+  d.innerHTML = `<p class="k">${esc(ADD_KINDS[kind].title)}…</p>`;
+  if (!d.open) d.showModal();
+  addShow();
+}
+/// Closes the dialog; `how`: 'approved' (to Active), 'waiting' (to Waiting), else back to Available.
+function addClose(how, quiet) {
+  const d = $('addlg');
+  if (d && d.open) d.close();
+  ADD = null;
+  if (quiet) return;
+  if (how) TL_TAB = how === 'approved' ? 'active' : 'waiting';
+  if (location.pathname.startsWith('/settings/tools')) history.replaceState({}, '', '/settings/tools/' + (how ? TL_TAB : 'available'));
+  if (settings.sec === 'tools') { loadBlocks(); toolsCard(); }
+}
+/// The frame: title, the steps, this step's body, Back / the next action / Close.
+function addFrame(body, {next, nextLabel = 'Next', back = true, close = 'Cancel', extra = ''} = {}) {
+  const k = ADD_KINDS[ADD.kind];
+  addDlg().innerHTML = `<div class="ad-head"><h3 id="adtitle">${esc(k.title)}</h3><button type="button" class="dockx" data-adx="1" aria-label="Close">✕</button></div>
+    <ol class="ad-steps">${k.steps.map((s, i) => `<li class="${i === ADD.step ? 'on' : i < ADD.step ? 'done' : ''}"><span>${i + 1}</span>${esc(s)}</li>`).join('')}</ol>
+    <div class="ad-body">${body}</div>
+    <p class="err" id="admsg" role="status"></p>
+    <div class="acts ad-foot">${back && ADD.step > 0 ? '<button type="button" class="small quiet" data-adback="1">Back</button>' : ''}<span class="grow"></span>${extra}${close ? `<button type="button" class="small quiet" data-adx="1">${esc(close)}</button>` : ''}${next ? `<button type="button" class="small" id="adnext">${esc(nextLabel)}</button>` : ''}</div>`;
+  const d = addDlg();
+  d.querySelectorAll('[data-adx]').forEach(b => b.onclick = () => addClose(ADD && ADD.left ? 'waiting' : undefined));
+  const bk = d.querySelector('[data-adback]');
+  if (bk) bk.onclick = () => { ADD.step = Math.max(0, ADD.step - (ADD.backBy || 1)); ADD.backBy = 0; addShow(); };
+  if (next) $('adnext').onclick = async () => {
+    const b = $('adnext'); b.disabled = true; $('admsg').textContent = '';
+    try { await next(); } catch (e) { if ($('admsg')) $('admsg').textContent = e.message; }
+    if ($('adnext')) $('adnext').disabled = false;
+  };
+  const first = d.querySelector('.ad-body input:not([type=radio]), .ad-body textarea');
+  if (first && !first.value) first.focus();
+}
+/// A path field with "Choose…": the system's own picker (a page cannot learn a folder's path).
+function pathField(id, value, kind, forWhat, placeholder, startFrom) {
+  setTimeout(() => {
+    const b = document.querySelector(`[data-adpick="${id}"]`);
+    if (b) b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await post('/api/pick', {kind, for: forWhat, start: startFrom ? startFrom() : ($(id).value.trim() || '')});
+        if (r.path) { $(id).value = r.path; $(id).dispatchEvent(new Event('input', {bubbles: true})); }
+      } catch (e) { $('admsg').textContent = e.message; }
+      b.disabled = false;
+    };
+  }, 0);
+  return `<div class="ad-path"><button type="button" class="small" data-adpick="${id}">${kind === 'file' ? 'Choose file…' : 'Choose folder…'}</button><input class="field" id="${id}" value="${esc(value || '')}" placeholder="${esc(placeholder)}" spellcheck="false" aria-label="${esc(placeholder)}"></div>`;
+}
+const slugOf = s => String(s || '').toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+const baseName = p => String(p || '').replace(/[\/\\]+$/, '').split(/[\/\\]/).pop();
+function addShow() {
+  if (!ADD) return;
+  ({'block-app': addBlockApp, program: addProgram, mcp: addMcp, build: addBuild})[ADD.kind]();
+}
+
+// A block app: choose its folder (it then waits for you, nothing runs), check it, approve it.
+function addBlockApp() {
+  const d = ADD.d;
+  if (ADD.step === 0) return addFrame(`<p>A block app's package: a folder with <code>block.json</code>, its finished program in <code>bin/</code> and its source in <code>source/</code>.</p>
+      ${pathField('adpath', d.path, 'folder', 'block_app', 'or type its path, e.g. /Users/you/blocks/news')}
+      <p class="k">Installing runs nothing: it waits for your approval.</p>`, {next: async () => {
+    d.path = $('adpath').value.trim();
+    if (!d.path) throw new Error('Choose its folder first.');
+    d.prop = await post('/api/blocks/install', {path: d.path});
+    ADD.left = true; ADD.step = 1; addShow();
+  }});
+  return addCheck(1);
+}
+/// Checking a block app that waits (installed, or built by Claude Code): what it is, its tests,
+/// its build; then yes or no.
+function addCheck(at) {
+  const d = ADD.d, p = d.prop, m = p.manifest;
+  const reaches = `${m.reaches.network.length ? 'the internet: ' + m.reaches.network.map(esc).join(', ') : 'no internet'} · ${m.reaches.files ? 'reads your documents' : 'no documents'}${m.reaches.paths.length ? ' · paths: ' + m.reaches.paths.map(esc).join(', ') : ''}`;
+  if (ADD.step === at) {
+    addFrame(`<h4 class="ad-name">${esc(m.name)} <span class="k">${esc(m.kind)} · version ${esc(m.version)}</span></h4>
+      <p>${esc(m.does)}</p>
+      <dl class="ad-facts"><dt>Reaches</dt><dd>${reaches}</dd><dt>Takes → gives</dt><dd>${esc(m.input)} → ${esc(m.output)}</dd>
+      <dt>Built</dt><dd>${m.build ? `reproducibly with ${esc(m.build.rustc)} for ${esc(m.build.target)}` : esc(m.language)}</dd></dl>
+      <div class="ad-checks">
+        <div><button type="button" class="small quiet" data-adcheck="test">Run its tests</button> <span class="k" id="adtest">${esc(d.test || '')}</span></div>
+        ${m.build ? `<div><button type="button" class="small quiet" data-adcheck="build">Check its build</button> <span class="k" id="adbuild" data-build="${esc(d.buildState || '')}">${esc(d.build || 'Builds it again here from its source and compares it byte for byte (a few minutes).')}</span></div>` : ''}
+      </div>`, {next: async () => { ADD.step = at + 1; addShow(); }, close: 'Close', back: ADD.kind !== 'build'});
+    ADD.backBy = 0;
+    addDlg().querySelectorAll('[data-adcheck]').forEach(b => b.onclick = async () => {
+      const what = b.dataset.adcheck, out = $(what === 'test' ? 'adtest' : 'adbuild');
+      b.disabled = true; out.textContent = what === 'test' ? 'Testing…' : 'Building it again from its source…';
+      try {
+        const r = await post('/api/blocks/' + m.kind + (what === 'test' ? '/test' : '/check-build'));
+        if (what === 'test') d.test = r.ok ? `Tests pass (${r.output.cases} case(s)).` : 'Tests do not pass: ' + (r.output && r.output.failed != null ? r.output.failed + ' failed' : (r.log || '').slice(-200));
+        else { d.build = r.note; d.buildState = r.same ? 'same' : r.checked ? 'differs' : 'unchecked'; out.dataset.build = d.buildState; }
+        out.textContent = what === 'test' ? d.test : d.build;
+      } catch (e) { out.textContent = e.message; }
+      b.disabled = false;
+    });
+    return;
+  }
+  addFrame(`<p><b>Approve ${esc(m.name)}?</b></p><p>It then runs on this computer with its own key, reaching ${reaches}, and flows can use it as a step.</p>
+    ${d.buildState === 'differs' ? '<p class="err">Its build differs from its source: do not approve it.</p>' : ''}
+    <p class="k">Not now: it waits under “Waiting for you”.</p>`, {nextLabel: 'Approve', close: 'Not now', next: async () => {
+    await post('/api/blocks/' + m.kind + '/approve', {code_sha256: p.code_sha256, effects: m.reaches.files ? ['reads'] : []});
+    say(`${m.name} is approved.`); addClose('approved');
+  }});
+}
+
+// A program: its folder, what runs there, approve.
+function addProgram() {
+  const d = ADD.d;
+  if (ADD.step === 0) return addFrame(`<p>A script or tool on this computer, e.g. what prepares a report. First the folder it runs in.</p>
+      ${pathField('adfolder', d.folder, 'folder', 'program_folder', 'or type its path, e.g. /Users/you/Documents/invest')}
+      <p class="k">Zetlyn takes a fingerprint of the command and the folder's scripts and runs only the version you approved.</p>`, {next: async () => {
+    d.folder = $('adfolder').value.trim();
+    if (!d.folder) throw new Error('Choose its folder first.');
+    if (!d.name) { d.name = slugOf(baseName(d.folder)); d.title = baseName(d.folder); }
+    ADD.step = 1; addShow();
+  }});
+  if (ADD.step === 1) {
+    addFrame(`<p>What runs in <code>${esc(d.folder)}</code>: choose the script, or type the command.</p>
+      ${pathField('adfile', '', 'file', 'program_file', 'the script or program', () => d.folder)}
+      <label class="ad-lab">Command<input class="field" id="adcmd" value="${esc((d.command || []).join(' '))}" placeholder="e.g. python3 make_report.py" spellcheck="false"></label>
+      <div class="ad-two"><label class="ad-lab">Name<input class="field" id="adname" value="${esc(d.name || '')}" placeholder="e.g. swing-report"></label><label class="ad-lab">Title<input class="field" id="adtitl" value="${esc(d.title || '')}" placeholder="e.g. Swing report"></label></div>
+      <p class="k">It cannot see what a program does: add what prepares, never what sends. A command with <code>--send</code> is never run.</p>`, {nextLabel: 'Add', next: async () => {
+      const command = $('adcmd').value.trim().split(/\s+/).filter(Boolean);
+      if (!command.length) throw new Error('Choose the script or type the command.');
+      d.command = command; d.name = $('adname').value.trim(); d.title = $('adtitl').value.trim();
+      d.added = await post('/api/programs', {name: d.name, title: d.title, folder: d.folder, command});
+      ADD.left = true; ADD.step = 2; addShow();
+    }});
+    $('adfile').addEventListener('input', () => {
+      const f = $('adfile').value.trim(), dir = d.folder.replace(/[\/\\]+$/, '');
+      const rel = f.startsWith(dir + '/') || f.startsWith(dir + '\\') ? f.slice(dir.length + 1) : f;
+      const run = {py: 'python3', sh: '/bin/sh', js: 'node', rb: 'ruby', pl: 'perl'}[(rel.match(/\.([a-z]+)$/i) || [])[1]];
+      const q = s => /\s/.test(s) ? JSON.stringify(s) : s;
+      $('adcmd').value = run ? `${run} ${q(rel)}` : q(f);
+      if (!$('adname').value || $('adname').value === slugOf(baseName(d.folder))) $('adname').value = slugOf(baseName(rel));
+    });
+    return;
+  }
+  const a = d.added;
+  addFrame(`<p><b>Approve ${esc(a.title)}?</b></p><p>Mandates may then run exactly <code>${esc(a.command.join(' '))}</code> in <code>${esc(a.folder)}</code>, as you, until ${a.scripts.length === 1 ? 'its script changes' : `one of its ${a.scripts.length} scripts changes`}.</p>
+    <p class="k">Not now: it waits under “Waiting for you”.</p>`, {nextLabel: 'Approve', close: 'Not now', back: false, next: async () => {
+    await post('/api/programs/' + encodeURIComponent(a.name) + '/approve', {effects: ['reads', 'writes_local']});
+    say(`${a.title} is approved.`); addClose('approved');
+  }});
+}
+
+// An MCP server: where it is, its name (and the sign-in), its tools and approve.
+function addMcp() {
+  const d = ADD.d;
+  d.where = d.where || 'url';
+  if (ADD.step === 0) {
+    addFrame(`<p>Calendar, GitHub, your broker, web pages and more, through its tools. Where is it?</p>
+      <div class="ad-choice" role="radiogroup">
+        <label class="ad-opt"><input type="radio" name="adwhere" value="url" ${d.where === 'url' ? 'checked' : ''}><b>An address on the internet</b><span class="k">e.g. https://mcp.example.com/mcp</span></label>
+        <label class="ad-opt"><input type="radio" name="adwhere" value="cmd" ${d.where === 'cmd' ? 'checked' : ''}><b>A program on this computer</b><span class="k">e.g. uvx mcp-server-fetch</span></label>
+      </div>
+      <div id="adwurl" ${d.where === 'url' ? '' : 'hidden'}><input class="field" id="adurl" value="${esc(d.url || '')}" placeholder="https://…" spellcheck="false" aria-label="Its address"></div>
+      <div id="adwcmd" ${d.where === 'cmd' ? '' : 'hidden'}>${pathField('adprog', '', 'file', 'mcp_program', 'the program that starts it')}<label class="ad-lab">Command<input class="field" id="admcmd" value="${esc(d.cmd || '')}" placeholder="e.g. uvx mcp-server-fetch" spellcheck="false"></label></div>`, {next: async () => {
+      if (d.where === 'url') {
+        d.url = $('adurl').value.trim();
+        if (!/^https?:\/\/\S+$/.test(d.url)) throw new Error('Its address starts with https://');
+      } else {
+        d.cmd = $('admcmd').value.trim();
+        if (!d.cmd) throw new Error('Choose the program or type the command.');
+      }
+      d.name = d.name || mcpNameOf(d.where === 'url' ? d.url : d.cmd);
+      ADD.step = 1; addShow();
+    }});
+    addDlg().querySelectorAll('[name=adwhere]').forEach(r => r.onchange = () => { d.where = r.value; $('adwurl').hidden = d.where !== 'url'; $('adwcmd').hidden = d.where !== 'cmd'; });
+    $('adprog').addEventListener('input', () => { const v = $('adprog').value.trim(); $('admcmd').value = /\s/.test(v) ? JSON.stringify(v) : v; });
+    return;
+  }
+  if (ADD.step === 1) return addFrame(`<label class="ad-lab">Its name in Zetlyn<input class="field" id="admname" value="${esc(d.name || '')}" placeholder="e.g. broker" spellcheck="false"></label>
+      <p class="k">${d.where === 'url' ? `<code>${esc(d.url)}</code>. If it wants a sign-in, its page opens in your browser: you sign in there yourself, Zetlyn never sees a password.` : `<code>${esc(d.cmd)}</code> starts it on this computer.`} Zetlyn then asks it for its tools.</p>`, {nextLabel: 'Add', next: async () => {
+    d.name = $('admname').value.trim();
+    if (!d.name) throw new Error('Give it a name.');
+    let command;
+    if (d.where === 'url') {
+      command = [d.url];
+      if (!(await mcpSignIn(d.name, d.url, $('admsg')))) return;
+    } else {
+      try { command = d.cmd.startsWith('[') ? JSON.parse(d.cmd) : d.cmd.match(/"[^"]*"|\S+/g).map(s => s.replace(/^"|"$/g, '')); } catch { command = d.cmd.split(/\s+/); }
+    }
+    $('admsg').textContent = 'Asking it for its tools…';
+    const added = await post('/api/mcp', {name: d.name, command});
+    d.tools = added.tools || [];
+    ADD.left = true; ADD.step = 2; addShow();
+  }});
+  addFrame('<div id="adoffer"></div>', {back: false, close: ''});
+  mcpOffer($('adoffer'), d.name, d.tools).then(how => { say(how === 'approved' ? `${d.name} is approved.` : `${d.name} waits for your approval.`); addClose(how === 'approved' ? 'approved' : 'waiting'); });
+}
+/// A name for a server from its address (mcp.scalable.capital → scalable) or its command
+/// (uvx mcp-server-fetch → fetch).
+function mcpNameOf(s) {
+  if (/^https?:\/\//.test(s)) {
+    let host = ''; try { host = new URL(s).hostname; } catch {}
+    if (/^[\d.]+$|^localhost$|^\[/.test(host)) return 'local';
+    const parts = host.split('.').filter(p => !['mcp', 'www', 'api'].includes(p));
+    return slugOf(parts.length > 1 ? parts[parts.length - 2] : parts[0] || 'server');
+  }
+  const words = s.replace(/^\[|\]$/g, '').split(/[\s,"]+/).filter(w => w && !w.startsWith('-') && !['uvx', 'npx', 'node', 'python', 'python3', 'deno', 'bunx', 'run', '-y'].includes(baseName(w)));
+  const w = baseName(words[words.length - 1] || 'server').replace(/^@[^/]+\//, '');
+  return slugOf(w.replace(/^mcp-server-|^server-|-mcp(-server)?$|^mcp-/g, '')) || 'server';
+}
+
+// Build a block: describe it, Claude Code builds it (Zetlyn packs and tests it), check, approve.
+async function addBuild() {
+  const d = ADD.d;
+  if (ADD.step === 0) {
+    let c = d.claude;
+    if (!c) { try { c = d.claude = (await get('/api/blocks')).claude; } catch (e) { c = null; } if (!ADD || ADD.kind !== 'build') return; }
+    const ready = c && c.installed && c.logged_in && c.cargo;
+    return addFrame(`<p>Say what the block should do. Claude Code builds it in Rust in its own folder; Zetlyn builds it again from the source, runs its tests, and you decide.</p>
+      ${ready ? `<textarea id="adwish" rows="4" placeholder="e.g. Watch the tenders of the city of Munich and give me new ones about IT services">${esc(d.wish || '')}</textarea>` : `<p class="err">${!c ? 'Cannot see whether Claude Code is there.' : !c.installed ? 'Install Claude Code (claude.com/claude-code), then log in.' : !c.logged_in ? 'Run claude once in the terminal and log in.' : 'Blocks are built in Rust: install it from rustup.rs.'}</p>`}
+      <p class="k">Only your description and made-up test data go to Claude, never your mail or documents.</p>`, ready ? {nextLabel: 'Build it', next: async () => {
+      d.wish = $('adwish').value.trim();
+      await post('/api/blocks/build', {wish: d.wish});
+      d.since = Date.now() / 1000 - 5; ADD.left = true; ADD.step = 1; addShow();
+    }} : {});
+  }
+  if (ADD.step === 1) {
+    addFrame('<div id="adbuildlog"><p class="k">Claude Code starts…</p></div>', {back: false, close: 'Close (it goes on)'});
+    const me = ADD;
+    for (;;) {
+      await new Promise(r => setTimeout(r, 2500));
+      if (ADD !== me || ADD.step !== 1) return;
+      let st; try { st = await get('/api/blocks'); } catch { continue; }
+      const b = st.builds.filter(x => x.wish === d.wish).sort((x, y) => y.started - x.started)[0];
+      if (!b || !$('adbuildlog')) continue;
+      $('adbuildlog').innerHTML = `<p><b>${esc({building: 'Claude Code builds…', testing: 'Zetlyn tests…', proposed: 'Built.', failed: 'It failed.'}[b.state] || b.state)}</b></p><ol class="ad-log">${b.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${b.error ? `<p class="err">${esc(b.error)}</p>` : ''}`;
+      if (b.state === 'failed') { ADD.left = false; return; }
+      if (b.state === 'proposed' && b.kind) {
+        const a = st.apps.find(x => x.app.kind === b.kind);
+        if (a && a.app.proposed) { d.prop = a.app.proposed; if (b.test) d.test = b.test.ok ? 'Tests pass.' : 'Tests do not pass: look before approving.'; ADD.step = 2; return addShow(); }
+      }
+    }
+  }
+  return addCheck(2);
+}
 const REACH = {mac: ['Reads and runs on this computer', 'It reaches what you can reach on this computer.'], outside: ['Reads from outside', 'What it asks for is seen by the other side.'], sends: ['Sends out', 'What it gets leaves this computer.']};
 /// A moment as "today 07:30", "Thu 07:30", "18 Dec 07:30".
 function at(t) {
@@ -6323,10 +6563,10 @@ const TOOL_ICON = {
   other: '<circle cx="12" cy="12" r="7.5"/>',
 };
 const TL_ADD = [
-  ['programs', 'program', 'A program', 'A script or tool on this computer, e.g. what prepares a report.'],
-  ['mcps', 'mcp', 'An MCP server', 'Calendar, GitHub, web pages and more, through its tools.'],
-  ['tlclaude', 'claude', 'Build a block', 'Say what it should do; Claude Code builds it, Zetlyn tests it.'],
-  ['tlinstall', 'app', 'A block app', 'Install one from a folder with its package.'],
+  ['program', 'program', 'A program', 'A script or tool on this computer, e.g. what prepares a report.'],
+  ['mcp', 'mcp', 'An MCP server', 'Calendar, GitHub, web pages and more, through its tools.'],
+  ['build', 'claude', 'Build a block', 'Say what it should do; Claude Code builds it, Zetlyn tests it.'],
+  ['block-app', 'app', 'A block app', 'Install one from a folder with its package.'],
 ];
 var TL_TAB = '';
 /// A tool's page: /settings/tools/mcp/scalable for the tool `mcp:scalable` (founder, 2026-12-29).
@@ -6353,7 +6593,7 @@ async function toolsCard() {
   };
   // Three tabs (founder, 2026-12-29): what is active, what waits for you, what you can add.
   const groups = {active: ts.filter(t => t.set_up && !waits(t) && !unnamed(t)), waiting: ts.filter(t => t.set_up && (waits(t) || unnamed(t))), available: ts.filter(t => !t.set_up)};
-  const want = new URLSearchParams(location.search).get('tab');
+  const want = location.pathname.split('/')[3];
   if (want && groups[want]) TL_TAB = want;
   if (!TL_TAB) TL_TAB = groups.waiting.length ? 'waiting' : groups.active.length ? 'active' : 'available';
   $('tltabs').innerHTML = [['active', 'Active'], ['waiting', 'Waiting for you'], ['available', 'Available']].map(([k, l]) => `<button role="tab" type="button" data-tltab="${k}" aria-selected="${k === TL_TAB}">${l}${k === 'available' ? '' : ` · ${groups[k].length}`}</button>`).join('');
@@ -6362,16 +6602,11 @@ async function toolsCard() {
   $('toolsbody').innerHTML = shown.length ? `${TL_TAB === 'available' ? '<h3 class="tl-h">Built in, not set up yet</h3>' : ''}<div class="ar-grid">${shown.map(card).join('')}</div>`
     : empty ? `<div class="ab-card tl-empty"><p class="k" style="margin:0">${empty} Zetlyn reads mail, calendars and folders through <a href="/settings/connections" data-go="/settings/connections">Connections</a>; tools are extra, each runs only after you approve it.</p></div>` : '';
   $('tlavail').hidden = TL_TAB !== 'available';
-  $('tltabs').onclick = e => { const b = e.target.closest('[data-tltab]'); if (!b) return; TL_TAB = b.dataset.tltab; history.replaceState(history.state, '', '/settings/tools' + (TL_TAB === 'active' ? '' : '?tab=' + TL_TAB)); toolsCard(); };
+  $('tltabs').onclick = e => { const b = e.target.closest('[data-tltab]'); if (!b) return; TL_TAB = b.dataset.tltab; history.replaceState(history.state, '', '/settings/tools/' + TL_TAB); toolsCard(); };
   if (!$('tladd').childElementCount) {
     $('tladd').innerHTML = TL_ADD.map(([box, icon, name, what]) => `<button class="tl-tile" type="button" data-tladd="${box}"><svg viewBox="0 0 24 24" aria-hidden="true">${TOOL_ICON[icon]}</svg><b>${name}</b><span>${what}</span></button>`).join('');
-    $('tladd').onclick = e => {
-      const b = e.target.closest('[data-tladd]'); if (!b) return;
-      const open = $(b.dataset.tladd).hidden;
-      TL_ADD.forEach(([box]) => { $(box).hidden = true; });
-      $('tladd').querySelectorAll('[data-tladd]').forEach(x => x.classList.remove('on'));
-      if (open) { $(b.dataset.tladd).hidden = false; b.classList.add('on'); }
-    };
+    // Each opens its dialog, in steps (2026-12-30).
+    $('tladd').onclick = e => { const b = e.target.closest('[data-tladd]'); if (b) addOpen(b.dataset.tladd); };
   }
   later(() => { if (settings.sec === 'tools') toolsCard(); }, 30000);
 }
@@ -6506,24 +6741,6 @@ document.addEventListener('click', async e => {
     else return;
   } catch (err) { alert(err.message); return; }
   if (settings.sec === 'tool') toolDetail(toolOfPath(location.pathname));
-});
-$('programs').addEventListener('click', async e => {
-  const a = e.target.closest('[data-progapprove]'), g = e.target.closest('[data-progagain]'), r = e.target.closest('[data-progremove]');
-  try {
-    if (a) { const fx = await nameEffects('Approve this program? Mandates may then run exactly this command in this folder, as you, until a script changes.', ['reads', 'writes_local']); if (!fx) return; await post('/api/programs/' + a.dataset.progapprove + '/approve', {effects: fx}); }
-    if (g) { const p = (await get('/api/programs')).find(x => x.name === g.dataset.progagain); await post('/api/programs', {name: p.name, title: p.title, folder: p.folder, command: p.command}); say('Read again: look at the scripts, then approve.'); }
-    if (r && confirm('Remove this program? Mandates that run it stop at that block.')) { await post('/api/programs/' + r.dataset.progremove + '/remove'); }
-    if (e.target.id === 'progadd') {
-      const command = $('progcmd').value.trim().split(/\s+/).filter(Boolean);
-      await post('/api/programs', {name: $('progname').value.trim(), title: $('progtitle').value.trim(), folder: $('progfolder').value.trim(), command});
-    }
-  } catch (err) { if ($('progmsg')) $('progmsg').textContent = err.message; else alert(err.message); return; }
-  if (a || g || r || e.target.id === 'progadd') { loadPrograms(); if (e.target.id === 'progadd') { TL_TAB = 'waiting'; history.replaceState(history.state, '', '/settings/tools?tab=waiting'); } toolsCard(); }
-});
-$('mcps').addEventListener('click', async e => {
-  const a = e.target.closest('[data-mcpapprove]'), r = e.target.closest('[data-mcpremove]');
-  if (a) { const fx = await nameEffects('Approve this MCP server? The block "MCP tool" may then start it and call its tools.', ['reads']); if (fx) { try { await post('/api/mcp/' + a.dataset.mcpapprove + '/approve', {effects: fx}); loadBlocks(); } catch (err) { alert(err.message); } } }
-  if (r && confirm('Remove this MCP server?')) { try { await post('/api/mcp/' + r.dataset.mcpremove + '/remove'); loadBlocks(); } catch (err) { alert(err.message); } }
 });
 document.addEventListener('click', e => { const b = e.target.closest('[data-connect]'); if (b) go('/settings/connections/' + b.dataset.connect); });
 
@@ -7284,7 +7501,10 @@ async function headPause() {
   catch { b.hidden = true; }
 }
 async function route() {
-  const p = location.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  const here = location.pathname;
+  const p = here.split('/').filter(Boolean).map(decodeURIComponent);
+  // A dialog to add a tool belongs to its address only.
+  if (ADD && !location.pathname.startsWith('/settings/tools/available/')) addClose(null, true);
   headPause();
   await loadAreas();
   if (!modelSet) {
@@ -7331,6 +7551,26 @@ async function route() {
   if (p[0] === 'settings' && p[1] === 'agents' && p[2] === 'new' && p.length === 3) { await settings('conn'); return agentConnect(); }
   if (p[0] === 'settings' && p[1] === 'agents' && p.length === 3) { await settings('conn'); return agentPage(p[2]); }
   if (p[0] === 'settings' && p.length === 1) return settings('connections');
+  // Tabs were ?tab=… until 2026-12-30: such a link still leads to its tab.
+  const oldTab = new URLSearchParams(location.search).get('tab');
+  if (p[0] === 'settings' && p.length === 2 && (p[1] === 'tools' || p[1] === 'connections') && oldTab) {
+    history.replaceState(history.state, '', p[1] === 'tools' ? '/settings/tools/' + encodeURIComponent(oldTab) : connTab(oldTab));
+    return route();
+  }
+  // Tools: a tab (/settings/tools/waiting), or a dialog to add one (/settings/tools/available/mcp).
+  if (p[0] === 'settings' && p[1] === 'tools' && ['active', 'waiting', 'available'].includes(p[2]) && (p.length === 3 || (p.length === 4 && p[2] === 'available' && ADD_KINDS[p[3]]))) {
+    // A dialog opened while this waited (its own address now): it stays.
+    if (location.pathname !== here) return;
+    TL_TAB = p[2];
+    if (p.length === 3 && ADD) addClose(null, true);
+    if (settings.sec !== 'tools' || current.view !== 'settings') await settings('tools'); else toolsCard();
+    if (p.length === 4) addOpen(p[3], false);
+    return;
+  }
+  if (p[0] === 'settings' && p[1] === 'connections' && p.length === 3 && CONN_TABS.includes(p[2])) {
+    if (p[2] === 'mail') { history.replaceState(history.state, '', '/settings/connections'); }
+    return settings('connections');
+  }
   if (p[0] === 'settings' && p[1] === 'portraits' && p.length === 3) return settings('portraits');
   if (p[0] === 'settings' && p.length === 2 && (SETTINGS.some(([k]) => k === p[1]) || SETTINGS_ALIAS[p[1]])) return settings(p[1]);
   if (p[0] === 'settings' && p[1] === 'model' && p.length === 2) return modelSettings();

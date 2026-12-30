@@ -151,8 +151,9 @@ none) and the same Rust give byte for byte the same program, on any computer of 
 `pack` builds in one fixed folder, renames the folders written into the program (`/src`, `/cargo`)
 and leaves out symbols; `block.json` names the Rust, the computer and the program's hash (`build`).
 
-- **Install:** Settings → Tools → Available → "A block app" → install from a folder. Run its tests
-  there, then approve it.
+- **Install:** Settings → Tools → Available → "A block app": a dialog in three steps. Choose its
+  folder ("Choose folder…" opens the system's picker), check it (its tests, its build), approve it
+  or leave it waiting. Programs, MCP servers and "Build a block" open the same kind of dialog.
 - **Check its build:** before you approve, "Check its build" builds it again from the package's
   `source/` and compares: the same bytes mean the program is what the source says. It needs the
   same Rust as the package names; without it the page says it is not checked.

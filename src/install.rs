@@ -293,27 +293,95 @@ fn open_app_inner() -> Result<(), BoxError> {
     Ok(())
 }
 
-/// The system's own picker for a folder (or a file): the path chosen, `None` if you cancelled.
-/// macOS: AppleScript's choose dialog; Linux: zenity or kdialog; Windows: the shell's dialogs.
-pub fn pick(folder: bool) -> Result<Option<String>, String> {
-    let out = if cfg!(target_os = "macos") {
-        let what = if folder { "choose folder with prompt \"Where Zetlyn's backup goes\"" } else { "choose file with prompt \"The Zetlyn backup to restore\"" };
-        Command::new("osascript").args(["-e", &format!("POSIX path of ({what})")]).output()
-    } else if cfg!(windows) {
-        let ps = if folder {
-            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }"
-        } else {
-            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Zetlyn backup (*.zbk)|*.zbk'; if ($d.ShowDialog() -eq 'OK') { $d.FileName }"
-        };
-        Command::new("powershell").args(["-NoProfile", "-STA", "-Command", ps]).output()
-    } else {
-        let mut args = vec!["--file-selection"];
-        if folder {
-            args.push("--directory");
+/// What a picker is for: its prompt, and for a file which kinds it offers on Windows.
+pub struct PickFor {
+    pub folder: bool,
+    pub prompt: &'static str,
+    /// Windows' file filter (`Zetlyn backup (*.zbk)|*.zbk`); none: every file.
+    pub filter: Option<&'static str>,
+}
+
+impl PickFor {
+    /// The pickers the page may ask for, by name; the prompts are fixed here, never the page's text.
+    pub fn named(name: &str, folder: bool) -> PickFor {
+        match name {
+            "block_app" => PickFor { folder: true, prompt: "The block app's folder (with its block.json)", filter: None },
+            "program_folder" => PickFor { folder: true, prompt: "The folder the program runs in", filter: None },
+            "program_file" => PickFor { folder: false, prompt: "The script or program to run", filter: None },
+            "mcp_program" => PickFor { folder: false, prompt: "The program that starts the MCP server", filter: None },
+            _ if folder => PickFor { folder: true, prompt: "Where Zetlyn's backup goes", filter: None },
+            _ => PickFor { folder: false, prompt: "The Zetlyn backup to restore", filter: Some("Zetlyn backup (*.zbk)|*.zbk") },
         }
-        Command::new("zenity").args(&args).output().or_else(|_| Command::new("kdialog").args(if folder { vec!["--getexistingdirectory"] } else { vec!["--getopenfilename"] }).output())
+    }
+}
+
+/// The AppleScript that asks for a folder or file: a start folder's quotes and backslashes escaped,
+/// so a folder's name cannot end the string.
+fn mac_choose(what: &PickFor, start: Option<&str>) -> String {
+    let at = start.map(|s| format!(" default location (POSIX file \"{}\")", s.replace('\\', "\\\\").replace('"', "\\\""))).unwrap_or_default();
+    format!("POSIX path of ({} with prompt \"{}\"{at})", if what.folder { "choose folder" } else { "choose file" }, what.prompt)
+}
+
+/// The system's own picker for a folder (or a file), in front, starting in `start` if that is a
+/// folder: the path chosen, `None` if you cancelled. macOS: AppleScript's choose dialog; Linux:
+/// zenity or kdialog; Windows: the shell's dialogs.
+pub fn pick(what: &PickFor, start: Option<&str>) -> Result<Option<String>, String> {
+    let start = start.map(str::trim).filter(|s| !s.is_empty() && std::path::Path::new(s).is_dir());
+    let folder = what.folder;
+    let out = if cfg!(target_os = "macos") {
+        // `activate` brings the dialog in front of the browser (it asks no other app for anything).
+        Command::new("osascript").args(["-e", "activate", "-e", &mac_choose(what, start)]).output()
+    } else if cfg!(windows) {
+        let q = |s: &str| format!("'{}'", s.replace('\'', "''"));
+        let ps = if folder {
+            format!(
+                "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = {}; {} if ($d.ShowDialog() -eq 'OK') {{ $d.SelectedPath }}",
+                q(what.prompt),
+                start.map(|s| format!("$d.SelectedPath = {};", q(s))).unwrap_or_default()
+            )
+        } else {
+            format!(
+                "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = {}; {} {} if ($d.ShowDialog() -eq 'OK') {{ $d.FileName }}",
+                q(what.prompt),
+                what.filter.map(|f| format!("$d.Filter = {};", q(f))).unwrap_or_default(),
+                start.map(|s| format!("$d.InitialDirectory = {};", q(s))).unwrap_or_default()
+            )
+        };
+        Command::new("powershell").args(["-NoProfile", "-STA", "-Command", &ps]).output()
+    } else {
+        let mut args = vec!["--file-selection".to_string(), format!("--title={}", what.prompt)];
+        if folder {
+            args.push("--directory".into());
+        }
+        if let Some(s) = start {
+            args.push(format!("--filename={}/", s.trim_end_matches('/')));
+        }
+        Command::new("zenity").args(&args).output().or_else(|_| {
+            let mut k = vec![if folder { "--getexistingdirectory" } else { "--getopenfilename" }.to_string()];
+            if let Some(s) = start {
+                k.push(s.to_string());
+            }
+            k.extend(["--title".to_string(), what.prompt.to_string()]);
+            Command::new("kdialog").args(&k).output()
+        })
     };
     let out = out.map_err(|_| "this computer has no picker Zetlyn can open: type the path".to_string())?;
-    let path = String::from_utf8_lossy(&out.stdout).trim().trim_end_matches('/').to_string();
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let path = if path.len() > 1 { path.trim_end_matches(['/', '\\']).to_string() } else { path };
     Ok((out.status.success() && !path.is_empty()).then_some(path))
+}
+
+#[cfg(test)]
+mod pick_tests {
+    use super::*;
+
+    #[test]
+    fn pickers_have_fixed_prompts_and_escape_the_start_folder() {
+        let p = PickFor::named("block_app", false);
+        assert!(p.folder && p.prompt.contains("block app"));
+        assert!(!PickFor::named("program_file", true).folder, "a file picker stays one");
+        assert_eq!(PickFor::named("anything else \" & do shell script", true).prompt, "Where Zetlyn's backup goes");
+        let s = mac_choose(&p, Some("/Users/x/a \"b\\c"));
+        assert_eq!(s, "POSIX path of (choose folder with prompt \"The block app's folder (with its block.json)\" default location (POSIX file \"/Users/x/a \\\"b\\\\c\"))");
+    }
 }

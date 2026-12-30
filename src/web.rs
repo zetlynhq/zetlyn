@@ -650,8 +650,10 @@ async fn backup_daily(Json(b): Json<Value>) -> ApiResult {
 /// The system's own picker for a folder or a file (`kind`), so no path needs typing; only ever
 /// opened when you press "Choose…". The path chosen, or none if you cancelled.
 async fn pick_path(Json(b): Json<Value>) -> ApiResult {
-    let folder = b["kind"].as_str() != Some("file");
-    let path = tokio::task::spawn_blocking(move || crate::install::pick(folder)).await.map_err(fail)?.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
+    // What it is for picks the prompt (the page names it, never writes it); `start`: a folder to open in.
+    let what = crate::install::PickFor::named(b["for"].as_str().unwrap_or(""), b["kind"].as_str() != Some("file"));
+    let start = b["start"].as_str().map(String::from);
+    let path = tokio::task::spawn_blocking(move || crate::install::pick(&what, start.as_deref())).await.map_err(fail)?.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
     Ok(Json(json!({ "ok": true, "path": path })))
 }
 

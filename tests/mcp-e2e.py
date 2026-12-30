@@ -41,22 +41,28 @@ await send('Runtime.enable'); await send('Page.enable');
 // a made-up one is set up.
 await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/model', requestStage: 'Request' }] });
 await send('Page.navigate', { url: url + '/settings/tools?tab=available' });
-await until("!!document.querySelector('[data-tladd=mcps]')");
-await ev("(() => { document.querySelector('[data-tladd=mcps]').click(); return 1; })()");
-if (!(await until("!!document.getElementById('mcpadd') && document.getElementById('mcpadd').getBoundingClientRect().width > 0", 15))) { console.log(JSON.stringify({ added: false, msg: 'no form', where: await ev('location.pathname'), page: await ev("document.body.innerText.slice(0, 300)"), errs })); process.exit(0); }
-await ev(`(() => { document.getElementById('mcpname').value = 'browser-broker'; document.getElementById('mcpcmd').value = ${JSON.stringify(process.argv[3])}; return 1; })()`);
-const r = await ev("(() => { document.getElementById('mcpadd').scrollIntoView({ block: 'center' }); const b = document.getElementById('mcpadd').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()");
+await until("!!document.querySelector('[data-tladd=mcp]')");
+const tabPath = await ev('location.pathname');
+// Add a tool is a dialog in steps (2026-12-30): where it is, its name, then its tools and approve.
+await ev("(() => { document.querySelector('[data-tladd=mcp]').click(); return 1; })()");
+if (!(await until("!!document.getElementById('adurl') && document.getElementById('addlg').open", 15))) { console.log(JSON.stringify({ added: false, msg: 'no dialog', where: await ev('location.pathname'), page: await ev("document.body.innerText.slice(0, 300)"), errs })); process.exit(0); }
+const dialogPath = await ev('location.pathname');
+await ev(`(() => { document.getElementById('adurl').value = ${JSON.stringify(process.argv[3])}; document.getElementById('adnext').click(); return 1; })()`);
+await until("!!document.getElementById('admname')", 10);
+const suggested = await ev("document.getElementById('admname').value");
+await ev("(() => { document.getElementById('admname').value = 'browser-broker'; return 1; })()");
+const r = await ev("(() => { document.getElementById('adnext').scrollIntoView({ block: 'center' }); const b = document.getElementById('adnext').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()");
 await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r[0], y: r[1], button: 'left', clickCount: 1 });
 await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r[0], y: r[1], button: 'left', clickCount: 1 });
 const seen = [];
 let added = false, offer = '';
 for (let i = 0; i < 80; i++) {
   await sleep(500);
-  const m = await ev("document.getElementById('mcpmsg')?.textContent || ''");
+  const m = await ev("document.getElementById('admsg')?.textContent || ''");
   if (m && seen[seen.length - 1] !== m) seen.push(m);
   // Added: what its tools do, and approving it right there; here "Not now" (it then waits for you).
-  if (await ev("!!document.querySelector('#mcps [data-offer=later]')")) { offer = await ev("document.querySelector('#mcps .mcp-sum').innerText"); await ev("(() => { document.querySelector('#mcps [data-offer=later]').click(); return 1; })()"); }
-  if (await ev("document.getElementById('mcpname')?.value === ''")) { added = true; break; }
+  if (await ev("!!document.querySelector('#addlg [data-offer=later]')")) { offer = await ev("document.querySelector('#addlg .mcp-sum').innerText"); await ev("(() => { document.querySelector('#addlg [data-offer=later]').click(); return 1; })()"); }
+  if (offer && await ev("!document.getElementById('addlg').open")) { added = true; break; }
   if (/^Not |took too long|refused|could not/.test(m)) break;
 }
 const msg = seen.join(' → ');
@@ -66,7 +72,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, dev
 await sleep(400);
 const shotTabs = (await send('Page.captureScreenshot', { format: 'png' })).data;
 const tabs = await ev("document.getElementById('tltabs').innerText.replace(/\\s+/g, ' ')");
-const inWaiting = await ev("!!document.querySelector('#toolsbody [data-tool=\"mcp:browser-broker\"]') && /Waiting for you/i.test(document.querySelector('#tltabs [aria-selected=true]').innerText) && document.getElementById('tlavail').hidden");
+const inWaiting = await ev("!!document.querySelector('#toolsbody [data-tool=\"mcp:browser-broker\"]') && /Waiting for you/i.test(document.querySelector('#tltabs [aria-selected=true]').innerText) && document.getElementById('tlavail').hidden && location.pathname === '/settings/tools/waiting'");
 // The same from the chat (2026-12-29: "Kannst du für mich ein MCP Tool mit https://… hinzufügen"
 // offered to connect a mailbox): the card to add it, a real click, signed in, added.
 await ev(`(() => { if (document.getElementById('dock').hidden) document.getElementById('chatbtn').click(); const x = document.getElementById('tell'); x.value = ${JSON.stringify('Kannst du für mich ein MCP Tool mit ' + process.argv[3] + ' hinzufügen')}; document.getElementById('f').requestSubmit(); return 1; })()`);
@@ -97,7 +103,7 @@ const argsShown = await ev("(() => { const d = [...document.querySelectorAll('.m
 await send('Page.navigate', { url: url + '/settings/tools/mcp%3Achat-broker' });
 await until("!!document.querySelector('#tooldetail h2')", 20);
 const oldPath = await ev("location.pathname + ' ' + (document.querySelector('#tooldetail h2')?.innerText || '')");
-console.log(JSON.stringify({ added, msg, tryShape, tryNoChange, argsShown, offer, chatOfferText, pageName, oldPath, tabs, inWaiting, shotTabs, card, chatReply, chatAdded, chatDone, errs, shot }));
+console.log(JSON.stringify({ added, msg, tabPath, dialogPath, suggested, tryShape, tryNoChange, argsShown, offer, chatOfferText, pageName, oldPath, tabs, inWaiting, shotTabs, card, chatReply, chatAdded, chatDone, errs, shot }));
 ws.close();
 """
 U = f"http://127.0.0.1:{PORT}"
@@ -244,10 +250,11 @@ try:
         finally:
             stop_group(chrome, 10)
         srv = next((x for x in call("GET", "/api/tools") if x["id"] == "mcp:browser-broker"), {})
-        check("in the browser: name and address, Add, the service's page in a new tab, back, listed and signed in",
+        check("in the browser: the dialog (address, name, Add), the service's page in a new tab, back, listed and signed in",
               srv.get("remote", {}).get("signed_in") and not res.get("errs"), (res, srv.get("remote")))
         check("added in Settings: what its tools do is shown at once, with Approve and Not now", "7 tools: 6 only read; 1 changes things there: trade buy" in (res.get("offer") or "").replace("\n", " "), res.get("offer"))
         check("Tools in tabs: Not now, it shows under Waiting for you (the add forms only under Available)", res.get("inWaiting"), {k: res.get(k) for k in ("tabs", "inWaiting")})
+        check("tabs and dialogs have their own addresses: ?tab=available became /settings/tools/available, the dialog /settings/tools/available/mcp, its name suggested from the address", res.get("tabPath") == "/settings/tools/available" and res.get("dialogPath") == "/settings/tools/available/mcp" and res.get("suggested") == "local", {k: res.get(k) for k in ("tabPath", "dialogPath", "suggested")})
         call("POST", "/api/mcp/browser-broker/remove", {})
         if res.get("shotTabs"):
             import base64 as _b64

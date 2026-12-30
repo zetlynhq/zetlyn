@@ -482,6 +482,7 @@ async function toolDetail(id) {
       ${a.items.length ? `<details ${a.items.length <= 3 ? 'open' : ''}><summary class="k">${a.items.length} thing(s)</summary><div style="font-size:13px">${a.items.map(i => esc(i)).join('<br>')}</div></details>` : ''}</div></div>`).join('')
     : '<p class="k">Nothing recorded' + (t.total ? '' : ' yet') + '.</p>';
   if (kind === 'mcp') return mcpDetail(t, id, {dot, state, uses, accesses});
+  if (kind === 'app') return appDetail(t, id, {dot, state, uses, accesses});
   $('tooldetail').innerHTML = `<div class="k"><span class="dot ${dot}"></span>${esc(state)} · ${esc((REACH[t.reach] || [t.reach])[0])}</div>
     <h2 style="margin:4px 0 6px">${esc(t.name)}</h2>
     <p style="max-width:760px">${esc(t.what)}</p>
@@ -494,6 +495,63 @@ async function toolDetail(id) {
     <p class="k">The things read are kept sealed on this computer. A look that found nothing is not listed (see "last look").</p>
     ${accesses}
     ${t.total ? `<p class="acts" style="margin-top:14px"><button class="small quiet" data-toolforget="${esc(id)}">Forget its history</button><span class="k">Erases what it read from the record; that it ran stays in the signed log.</span></p>` : ''}`;
+}
+/// A block app's page (founder, 2026-12-30: it could not be removed, and looked awful): like an MCP
+/// server's, what it is, checking and approving it, where it is used, Remove.
+async function appDetail(t, id, {dot, state, uses, accesses}) {
+  const kind = id.slice(4);
+  let x = null;
+  try { x = ((await get('/api/blocks')).apps || []).find(a => a.app.kind === kind) || null; } catch {}
+  if (!x) { $('tooldetail').innerHTML = `<h2 style="margin:6px 0 2px">${esc(t.name)}</h2><p class="k">This block app is not installed (any more).</p>`; return; }
+  const a = x.app, p = a.proposed, ap = a.approved, m = (p || ap || a).manifest;
+  const reach = mm => `${mm.reaches.network.length ? 'the internet: ' + mm.reaches.network.map(esc).join(', ') : 'no internet'} · ${mm.reaches.files ? 'reads your documents' : 'no documents'}${mm.reaches.paths.length ? ' · paths: ' + mm.reaches.paths.map(esc).join(', ') : ''}`;
+  const built = mm => mm.build ? `reproducibly with ${esc(mm.build.rustc)} for ${esc(mm.build.target)}` : esc(mm.language);
+  const sha = (p || ap || {}).code_sha256 || '';
+  const running = x.running ? `running${x.running.pid ? ` (process ${esc(x.running.pid)})` : ''}` : ap ? 'not running' : '';
+  const sum = p ? `<div class="mcp-sum"><h3>${ap ? 'A new version waits for your approval' : 'Before you approve'}</h3>
+      <p>It reaches ${reach(p.manifest)}. Approved, it runs on this computer with its own key, and flows can use it as a step.</p>
+      <div class="ad-checks" style="margin:8px 0">
+        <div><button type="button" class="small quiet" data-appcheck="test">Run its tests</button> <span class="k" id="aptest"></span></div>
+        ${p.manifest.build ? `<div><button type="button" class="small quiet" data-appcheck="build">Check its build</button> <span class="k" id="apbuild">Builds it again here from its source and compares it byte for byte (a few minutes).</span></div>` : ''}
+      </div>
+      <p class="acts" style="margin:10px 0 0"><button class="small" data-appapprove="${esc(p.code_sha256)}" data-files="${p.manifest.reaches.files ? 1 : ''}">Approve</button><button class="small quiet" data-go="/settings/tools/waiting">Not now</button></p></div>`
+    : `<p class="k" style="max-width:780px;margin-top:12px">Approved: flows can use it as the step “${esc(m.name)}”. Only this version runs; a new one waits for you again.</p>`;
+  $('tooldetail').innerHTML = `<div class="mcp-head"><span><span class="dot ${dot}"></span>${esc(state)}</span><span>Block app · ${esc(m.kind)}</span>${running ? `<span>${running}</span>` : ''}</div>
+    <h2 style="margin:6px 0 2px">${esc(m.name)}</h2>
+    <p style="max-width:780px;margin:4px 0 0">${esc(m.does)}</p>
+    ${sum}
+    <h3 class="seth">What it is</h3>
+    <div class="mcp-row"><b>Takes → gives</b><span class="k">${esc(m.input)} → ${esc(m.output)}</span></div>
+    <div class="mcp-row"><b>Reaches</b><span class="k">${reach(m)}</span></div>
+    <div class="mcp-row"><b>Built</b><span class="k">${built(m)} · version ${esc(m.version)}${sha ? ` · <code title="${esc(sha)}">${esc(sha.slice(0, 12))}</code>` : ''}</span></div>
+    <div class="mcp-row"><b>Its key</b><span class="k">${(ap ? ap.grants : x.grants_if_approved || []).map(g => `<code>${esc(g)}</code>`).join(' · ') || 'none yet'}</span></div>
+    <h3 class="seth">Use</h3>
+    <div class="mcp-row"><b>Used by</b><div style="flex:1;min-width:0">${uses}</div></div>
+    <div class="mcp-row"><b>When</b><span class="k">${esc(t.when)}${t.off ? ' · its access is off: nothing of it runs' : ''}</span>${t.off ? `<button class="small" data-toolon="${esc(id)}">Allow access again</button>` : ''}</div>
+    ${x.log ? `<details class="mcp-row" style="display:block"><summary><b>Its log</b> <span class="k">the last lines</span></summary><pre class="mcp-out">${esc(x.log)}</pre></details>` : ''}
+    <h3 class="seth">What it read and did <span class="k" style="font-weight:400">· ${t.total} in all, newest first${t.total > t.accesses.length ? ', the last ' + t.accesses.length + ' shown' : ''}</span></h3>
+    ${accesses}
+    <div class="mcp-foot">${!p ? '<button class="small quiet" data-appcheck="test">Run its tests</button>' + (m.build ? '<button class="small quiet" data-appcheck="build">Check its build</button>' : '') + '<span class="k" id="aptest"></span><span class="k" id="apbuild"></span>' : ''}${t.switchable && !t.off && ap ? `<button class="small quiet" data-tooloff="${esc(id)}">Take access away</button>` : ''}${t.total ? `<button class="small quiet" data-toolforget="${esc(id)}">Forget its history</button>` : ''}<button class="small quiet" data-appremove="${esc(kind)}">Remove</button></div>`;
+  const box = $('tooldetail');
+  box.querySelectorAll('[data-appcheck]').forEach(b => b.onclick = async () => {
+    const what = b.dataset.appcheck, out = $(what === 'test' ? 'aptest' : 'apbuild');
+    b.disabled = true; out.textContent = what === 'test' ? 'Testing…' : 'Building it again from its source…';
+    try {
+      const r = await post('/api/blocks/' + kind + (what === 'test' ? '/test' : '/check-build'));
+      out.textContent = what === 'test' ? (r.ok ? `Tests pass (${r.output.cases} case(s)).` : 'Tests do not pass: ' + (r.output && r.output.failed != null ? r.output.failed + ' failed' : (r.log || '').slice(-200))) : r.note;
+      if (what === 'build') out.dataset.build = r.same ? 'same' : r.checked ? 'differs' : 'unchecked';
+    } catch (e) { out.textContent = e.message; }
+    b.disabled = false;
+  });
+  const apv = box.querySelector('[data-appapprove]');
+  if (apv) apv.onclick = async () => {
+    try { await post('/api/blocks/' + kind + '/approve', {code_sha256: apv.dataset.appapprove, effects: apv.dataset.files ? ['reads'] : []}); say(`${m.name} is approved.`); toolDetail(id); }
+    catch (e) { $('aptest').textContent = e.message; }
+  };
+  box.querySelector('[data-appremove]').onclick = async () => {
+    if (!confirm(`Remove ${m.name}? Flows that use it then wait at that step.`)) return;
+    try { await post('/api/blocks/' + kind + '/remove'); say(`${m.name} is removed.`); go('/settings/tools'); } catch (e) { alert(e.message); }
+  };
 }
 /// The structure of an answer without its values: field names, types, list lengths (to show or
 /// pass on what a tool gives, without what it says).

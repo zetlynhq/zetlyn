@@ -54,6 +54,18 @@ against the model set up here, once for each model, instruction and set of examp
 (`data/step-examples.json`): after the model or a hint changes they run again. If one fails, the
 step does not run and says which failed (`entries.rs`; PRODUCT.md §7.5).
 
+**Repair** ("Something wrong?" on a result, a run or a step; or "Have this repaired" when Zetlyn
+noticed a failed step or a field empty in every entry while the run before had it): Zetlyn shows
+the repair job, exactly as it goes to Claude Code: your words, how each step ended, the code of the
+flow's block apps and the instructions, checks and test examples of its model steps (`instructions,
+hints, labels, examples, never, max_words, fallback, show`), never the run's data or other settings.
+On Send, Claude Code changes them in `blocks/repairs/<id>/`; Zetlyn packs the block as its next
+version, runs its tests and the changed steps' test examples on the local model, and applies all of
+it only if everything passes and no block reaches more than before: then by itself, with Undo on
+Results and Runs (the version and instructions before). A block that wants to reach more waits for
+your approval under Settings → Tools; built-in steps change only with Zetlyn's updates
+(`repair.rs`).
+
 One more step belongs to the ready mandate **Open matters**, of the same name: it reads each mail for
 what is open. In received mail it finds requests to you (a promise "Reply to …", with the sender's
 address) and what you wait for; in your sent mail, what you promised. A mail closes a matter only as

@@ -152,6 +152,11 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/blocks", get(blocks_list))
         .route("/api/blocks/install", post(block_install))
         .route("/api/blocks/build", post(block_build))
+        .route("/api/mandates/{id}/repairs", get(repairs_list))
+        .route("/api/mandates/{id}/repair/prepare", post(repair_prepare))
+        .route("/api/repairs/{id}/send", post(repair_send))
+        .route("/api/repairs/{id}/cancel", post(repair_cancel))
+        .route("/api/repairs/{id}/undo", post(repair_undo))
         .route("/api/blocks/{kind}/test", post(block_test))
         .route("/api/blocks/{kind}/check-build", post(block_check_build))
         .route("/api/blocks/{kind}/approve", post(block_approve))
@@ -2641,6 +2646,64 @@ async fn block_build(State(z): State<Zetlyn>, Json(w): Json<Wish>) -> ApiResult 
     let internal = std::env::current_dir().map_err(fail)?.join("blocks");
     let id = builder::start(z.clone(), internal, w.wish).map_err(conflict)?;
     Ok(Json(json!({ "id": id })))
+}
+
+#[derive(Deserialize, Default)]
+struct RepairsQuery {
+    #[serde(default)]
+    item: Option<String>,
+}
+
+/// A mandate's repairs, and what Zetlyn notices in a run (`?item=`, else its latest run).
+async fn repairs_list(State(z): State<Zetlyn>, Path(id): Path<String>, Query(q): Query<RepairsQuery>) -> ApiResult {
+    let item = match q.item {
+        Some(i) => Some(i),
+        None => crate::flows::items(&z, json!({ "mandate": id })).await.map_err(fail)?.into_iter().filter(|i| i.parent.is_none() && i.status != "running").max_by_key(|i| (i.at, i.seq)).map(|i| i.id),
+    };
+    let noticed = match &item {
+        Some(i) => crate::repair::noticed(&z, i).await,
+        None => vec![],
+    };
+    Ok(Json(json!({ "repairs": crate::repair::list(&id), "item": item, "noticed": noticed })))
+}
+
+#[derive(Deserialize)]
+struct RepairAsk {
+    complaint: String,
+    #[serde(default)]
+    step: Option<String>,
+    #[serde(default)]
+    item: Option<String>,
+}
+
+/// What would go to Claude Code: shown, nothing sent.
+async fn repair_prepare(State(z): State<Zetlyn>, Path(id): Path<String>, Json(a): Json<RepairAsk>) -> ApiResult {
+    let r = crate::repair::prepare(&z, &id, &a.complaint, a.step, a.item).await.map_err(conflict)?;
+    Ok(Json(serde_json::to_value(r).map_err(fail)?))
+}
+
+/// Your OK: the prepared repair goes to Claude Code.
+async fn repair_send(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let st = builder::status().await;
+    if !st.installed || !st.logged_in {
+        return Err((StatusCode::CONFLICT, "Claude Code is not installed or not logged in on this computer".into()));
+    }
+    if !st.cargo {
+        return Err((StatusCode::CONFLICT, "Blocks are built in Rust: install Rust (rustup.rs) first".into()));
+    }
+    let internal = std::env::current_dir().map_err(fail)?.join("blocks");
+    crate::repair::send(z.clone(), internal, &id).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn repair_cancel(Path(id): Path<String>) -> ApiResult {
+    crate::repair::cancel(&id).map_err(conflict)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn repair_undo(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    crate::repair::undo(&z, &id).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]

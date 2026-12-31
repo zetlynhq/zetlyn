@@ -682,7 +682,7 @@ async function resultsTab(body) {
     const date = p ? `<span class="k"> · published ${esc(new Date(p).toLocaleDateString(undefined, {day:'numeric', month:'short', year:'numeric'}))}</span>` : '';
     const actions = r.keptAnyway ? '<span class="k">✓ Kept anyway: it is among the results now.</span>' : r.sortedOut
       ? `<button class="small" data-reskeep="${esc(r.id)}">Keep anyway</button><button class="small quiet" data-reskeep="${esc(r.id)}" data-reslearn="1" title="Also saved as knowledge, so the model keeps things like it next time">Keep and remember</button>`
-      : `${addCal}${act(r, 'pursue', 'Pursue', false)}${act(r, 'seen', 'Seen', true)}${act(r, 'dismissed', 'Dismiss', true)}${r.state !== 'new' ? act(r, 'new', 'Back to new', true) : ''}${r.note === 'Zetlyn judged it wrong' ? '' : `<button class="small quiet" data-reswrong="${esc(r.id)}" title="Zetlyn should not have kept this: it judged wrong">That was wrong</button>`}<button class="small quiet" data-resnoteopen="${esc(r.id)}">${r.note ? 'Edit note' : 'Note'}</button>`;
+      : `${addCal}${act(r, 'pursue', 'Pursue', false)}${act(r, 'seen', 'Seen', true)}${act(r, 'dismissed', 'Dismiss', true)}${r.state !== 'new' ? act(r, 'new', 'Back to new', true) : ''}${r.note === 'Zetlyn judged it wrong' ? '' : `<button class="small quiet" data-reswrong="${esc(r.id)}" title="Zetlyn should not have kept this: it judged wrong">That was wrong</button>`}<button class="small quiet" data-resnoteopen="${esc(r.id)}">${r.note ? 'Edit note' : 'Note'}</button>${r.item ? `<button class="small quiet" data-repairask="" data-item="${esc(r.item)}" title="Say what is wrong: Zetlyn has it repaired">Something wrong?</button>` : ''}`;
     return `<div class="res ${r.state}">
       <div class="reshead">${r.sortedOut ? '' : `<input type="checkbox" class="rescheck" data-ressel="${esc(r.id)}" ${resSel.has(r.id) ? 'checked' : ''} aria-label="Select">`}
         <div style="flex:1;min-width:0"><span class="state ${r.state === 'new' ? 'you' : ''}">${esc(r.keptAnyway ? 'Kept anyway' : r.sortedOut ? 'Sorted out' : RESULT_STATES[r.state])}</span> ${link}${date}
@@ -700,7 +700,7 @@ async function resultsTab(body) {
   const bulk = sortedOut ? '' : `<div class="resbulk"><label class="k" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-resselall="1" ${pageIds.length && pageIds.every(x => resSel.has(x)) ? 'checked' : ''}> this page</label>
       ${resSel.size ? `<b>${resSel.size} selected</b><button class="small" data-resbulk="pursue">Pursue</button><button class="small quiet" data-resbulk="seen">Seen</button><button class="small quiet" data-resbulk="dismissed">Dismiss</button><button class="small quiet" data-resbulk="new">Back to new</button><button class="small quiet" data-resselclear="1">Clear</button>` : '<span class="k">Select results to mark several at once.</span>'}
       ${v.state === 'new' && pageIds.length ? `<span style="flex:1"></span><button class="small quiet" data-resallseen="1">Mark this page as seen</button>` : ''}</div>`;
-  body.innerHTML = `<p class="k" style="margin-top:14px">${sortedOut ? 'What the flow sorted out, with the reason. If one fits after all, keep it; “Keep and remember” also tells the mandate, so it keeps things like it next time. Sorted-out entries leave with their runs (Settings → Runs).' : 'What this mandate kept. Results stay when runs are deleted or cleaned up. Mark what you looked at; “Pursue” is what you follow up.'}</p>
+  body.innerHTML = `<div id="repairbox">${repairHtml()}</div><p class="k" style="margin-top:14px">${sortedOut ? 'What the flow sorted out, with the reason. If one fits after all, keep it; “Keep and remember” also tells the mandate, so it keeps things like it next time. Sorted-out entries leave with their runs (Settings → Runs).' : 'What this mandate kept. Results stay when runs are deleted or cleaned up. Mark what you looked at; “Pursue” is what you follow up.'}</p>
     <div class="acts" style="margin:10px 0">${chips}</div>
     <div class="acts" style="margin:0 0 12px;gap:8px">
       <input class="field" id="ressearch" placeholder="Search titles, reasons, notes" value="${esc(v.q)}" style="max-width:280px;min-height:0;padding:6px 10px">
@@ -710,7 +710,110 @@ async function resultsTab(body) {
     ${bulk}
     <p class="k" style="margin:6px 0">${list.length ? `${(v.page - 1) * RES_PAGE + 1}–${Math.min(v.page * RES_PAGE, list.length)} of ${list.length}` : ''}</p>
     ${page.length ? page.map(row).join('') : `<p>${all.length || sorted.length ? 'None here.' : 'No results yet.'}</p>`}${pager}`;
+  refreshRepairs();
 }
+// Repair in Zetlyn (2026-12-31): you say what is wrong (or Zetlyn noticed it); you see exactly what
+// goes to Claude Code and send it; a repair that passes its tests is applied by itself, with Undo.
+let rep = {mandate: null, repairs: [], noticed: [], item: null, ask: null, busy: false};
+function repairHtml() {
+  if (rep.mandate !== current.mandate) return '';
+  const draft = rep.repairs.find(r => r.state === 'draft');
+  const live = rep.repairs.find(r => r.state === 'working' || r.state === 'testing');
+  const recent = rep.repairs.filter(r => ['applied', 'failed', 'undone'].includes(r.state) && Date.now() / 1000 - r.at < 7 * 86400).slice(0, 3);
+  const parts = [];
+  // Zetlyn noticed something in the latest run, and nothing is being done about it yet.
+  if (rep.noticed.length && !rep.ask && !draft && !live && !rep.repairs.some(r => r.item === rep.item && r.state !== 'undone')) {
+    parts.push(`<div class="you"><b>Zetlyn noticed in the last run:</b><ul style="margin:4px 0 6px 18px">${rep.noticed.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+      <button class="small" data-repairask="" data-item="${esc(rep.item || '')}" data-noticed="1">Have this repaired</button></div>`);
+  }
+  if (rep.ask) {
+    parts.push(`<div class="card" style="margin:8px 0"><b>What is wrong${rep.ask.step ? ' with step ' + esc(rep.ask.step) : ''}?</b>
+      <textarea id="repairtext" placeholder="In a sentence or two, e.g. “The note says selling pressure, but a low put/call value means the opposite.”" style="margin-top:6px">${esc(rep.ask.text || '')}</textarea>
+      <div class="acts" style="margin-top:6px"><button class="small" data-repairprep="1">Show what goes to Claude Code</button><button class="small quiet" data-repairnot="1">Cancel</button><span class="err" id="repairerr"></span></div></div>`);
+  }
+  if (draft) {
+    parts.push(`<div class="card" style="margin:8px 0"><b>This goes to Claude Code (Anthropic), nothing else</b>
+      <div class="k" style="margin-top:2px">Your words, how the run's steps ended and the instructions of its model steps, as below; and the code of: ${esc(draft.files.join(', ') || 'no block')}. No data of the run, no settings with your data.</div>
+      <pre style="max-height:320px;overflow:auto;white-space:pre-wrap">${esc(draft.outgoing)}</pre>
+      <div class="k">If the repair passes its tests and reaches nothing new, Zetlyn applies it by itself and tells you; you can undo it.</div>
+      <div class="acts" style="margin-top:6px"><button class="small" data-repairsend="${esc(draft.id)}">Send to Claude Code</button><button class="small quiet" data-repaircancel="${esc(draft.id)}">Cancel</button><span class="err" id="repairerr"></span></div></div>`);
+  }
+  if (live) {
+    parts.push(`<div class="card" style="margin:8px 0"><b>Being repaired</b> <span class="k">· ${esc(live.state === 'testing' ? 'Zetlyn builds and tests' : 'Claude Code works on it')}</span>
+      <div class="k" style="margin-top:4px">“${esc(live.complaint)}”</div>
+      <ul class="k" style="margin:4px 0 0 18px">${live.progress.slice(-5).map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>`);
+  }
+  for (const r of recent) {
+    const what = (r.changes || []).map(c => c.kind === 'block' ? `${c.target} version ${c.after.version}` : `step ${c.target}`).join(', ');
+    parts.push(`<div class="card" style="margin:8px 0">${r.state === 'applied' ? `<b>Repaired</b>${what ? ` <span class="k">· ${esc(what)}</span>` : ''}` : r.state === 'undone' ? '<b>Repair undone</b>' : '<b>Not repaired</b>'}
+      <div class="k" style="margin-top:4px">“${esc(r.complaint)}”</div>
+      ${r.summary && r.state !== 'failed' ? `<div style="margin-top:4px;font-size:14px">${esc(r.summary)}</div>` : ''}
+      ${r.error ? `<div class="err" style="margin-top:4px">${esc(r.error)}</div>` : ''}
+      ${r.state === 'applied' ? `<div class="acts" style="margin-top:6px"><button class="small quiet" data-repairundo="${esc(r.id)}">Undo</button><span class="err" id="repairerr-${esc(r.id)}"></span></div>` : ''}</div>`);
+  }
+  return parts.join('');
+}
+function drawRepairs() {
+  const box = document.getElementById('repairbox');
+  if (!box) return;
+  // What you are typing stays.
+  const ta = document.getElementById('repairtext');
+  if (ta && rep.ask) rep.ask.text = ta.value;
+  box.innerHTML = repairHtml();
+}
+async function refreshRepairs() {
+  const m = current.mandate;
+  try {
+    const r = await get('/api/mandates/' + encodeURIComponent(m) + '/repairs');
+    if (current.mandate !== m) return;
+    if (rep.mandate !== m) rep.ask = null;
+    Object.assign(rep, {mandate: m, repairs: r.repairs, noticed: r.noticed, item: r.item});
+    if (!(document.activeElement && document.activeElement.id === 'repairtext')) drawRepairs();
+    if (r.repairs.some(x => x.state === 'working' || x.state === 'testing')) setTimeout(() => { if (document.getElementById('repairbox')) refreshRepairs(); }, 3000);
+  } catch (e) { /* the page works without it */ }
+}
+document.addEventListener('click', async e => {
+  const t = e.target;
+  const ask = t.closest('[data-repairask]'), prep = t.closest('[data-repairprep]'), not = t.closest('[data-repairnot]');
+  const send = t.closest('[data-repairsend]'), cancel = t.closest('[data-repaircancel]'), undo = t.closest('[data-repairundo]');
+  if (!(ask || prep || not || send || cancel || undo)) return;
+  e.preventDefault();
+  const err = (m, id) => { const el = document.getElementById(id || 'repairerr'); if (el) el.textContent = m; else say(m); };
+  if (ask) {
+    rep.ask = {step: ask.dataset.repairask || null, item: ask.dataset.item || null, text: ask.dataset.noticed ? rep.noticed.join('\n') : ''};
+    if (!document.getElementById('repairbox')) return;
+    drawRepairs();
+    const box = document.getElementById('repairbox'); box.scrollIntoView({block: 'start', behavior: 'smooth'});
+    const ta = document.getElementById('repairtext'); if (ta) ta.focus();
+    return;
+  }
+  if (not) { rep.ask = null; drawRepairs(); return; }
+  if (prep) {
+    const text = (document.getElementById('repairtext') || {}).value || '';
+    prep.disabled = true;
+    try {
+      await post('/api/mandates/' + encodeURIComponent(current.mandate) + '/repair/prepare', {complaint: text, step: rep.ask.step, item: rep.ask.item});
+      rep.ask = null;
+      await refreshRepairs();
+    } catch (x) { err(x.message); prep.disabled = false; }
+    return;
+  }
+  if (send) {
+    send.disabled = true;
+    try { await post('/api/repairs/' + encodeURIComponent(send.dataset.repairsend) + '/send'); await refreshRepairs(); }
+    catch (x) { err(x.message); send.disabled = false; }
+    return;
+  }
+  if (cancel) {
+    try { await post('/api/repairs/' + encodeURIComponent(cancel.dataset.repaircancel) + '/cancel'); await refreshRepairs(); } catch (x) { err(x.message); }
+    return;
+  }
+  if (undo) {
+    undo.disabled = true;
+    try { await post('/api/repairs/' + encodeURIComponent(undo.dataset.repairundo) + '/undo'); say('Undone: the flow works as before the repair.'); await refreshRepairs(); }
+    catch (x) { err(x.message, 'repairerr-' + undo.dataset.repairundo); undo.disabled = false; }
+  }
+});
 async function markResult(rid, state, note) {
   await post('/api/results/' + encodeURIComponent(rid) + '/mark', note == null ? {state} : {state, note});
 }
@@ -942,9 +1045,10 @@ async function runsTab(body) {
   }, []).map(c => !c.quiet ? c : `<div class="rquiet" data-run="${esc(c.id)}">${c.html}${c.more ? ` <span class="k">(and ${c.more} more run${c.more > 1 ? 's' : ''} before it with nothing new)</span>` : ''}</div>`);
   const sel = items.find(i => i.id === runSel);
   const detail = sel ? runDetail(sel, items, name) : '<div class="k" style="padding:14px">Click an item or "Steps" to see its steps, with exactly what went into each block and what came out.</div>';
-  body.innerHTML = summary + `<div class="acts" style="margin:12px 0">${runBlock ? `<button class="small" data-runblock="">Block: ${esc(name(runBlock))} ×</button>` : ''}${chips}<span style="flex:1"></span><input class="field" id="runsearch" placeholder="Search titles and reasons" value="${esc(runSearch)}" style="max-width:260px;min-height:0;padding:6px 10px"></div>
+  body.innerHTML = `<div id="repairbox">${repairHtml()}</div>` + summary + `<div class="acts" style="margin:12px 0">${runBlock ? `<button class="small" data-runblock="">Block: ${esc(name(runBlock))} ×</button>` : ''}${chips}<span style="flex:1"></span><input class="field" id="runsearch" placeholder="Search titles and reasons" value="${esc(runSearch)}" style="max-width:260px;min-height:0;padding:6px 10px"></div>
     <div class="fwrap" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)"><div>${cards.length ? cards.join('') : '<p>No runs here.</p>'}</div>
     <aside class="fpanel">${detail}</aside></div>`;
+  refreshRepairs();
 }
 function runDetail(i, items, name) {
   const parent = items.find(x => x.id === i.parent);
@@ -960,7 +1064,8 @@ function runDetail(i, items, name) {
     return `<details class="run"><summary><b>${esc(name(st.block))}</b> <span class="k">· ${st.at ? esc(new Date(st.at).toLocaleTimeString(undefined, {timeStyle:'medium'})) : ''}${cost ? ' · ' + esc(cost) : ''}</span><div class="k">${what}</div></summary>
       ${st.input && st.input !== null ? `<div class="k" style="margin-top:6px">Input</div><pre>${pretty(st.input)}</pre>` : ''}
       ${st.output && Object.keys(st.output || {}).length ? `<div class="k">Output</div><pre>${pretty(st.output)}</pre>` : ''}
-      ${calls.map((c, n) => renderCall(c, n)).join('')}</details>`;
+      ${calls.map((c, n) => renderCall(c, n)).join('')}
+      <div class="acts" style="margin-top:6px"><button class="small quiet" data-repairask="${esc(st.block)}" data-item="${esc(i.id)}">Something wrong with this step?</button></div></details>`;
   }).join('');
   return `<div class="overline">${esc(i.kind)} · ${esc(RUN_STATUS[i.status] || i.status)}</div>
     <h2 style="margin:4px 0 6px">${esc(runTitle(i))}</h2>
@@ -976,6 +1081,7 @@ function runDetail(i, items, name) {
       ${i.status === 'waiting' ? `<button class="small" data-go="/mandates/${esc(current.mandate)}/waiting">Answer it</button>` : ''}
       ${['failed', 'late', 'stopped'].includes(i.status) ? `<button class="small" data-retry="${esc(i.id)}">Try again</button>` : ''}
       ${['running', 'waiting'].includes(i.status) ? `<button class="small danger" data-runstop="${esc(i.id)}">Stop this run</button>` : `<button class="small quiet" data-rundel="${esc(i.id)}">Delete from the list</button>`}
+      ${i.parent ? '' : `<button class="small quiet" data-repairask="" data-item="${esc(i.id)}">Something wrong?</button>`}
       <span class="err" id="runerr"></span></div>
     <h3 style="margin:16px 0 6px;font-size:14px">Steps</h3>${steps || '<p class="k">No step yet.</p>'}
     <details style="margin-top:12px"><summary class="k">The run’s data now</summary><pre>${pretty(i.data)}</pre></details>`;

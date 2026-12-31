@@ -10,7 +10,7 @@
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Stdio,
     sync::{Mutex, OnceLock},
     time::Duration,
@@ -224,11 +224,13 @@ pub fn start(z: Zetlyn, internal: PathBuf, wish: String) -> Result<String, Strin
     Ok(id)
 }
 
-async fn run(z: &Zetlyn, id: &str, dir: &PathBuf) -> Result<(), String> {
+/// Runs Claude Code headless in `dir` with `prompt`, at most 20 minutes; each step it takes goes to
+/// `step`, its whole output to `log` in the folder. Only that folder, only building and testing.
+pub(crate) async fn claude(dir: &Path, prompt: &str, log: &str, mut step: impl FnMut(String)) -> Result<(), String> {
     let mut child = blockapps::tool("claude")
         .args([
             "-p",
-            "Read JOB.md in this folder and do exactly what it says.",
+            prompt,
             "--output-format",
             "stream-json",
             "--verbose",
@@ -250,20 +252,14 @@ async fn run(z: &Zetlyn, id: &str, dir: &PathBuf) -> Result<(), String> {
         .map_err(|e| format!("Claude Code could not start: {e}"))?;
     let stdout = child.stdout.take().ok_or("no output")?;
     let mut lines = BufReader::new(stdout).lines();
-    let log = dir.join("build.log");
+    let log = dir.join(log);
     let mut log_text = String::new();
     let watch = async {
         while let Ok(Some(line)) = lines.next_line().await {
             log_text.push_str(&line);
             log_text.push('\n');
-            if let Some(step) = describe(&line) {
-                update(id, |b| {
-                    b.steps.push(step);
-                    let n = b.steps.len();
-                    if n > 40 {
-                        b.steps.drain(..n - 40);
-                    }
-                });
+            if let Some(s) = describe(&line) {
+                step(s);
             }
         }
     };
@@ -277,6 +273,20 @@ async fn run(z: &Zetlyn, id: &str, dir: &PathBuf) -> Result<(), String> {
     if !status.success() {
         return Err(format!("Claude Code stopped ({status}); see {}", log.display()));
     }
+    Ok(())
+}
+
+async fn run(z: &Zetlyn, id: &str, dir: &PathBuf) -> Result<(), String> {
+    claude(dir, "Read JOB.md in this folder and do exactly what it says.", "build.log", |step| {
+        update(id, |b| {
+            b.steps.push(step);
+            let n = b.steps.len();
+            if n > 40 {
+                b.steps.drain(..n - 40);
+            }
+        })
+    })
+    .await?;
     // Zetlyn checks the result itself.
     update(id, |b| {
         b.state = "testing".into();

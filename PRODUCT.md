@@ -1512,6 +1512,13 @@ instead of the last). So the local model neither calculates nor writes code at r
    under Needs you with "Let the builder fix this"; the report carries the problem's shape, not
    the user's data; the new version is tested, built reproducibly and approved, the old one stays
    for going back.
+   **Built 2026-12-31 as repair (founder's choices, one at a time):** "Something wrong?" on a
+   result, a run or a step, and Zetlyn offers it itself for a failed step or a value suddenly empty
+   everywhere. Only your words, the steps' status lines, the block apps' code and the model steps'
+   instructions go to Claude Code, shown first and sent on your OK; never the run's data or
+   settings with yours. A repair whose tests (and a model step's test examples) pass and that
+   reaches nothing new is applied by itself, with Undo; one that wants more waits for approval
+   (`repair.rs`, `tests/repair-e2e.py`).
 4. **Approval you can judge:** what a block may reach (addresses, files), what its tests check in
    words, what changed since the last version; those limits enforced, not only stated.
 

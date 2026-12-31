@@ -732,14 +732,17 @@ pub struct TestRun {
 }
 
 pub async fn test(kind: &str, sha: &str, manifest: &Manifest) -> Result<TestRun, String> {
-    let (_, test) = match commands(kind, sha, manifest).await {
-        Ok(c) => c,
-        Err(e) => return Ok(TestRun { ok: false, output: json!(null), log: e }),
-    };
+    test_in(&app_dir(kind, sha)?, manifest).await
+}
+
+/// Runs the tests of the package in `dir` (installed or not).
+pub async fn test_in(dir: &Path, manifest: &Manifest) -> Result<TestRun, String> {
+    let kind = manifest.kind.as_str();
+    let test = if manifest.test.is_empty() { vec![] } else { resolve(dir, &manifest.test) };
     if test.is_empty() {
         return Ok(TestRun { ok: false, output: json!(null), log: "The app has no test command.".into() });
     }
-    let dir = app_dir(kind, sha)?;
+    let dir = dir.to_path_buf();
     let mut cmd = tokio::process::Command::new(&test[0]);
     cmd.args(&test[1..]).current_dir(&dir).env("ZETLYN_BLOCK_KIND", kind).stdin(Stdio::null()).kill_on_drop(true);
     let out = tokio::time::timeout(Duration::from_secs(300), cmd.output())

@@ -88,8 +88,14 @@ pub fn permissions(args: &[String]) -> Vec<Permission> {
 
 /// Writes `<name>.grant` in `dir`: the permissions for `key`, signed by the root key.
 pub fn write_grant(dir: &Path, name: &str, root: &SigningKey, key: &SigningKey, perms: &[String]) -> Result<(), String> {
+    write_grant_succeeding(dir, name, root, key, perms, "")
+}
+
+/// A grant that also lets the key take over what `succeeds` (another key's id) registered: its
+/// listeners and aggregates (kernable's `--succeeds`).
+pub fn write_grant_succeeding(dir: &Path, name: &str, root: &SigningKey, key: &SigningKey, perms: &[String], succeeds: &str) -> Result<(), String> {
     let now = crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
-    let grant = signing::grant(root, &key_id(key), permissions(perms), "", now);
+    let grant = signing::grant(root, &key_id(key), permissions(perms), succeeds, now);
     fs::write(dir.join(format!("{name}.grant")), format!("{}\n", hex::encode(grant.encode_to_vec()))).map_err(|e| e.to_string())
 }
 
@@ -106,12 +112,19 @@ pub fn prepare(dir: &Path) -> Result<[u8; 32], String> {
     Ok(seed)
 }
 
-/// A block app's key and grant, written again from the seed (`.keys/blocks/<name>.key`).
-pub fn block(dir: &Path, seed: &[u8; 32], name: &str, perms: &[String]) -> Result<(PathBuf, String), String> {
+/// A block app's key and grant, written again from the seed (`.keys/blocks/<name>.key`); the grant
+/// succeeds the key of the app's version before (empty: none), so the new version takes over its
+/// listener.
+pub fn block(dir: &Path, seed: &[u8; 32], name: &str, perms: &[String], succeeds: &str) -> Result<(PathBuf, String), String> {
     let key = derive(seed, &format!("block/{name}"));
     let path = write_key(dir, name, &key)?;
-    write_grant(dir, name, &root(seed), &key, perms)?;
+    write_grant_succeeding(dir, name, &root(seed), &key, perms, succeeds)?;
     Ok((path, key_id(&key)))
+}
+
+/// A block app key's id, without writing anything.
+pub fn block_id(seed: &[u8; 32], name: &str) -> String {
+    key_id(&derive(seed, &format!("block/{name}")))
 }
 
 /// One of Zetlyn's own narrow keys (a "card", `.keys/cards/<name>.key`) and its grant, written

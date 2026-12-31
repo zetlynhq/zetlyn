@@ -244,6 +244,11 @@ pub struct AppView {
     pub proposed: Option<Proposal>,
     pub approved: Option<Approval>,
     pub removed: bool,
+    /// The key the last approved version ran with, kept after a removal: the kernel ties the app's
+    /// listener to it, so the next version's key succeeds it (found 2026-12-31: version 2 of a
+    /// block was refused, "listener is registered with another key").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_key: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -263,6 +268,14 @@ pub struct Approval {
     pub at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<Vec<String>>,
+    /// The key of the version before, which this key takes over from (empty: none).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub succeeds: String,
+}
+
+/// The key a new version's key succeeds: the one that ran last, if another.
+pub fn succeeds(a: &AppView, key_id: &str) -> String {
+    a.last_key.clone().filter(|k| k != key_id).unwrap_or_default()
 }
 
 pub fn register(d: &Domain) {
@@ -324,6 +337,7 @@ pub fn register(d: &Domain) {
             proposed: None,
             approved: None,
             removed: false,
+            last_key: None,
         });
         a.proposed = Some(p);
         a.removed = false;
@@ -339,7 +353,9 @@ pub fn register(d: &Domain) {
         if let Some(a) = g.get_mut(&evt.aggregate_id) {
             if let Some(p) = a.proposed.take() {
                 a.manifest = p.manifest.clone();
-                a.approved = Some(Approval { manifest: p.manifest, code_sha256: e.code_sha256, key_id: e.key_id, grants: e.grants, at: e.at, effects: e.effects });
+                let succeeds = succeeds(a, &e.key_id);
+                a.last_key = Some(e.key_id.clone());
+                a.approved = Some(Approval { manifest: p.manifest, code_sha256: e.code_sha256, key_id: e.key_id, grants: e.grants, at: e.at, effects: e.effects, succeeds });
             }
         }
         let installed: Vec<BlockType> = g.values().filter_map(|a| a.approved.as_ref().map(|x| x.manifest.block_type())).collect();
@@ -769,7 +785,9 @@ pub async fn approve(z: &Zetlyn, kind: &str, sha: &str, effects: &[String]) -> R
     }
     let name = format!("{kind}-{}", &sha[..8]);
     let g = grants(&p.manifest);
-    let (_, key_id) = crate::keys::block(&key_dir()?, &place()?.seed, &name, &g)?;
+    // The key is known before its grant is written: the grant names the key it succeeds.
+    let key_id = crate::keys::block_id(&place()?.seed, &name);
+    crate::keys::block(&key_dir()?, &place()?.seed, &name, &g, &succeeds(a, &key_id))?;
     let e = BlockAppApproved { code_sha256: sha.into(), key_id, grants: g, at: now(), effects: Some(effects.to_vec()) };
     committed(z.submit(Submit::new(TOOLS, "blockapp", kind, "ApproveBlockApp").data(&e)).await?)?;
     supervise(kind, &p.manifest, sha);
@@ -831,7 +849,7 @@ pub async fn start_all(z: &Zetlyn, start: u64) -> Result<(), kernable::BoxError>
         if let Some(ap) = a.approved {
             // The key and its grant, written again from the instance key.
             let name = format!("{}-{}", a.kind, &ap.code_sha256[..8]);
-            if let Err(e) = crate::keys::block(&key_dir()?, &place()?.seed, &name, &ap.grants) {
+            if let Err(e) = crate::keys::block(&key_dir()?, &place()?.seed, &name, &ap.grants, &ap.succeeds) {
                 eprintln!("block app {}: {e}", a.kind);
                 continue;
             }

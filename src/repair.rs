@@ -274,9 +274,11 @@ pub async fn prepare(z: &Zetlyn, mandate: &str, complaint: &str, step: Option<St
         if step.as_ref().is_some_and(|s| s != &b.id) {
             continue;
         }
-        if MODEL_STEPS.contains(&b.kind.as_str()) {
-            model_steps.push((b.id.clone(), b.kind.clone(), model_part(&b.settings)));
-        } else if let Some(a) = apps.iter().find(|a| a.kind == b.kind && !a.removed) {
+        // A skill step is repaired in its skill (a model skill's instructions, a block app's code).
+        let Ok((kind, settings)) = crate::skills::resolve(b) else { continue };
+        if MODEL_STEPS.contains(&kind.as_str()) {
+            model_steps.push((b.id.clone(), kind.clone(), model_part(&settings)));
+        } else if let Some(a) = apps.iter().find(|a| a.kind == kind && !a.removed) {
             let Some(ap) = &a.approved else { continue };
             let src = blockapps::app_dir(&a.kind, &ap.code_sha256)?.join("source");
             if src.is_dir() && !blocks.contains(&a.kind) {
@@ -429,7 +431,8 @@ async fn work(z: &Zetlyn, internal: &Path, id: &str) -> Result<(), String> {
         }
         before_hash.insert(kind.clone(), blockapps::code_hash(&to)?);
     }
-    let settings_of = |sid: &str| flow.segments.iter().flat_map(|s| &s.blocks).find(|b| b.id == sid).map(|b| (b.kind.clone(), b.settings.clone()));
+    let settings_of = |sid: &str| flow.segments.iter().flat_map(|s| &s.blocks).find(|b| b.id == sid).and_then(|b| crate::skills::resolve(b).ok());
+    let skill_of = |sid: &str| flow.segments.iter().flat_map(|s| &s.blocks).find(|b| b.id == sid && b.kind == "skill").and_then(|b| b.settings["skill"].as_str().map(String::from));
     for sid in &r.model_steps {
         let (_, s) = settings_of(sid).ok_or("a step of the repair is gone from the flow")?;
         std::fs::create_dir_all(dir.join("steps")).map_err(|e| e.to_string())?;
@@ -533,13 +536,32 @@ async fn work(z: &Zetlyn, internal: &Path, id: &str) -> Result<(), String> {
         blockapps::approve(z, &f.kind, &p.code_sha256, &effects).await.map_err(|e| e.to_string())?;
         changes.push(Change { kind: "block".into(), target: f.kind.clone(), before: f.before, after: json!({ "sha": p.code_sha256, "version": f.version }) });
     }
-    if !step_fixes.is_empty() {
-        set_steps(z, &r.mandate, step_fixes.iter().map(|(s, _, a)| (s.clone(), a.clone())).collect()).await?;
-        for (sid, before, after) in step_fixes {
+    // A step that uses a skill: the skill gets a new version (every flow with it follows); a step
+    // of its own: the flow.
+    let mut own = vec![];
+    for (sid, before, after) in step_fixes {
+        match skill_of(&sid) {
+            Some(skill) => {
+                let s = set_skill(z, &skill, &after).await?;
+                changes.push(Change { kind: "skill".into(), target: skill, before, after: json!({ "settings": after, "version": s }) });
+            }
+            None => own.push((sid, before, after)),
+        }
+    }
+    if !own.is_empty() {
+        set_steps(z, &r.mandate, own.iter().map(|(s, _, a)| (s.clone(), a.clone())).collect()).await?;
+        for (sid, before, after) in own {
             changes.push(Change { kind: "step".into(), target: sid, before, after });
         }
     }
-    let what: Vec<String> = changes.iter().map(|c| if c.kind == "block" { format!("{} version {}", c.target, c.after["version"].as_str().unwrap_or("")) } else { format!("step {}", c.target) }).collect();
+    let what: Vec<String> = changes
+        .iter()
+        .map(|c| match c.kind.as_str() {
+            "block" => format!("{} version {}", c.target, c.after["version"].as_str().unwrap_or("")),
+            "skill" => format!("skill {} version {}", c.target, c.after["version"]),
+            _ => format!("step {}", c.target),
+        })
+        .collect();
     update(id, |r| {
         r.state = "applied".into();
         r.changes = changes;
@@ -547,6 +569,15 @@ async fn work(z: &Zetlyn, internal: &Path, id: &str) -> Result<(), String> {
     });
     crate::briefing::notify("Zetlyn repaired a flow", &format!("{}. Undo on the mandate's Results.", summary.chars().take(150).collect::<String>())).await;
     Ok(())
+}
+
+/// Sets a model skill's instructions (a new version of it); every flow with it is set up again.
+async fn set_skill(z: &Zetlyn, id: &str, part: &Value) -> Result<u32, String> {
+    let mut s = crate::skills::get(id).ok_or(format!("the skill {id} is gone"))?;
+    s.zetlyn.settings = merged(&s.zetlyn.settings, part);
+    let s = crate::skills::save(s)?;
+    crate::skills::changed(z, id).await?;
+    Ok(s.version)
 }
 
 /// Sets the model-step keys of some steps in the mandate's flow as it is now.
@@ -573,6 +604,8 @@ pub async fn undo(z: &Zetlyn, id: &str) -> Result<(), String> {
             let p = blockapps::install(z, &dir, "undo").await.map_err(|e| e.to_string())?;
             let effects: Vec<String> = c.before["effects"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
             blockapps::approve(z, &c.target, &p.code_sha256, &effects).await.map_err(|e| e.to_string())?;
+        } else if c.kind == "skill" {
+            set_skill(z, &c.target, &c.before).await?;
         } else {
             steps.push((c.target.clone(), c.before.clone()));
         }

@@ -22,6 +22,7 @@ mod mscal;
 mod corrections;
 mod entries;
 mod repair;
+mod skills;
 mod contracts;
 mod starts;
 mod bank;
@@ -211,6 +212,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     corrections::set_dir(&ws.data_dir());
     entries::set_dir(&ws.data_dir());
     repair::set_dir(&ws.data_dir());
+    skills::set_dir(&ws.data_dir());
     starts::set_dir(&ws.data_dir());
     bank::set_dir(&ws.data_dir());
     sovereign::set_dir(&ws.data_dir());

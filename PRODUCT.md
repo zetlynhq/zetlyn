@@ -1525,6 +1525,34 @@ instead of the last). So the local model neither calculates nor writes code at r
 **First case:** the swing mandate (founder's invest project), with a catalyst check as small model
 steps beside the signals block.
 
+### 7.6 Mandate, process, skill: the core (founder, 2026-12-31)
+
+**Decided:** Zetlyn is its own product, described in text (not first a runtime for OpenClaw or
+Hermes; that entrance may come later). Its core: the abilities an agent has as skills become
+tested parts of a mandate's processes.
+
+- **Mandate:** a matter handed over: its goal, its limits, who decides what ("daily swing
+  recommendations for my holdings: read only, never trade, send only after my OK").
+- **Process:** how a mandate runs: what starts it and its steps in order. A mandate can have
+  several ("weekdays 08:00: holdings → signals → facts → headlines → warnings → notes → report").
+- **Skill:** a reusable ability with a clear input and output ("calculate swing signals",
+  "catalyst facts from Finviz", "write a German warning note"). Its source is a SKILL.md, the
+  format Claude, OpenClaw and Hermes use (a short header and plain instructions), with an optional
+  Zetlyn part (what it reaches, what needs your OK); from it a big model builds what runs: code
+  where something is calculated, small local-model steps where something is judged, and tests.
+  Processes use skills as steps; several mandates share a skill with their own settings.
+
+So a skill brought from another agent is imported and can go back out; a mandate described in
+words is put together from the skills there are, and the big model builds the ones missing. Today's
+block apps and model steps are skills without their text; they get it. **The builder:** any big
+model (founder's choice), only the skill's text and code go to it, never your data.
+
+**Also decided:** existing features are converted (working ones become built-in skills and example
+mandates; pages that only report on Zetlyn fold into Today and the mandate pages); the navigation
+is Today · Mandates · Skills · Your world; the order is the skills library first (the swing skills
+as the proof), then processes readable as skill steps, then a mandate described in words (accepted
+when the old swing-daily skill imports), then the old features and the navigation.
+
 ## 8. Risks and open questions
 
 - **Read models hold everything and pages ask for everything** (scale test 2026-12-21): with

@@ -999,6 +999,7 @@ pub async fn frame(z: &Zetlyn, mandate: &str, f: &Frame) -> Result<(), kernable:
 /// A guess at a mandate's form of support from what its flow does, until you say it.
 pub fn guess_job(flow: Option<&crate::flows::Flow>) -> &'static str {
     let Some(f) = flow else { return "" };
+    let f = &crate::skills::resolved(f);
     let kinds: Vec<&str> = f.segments.iter().flat_map(|s| s.blocks.iter().map(|b| b.kind.as_str())).collect();
     let writes_reply = f.segments.iter().flat_map(|s| s.blocks.iter()).any(|b| b.kind == "model_write" && b.settings["write"] == "reply");
     let judges = f.segments.iter().flat_map(|s| s.blocks.iter()).any(|b| b.kind == "model_sort" && b.settings["question"].as_str().is_some_and(|q| !q.trim().is_empty()));

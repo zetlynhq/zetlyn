@@ -54,6 +54,17 @@ against the model set up here, once for each model, instruction and set of examp
 (`data/step-examples.json`): after the model or a hint changes they run again. If one fails, the
 step does not run and says which failed (`entries.rs`; PRODUCT.md §7.5).
 
+**Skills** (PRODUCT.md §7.6): a step `{"type": "skill", "settings": {"skill": "<id>", ...}}` runs
+the skill's block with the skill's settings and the step's own on top (`skills::resolve`, when the
+process is set up; set up again when a skill changes). A skill is a SKILL.md in `data/skills/<id>/`
+(earlier versions beside it): `name`, `description`, the instructions, and the Zetlyn part as one line
+of JSON in `metadata` (`{"zetlyn": {"runs", "settings", "input", "output"}}`), so the file stays a
+skill for Claude, OpenClaw and Hermes too. A model step becomes one with "Make it a skill"
+(`/api/skills/from-step`: its instructions, checks, examples and `show` go into the skill, what it
+goes through stays in the step); a block app brings its own in `skills/*.md` with its approval; a
+SKILL.md from elsewhere is kept and waits to be built. A repair of a skill step changes the skill (a
+new version), so every mandate with it follows.
+
 **Repair** ("Something wrong?" on a result, a run or a step; or "Have this repaired" when Zetlyn
 noticed a failed step or a field empty in every entry while the run before had it): Zetlyn shows
 the repair job, exactly as it goes to Claude Code: your words, how each step ended, the code of the

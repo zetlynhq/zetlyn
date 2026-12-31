@@ -11,7 +11,7 @@
 </style>
 </head>
 <body>
-<header><a class="brand" href="/" data-go="/"><img src="/mark.png" alt="">Zetlyn</a><nav class="mainnav" aria-label="Main"><a href="/" data-go="/" data-nav="today">Today</a><a href="/mandates" data-go="/mandates" data-nav="mandates">Mandates</a><a href="/world" data-go="/world" data-nav="world">Your world</a><a href="/activity" data-go="/activity" data-nav="activity">Activity</a></nav><span class="sp"></span><button class="small quiet pausehd" id="pausehd" data-pauseall="1" title="One switch takes every access away and stops every mandate" hidden>Pause everything</button><button class="icon" id="helpbtn" data-go="/how" title="How Zetlyn works" aria-label="How Zetlyn works">?</button><button class="icon chatbtn" id="chatbtn" type="button" title="Zetlyn: open or close the panel ( / )" aria-label="Open or close the panel" aria-pressed="false">💬<i id="chatdot" hidden></i></button><button class="icon" id="gear" title="Settings" aria-label="Settings">⚙</button></header>
+<header><a class="brand" href="/" data-go="/"><img src="/mark.png" alt="">Zetlyn</a><nav class="mainnav" aria-label="Main"><a href="/" data-go="/" data-nav="today">Today</a><a href="/mandates" data-go="/mandates" data-nav="mandates">Mandates</a><a href="/skills" data-go="/skills" data-nav="skills">Skills</a><a href="/world" data-go="/world" data-nav="world">Your world</a><a href="/activity" data-go="/activity" data-nav="activity">Activity</a></nav><span class="sp"></span><button class="small quiet pausehd" id="pausehd" data-pauseall="1" title="One switch takes every access away and stops every mandate" hidden>Pause everything</button><button class="icon" id="helpbtn" data-go="/how" title="How Zetlyn works" aria-label="How Zetlyn works">?</button><button class="icon chatbtn" id="chatbtn" type="button" title="Zetlyn: open or close the panel ( / )" aria-label="Open or close the panel" aria-pressed="false">💬<i id="chatdot" hidden></i></button><button class="icon" id="gear" title="Settings" aria-label="Settings">⚙</button></header>
 <main>
 <nav class="crumbs pagecrumbs" id="pagecrumbs" aria-label="Where you are" hidden></nav>
 
@@ -275,6 +275,7 @@
 <div id="startbody" class="gd"></div>
 </section>
 
+<section id="skills" hidden><div id="skillsbody"></div></section>
 <section id="you" hidden>
 <div id="worldhead"><h1>Your world</h1>
 <p class="lead" style="margin-top:0">What Zetlyn knows about you and your life, so it can take work off you. It learns from what you say and tells you each time. Knowing something never means acting on it: Zetlyn only acts for what you hand over. Everything stays on this computer, sealed; what you forget is erased for good.</p></div>
@@ -355,6 +356,7 @@
 <!--include js/agents.js-->
 <!--include js/tools.js-->
 <!--include js/start.js-->
+<!--include js/skills.js-->
 <!--include js/routes.js-->
 </script>
 </body>

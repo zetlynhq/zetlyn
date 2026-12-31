@@ -557,6 +557,7 @@ pub fn draft(f: &Flow) -> FlowDraft {
 /// The block types a flow names that are not in the catalogue yet (a block app waiting for your
 /// approval): while there are any, nothing enters the flow.
 pub fn missing(f: &Flow) -> Vec<String> {
+    let f = &crate::skills::resolved(f);
     let cat = catalogue();
     let mut m: Vec<String> = f.segments.iter().flat_map(|s| s.blocks.iter()).filter(|b| !cat.iter().any(|t| t.kind == b.kind)).map(|b| b.kind.clone()).collect();
     m.dedup();
@@ -825,10 +826,12 @@ pub fn compile(mandate: &str, flow: &Flow) -> Result<kernable::process::Process,
     for (si, seg) in flow.segments.iter().enumerate() {
         let n = seg.blocks.len();
         for (i, b) in seg.blocks.iter().enumerate() {
+            // A skill step runs its skill's block with the skill's settings and its own on top.
+            let (kind, settings) = crate::skills::resolve(b)?;
             // A block app's type may not be known yet while Zetlyn starts: its defaults then.
-            let t = block_type(&b.kind).unwrap_or_else(|| BlockType {
-                kind: b.kind.clone(),
-                name: b.kind.clone(),
+            let t = block_type(&kind).unwrap_or_else(|| BlockType {
+                kind: kind.clone(),
+                name: kind.clone(),
                 does: String::new(),
                 input: "-".into(),
                 output: "-".into(),
@@ -848,8 +851,8 @@ pub fn compile(mandate: &str, flow: &Flow) -> Result<kernable::process::Process,
                     "item.RequestBlock",
                     Send::aggregate("case.item").data([
                         ("block", value(&b.id)),
-                        ("block_type", value(&b.kind)),
-                        ("settings", value(&b.settings)),
+                        ("block_type", value(&kind)),
+                        ("settings", value(&settings)),
                     ]),
                 )
                 .wait_named(
@@ -1806,6 +1809,10 @@ pub fn description(f: &Flow, titles: &std::collections::HashMap<String, (String,
                     }
                 }
                 "mcp_tool" => format!("Calls {}.{}.", s(v, "server").unwrap_or_default(), s(v, "tool").unwrap_or_default()),
+                "skill" => match s(v, "skill").and_then(|id| crate::skills::get(&id)) {
+                    Some(sk) => format!("Skill {}: {}.", sk.name, sk.description.trim_end_matches('.')),
+                    None => format!("Skill {} (not there).", s(v, "skill").unwrap_or_default()),
+                },
                 other => block_type(other).map(|t| format!("{}: {}.", t.name, t.does)).unwrap_or_else(|| format!("{other} (a block that is not installed).")),
             };
             let guided = GUIDED.contains(&b.kind.as_str());

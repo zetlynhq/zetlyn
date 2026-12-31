@@ -430,6 +430,8 @@ pub async fn list(z: &Zetlyn, detail: Option<&str>) -> Result<Vec<ToolInfo>, ker
         if first.input == "folder" {
             tools.push(FILES.into());
         }
+        // A skill step counts as what it runs.
+        let flow = crate::skills::resolved(&flow);
         for b in flow.segments.iter().flat_map(|s| s.blocks.iter()) {
             match b.kind.as_str() {
                 "model_sort" | "model_read" | "model_write" if first.input == "mail" => tools.push(MAIL.into()),

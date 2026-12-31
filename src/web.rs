@@ -152,6 +152,13 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/blocks", get(blocks_list))
         .route("/api/blocks/install", post(block_install))
         .route("/api/blocks/build", post(block_build))
+        .route("/api/skills", get(skills_list))
+        .route("/api/skills/import", post(skill_import))
+        .route("/api/skills/from-step", post(skill_from_step))
+        .route("/api/skills/{id}", get(skill_get))
+        .route("/api/skills/{id}/remove", post(skill_remove))
+        .route("/api/skills/{id}/SKILL.md", get(skill_export))
+        .route("/api/skills/{id}/versions/{n}", get(skill_version))
         .route("/api/mandates/{id}/repairs", get(repairs_list))
         .route("/api/mandates/{id}/repair/prepare", post(repair_prepare))
         .route("/api/repairs/{id}/send", post(repair_send))
@@ -1207,8 +1214,18 @@ async fn mandate_flow(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiRes
                 .blocks
                 .iter()
                 .map(|b| {
-                    let t = flows::block_type(&b.kind);
-                    json!({ "id": b.id, "type": b.kind, "settings": b.settings, "about": t, "counts": counts["blocks"][&b.id] })
+                    // A step that uses a skill: what it runs, named by the skill.
+                    let skill = (b.kind == "skill").then(|| b.settings["skill"].as_str().and_then(crate::skills::get)).flatten();
+                    let t = match &skill {
+                        Some(s) => flows::block_type(&s.zetlyn.runs).map(|mut t| {
+                            t.name = s.name.clone();
+                            t.does = s.description.clone();
+                            t
+                        }),
+                        None => flows::block_type(&b.kind),
+                    };
+                    let skill = skill.map(|s| json!({ "id": s.id, "name": s.name, "description": s.description, "version": s.version, "runs": s.zetlyn.runs, "input": s.zetlyn.input, "output": s.zetlyn.output }));
+                    json!({ "id": b.id, "type": b.kind, "settings": b.settings, "about": t, "skill": skill, "counts": counts["blocks"][&b.id] })
                 })
                 .collect();
             json!({ "id": seg.id, "input": seg.input, "process": format!("zetlyn.{}", flows::process_name(&id)), "blocks": blocks })
@@ -2539,6 +2556,8 @@ async fn flow_set(State(z): State<Zetlyn>, Path(id): Path<String>, Json(f): Json
             if !seen.insert(b.id.clone()) || b.id.is_empty() {
                 return Err((StatusCode::BAD_REQUEST, format!("block ids must be unique: {}", b.id)));
             }
+            // A skill step names a skill that is there and built.
+            crate::skills::resolve(b).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
         }
     }
     domain::set_flow(&z, &id, f).await.map_err(conflict)?;
@@ -2646,6 +2665,118 @@ async fn block_build(State(z): State<Zetlyn>, Json(w): Json<Wish>) -> ApiResult 
     let internal = std::env::current_dir().map_err(fail)?.join("blocks");
     let id = builder::start(z.clone(), internal, w.wish).map_err(conflict)?;
     Ok(Json(json!({ "id": id })))
+}
+
+/// A skill for the page: what it does, how it runs, whether it can run, where it is used.
+async fn skill_view(z: &Zetlyn, s: &crate::skills::Skill) -> Value {
+    let used = crate::skills::used_by(z, &s.id).await;
+    let runs = crate::flows::block_type(&s.zetlyn.runs);
+    let tests = match s.zetlyn.runs.as_str() {
+        "model_sort" | "model_write" => json!({ "examples": s.zetlyn.settings["examples"].as_array().map(|a| a.len()).unwrap_or(0) }),
+        _ => json!(null),
+    };
+    json!({
+        "id": s.id, "name": s.name, "description": s.description, "origin": s.origin, "version": s.version, "at": s.at,
+        "runs": s.zetlyn.runs, "runs_as": runs.map(|t| json!({ "name": t.name, "origin": t.origin })),
+        "built": crate::skills::built(s), "input": s.zetlyn.input, "output": s.zetlyn.output, "tests": tests,
+        "used_by": used.iter().map(|(m, st)| json!({ "mandate": m, "step": st })).collect::<Vec<_>>(),
+    })
+}
+
+/// The skill library: your skills, and the steps built into Zetlyn.
+async fn skills_list(State(z): State<Zetlyn>) -> ApiResult {
+    let mut skills = vec![];
+    for s in crate::skills::list() {
+        skills.push(skill_view(&z, &s).await);
+    }
+    let built_in: Vec<Value> = crate::flows::built_ins().into_iter().map(|b| json!({ "kind": b.kind, "name": b.name, "does": b.does, "group": b.group })).collect();
+    Ok(Json(json!({ "skills": skills, "built_in": built_in })))
+}
+
+async fn skill_get(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let s = crate::skills::get(&id).ok_or((StatusCode::NOT_FOUND, "no such skill".to_string()))?;
+    let mut v = skill_view(&z, &s).await;
+    v["text"] = json!(crate::skills::render(&s));
+    v["body"] = json!(s.body);
+    v["settings"] = s.zetlyn.settings.clone();
+    v["versions"] = json!((1..=s.version).rev().collect::<Vec<u32>>());
+    Ok(Json(v))
+}
+
+/// An earlier version's SKILL.md.
+async fn skill_version(Path((id, n)): Path<(String, u32)>) -> ApiResult {
+    let text = crate::skills::version_text(&id, n).ok_or((StatusCode::NOT_FOUND, "no such version".to_string()))?;
+    Ok(Json(json!({ "version": n, "text": text })))
+}
+
+/// A skill's SKILL.md, to take to another agent.
+async fn skill_export(Path(id): Path<String>) -> Result<Response, (StatusCode, String)> {
+    let s = crate::skills::get(&id).ok_or((StatusCode::NOT_FOUND, "no such skill".to_string()))?;
+    Ok((
+        [(header::CONTENT_TYPE, "text/markdown; charset=utf-8".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}-SKILL.md\"", s.id))],
+        crate::skills::render(&s),
+    )
+        .into_response())
+}
+
+#[derive(Deserialize)]
+struct SkillText {
+    text: String,
+}
+
+/// A SKILL.md you bring (from Claude, OpenClaw, Hermes or written yourself): kept; it runs once it
+/// names a block that is there, else it waits to be built.
+async fn skill_import(State(z): State<Zetlyn>, Json(b): Json<SkillText>) -> ApiResult {
+    if b.text.len() > 200_000 {
+        return Err((StatusCode::BAD_REQUEST, "that is longer than a skill".into()));
+    }
+    let mut s = crate::skills::parse(&b.text).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    if let Some(old) = crate::skills::get(&s.id) {
+        if old.origin.starts_with("block:") {
+            return Err((StatusCode::CONFLICT, format!("{} comes with a block app: it changes with that app's versions", s.id)));
+        }
+    }
+    if s.zetlyn.runs == "skill" || (!s.zetlyn.runs.is_empty() && crate::flows::block_type(&s.zetlyn.runs).is_none()) {
+        return Err((StatusCode::BAD_REQUEST, format!("it runs \"{}\", which is not a block here", s.zetlyn.runs)));
+    }
+    s.origin = if s.zetlyn.runs.is_empty() { "imported".into() } else { "yours".into() };
+    let s = crate::skills::save(s).map_err(conflict)?;
+    crate::skills::changed(&z, &s.id).await.map_err(conflict)?;
+    Ok(Json(skill_view(&z, &s).await))
+}
+
+#[derive(Deserialize)]
+struct FromStep {
+    mandate: String,
+    step: String,
+    name: String,
+    #[serde(default)]
+    description: String,
+}
+
+/// A model step of a flow becomes a skill, and the step uses it.
+async fn skill_from_step(State(z): State<Zetlyn>, Json(b): Json<FromStep>) -> ApiResult {
+    let mut flow = domain::flow(&z, &b.mandate).await.map_err(fail)?.ok_or((StatusCode::NOT_FOUND, "this mandate has no flow".to_string()))?;
+    let step = flow.segments.iter_mut().flat_map(|s| s.blocks.iter_mut()).find(|x| x.id == b.step).ok_or((StatusCode::NOT_FOUND, "no such step".to_string()))?;
+    let (s, own) = crate::skills::from_model_step(&step.kind, &step.settings, &b.name, &b.description).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    if crate::skills::get(&s.id).is_some() {
+        return Err((StatusCode::CONFLICT, format!("there is a skill {} already: give it another name", s.id)));
+    }
+    let s = crate::skills::save(s).map_err(conflict)?;
+    step.kind = "skill".into();
+    step.settings = own;
+    domain::set_flow(&z, &b.mandate, flow).await.map_err(conflict)?;
+    Ok(Json(skill_view(&z, &s).await))
+}
+
+async fn skill_remove(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let s = crate::skills::get(&id).ok_or((StatusCode::NOT_FOUND, "no such skill".to_string()))?;
+    if s.origin.starts_with("block:") {
+        return Err((StatusCode::CONFLICT, "it comes with a block app: it goes when that app is removed".into()));
+    }
+    let used = crate::skills::used_by(&z, &id).await;
+    crate::skills::remove(&id, &used).map_err(conflict)?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize, Default)]

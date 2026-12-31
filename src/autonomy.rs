@@ -52,6 +52,7 @@ fn blocks(flow: &Flow) -> impl Iterator<Item = &crate::flows::BlockSpec> {
 
 /// The kinds of action a flow has.
 pub fn present(flow: &Flow) -> Vec<&'static str> {
+    let flow = &crate::skills::resolved(flow);
     let has = |f: &dyn Fn(&crate::flows::BlockSpec) -> bool| blocks(flow).any(f);
     let effects = |b: &crate::flows::BlockSpec| crate::effects::of_step(&b.kind, &b.settings).unwrap_or_default();
     let mut out = vec![];

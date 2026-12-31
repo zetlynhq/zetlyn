@@ -373,7 +373,7 @@ function flowChips(flow) {
   }).join('');
 }
 let CATALOGUE = {};
-function blockName(kind) { return (CATALOGUE[kind] && CATALOGUE[kind].name) || (Object.keys(CATALOGUE).length ? kind + ' (waits for approval)' : kind); }
+function blockName(kind) { if (kind === 'skill') return 'Skill'; return (CATALOGUE[kind] && CATALOGUE[kind].name) || (Object.keys(CATALOGUE).length ? kind + ' (waits for approval)' : kind); }
 function proposalCard(m, i) {
   const p = m.proposal;
   const body = p.kind === 'flow' && p.flow ? flowChips(p.flow)
@@ -446,7 +446,7 @@ async function overviewTab(body) {
   if (!m) { body.innerHTML = '<p>This mandate no longer exists.</p>'; return; }
   CATALOGUE = Object.fromEntries(f.catalogue.map(b => [b.kind, b]));
   const next = [];
-  const waitingBlocks = [...new Set(f.segments.flatMap(s => s.blocks.map(b => b.type)).filter(k => !CATALOGUE[k]))];
+  const waitingBlocks = [...new Set(f.segments.flatMap(s => s.blocks.map(b => b.type)).filter(k => k !== 'skill' && !CATALOGUE[k]))];
   if (waitingBlocks.length) next.push(`<b>It needs a building block that waits for your OK.</b> Nothing happens until you approve it. <div style="margin-top:8px"><button class="small" data-go="/settings/blocks">Look at it</button></div>`);
   // A proposal already waits (Today shows it): this page leads to it instead of asking for another
   // (first-hour walkthrough 2026-12-25: "Propose how" made a second, same conversation).
@@ -965,7 +965,9 @@ async function runsTab(body) {
   const [items, f] = await Promise.all([get('/api/mandates/' + encodeURIComponent(id) + '/items'), get('/api/mandates/' + encodeURIComponent(id) + '/flow')]);
   CATALOGUE = Object.fromEntries(f.catalogue.map(b => [b.kind, b]));
   const blockKind = Object.fromEntries(f.segments.flatMap(s => s.blocks.map(b => [b.id, b.type])));
-  const name = blockId => blockName(blockKind[blockId] || blockId);
+  // A step that uses a skill is named by its skill.
+  const skillOf = Object.fromEntries(f.segments.flatMap(s => s.blocks.filter(b => b.type === 'skill').map(b => [b.id, (b.settings || {}).skill])));
+  const name = blockId => skillOf[blockId] ? 'Skill: ' + skillOf[blockId] : blockName(blockKind[blockId] || blockId);
   const byId = Object.fromEntries(items.map(i => [i.id, i]));
   const byParent = {};
   for (const i of items) if (i.parent) (byParent[i.parent] = byParent[i.parent] || []).push(i);

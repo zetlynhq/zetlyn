@@ -698,6 +698,11 @@ pub async fn pack(src: &Path, out: &Path) -> Result<Manifest, String> {
     if src.join("tests.json").exists() {
         std::fs::copy(src.join("tests.json"), out.join("tests.json")).map_err(|e| e.to_string())?;
     }
+    // The skills it does (PRODUCT.md §7.6), each a SKILL.md that runs it.
+    if src.join("skills").is_dir() {
+        copy_dir(&src.join("skills"), &out.join("skills"))?;
+        crate::skills::from_package(out, &manifest.kind)?;
+    }
     manifest.language = "rust".into();
     manifest.start = vec![format!("bin/{name}")];
     manifest.test = vec![format!("bin/{name}"), "--test".into()];
@@ -794,6 +799,18 @@ pub async fn approve(z: &Zetlyn, kind: &str, sha: &str, effects: &[String]) -> R
     let e = BlockAppApproved { code_sha256: sha.into(), key_id, grants: g, at: now(), effects: Some(effects.to_vec()) };
     committed(z.submit(Submit::new(TOOLS, "blockapp", kind, "ApproveBlockApp").data(&e)).await?)?;
     supervise(kind, &p.manifest, sha);
+    // The skills it brings come with it; flows that use them are set up again.
+    for s in crate::skills::from_package(&dir, kind).unwrap_or_default() {
+        let id = s.id.clone();
+        match crate::skills::get(&id) {
+            Some(old) if old.origin != s.origin => eprintln!("block app {kind}: its skill {id} is taken by another skill, left out"),
+            _ => {
+                if crate::skills::save(s).is_ok() {
+                    let _ = crate::skills::changed(z, &id).await;
+                }
+            }
+        }
+    }
     Ok(())
 }
 

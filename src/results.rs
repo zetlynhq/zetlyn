@@ -2,7 +2,9 @@
 //!
 //! A result is its own aggregate, so cleaning up runs never takes results with it. Its id comes
 //! from the mandate and the result's link (else its title): the same tender found again is not
-//! kept twice. You mark a result as `new` → `seen` → `pursue` or `dismissed`, with a note.
+//! kept twice. When it comes back with another text (a daily report run again the same day), it
+//! is replaced by the newer one and is new again. You mark a result as `new` → `seen` → `pursue`
+//! or `dismissed`, with a note.
 
 use std::{
     collections::BTreeMap,
@@ -21,6 +23,25 @@ pub const STATES: [&str; 4] = ["new", "seen", "pursue", "dismissed"];
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct ResultState {
     kept: bool,
+    /// What it says (`content`), to tell a result found again from one that changed.
+    #[serde(default)]
+    content: String,
+}
+
+/// A result's text, as compared between runs: its summary and why. Data such as the time of the
+/// run differ every time and do not count.
+fn content(e: &ResultKept) -> String {
+    hex::encode(Sha256::digest(format!("{}\n{}", e.summary.trim(), e.why.trim()).as_bytes()))
+}
+
+/// What keeping did.
+#[derive(Debug, PartialEq)]
+pub enum Kept {
+    New,
+    /// Kept before, with another text: replaced by the newer one.
+    Updated,
+    /// Kept before, the same: found again.
+    Again,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -80,13 +101,20 @@ pub fn result_id(mandate: &str, url: &str, title: &str) -> String {
 
 pub fn register(d: &Domain) {
     let result = d.aggregate("result", ResultState::default());
-    result.apply("ResultKept", |s, _e: ResultKept, _evt, _ctx| s.kept = true);
+    result.apply("ResultKept", |s, e: ResultKept, _evt, _ctx| {
+        s.kept = true;
+        s.content = content(&e);
+    });
+    result.apply("ResultUpdated", |s, e: ResultKept, _evt, _ctx| s.content = content(&e));
     result.command("KeepResult", |s, e: ResultKept, _cmd, _ctx| {
-        if s.kept {
-            return Err(Rejected::new("this result is kept already").code("exists"));
-        }
         if e.title.trim().is_empty() && e.url.trim().is_empty() {
             return Err(Rejected::new("a result needs a title or a link"));
+        }
+        if s.kept {
+            if s.content == content(&e) {
+                return Err(Rejected::new("this result is kept already").code("exists"));
+            }
+            return Ok(vec![NewEvent::new("ResultUpdated", e)]);
         }
         Ok(vec![NewEvent::new("ResultKept", e)])
     });
@@ -107,6 +135,16 @@ pub fn register(d: &Domain) {
     let r = Arc::clone(&rows);
     rm.on("ResultKept", move |e: ResultKept, evt, _ctx| {
         r.lock().unwrap().insert(evt.aggregate_id.clone(), ResultView { id: evt.aggregate_id.clone(), kept: e, state: "new".into(), note: String::new(), marked_at: None });
+        async { Ok(()) }
+    });
+    let r = Arc::clone(&rows);
+    rm.on("ResultUpdated", move |e: ResultKept, evt, _ctx| {
+        // The newer text and data; new again, so you see it changed; your note stays.
+        if let Some(v) = r.lock().unwrap().get_mut(&evt.aggregate_id) {
+            v.kept = e;
+            v.state = "new".into();
+            v.marked_at = None;
+        }
         async { Ok(()) }
     });
     let r = Arc::clone(&rows);
@@ -141,12 +179,14 @@ pub fn register(d: &Domain) {
     });
 }
 
-/// Keeps a result. `false`: it was kept before (found again).
-pub async fn keep(z: &Zetlyn, e: &ResultKept) -> Result<bool, kernable::BoxError> {
+/// Keeps a result: new, replaced by a newer text, or found again. Once per run item (a retried
+/// step keeps it once); another run's item is asked again.
+pub async fn keep(z: &Zetlyn, e: &ResultKept) -> Result<Kept, kernable::BoxError> {
     let id = result_id(&e.mandate, &e.url, &e.title);
-    match z.submit(Submit::new(WORK, "result", &id, "KeepResult").id(format!("keep-{id}")).data(e)).await? {
-        Outcome::Committed(_) => Ok(true),
-        Outcome::Rejected(r) if r.code == "exists" => Ok(false),
+    match z.submit(Submit::new(WORK, "result", &id, "KeepResult").id(format!("keep-{id}-{}", e.item)).data(e)).await? {
+        Outcome::Committed(ev) if ev.iter().any(|x| x.event_type == "ResultUpdated") => Ok(Kept::Updated),
+        Outcome::Committed(_) => Ok(Kept::New),
+        Outcome::Rejected(r) if r.code == "exists" => Ok(Kept::Again),
         Outcome::Rejected(r) => Err(r.message.into()),
     }
 }

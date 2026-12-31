@@ -660,6 +660,14 @@ async function resultsTab(body) {
     .map(r => `<option value="${esc(r.id)}" ${v.run === r.id ? 'selected' : ''}>${esc(runTitle(r))} · ${esc(new Date(r.at * 1000).toLocaleString(undefined, {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}</option>`).join('');
   const sel = (name, opts) => `<select data-resset="${name}" style="width:auto;min-height:0;padding:5px 8px">${opts.map(([val, label]) => `<option value="${val}" ${v[name] === val ? 'selected' : ''}>${label}</option>`).join('')}</select>`;
   const act = (r, state, label, quiet) => r.state === state ? '' : `<button class="small ${quiet ? 'quiet' : ''}" data-resmark="${esc(r.id)}" data-state="${state}">${label}</button>`;
+  // A long text (a report) is cut in the list; "Show all" opens all of it, with its lines and **bold**.
+  const resSummary = s => {
+    s = String(s || '');
+    if (!s) return '';
+    const rich = x => esc(x).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+    if (s.length <= 300 && !s.includes('\n')) return `<div class="k" style="margin-top:4px">${rich(s)}</div>`;
+    return `<details class="ressum" style="margin-top:4px"><summary class="k">${esc(s.slice(0, 300).replace(/\s+/g, ' '))}${s.length > 300 ? '…' : ''} <b>Show all</b></summary><div style="white-space:pre-wrap;margin-top:6px;font-size:14px">${rich(s)}</div></details>`;
+  };
   const row = r => {
     const link = r.url && String(r.url).startsWith('http') ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" data-resopen="${esc(r.id)}">${esc(r.title || r.url)}</a>` : esc(r.title);
     const d = r.data || {};
@@ -679,7 +687,7 @@ async function resultsTab(body) {
       <div class="reshead">${r.sortedOut ? '' : `<input type="checkbox" class="rescheck" data-ressel="${esc(r.id)}" ${resSel.has(r.id) ? 'checked' : ''} aria-label="Select">`}
         <div style="flex:1;min-width:0"><span class="state ${r.state === 'new' ? 'you' : ''}">${esc(r.keptAnyway ? 'Kept anyway' : r.sortedOut ? 'Sorted out' : RESULT_STATES[r.state])}</span> ${link}${date}
         ${mailLine}${warns}${files}
-        ${r.summary ? `<div class="k" style="margin-top:4px">${esc(String(r.summary).slice(0, 300))}</div>` : ''}${draft}
+        ${resSummary(r.summary)}${draft}
         ${r.why ? `<div class="k" style="margin-top:4px"><b>${r.sortedOut ? 'Why sorted out' : 'Why kept'}:</b> ${esc(r.why)}</div>` : ''}
         ${r.note && resultNote !== r.id ? `<div style="margin-top:6px;font-size:14px">📝 ${esc(r.note)}</div>` : ''}
         <div class="k" style="margin-top:4px;font-size:12.5px">${runLabel(r, runs)}</div></div>

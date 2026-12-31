@@ -1586,8 +1586,13 @@ async fn keep_result(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<Block
         run,
         at: now(),
     };
-    let new = crate::results::keep(z, &e).await.map_err(|e| Retry(e.to_string()))?;
-    Ok(done(b, outcome::NEXT, json!({ "result": crate::results::result_id(&e.mandate, &e.url, &e.title) }), if new { "Kept as a result" } else { "Kept before: found again" }))
+    let kept = crate::results::keep(z, &e).await.map_err(|e| Retry(e.to_string()))?;
+    let note = match kept {
+        crate::results::Kept::New => "Kept as a result",
+        crate::results::Kept::Updated => "Kept before with another text: replaced by this one",
+        crate::results::Kept::Again => "Kept before: found again",
+    };
+    Ok(done(b, outcome::NEXT, json!({ "result": crate::results::result_id(&e.mandate, &e.url, &e.title) }), note))
 }
 
 /// Keeps a file as a document of the mandate, with what the flow found out about it.

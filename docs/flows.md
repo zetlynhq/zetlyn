@@ -37,6 +37,23 @@ There are 11 general steps, each set by its settings:
 | Ask you | Waits for your answer under Needs you |
 | Keep | Keeps the document or result; can propose an open thing with its date to Your world |
 
+**Over a list's entries** (`each`, 2026-12-31): Model sorts and Model writes can go through a list
+a step before wrote (one headline, one name) instead of looking at the whole item: `each` names the
+list (an MCP tool's answer kept as JSON text works too), `show` the entry's fields the model sees.
+The model is asked once per entry and its answer goes into that entry (`label` and `label_why`; a
+written text into `into`, default `note`); the item stays one, so the steps after it see the whole
+list. Model writes needs `instructions` here and holds each text to `max_words` (default 40), to
+the numbers the entry has, and to the words it must `never` contain; a text that fails is not used:
+the entry's `fallback` field (a fixed text a step before wrote) takes its place, or nothing. At most
+400 entries.
+
+**Test examples** (`examples`, with `each`): made-up entries with the label they must get (Model
+sorts) or words their text must contain (Model writes, whose text must also pass its checks), e.g.
+`[{"entry": {"company": "…", "title": "…"}, "label": "legal"}]`. Before the step works, they run
+against the model set up here, once for each model, instruction and set of examples
+(`data/step-examples.json`): after the model or a hint changes they run again. If one fails, the
+step does not run and says which failed (`entries.rs`; PRODUCT.md §7.5).
+
 One more step belongs to the ready mandate **Open matters**, of the same name: it reads each mail for
 what is open. In received mail it finds requests to you (a promise "Reply to …", with the sender's
 address) and what you wait for; in your sent mail, what you promised. A mail closes a matter only as

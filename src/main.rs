@@ -20,6 +20,7 @@ mod outcomes;
 mod outlook;
 mod mscal;
 mod corrections;
+mod entries;
 mod contracts;
 mod starts;
 mod bank;
@@ -207,6 +208,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     situation::set_dir(&ws.data_dir());
     archive::set_dir(&ws.data_dir());
     corrections::set_dir(&ws.data_dir());
+    entries::set_dir(&ws.data_dir());
     starts::set_dir(&ws.data_dir());
     bank::set_dir(&ws.data_dir());
     sovereign::set_dir(&ws.data_dir());

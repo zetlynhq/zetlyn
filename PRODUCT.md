@@ -132,6 +132,10 @@ the first families and circles of friends.
 9. **Share answers, not private worlds:** minimum necessary disclosure.
 10. **Cooperation is not authority:** working together never gives the right to decide or promise.
 11. **Human relationships come first:** agents support relationships, never replace them.
+12. **A strong model builds and maintains, the local model judges, Zetlyn runs:** a mandate's code
+    and its model steps are made by a builder you chose (Claude Code today), tested and approved by
+    you; at run time only Zetlyn and the local model touch your data, the local model only in small,
+    tested steps (§7.5).
 
 ### Never, whatever happens
 
@@ -1479,6 +1483,40 @@ consent rules); the server's model and the portrait's knowledge base go.
    the Mac is off and is answered after it starts; nothing goes without consent; a changed or
    forged answer is refused; the relay holds nothing readable; withdrawing removes profile and
    tasks; limits hold.
+
+### 7.5 Built by a strong model, run locally (founder, 2026-12-31)
+
+**Why:** tested 2026-12-30 on made-up prices: qwen3:8b calculating swing indicators itself was
+right in 14 of 45 steps (quick) or right but 1–5 minutes a step (thinking); writing the formulas
+as small functions it was right in 6 of 7, the seventh wrong without a sign (the first 15 prices
+instead of the last). So the local model neither calculates nor writes code at run time.
+
+**The split:**
+- **The builder** (Claude Code, or later a strong model over the user's own key) makes a mandate:
+  its blocks (code: fetching, calculating, rules) and its model steps (instructions, a fixed
+  answer format, the allowed answers, test examples). It works from the task and made-up data of
+  the right shape, never from the user's data.
+- **The local model** judges only inside model steps cut small: one item, short input, few allowed
+  answers. Whatever can be calculated or decided by rule is a block, not a model step.
+- **Zetlyn** runs: schedules, blocks within their limits, model steps with their checks (answer
+  format, allowed values, quotes in the text, numbers in the source), Ask you when unsure,
+  approvals, and the record of each run.
+
+**Missing pieces:**
+1. **Model steps take the builder's instructions:** their instruction, answer format and allowed
+   answers come with the mandate, versioned like a block, not only from Zetlyn's own texts.
+2. **Test examples per model step:** made-up inputs with the expected answer, run against the
+   model installed on this machine when the mandate is approved and again whenever the model
+   changes. A step that fails is not run; it goes back to the builder.
+3. **Maintenance channel:** a failing block, an often unsure model step or a changed model comes
+   under Needs you with "Let the builder fix this"; the report carries the problem's shape, not
+   the user's data; the new version is tested, built reproducibly and approved, the old one stays
+   for going back.
+4. **Approval you can judge:** what a block may reach (addresses, files), what its tests check in
+   words, what changed since the last version; those limits enforced, not only stated.
+
+**First case:** the swing mandate (founder's invest project), with a catalyst check as small model
+steps beside the signals block.
 
 ## 8. Risks and open questions
 

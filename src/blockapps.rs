@@ -502,6 +502,25 @@ pub fn tool(name: &str) -> tokio::process::Command {
     c
 }
 
+/// The folders `tool` searched for `name`, each marked with what it holds: said when a tool is
+/// not found, so the note shows why.
+fn looked_in(name: &str) -> String {
+    let exe = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    std::env::split_paths(&tool_path())
+        .map(|d| {
+            let p = d.join(&exe);
+            let what = match std::fs::symlink_metadata(&p) {
+                Err(_) => "none",
+                Ok(m) if m.file_type().is_symlink() => if p.is_file() { "link" } else { "broken link" },
+                Ok(m) if m.is_file() => "yes",
+                Ok(_) => "not a file",
+            };
+            format!("{} ({what})", d.display())
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The one folder every Rust block is built in, the same on every computer: the linker writes the
 /// folder's paths into the program's id, so another folder gives another program.
 fn build_root() -> PathBuf {
@@ -516,7 +535,7 @@ fn sha256_file(p: &Path) -> Result<String, String> {
 }
 
 async fn rustc_here() -> Result<(String, String), String> {
-    let out = tool("rustc").arg("-vV").stdin(Stdio::null()).output().await.map_err(|e| format!("Rust is not installed here (rustc: {e})"))?;
+    let out = tool("rustc").arg("-vV").stdin(Stdio::null()).output().await.map_err(|e| format!("Rust is not installed here (rustc: {e}; looked in {})", looked_in("rustc")))?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     let first = text.lines().next().unwrap_or("").trim().to_string();
     let host = text.lines().find_map(|l| l.strip_prefix("host:")).map(|h| h.trim().to_string()).unwrap_or_default();
@@ -1065,6 +1084,14 @@ pub fn log_tail(kind: &str, sha: &str, lines: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn looked_in_names_each_folder_and_what_it_holds() {
+        let said = looked_in("sh");
+        assert!(said.contains("/bin (yes)") || said.contains("/bin (link)"), "{said}");
+        assert!(looked_in("no-such-tool-zetlyn").contains("(none)"));
+    }
 
     fn manifest(kind: &str) -> Manifest {
         Manifest {

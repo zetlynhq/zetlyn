@@ -54,6 +54,9 @@ against the model set up here, once for each model, instruction and set of examp
 (`data/step-examples.json`): after the model or a hint changes they run again. If one fails, the
 step does not run and says which failed (`entries.rs`; PRODUCT.md §7.5).
 
+**Days of the week**: a schedule at a time can name its days (`"days": "fri"`, `"mon,wed,fri"`,
+German names too; `flows::runs_on`); a scheduled run's data carries its local `date`.
+
 **Processes** (PRODUCT.md §7.6, 2027-01-01): a mandate can have several. A part with a `name`
 starts a process of its own, from a schedule, mail or a folder; the parts after it, up to the next
 named one, belong to it; the first part always starts one (`flows::processes`). Things split off go

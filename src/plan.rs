@@ -100,7 +100,9 @@ fn contract(kind: &str, settings: &Value, skill: Option<&crate::skills::Skill>) 
                 None => (vec![], Some(s.zetlyn.output.iter().map(|f| f.name.clone()).collect())),
             };
         }
-        let needs = s.zetlyn.input.iter().filter(|f| !f.setting && (f.needed || !f.kind.is_empty())).map(|f| f.name.clone()).collect();
+        // What it needs: the inputs marked needed (a typed input may still be optional, e.g. sample
+        // data for its tests; found in a real builder run 2027-01-01).
+        let needs = s.zetlyn.input.iter().filter(|f| !f.setting && f.needed).map(|f| f.name.clone()).collect();
         let gives = s.zetlyn.output.iter().map(|f| f.name.clone()).collect();
         return (needs, Some(gives));
     }

@@ -239,6 +239,8 @@ goes inside its `"settings"`, also `"each"`.
 - Only files in this folder. No one's private data: made-up examples, public pages.
 - Each step's inputs come from the start or an earlier step of the same process (names match).
 - No step sends, pays, signs or deletes by itself; before a step that sends stands an `ask_you`.
+- No `run_program` steps: the person's own scripts and programs are not part of a mandate (they
+  may send, trade or change things outside Zetlyn); build skills for what they did instead.
 - Reuse before building; one ability per new skill, small.
 - End each turn with one sentence for the person.
 "#;
@@ -476,6 +478,9 @@ pub fn flow_of(plan: &Value) -> Result<flows::Flow, String> {
                 (None, Some(t)) => {
                     if flows::block_type(t).filter(|b| b.origin == "built-in").is_none() {
                         return Err(format!("step {sid}: {t} is not a step built into Zetlyn"));
+                    }
+                    if t == "run_program" {
+                        return Err(format!("step {sid}: a builder's plan runs no program of yours (build a skill instead)"));
                     }
                     t.to_string()
                 }
@@ -775,5 +780,6 @@ mod tests {
         let two = flow_of(&json!({ "processes": [{ "start": { "input": "tick" }, "steps": [{ "id": "read", "type": "keep" }] }, { "start": { "input": "tick" }, "steps": [{ "id": "read", "type": "keep" }] }] })).unwrap();
         assert_eq!(two.segments[1].blocks[0].id, "read_2", "the same id in another process is numbered, not refused");
         assert!(flow_of(&json!({ "processes": [] })).is_err());
+        assert!(flow_of(&json!({ "processes": [{ "start": { "input": "tick" }, "steps": [{ "id": "x", "type": "run_program", "settings": { "program": "x" } }] }] })).unwrap_err().contains("runs no program"));
     }
 }

@@ -30,6 +30,7 @@ async function home() {
   // Needs you also without a mandate: another agent's request, an answer you asked for, an approval.
   renderNeeds();
   if (ms.length) renderMandateLines();
+  $('todaymore').hidden = !ms.length;
   if (ms.length) renderBriefing(false);
   else { $('briefing').innerHTML = ''; hint('What should I take care of?'); }
 }

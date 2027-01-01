@@ -67,8 +67,10 @@ try:
 
     mid = call("POST", "/api/mandates", {"name": "My mail", "kind": "ongoing", "goal": "Sort my mail.", "needs": ["mail"], "template": "inbox", "area": "default"})["id"]
     steps = [b for s in call("GET", "/api/overview")["mandates"][mid]["flow"]["segments"] for b in s["blocks"]]
-    sort = next(b["id"] for b in steps if b["type"] == "model_sort")
-    other = next(b["id"] for b in steps if b["type"] not in ("model_sort", "model_read", "model_write"))
+    # Ready-made mandates are made of skills (2027-01-01): the sorting step uses "sort-mail".
+    runs = lambda b: {"sort-mail": "model_sort", "summarize-mail": "model_write", "draft-reply": "model_write"}.get(b["settings"].get("skill"), b["type"]) if b["type"] == "skill" else b["type"]
+    sort = next(b["id"] for b in steps if runs(b) == "model_sort")
+    other = next(b["id"] for b in steps if runs(b) not in ("model_sort", "model_read", "model_write"))
     check("a model step can be marked", call("POST", "/api/mandates/%s/steps/%s/outside" % (mid, sort), {"on": True}).get("ok"))
     desc = call("GET", "/api/mandates/%s/description" % mid)
     check("… and the description says so", any(l.get("outside") for l in desc.get("lines", []) if l["id"] == "step:" + sort), desc.get("lines"))

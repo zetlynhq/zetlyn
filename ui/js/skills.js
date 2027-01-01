@@ -2,7 +2,7 @@
 // A mandate is the matter, a process how it runs, a skill a reusable ability with a clear input
 // and output. A skill is a SKILL.md (as Claude, OpenClaw and Hermes have them) plus what runs it.
 let skillImport = false;
-const SKILL_ORIGIN = o => o === 'imported' ? 'Imported, not built yet' : o && o.startsWith('block:') ? 'Comes with the block app ' + o.slice(6) : 'Yours';
+const SKILL_ORIGIN = o => o === 'imported' ? 'Imported, not built yet' : o === 'built-in' ? 'Built into Zetlyn' : o && o.startsWith('block:') ? 'Comes with the block app ' + o.slice(6) : 'Yours';
 function skillRuns(s) {
   if (!s.runs) return 'Not built yet: a big model builds it';
   if (s.runs === 'model_sort') return 'The local model sorts, one entry at a time, tested';
@@ -35,9 +35,11 @@ async function skillsPage(id) {
       <textarea id="skilltext" style="min-height:180px;font-family:var(--mono, monospace)" placeholder="---&#10;name: my-skill&#10;description: What it does&#10;---&#10;&#10;Instructions …"></textarea>
       <div class="acts"><button class="small" data-skillimportgo="1">Keep it</button><button class="small quiet" data-skillimport="0">Cancel</button><span class="err" id="skillerr"></span></div></div>` : ''}
     <h2>Your skills</h2>
-    ${d.skills.length ? d.skills.map(card).join('') : '<p class="k">None yet. A model step on a flow can become one (“Make it a skill”), a block app can bring its own, or bring a SKILL.md.</p>'}
+    ${d.skills.filter(s => s.origin !== 'built-in').length ? d.skills.filter(s => s.origin !== 'built-in').map(card).join('') : '<p class="k">None yet. Describe a new mandate and the builder makes the skills it needs, a model step on a flow can become one, a block app can bring its own, or bring a SKILL.md.</p>'}
+    <h2 style="margin-top:26px">Skills built into Zetlyn</h2>
+    ${d.skills.filter(s => s.origin === 'built-in').map(card).join('')}
     ${d.costs && d.costs.total && d.costs.total.turns ? `<p class="k" style="margin-top:18px">Building and repairing so far: ${d.costs.builds} mandate${d.costs.builds === 1 ? '' : 's'} built, ${d.costs.repairs} repair${d.costs.repairs === 1 ? '' : 's'}, ${d.costs.total.turns} builder turns${d.costs.total.usd ? `, about $${d.costs.total.usd.toFixed(2)} of your Claude plan` : ''}. Running them costs nothing in the cloud.</p>` : ''}
-    <h2 style="margin-top:26px">Built into Zetlyn</h2>
+    <h2 style="margin-top:26px">Steps built into Zetlyn</h2>
     <p class="k" style="margin-top:0">Steps every process can use; they change with Zetlyn's updates.</p>
     ${Object.entries(groups).map(([g, list]) => `<div class="k" style="margin:10px 0 4px"><b>${esc(g)}</b></div>${list.map(b => `<div style="margin:0 0 6px"><b>${esc(b.name)}</b> <span class="k">· ${esc(b.does)}</span></div>`).join('')}`).join('')}`;
 }

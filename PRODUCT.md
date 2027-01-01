@@ -1552,6 +1552,14 @@ contracts and the seam check; the plan card on the mandate page with the reliabi
 look (white and black, grey planes, one yellow, Hanken Grotesk served by Zetlyn); a mandate in words
 with the builder as a Claude Code session, new skills built and tested, the dry run, Start.
 
+**Built 2027-01-01 (phases 3 and 4):** the guard before acting steps and dry runs for any process;
+Today with one line per mandate and a "More" row; corrections that become repairs with tests; what
+building and repairing cost, in one place; the builder's new model skills checked on the local model
+with failures sent back. Skills built into Zetlyn (sorting and summarizing mail, reply drafts,
+sorting documents, reading invoices, the daily brief, open matters, contracts, bank statements); the
+ready-made mandates are made of them; the navigation is Today · Mandates · Skills · Your world, the
+overview pages one click away under Today.
+
 **Also decided:** existing features are converted (working ones become built-in skills and example
 mandates; pages that only report on Zetlyn fold into Today and the mandate pages); the navigation
 is Today · Mandates · Skills · Your world; the order is the skills library first (the swing skills

@@ -216,7 +216,7 @@ async function calmPage(which) {
   show('calm');
   const titles = {ahead: 'Ahead', care: 'Taken care of', coverage: 'What Zetlyn has in view', relief: 'What Zetlyn took off your hands', did: 'What I did', activity: 'Activity'};
   crumbs(which === 'activity' ? [{label: 'Activity', go: '/activity'}] : [{label: 'Today', go: '/'}, {label: titles[which], go: ''}], 'a hand-off or a setting');
-  if (which === 'activity') document.querySelectorAll('.mainnav a').forEach(a => a.classList.toggle('on', a.dataset.nav === 'activity'));
+  if (which === 'activity') document.querySelectorAll('.mainnav a').forEach(a => a.classList.toggle('on', a.dataset.nav === 'today'));
   const box = $('calmbody');
   box.innerHTML = '<p class="k">Loading…</p>';
   const q = new URLSearchParams(location.search);

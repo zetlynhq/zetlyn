@@ -820,3 +820,6 @@ button.hi{background:var(--hi);border-color:var(--ink);color:var(--hi-ink)}
 .ml-row:hover{background:var(--hover)}
 .ml-row.loud{border-left:4px solid var(--hi);padding-left:10px}
 .ml-why{flex-basis:100%;background:var(--hi);color:var(--hi-ink);padding:2px 8px;font-size:14px}
+.todaymore{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;margin:8px 0 18px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:15px}
+.todaymore a{text-decoration:none}
+.todaymore a:hover{text-decoration:underline}

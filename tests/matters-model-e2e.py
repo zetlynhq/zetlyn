@@ -133,7 +133,9 @@ try:
     refund = by(lambda t: t["id"] == wid)
     anna = by(lambda t: t["kind"] == "commitment" and t.get("contact") == "anna@example.org")
     bernd = by(lambda t: t["kind"] == "commitment" and t.get("contact") == "bernd@example.net")
-    friday = time.strftime("%Y-%m-%d", time.localtime(time.time() + ((4 - time.localtime().tm_wday) % 7 or 7) * 86400)) if time.localtime().tm_wday != 4 else time.strftime("%Y-%m-%d")
+    # "bis Freitag" is the next Friday, a week on when the mail is from a Friday (as the rule says;
+    # found on Friday 2027-01-01).
+    friday = time.strftime("%Y-%m-%d", time.localtime(time.time() + ((4 - time.localtime().tm_wday) % 7 or 7) * 86400))
     check("a refund confirmation from the shop closes what you wait for, with the mail as evidence", refund.get("state") == "arrived" and "Ihre Rückerstattung" in json.dumps(refund.get("evidence"), ensure_ascii=False), refund)
     check("a request to you becomes 'Reply to …' with the sender's address", anna.get("name", "").startswith("Reply to Anna") and anna.get("state") == "open", anna)
     check("its date from the text, by rule: 'bis Freitag' from the mail's day", anna.get("due") == friday, (anna.get("due"), friday))

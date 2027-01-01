@@ -74,6 +74,12 @@ approval), sets the mandate up paused and shows the plan card. "Try it" approves
 runs each scheduled process once with `dry: true`: the gate holds every step that would keep, write,
 pay, sign or delete and says what it would do. "Start" resumes the mandate.
 
+**Skills built into Zetlyn** (phase 4, `skills::built_in`): sort-mail, summarize-mail, draft-reply,
+sort-documents, read-invoice, daily-brief, find-open-matters, read-contracts, read-bank-statement;
+they cannot be overwritten or removed and change with Zetlyn's updates. The ready-made mandates
+(inbox, invoices, daily brief, open matters) use them as skill steps; existing mandates keep their
+flows.
+
 **Quiet and loud** (phase 3, 2027-01-01): before a step of a scheduled process that acts (keeps,
 writes, sends, pays, signs, deletes) a built-in `guard` step compares the run with the last one that
 went through (`repair::missing`, lists as JSON text too); a field empty in every entry stops the run

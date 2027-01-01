@@ -103,7 +103,7 @@ try:
     call("POST", "/api/world/%s/matter" % tid, {"contact": "anna@example.org", "mail_ref": "q1@anna"})
     oid = call("POST", "/api/mandates", {"name": "Open matters", "kind": "ongoing", "goal": "What is open is followed until it is done.", "needs": ["mail"], "template": "open", "area": "default"}).get("id")
     flow = call("GET", "/api/overview")["mandates"].get(oid, {}).get("flow", {})
-    check("the ready mandate reads new mail and your sent mail, for open matters", conn.get("ok") and flow.get("segments", [{}])[0].get("sent") is True and [b["type"] for b in flow["segments"][0]["blocks"]] == ["matters"], flow)
+    check("the ready mandate reads new mail and your sent mail, for open matters", conn.get("ok") and flow.get("segments", [{}])[0].get("sent") is True and [b["type"] if b["type"] != "skill" else b["settings"].get("skill") for b in flow["segments"][0]["blocks"]] in (["matters"], ["find-open-matters"]), flow)
     plain = call("POST", "/api/mandates", {"name": "Made-up plain mail", "kind": "ongoing", "goal": "Keep my mail", "needs": []})["id"]
     call("POST", "/api/mandates/%s/flow/set" % plain, {"segments": [{"id": "mail", "input": "mail", "all_mail": True, "weekdays_only": False, "blocks": [{"id": "keep", "type": "keep", "settings": {}}]}]})
     call("POST", "/api/mandates/%s/run" % oid, {})

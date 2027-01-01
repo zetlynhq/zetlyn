@@ -73,8 +73,11 @@ await b.until("!!document.getElementById('mnchatin')");
 await b.click('#mnchatin');
 for (const ch of 'a b c') await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code: ch === ' ' ? 'Space' : 'Key' + ch.toUpperCase(), text: ch, windowsVirtualKeyCode: ch === ' ' ? 32 : ch.toUpperCase().charCodeAt(0) }), await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code: ch === ' ' ? 'Space' : 'Key' + ch.toUpperCase(), windowsVirtualKeyCode: ch === ' ' ? 32 : ch.toUpperCase().charCodeAt(0) });
 const value = await b.ev("document.getElementById('mnchatin').value");
+// A new mandate needs a sentence: the rest typed in one go.
+await b.send('Input.insertText', { text: ' sort my made-up bills' });
 await b.key('Enter');
-const sent = await b.until("!document.getElementById('dock').hidden", 10);
+// Since 2027-01-01 the words go to a new mandate in words (what goes to the builder is shown first).
+const sent = await b.until("location.pathname.startsWith('/mandates/new/') && !!document.querySelector('[data-cmsend]')", 10);
 console.log(JSON.stringify({ value, sent, errs: b.errs }));
 b.close();
 """
@@ -107,7 +110,7 @@ try:
     # Mandates with none yet (2026-12-30: its text field took no spaces): real key presses.
     typed = browser(TYPING, [Z, json.dumps(model)], os.path.join(tmp, "b0"), 9343)
     if typed is not None:
-        check("on Mandates with none yet, the text field takes spaces as you type, and Enter sends it to the panel", typed.get("value") == "a b c" and typed.get("sent") is True and not typed.get("errs"), typed)
+        check("on Mandates with none yet, the text field takes spaces as you type, and Enter opens a new mandate in words with them", typed.get("value") == "a b c" and typed.get("sent") is True and not typed.get("errs"), typed)
     mid = call("POST", "/api/mandates", {"name": "Made-up reports", "kind": "ongoing", "goal": "A made-up report every week.", "needs": [], "area": "default"}).get("id")
     pages = PAGES + ([f"/mandates/{mid}/{t}" for t in MANDATE_TABS] if mid else [])
     check("a made-up mandate to open", mid, mid)

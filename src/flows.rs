@@ -590,7 +590,7 @@ pub fn briefing_flow() -> Flow {
         segments: vec![Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
             id: "morning".into(),
             input: "tick".into(),
-            blocks: vec![BlockSpec { id: "brief".into(), kind: "briefing".into(), settings: json!({ "notify": true }) }],
+            blocks: vec![BlockSpec { id: "brief".into(), kind: "skill".into(), settings: json!({ "skill": "daily-brief" }) }],
             every_minutes: None,
             all_mail: false,
             at: Some("07:30".into()),
@@ -656,9 +656,10 @@ pub fn inbox_flow() -> Flow {
             id: "mail".into(),
             input: "mail".into(),
             blocks: vec![
-                b("sort", "model_sort", json!({ "labels": MAIL_LABELS, "hints": MAIL_HINTS })),
-                b("brief", "model_write", json!({ "write": "summary", "length": "one sentence" })),
-                b("draft", "model_write", json!({ "write": "reply", "instructions": "Short, friendly, in the mail's language. Say only what is certain; ask what is unclear. Sign with the owner's first name if known.", "only_labels": "needs a reply" })),
+                // Built-in skills (phase 4, 2027-01-01): the same steps, as skills.
+                b("sort", "skill", json!({ "skill": "sort-mail" })),
+                b("brief", "skill", json!({ "skill": "summarize-mail" })),
+                b("draft", "skill", json!({ "skill": "draft-reply" })),
                 b("keep", "keep", json!({})),
             ],
             every_minutes: None,
@@ -677,7 +678,7 @@ pub fn open_flow() -> Flow {
         segments: vec![Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: true,
             id: "mail".into(),
             input: "mail".into(),
-            blocks: vec![b("matters", "matters", json!({}))],
+            blocks: vec![b("matters", "skill", json!({ "skill": "find-open-matters" }))],
             every_minutes: None,
             all_mail: true,
             at: None,
@@ -776,8 +777,8 @@ pub fn invoice_flow() -> Flow {
                 id: "file".into(),
                 input: "file".into(),
                 blocks: vec![
-                    b("sort", "model_sort", json!({ "labels": DOCUMENT_LABELS, "hints": DOCUMENT_HINTS })),
-                    b("read", "model_read", json!({ "fields": INVOICE_FIELDS, "hints": INVOICE_HINTS, "required": "amount", "only_labels": only })),
+                    b("sort", "skill", json!({ "skill": "sort-documents" })),
+                    b("read", "skill", json!({ "skill": "read-invoice", "only_labels": only })),
                     b("keep", "keep", json!({})),
                 ],
                 every_minutes: None,
@@ -1910,8 +1911,10 @@ pub fn description(f: &Flow, titles: &std::collections::HashMap<String, (String,
                 },
                 other => block_type(other).map(|t| format!("{}: {}.", t.name, t.does)).unwrap_or_else(|| format!("{other} (a block that is not installed).")),
             };
-            let guided = GUIDED.contains(&b.kind.as_str());
-            let instructions = if guided { s(v, "instructions") } else { None };
+            // A skill step is guided when what it runs is (a model step); its instructions are the skill's.
+            let (runs, rv) = crate::skills::resolve(b).unwrap_or((b.kind.clone(), b.settings.clone()));
+            let guided = GUIDED.contains(&runs.as_str());
+            let instructions = if guided { s(&rv, "instructions") } else { None };
             out.push(Line { id: format!("step:{}", b.id), text, instructions, guided, outside: guided && v["outside"].as_bool() == Some(true) });
         }
     }

@@ -2494,7 +2494,9 @@ async fn step_instructions(State(z): State<Zetlyn>, Path(id): Path<String>, Json
     }
     let mut f = domain::flow(&z, &id).await.map_err(fail)?.ok_or((StatusCode::NOT_FOUND, "this task has no flow".into()))?;
     let b = f.segments.iter_mut().flat_map(|s| s.blocks.iter_mut()).find(|b| b.id == i.block).ok_or((StatusCode::NOT_FOUND, "no such step".into()))?;
-    if !flows::GUIDED.contains(&b.kind.as_str()) {
+    // A skill step that runs a model takes them too: for this mandate, on top of the skill's.
+    let runs = crate::skills::resolve(b).map(|x| x.0).unwrap_or_else(|_| b.kind.clone());
+    if !flows::GUIDED.contains(&runs.as_str()) {
         return Err((StatusCode::BAD_REQUEST, "only model steps take instructions".into()));
     }
     b.settings["instructions"] = json!(text);
@@ -2944,6 +2946,9 @@ async fn skill_remove(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiRes
     let s = crate::skills::get(&id).ok_or((StatusCode::NOT_FOUND, "no such skill".to_string()))?;
     if s.origin.starts_with("block:") {
         return Err((StatusCode::CONFLICT, "it comes with a block app: it goes when that app is removed".into()));
+    }
+    if s.origin == "built-in" {
+        return Err((StatusCode::CONFLICT, "it is built into Zetlyn".into()));
     }
     let used = crate::skills::used_by(&z, &id).await;
     crate::skills::remove(&id, &used).map_err(conflict)?;
@@ -3544,7 +3549,9 @@ struct StepOutside {
 async fn step_outside(State(z): State<Zetlyn>, Path((id, block)): Path<(String, String)>, Json(o): Json<StepOutside>) -> ApiResult {
     let mut f = domain::flow(&z, &id).await.map_err(fail)?.ok_or((StatusCode::NOT_FOUND, "this task has no flow".into()))?;
     let b = f.segments.iter_mut().flat_map(|s| s.blocks.iter_mut()).find(|b| b.id == block).ok_or((StatusCode::NOT_FOUND, "no such step".into()))?;
-    if !flows::GUIDED.contains(&b.kind.as_str()) {
+    // A skill step that runs a model counts as a model step (2027-01-01).
+    let runs = crate::skills::resolve(b).map(|x| x.0).unwrap_or_else(|_| b.kind.clone());
+    if !flows::GUIDED.contains(&runs.as_str()) {
         return Err((StatusCode::BAD_REQUEST, "only model steps can be marked".into()));
     }
     if o.on { b.settings["outside"] = json!(true); } else if let Some(m) = b.settings.as_object_mut() { m.remove("outside"); }

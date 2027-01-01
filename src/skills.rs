@@ -97,6 +97,39 @@ static ALL: OnceLock<Mutex<BTreeMap<String, Skill>>> = OnceLock::new();
 /// plan can show and set up steps with them; they join the library with the app's approval.
 static PENDING: OnceLock<Mutex<BTreeMap<String, Skill>>> = OnceLock::new();
 
+/// The skills built into Zetlyn (phase 4, 2027-01-01): what its ready-made mandates do, as
+/// skills with input and output. They change with Zetlyn's updates; a step uses them like any.
+pub fn built_in() -> Vec<Skill> {
+    use crate::flows::{DOCUMENT_HINTS, DOCUMENT_LABELS, INVOICE_FIELDS, INVOICE_HINTS, MAIL_HINTS, MAIL_LABELS};
+    let f = |n: &str, t: &str, w: &str| Field { name: n.into(), what: w.into(), kind: t.into(), needed: false, setting: false };
+    let mail_in = vec![f("subject", "text", "the mail's subject"), f("text", "text", "the mail's text")];
+    let mk = |id: &str, name: &str, description: &str, body: &str, runs: &str, settings: Value, input: Vec<Field>, output: Vec<Field>| Skill {
+        id: id.into(), name: name.into(), description: description.into(), body: body.into(),
+        zetlyn: Part { runs: runs.into(), settings, input, output }, origin: "built-in".into(), version: 1, at: 0,
+    };
+    vec![
+        mk("sort-mail", "Sort a mail", "Sorts a mail: needs a reply, waits for me, information, newsletter or ads, spam", "The local model reads the mail and gives one label, with why.", "model_sort",
+           json!({ "labels": MAIL_LABELS, "hints": MAIL_HINTS }), mail_in.clone(), vec![f("label", "text", "the label, with label_why")]),
+        mk("summarize-mail", "Summarize a mail", "One sentence on what a mail is about", "The local model writes one sentence from the mail; checked against it.", "model_write",
+           json!({ "write": "summary", "length": "one sentence" }), mail_in.clone(), vec![f("summary", "text", "one sentence")]),
+        mk("draft-reply", "Draft a reply", "A short, friendly reply draft for a mail that needs one; never sent by itself", "Short, friendly, in the mail's language; only what is certain, asks what is unclear.", "model_write",
+           json!({ "write": "reply", "instructions": "Short, friendly, in the mail's language. Say only what is certain; ask what is unclear. Sign with the owner's first name if known.", "only_labels": "needs a reply" }), mail_in.clone(), vec![f("draft", "text", "the reply draft, not sent")]),
+        mk("sort-documents", "Sort a document", "Sorts a document: invoice, reminder, receipt, credit note, other", "The local model reads the document and gives one label.", "model_sort",
+           json!({ "labels": DOCUMENT_LABELS, "hints": DOCUMENT_HINTS }), vec![f("text", "text", "the document's text")], vec![f("label", "text", "the label, with label_why")]),
+        mk("read-invoice", "Read an invoice", "Reads sender, number, amount, date, due date and IBAN from an invoice, each with its passage", "The local model reads the fields; each is checked against the passage it came from.", "model_read",
+           json!({ "fields": INVOICE_FIELDS, "hints": INVOICE_HINTS, "required": "amount", "only_labels": "invoice, reminder, receipt, credit-note" }), vec![f("text", "text", "the document's text")],
+           vec![f("fields", "record", "sender, number, amount, currency, date, due, iban, direct_debit, what"), f("sources", "record", "the passage of each field and whether it was checked")]),
+        mk("daily-brief", "Write the daily brief", "Your morning brief: the day's appointments, what waits, what is due", "Built into Zetlyn: reads your calendar and what your mandates found.", "briefing",
+           json!({ "notify": true }), vec![], vec![f("brief", "text", "the brief")]),
+        mk("find-open-matters", "Find open matters", "Reads mail for what is open: promises, questions waiting for an answer, agreements", "Built into Zetlyn: proposes what it finds to Your world for you to confirm.", "matters",
+           json!({}), mail_in.clone(), vec![f("matters", "list", "what is open, proposed to Your world")]),
+        mk("read-contracts", "Read contracts", "Reads mail and documents for contracts, their terms and notice dates", "Built into Zetlyn: keeps contracts in Your world.", "contracts",
+           json!({}), vec![f("text", "text", "a mail or a document")], vec![f("contracts", "list", "contracts with terms and notice dates")]),
+        mk("read-bank-statement", "Read a bank statement", "Reads the bookings of a bank statement file", "Built into Zetlyn: keeps the bookings on this computer.", "bank_statement",
+           json!({}), vec![f("key", "text", "the statement file")], vec![f("bookings", "list", "the bookings")]),
+    ]
+}
+
 fn pending() -> &'static Mutex<BTreeMap<String, Skill>> {
     PENDING.get_or_init(Default::default)
 }
@@ -227,12 +260,16 @@ pub fn render(s: &Skill) -> String {
     format!("{head}---\n\n{}\n", body.trim_end())
 }
 
+/// Your skills and the built-in ones.
 pub fn list() -> Vec<Skill> {
-    all().lock().unwrap().values().cloned().collect()
+    let mut v: Vec<Skill> = all().lock().unwrap().values().cloned().collect();
+    let extra: Vec<Skill> = built_in().into_iter().filter(|b| !v.iter().any(|s| s.id == b.id)).collect();
+    v.extend(extra);
+    v
 }
 
 pub fn get(id: &str) -> Option<Skill> {
-    all().lock().unwrap().get(id).cloned().or_else(|| pending().lock().unwrap().get(id).cloned())
+    all().lock().unwrap().get(id).cloned().or_else(|| built_in().into_iter().find(|s| s.id == id)).or_else(|| pending().lock().unwrap().get(id).cloned())
 }
 
 /// Whether a skill can run: it names a block that is there.
@@ -247,6 +284,9 @@ pub fn save(mut s: Skill) -> Result<Skill, String> {
     }
     if s.zetlyn.runs == "skill" {
         return Err("a skill cannot run another skill".into());
+    }
+    if built_in().iter().any(|b| b.id == s.id) {
+        return Err(format!("{} is built into Zetlyn: give yours another name", s.id));
     }
     if let Some(p) = contract_problem(&s) {
         return Err(format!("{}: {p}", s.id));

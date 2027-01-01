@@ -46,6 +46,17 @@ open source, with a complete export, so it can stay yours for decades.
   invoices", "keep track of what is open"), or pick one of the ready ones. Zetlyn is reliable first
   on a few kinds of matters: what you wait for, deadlines and notice periods, bills, promises and
   contracts. For anything else it says what it can do: watch it and remind you.
+- **Built from skills.** A mandate is the matter (its goal, its limits, who decides what); it runs
+  as one or more **processes** (what starts it, then steps); each step is a **skill**, a reusable
+  ability with a clear input and output, written as a `SKILL.md` like the skills of Claude,
+  OpenClaw and Hermes. Describe a new mandate in words and a big model you choose (today Claude Code
+  with your own login) puts it together from the skills there are and builds the missing ones with
+  tests: code where something is calculated, small local-model steps where something is judged.
+  Only words and code go to it, never your data. You see the plan first, step by step with what
+  each reads, writes and reaches; a dry run on your own data acts nowhere; then you start it.
+- **Repaired, not just reported.** "Something wrong?" on a result sends your words and the code
+  (never the data) to the builder; the fix is applied only if its tests pass and it reaches no more
+  than before, with Undo.
 - **Kept track of until it is done.** What you wait for gets a follow-up prepared after its waiting
   time (a Gmail draft where you allow it); you send it. Your reply closes the request it answers;
   the refund confirmation closes the refund. After two unanswered follow-ups, Zetlyn asks you what
@@ -118,7 +129,7 @@ Every read of mail, files and the web is recorded. [PRODUCT.md](PRODUCT.md) has 
   - [Install](docs/install.md): each system in detail, update, remove.
   - [Connections](docs/connections.md): Mail, Gmail, IMAP, calendar links.
   - [Reading your archive](docs/archive.md): contracts, bills and what you could hand over, from all your mail and documents.
-  - [Mandates and blocks](docs/flows.md): starts, the built-in blocks, block apps.
+  - [Mandates, processes and skills](docs/flows.md): describing a mandate in words, the plan, the dry run, skills, repairs, starts, block apps.
   - [Other people's agents](docs/agents.md): A2A, consent, your public agent and the relay.
   - [Your phone](docs/phone.md): Today and your decisions on a paired phone, end to end encrypted through the relay.
   - [Always on](docs/always-on.md): a Mac mini, a Linux server or a NAS with Docker; what Zetlyn says about time it was off.
@@ -134,7 +145,7 @@ Every read of mail, files and the web is recorded. [PRODUCT.md](PRODUCT.md) has 
 
 | Path | What it is |
 |---|---|
-| `src/` | Zetlyn itself, one Rust program: one file per domain (`flows.rs`, `world.rs`, `a2a.rs`, `imap.rs`, …) |
+| `src/` | Zetlyn itself, one Rust program: one file per domain (`skills.rs`, `flows.rs`, `plan.rs`, `compose.rs`, `repair.rs`, `world.rs`, `a2a.rs`, …) |
 | `src/bin/zetlynw.rs` | The Windows launcher, which starts Zetlyn without a console window |
 | `ui/` | The app's page, embedded in the program |
 | `tests/` | End-to-end suites (connections, Google sign-in, relay, A2A, narrow keys, Windows install) |
@@ -168,7 +179,7 @@ sh tests/a2a-e2e.sh               # three instances talking A2A
 sh tests/cards-e2e.sh             # the kernel refuses what a narrow key may not write
 ```
 
-The e2e suites build nothing, so build first. None needs the model, and all use made-up data. CI
+The e2e suites build nothing, so build first. These need no model, and all use made-up data. CI
 runs them on Linux, macOS and Windows on every push and pull request.
 [docs/building.md](docs/building.md) covers the requirements (Rust, CMake, Xcode's command line
 tools on a Mac) and the optional models.

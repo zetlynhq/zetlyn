@@ -77,11 +77,15 @@ python3 tests/relay-e2e.py        # the public agent through a local relay
 python3 tests/relay-web-e2e.py    # a visitor asks on a profile page, in headless Chrome
 sh tests/a2a-e2e.sh               # three instances talking A2A
 sh tests/cards-e2e.sh             # the kernel refuses what a narrow key may not write
+python3 tests/plan-e2e.py         # processes and the plan card
+python3 tests/guard-e2e.py        # the guard before acting steps, dry runs
+python3 tests/builtin-skills-e2e.py  # the built-in skills and the navigation
+python3 tests/compose-e2e.py      # a mandate in words, with a stand-in for Claude Code (needs the model)
 ```
 
 - **Before you run them:** the suites build nothing, so run `cargo build --release` and
   `./get-kernable.sh` first.
-- **What they use:** made-up data only, and no model.
+- **What they use:** made-up data only; no model, except where a suite says so (`compose-e2e.py` runs a new model skill's examples on the built-in model). None calls the real builder: a stand-in script named `claude` takes its place.
 - **CI** (`.github/workflows/ci.yml`) runs them on Linux, macOS and Windows on every push to `main`
   and every pull request. On Windows it also installs the package and runs `tests/windows-e2e.ps1`.
 

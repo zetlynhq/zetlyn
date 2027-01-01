@@ -544,6 +544,13 @@ A flow's blocks only carry what runs on its own: getting things in, understandin
 them. Most cases need **no flow at all**. T, M, K and A are carried by Your world (open loops,
 agreements, assets, projects, reminders) and by talking; a flow only feeds them.
 
+**Since 2027-01-01** (PRODUCT.md §7.6) a mandate runs as processes whose steps are **skills**:
+reusable abilities with a clear input and output, each running on one of these blocks or on a block
+app. The ready mandates are made of skills built into Zetlyn (sorting and summarizing mail, reply
+drafts, sorting documents, reading invoices, the daily brief, open matters, contracts, bank
+statements); a case described in words is put together from the skills there are, and the builder
+makes the missing ones with tests. The tables below are the state of 2026-12-17, kept as history.
+
 ### 9.1 Which blocks each blueprint uses today
 
 | BP | Chain of blocks today | Blocks | Not covered by any block |

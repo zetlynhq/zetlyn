@@ -1,10 +1,87 @@
-# Mandates and blocks
+# Mandates, processes and skills
 
-A task you hand Zetlyn is a **mandate**. It runs as a **flow**: a start, then blocks, run as one
-kernable process. You set it up by telling Zetlyn in words; the flow editor shows it and lets you
-change it.
+Three words carry everything (PRODUCT.md §7.6):
+
+- A **mandate** is the matter you hand over: its goal, its limits, who decides what ("daily swing
+  recommendations for my holdings: read only, never trade, send only after my OK").
+- A **process** is how it runs: what starts it (new mail, a schedule, a folder) and its steps in
+  order. A mandate can have several.
+- A **skill** is a reusable ability with a clear input and output ("read an invoice", "calculate
+  swing signals"). Processes use skills as steps; several mandates share a skill, each with its own
+  settings. Skills are listed under **Skills**.
+
+All of a mandate's processes run as one kernable process. You set a mandate up by describing it in
+words; its page shows the plan, and the flow editor lets you change it step by step.
+
+## Describe it, see the plan, start it
+
+**A mandate in words** (`compose.rs`, `/api/compose`): your words go to the builder (Claude Code
+with your login, one session, a turn per answer) after you saw what goes; its turns end with
+`questions.json` or `plan.json`; Zetlyn builds and tests the new skills (code skills wait for your
+approval), sets the mandate up paused and shows the plan card. "Try it" approves the new skills and
+runs each scheduled process once with `dry: true`: the gate holds every step that would keep, write,
+pay, sign or delete and says what it would do. A new skill that reaches the internet is approved only
+once you say whether it only reads or also sends. "Start" waits for the dry run and resumes the
+mandate; after a failed dry run it starts only with "Start anyway". A plan with a step that runs a
+program is refused: programs are added only by you, under Settings → Tools. The builder gets your
+words, the skills there are (`library/`, with the connected MCP servers' reading tools in
+`library/mcp.md`) and the rules for what it writes; never your data or what a
+run read.
+
+**The plan card** (`plan.rs`, `/api/mandates/<id>/plan`): each process as steps in plain words with
+the skill each uses, how it runs, what it reads and writes, what it reaches, where it asks or holds;
+the seam check (each field a step needs comes from the start or an earlier step of its process; a
+gap is named before a run; after a step without a contract it is "not checked"); the reliability line
+from the runs of the last 30 days. Code skills declare typed fields (`text`, `number`, `money`,
+`date`, `bool`, `list`, `record`, `any`); model skills may leave types out.
+
+**Processes** (PRODUCT.md §7.6, 2027-01-01): a mandate can have several. A part with a `name`
+starts a process of its own, from a schedule, mail or a folder; the parts after it, up to the next
+named one, belong to it; the first part always starts one (`flows::processes`). Things split off go
+to the next part of their own process only; the schedule starts each process by its own start;
+"Run now" takes `?process=<part id>`. Without names a flow is one process, as before.
+
+**Skills** (PRODUCT.md §7.6): a step `{"type": "skill", "settings": {"skill": "<id>", ...}}` runs
+the skill's block with the skill's settings and the step's own on top (`skills::resolve`, when the
+process is set up; set up again when a skill changes). A skill is a SKILL.md in `data/skills/<id>/`
+(earlier versions beside it): `name`, `description`, the instructions, and the Zetlyn part as one line
+of JSON in `metadata` (`{"zetlyn": {"runs", "settings", "input", "output"}}`), so the file stays a
+skill for Claude, OpenClaw and Hermes too. A model step becomes one with "Make it a skill"
+(`/api/skills/from-step`: its instructions, checks, examples and `show` go into the skill, what it
+goes through stays in the step); a block app brings its own in `skills/*.md` with its approval; a
+SKILL.md from elsewhere is kept and waits to be built. A repair of a skill step changes the skill (a
+new version), so every mandate with it follows, if it is your own skill and the step sets nothing of
+its own on top; otherwise the step changes.
+
+**Skills built into Zetlyn** (phase 4, `skills::built_in`): sort-mail, summarize-mail, draft-reply,
+sort-documents, read-invoice, daily-brief, find-open-matters, read-contracts, read-bank-statement;
+they cannot be overwritten or removed and change with Zetlyn's updates. The ready-made mandates
+(inbox, invoices, daily brief, open matters) use them as skill steps; existing mandates keep their
+flows.
+
+**Quiet and loud** (phase 3, 2027-01-01): before a step of a scheduled process that acts (keeps,
+writes, sends, pays, signs, deletes) a built-in `guard` step compares the run with the last one that
+went through (`repair::missing`, lists as JSON text too); a field empty in every entry stops the run
+there, says why, and "Try again" goes on past it. A dry run (`/api/mandates/<id>/dry`, "Try it on my
+data" on the plan card) passes the guard and is held where it would act. Today shows one line per
+mandate (`/api/mandate-lines`). "That was wrong" on a result opens the repair; a repair counts the
+tests it adds. What building and repairing cost is kept per build and repair (`/api/builder/costs`);
+the builder's new model skills run their examples on the local model first, failures go back to it.
+
+**Repair** ("Something wrong?" on a result, a run or a step; or "Have this repaired" when Zetlyn
+noticed a failed step or a field empty in every entry while the run before had it): Zetlyn shows
+the repair job, exactly as it goes to Claude Code: your words, how each step ended, the code of the
+flow's block apps and the instructions, checks and test examples of its model steps (`instructions,
+hints, labels, examples, never, max_words, fallback, show`), never the run's data or other settings.
+On Send, Claude Code changes them in `blocks/repairs/<id>/`; Zetlyn packs the block as its next
+version, runs its tests and the changed steps' test examples on the local model, and applies all of
+it only if everything passes and no block reaches more than before: then by itself, with Undo on
+Results and Runs (the version and instructions before). A block that wants to reach more waits for
+your approval under Settings → Tools; built-in steps change only with Zetlyn's updates
+(`repair.rs`).
 
 ## Starts
+
 
 - **New mail:** new received mail (with PDFs, or all mail) from the mail connections the mandate
   names. Without names, it uses every mail connection of the mandate's area. The start also says
@@ -21,7 +98,7 @@ change it.
 
 ## The built-in blocks
 
-There are 11 general steps, each set by its settings:
+Blocks are what steps and skills run on. There are 11 general ones, each set by its settings:
 
 | Block | What it does |
 |---|---|
@@ -56,64 +133,6 @@ step does not run and says which failed (`entries.rs`; PRODUCT.md §7.5).
 
 **Days of the week**: a schedule at a time can name its days (`"days": "fri"`, `"mon,wed,fri"`,
 German names too; `flows::runs_on`); a scheduled run's data carries its local `date`.
-
-**Processes** (PRODUCT.md §7.6, 2027-01-01): a mandate can have several. A part with a `name`
-starts a process of its own, from a schedule, mail or a folder; the parts after it, up to the next
-named one, belong to it; the first part always starts one (`flows::processes`). Things split off go
-to the next part of their own process only; the schedule starts each process by its own start;
-"Run now" takes `?process=<part id>`. Without names a flow is one process, as before.
-
-**The plan card** (`plan.rs`, `/api/mandates/<id>/plan`): each process as steps in plain words with
-the skill each uses, how it runs, what it reads and writes, what it reaches, where it asks or holds;
-the seam check (each field a step needs comes from the start or an earlier step of its process; a
-gap is named before a run; after a step without a contract it is "not checked"); the reliability line
-from the runs of the last 30 days. Code skills declare typed fields (`text`, `number`, `money`,
-`date`, `bool`, `list`, `record`, `any`); model skills may leave types out.
-
-**A mandate in words** (`compose.rs`, `/api/compose`): your words go to the builder (Claude Code
-with your login, one session, a turn per answer) after you saw what goes; its turns end with
-`questions.json` or `plan.json`; Zetlyn builds and tests the new skills (code skills wait for your
-approval), sets the mandate up paused and shows the plan card. "Try it" approves the new skills and
-runs each scheduled process once with `dry: true`: the gate holds every step that would keep, write,
-pay, sign or delete and says what it would do. "Start" resumes the mandate.
-
-**Skills built into Zetlyn** (phase 4, `skills::built_in`): sort-mail, summarize-mail, draft-reply,
-sort-documents, read-invoice, daily-brief, find-open-matters, read-contracts, read-bank-statement;
-they cannot be overwritten or removed and change with Zetlyn's updates. The ready-made mandates
-(inbox, invoices, daily brief, open matters) use them as skill steps; existing mandates keep their
-flows.
-
-**Quiet and loud** (phase 3, 2027-01-01): before a step of a scheduled process that acts (keeps,
-writes, sends, pays, signs, deletes) a built-in `guard` step compares the run with the last one that
-went through (`repair::missing`, lists as JSON text too); a field empty in every entry stops the run
-there, says why, and "Try again" goes on past it. A dry run (`/api/mandates/<id>/dry`, "Try it on my
-data" on the plan card) passes the guard and is held where it would act. Today shows one line per
-mandate (`/api/mandate-lines`). "That was wrong" on a result opens the repair; a repair counts the
-tests it adds. What building and repairing cost is kept per build and repair (`/api/builder/costs`);
-the builder's new model skills run their examples on the local model first, failures go back to it.
-
-**Skills** (PRODUCT.md §7.6): a step `{"type": "skill", "settings": {"skill": "<id>", ...}}` runs
-the skill's block with the skill's settings and the step's own on top (`skills::resolve`, when the
-process is set up; set up again when a skill changes). A skill is a SKILL.md in `data/skills/<id>/`
-(earlier versions beside it): `name`, `description`, the instructions, and the Zetlyn part as one line
-of JSON in `metadata` (`{"zetlyn": {"runs", "settings", "input", "output"}}`), so the file stays a
-skill for Claude, OpenClaw and Hermes too. A model step becomes one with "Make it a skill"
-(`/api/skills/from-step`: its instructions, checks, examples and `show` go into the skill, what it
-goes through stays in the step); a block app brings its own in `skills/*.md` with its approval; a
-SKILL.md from elsewhere is kept and waits to be built. A repair of a skill step changes the skill (a
-new version), so every mandate with it follows.
-
-**Repair** ("Something wrong?" on a result, a run or a step; or "Have this repaired" when Zetlyn
-noticed a failed step or a field empty in every entry while the run before had it): Zetlyn shows
-the repair job, exactly as it goes to Claude Code: your words, how each step ended, the code of the
-flow's block apps and the instructions, checks and test examples of its model steps (`instructions,
-hints, labels, examples, never, max_words, fallback, show`), never the run's data or other settings.
-On Send, Claude Code changes them in `blocks/repairs/<id>/`; Zetlyn packs the block as its next
-version, runs its tests and the changed steps' test examples on the local model, and applies all of
-it only if everything passes and no block reaches more than before: then by itself, with Undo on
-Results and Runs (the version and instructions before). A block that wants to reach more waits for
-your approval under Settings → Tools; built-in steps change only with Zetlyn's updates
-(`repair.rs`).
 
 One more step belongs to the ready mandate **Open matters**, of the same name: it reads each mail for
 what is open. In received mail it finds requests to you (a promise "Reply to …", with the sender's
@@ -204,8 +223,8 @@ you confirmed as saved (`outcomes.rs`, `data/outcomes.jsonl` for what nothing el
 Text is read when a block needs it: mail text, PDF text, and scans or photos through text
 recognition.
 
-**Example**, the invoice template: New mail → Ask you → Attachments → Model sorts → Model reads
-out (invoice fields) → Keep.
+**Example**, the ready mandate My invoices: New mail → Ask you → Attachments; then for each PDF →
+the skill *Sort a document* → the skill *Read an invoice* → Keep.
 
 ## Block apps
 
@@ -244,5 +263,9 @@ and leaves out symbols; `block.json` names the Rust, the computer and the progra
 
 - **Today:** what needs you (at most three, grouped), today's appointments, Taken care of, Ahead,
   the next briefing, and whether Zetlyn has everything in view. Modes: normal, focused, away.
-- **Mandates**, **Your world** (people, promises, contracts, what you wait for) and **Activity**
-  (what Zetlyn did, what you decided, what passed between agents).
+- **Mandates**: each with its plan card, results, runs and settings.
+- **Skills**: built into Zetlyn, yours, brought as a SKILL.md or with a block app; each with its
+  input, output, versions and the mandates that use it.
+- **Your world**: people, promises, contracts, what you wait for.
+- **More**, under Today: what got done (what Zetlyn did, what you decided, what passed between
+  agents), Ahead, who has the ball, your attention, relief, care, coverage, problems.

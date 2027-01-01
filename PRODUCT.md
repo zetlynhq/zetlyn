@@ -41,7 +41,7 @@ An order, not a technical dependency, followed strictly: one founder, so one pha
 
 | Phase | | Where it stands (2026-12-29) | Next |
 |---|---|---|---|
-| 1 Delegation | It takes care of my matters | **built**: matters to the end, mandates, follow-ups, writing to companies, websites, contracts, bank statements | make it reliable: the measure above on the founder's real use |
+| 1 Delegation | It takes care of my matters | **built**: matters to the end, mandates, follow-ups, writing to companies, websites, contracts, bank statements; since 2027-01-01 the core: mandates of processes of skills, described in words (§7.6) | make it reliable: the measure above on the founder's real use |
 | 2 Context | It knows me and my life | **started**: Your world with its history, sent mail, the archive | grows as a by-product of 1 (what matters teach), not a project of its own; a page "what Zetlyn knows about you", correctable |
 | 3 Proactivity | It knows what to take care of | **started**: findings, suggestions, trust per kind of action | suggestions only, their acceptance measured; more room only by the trust rules |
 | 4 Presence | It goes with me everywhere | **started**: the phone page, always on | an always-on box at home (Mac mini, NAS; Docker exists) as the place Zetlyn lives; phone and voice are windows onto it; voice after |
@@ -64,6 +64,11 @@ leave the work with you. **The scarce resource is your attention.**
   mail and prepare replies", "tell me before a notice period ends", "the swing report every
   morning"). Zetlyn runs them every day as durable workflows, does what is clear, and asks only
   what only you can answer.
+- **Built from skills** (the core, §7.6). A mandate runs as processes; each step is a skill, a
+  reusable ability with a clear input and output in a SKILL.md. A mandate described in words is put
+  together from the skills there are; a big model builds the missing ones with tests (only words and
+  code go to it, never your data); you see the plan, try it on your data without it acting, and
+  start it.
 - **It knows your world.** People, projects, promises, contracts, what you wait for: learned from
   what you say and what it reads, told to you, correctable, erasable. Knowing is never permission
   to act.
@@ -190,7 +195,14 @@ Code, not the model's judgement and not settings:
 |---|---|---|
 | Area | space (`default` = Personal) | Who may see what: Personal, Family, a company; a hard boundary |
 | Mandate | mandate | Work handed over, in one area: goal, for whom, flow, limits, results, conversations, knowledge |
-| Flow, step | flow, segment (part), block | How a mandate works: parts of blocks, run as one kernable process |
+| Process | a named part and the parts after it (`flows::processes`) | How a mandate runs: what starts it and its steps in order; a mandate can have several, all in one kernable process |
+| Step | segment step: a block or a `skill` step | One thing a process does |
+| Skill | skill (`data/skills/<id>/SKILL.md`) | A reusable ability with a clear input and output; built in, yours, brought as a SKILL.md or with a block app; processes use skills, mandates share them with their own settings |
+| Flow | flow | All of a mandate's processes as the code keeps them |
+| Block | block | What a step runs on: a built-in handler, a program, an MCP tool or a block app |
+| Builder | compose, repair | The big model that builds and repairs skills (today Claude Code with your login); only words and code go to it |
+| Plan | plan card (`plan.rs`) | The processes in plain words: what each step reads, writes and reaches, where it asks, whether every input is supplied |
+| Dry run | `dry: true` | A run on your data in which every step that would act is held and says what it would do |
 | Run | item, case | One handling of something (a mail, a scheduled run, one "for each" value) |
 | Result | result | What a mandate kept (new / seen / pursue / dismissed); stays when runs are cleaned up |
 | Statement about you | statement | Learned about you, with source, certainty, area; sealed |
@@ -270,7 +282,7 @@ browsing only with a stronger model than qwen3:8b.
 **Compared with OpenClaw and Hermes** (2026-12-16). They let a big model pick each step from its
 tools, guided by skills. Zetlyn runs a mandate as a **flow**: a kit of blocks with declared input and
 output, reused, each step visible, recorded, retried and approved per tool; that would hold with a
-large model too. Mapping: tool = tool; skill = a mandate's flow shown as text; plugin = block app;
+large model too. Mapping: tool = tool; skill = skill (a SKILL.md since 2026-12-31, §7.6; before, a mandate's flow shown as text); plugin = block app;
 memory = "You" + knowledge as sealed events; channel = the app (zetlyn.com later); hooks = looking
 (Mail every 5 min, schedules every minute); hub = later blueprint packages, no hub; no sub-agents
 (hand-off to Claude Code on request); profiles = areas; personality = fixed plain tone; session =
@@ -470,6 +482,9 @@ kernable).
   `instance.key` at each start; never rotate it. A local kernable kernel underneath (signed log,
   vault, data store, processes, scheduled commands). At each start Zetlyn records `ZetlynStarted`
   and reads the views only once they reached that position (fixes a race after restarts).
+- **Skills become steps when a process is set up** (§7.6, `skills.rs`): a `skill` step is turned into
+  its block with the skill's settings and the step's own on top; a changed skill sets the processes
+  using it up again. Built-in skills change only with Zetlyn's updates.
 - **Flows are kernable processes:** one process per mandate (`work.flow-<mandate>`); a changed flow is
   a new version, running items finish on theirs. Each item is a case, entering at its part.
   Protocol, the same for built-in blocks and block apps: `RequestBlock` → `BlockRequested_<type>`
@@ -1560,6 +1575,18 @@ sorting documents, reading invoices, the daily brief, open matters, contracts, b
 ready-made mandates are made of them; the navigation is Today · Mandates · Skills · Your world, the
 overview pages one click away under Today.
 
+**Hardened and checked 2027-01-01 evening to 01-02:** the builder run for real (Claude Code, made-up
+wishes in test instances): a news digest from the web, a folder, a mandate with two processes, a mail
+mandate and a repair all went through end to end; the founder's old swing-daily skill became a plan
+of 15 steps with 9 new skills (about $8.50). Found and fixed on the way: schedules on days of the week
+(`"days": "fri"`), settings given as a skill's input, examples that check facts, not wording, internet
+skills approved only once you say whether they only read or also send, plans with program steps
+refused (the builder had planned the swing scripts, sending included), only needed inputs counted by
+the seam check. Two code reviews (19 findings, fixed), every e2e suite green, the Linux build in
+Docker; pushed 2027-01-02. The founder's swing mandate runs on his skills (weekdays 08:00, 9 steps,
+the plan complete). Open: on GitHub's Mac, Zetlyn started with an app's search path does not find
+Rust (Linux and Windows pass).
+
 **Also decided:** existing features are converted (working ones become built-in skills and example
 mandates; pages that only report on Zetlyn fold into Today and the mandate pages); the navigation
 is Today · Mandates · Skills · Your world; the order is the skills library first (the swing skills
@@ -1671,7 +1698,8 @@ freedom to do more while asking less.**
   tell it or let it read.
 - **Mandates** (you hand over): what Zetlyn takes care of, for whom, in which area, within which
   limits.
-- **Flows** (it does, visibly): a start, then steps, each recorded with what it read, did and why.
+- **Processes of skills** (it does, visibly): a start, then steps; each step a skill, recorded with
+  what it read, did and why.
 
 Understanding flows freely into what Zetlyn proposes. Into action it flows only through you.
 **Knowing is not permission:** that your contract ends in March lets Zetlyn *ask* "shall I watch the
@@ -1736,12 +1764,13 @@ proposal for lack of time does not count against Zetlyn.
 ### 2. From words to work
 
 You say: *"Read the invoices that land in my Scans folder and tell me when they are due."*
-It becomes: **Folder** (each new file in Scans) → **Model sorts** (invoice or not?) → **Model reads
-out** (amount, due date, IBAN; each checked against the text) → **Keep** (the document, and its due
-date in Your world).
+It becomes: **Folder** (each new file in Scans) → the skill **Sort a document** (invoice or not?) →
+the skill **Read an invoice** (amount, due date, IBAN; each checked against the text) → **Keep** (the
+document, and its due date in Your world).
 
-1. Zetlyn shows you a draft of the mandate first. Nothing runs yet.
-2. You hand it over. Only then does it start.
+1. Zetlyn shows you the plan first: each step, what it reads and what it reaches. A skill it does not
+   have yet is built and tested. Nothing runs yet.
+2. You try it on your own data: every step that would act is held. Then you start it.
 3. Every run is listed with what it read and did, under the mandate's "How it works".
 4. When a value is doubtful, it waits for you under Needs you.
 
@@ -1753,8 +1782,12 @@ date in Your world).
 - **Needs you:** where Zetlyn waits for your answer or approval. On Today.
 - **Connections:** Mail, Calendar, folders, the web, programs. Each can be switched off; every access is
   listed.
-- **Flow, step:** how a mandate runs: a start (Mail app, Schedule, Folder) and its steps. Under a
-  mandate's "How it works", for whoever wants to look.
+- **Process:** how a mandate runs: what starts it (new mail, a schedule, a folder) and its steps in
+  order. A mandate can have several; its page shows them as the plan.
+- **Skill:** a reusable ability with a clear input and output, e.g. "read an invoice". Processes use
+  skills as steps; mandates share them. Under Skills.
+- **Try it:** a run on your own data in which every step that would act is held and says what it
+  would do.
 
 ### 4. What it never does
 

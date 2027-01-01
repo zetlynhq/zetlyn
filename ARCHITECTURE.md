@@ -3,14 +3,16 @@
 Everything private stays in one process on your computer. Zetlyn is one Rust program (UI embedded)
 on top of a local [kernable](https://kernable.com) kernel and a local model it runs itself (llama.cpp;
 Ollama is a choice). Mandates run
-as durable kernable processes; every step passes a gate written in code. Only two things ever
-cross to the outside: an A2A answer you consented to, and the public profile you published.
-Nothing comes back in except messages your computer fetches itself.
+as durable kernable processes; every step passes a gate written in code. Your data crosses to the
+outside only as an A2A answer you consented to, the public profile you published, your phone's
+end-to-end encrypted copy through the relay, or what you sent to a verified confidential model for an
+area you turned on (never health). Building and repairing send words and code to the builder, never
+your data. Nothing comes back in except messages your computer fetches itself.
 
 ```
  YOUR COMPUTER (private)                                              │ PUBLIC
                                                                       │
- Starts ─────────► Mandate flow ──► Gate (effects) ──► Blocks ──► Results, documents, knowledge
+ Starts ─────────► Processes ────► Gate (effects) ──► Skills ──► Results, documents, knowledge
  Mail app files     one kernable      checked before    built-in,      │
  IMAP (read-only)   process per       a block sees      programs,      ▼
  Calendar, iCal     mandate, one      a step            MCP tools,   Your world + You (sealed)
@@ -30,9 +32,27 @@ Nothing comes back in except messages your computer fetches itself.
 
 ## How a mandate runs
 
-You describe the work in words. The model only picks from fixed options; code assembles the flow,
-validates it (`src/flows.rs`) and compiles it into a kernable process `work.flow-<mandate>`. A
-changed flow is a new version; cases already running finish on theirs.
+A mandate is the matter: its goal, its limits, who decides what. It runs as one or more
+**processes** (a start and its steps, `flows::processes`); each step is a built-in block or a
+**skill** (`src/skills.rs`), a `SKILL.md` with a typed input and output that names the block it runs
+on and its settings. When a process is set up, `skills::resolve` turns each skill step into its block
+with the skill's settings and the step's own on top; code validates the whole flow (`src/flows.rs`)
+and compiles it into one kernable process `work.flow-<mandate>`, with a `guard` step before the
+acting steps of scheduled processes. A changed flow is a new version; cases already running finish
+on theirs.
+
+You describe the work in words. For the ready kinds of mandate the local model only picks from fixed
+options. For anything new the **builder** (`src/compose.rs`) takes over: a big model, today Claude
+Code with your own login as one session, gets your words, the skills library and the connected MCP
+servers' reading tools, asks back and answers with a plan. Zetlyn checks the plan (no program steps,
+known skills, each skill's inputs supplied: the seam check in `src/plan.rs`), builds and tests the
+new skills (code skills are packed and their tests run; new model skills run their examples on the
+local model, failures go back to the builder up to twice), sets the mandate up paused and shows the
+plan card. "Try it" approves the new skills (naming what an internet skill does) and dry-runs every
+scheduled process: the gate holds whatever would act. Only words and code go to the builder, never
+your data. **Repairs** (`src/repair.rs`) go the same way: your words, how each step ended and the
+code, never the run's data; a fix is applied only if its tests pass and nothing reaches more than
+before, with Undo.
 
 1. **A start enters a case**: a new mail, a new file in a folder, or a scheduled tick, with a
    stable id, so nothing is entered twice (`src/intake.rs`).
@@ -61,6 +81,7 @@ Results, documents and knowledge are kept; things learned are proposed to Your w
 | The model | a thread inside `zetlyn` (`src/llm.rs`): llama.cpp with Metal; Ollama instead if you choose it | the model file in `models/llm/`, loaded on the first request, unloaded after 10 minutes idle; up to four requests side by side | `zetlyn` only |
 | Block apps | own process each | a key limited to their own requests | the kernel |
 | Programs | their own folder, plain environment, no input | the files they write | nothing Zetlyn gives them |
+| The builder | Claude Code, started by `zetlyn` in a folder of its own per build or repair (`blocks/compose/`, `blocks/repairs/`), with your login | your words, the skills library, the code it writes | its model provider; never your data |
 | Relay | `zetlyn-relay`, its own repository; running on zetlyn.com (`zetlyn relay` for tests) | public profiles, requests and answers sealed, message drops | visitors, agents; no model |
 
 ## The page
@@ -86,6 +107,9 @@ end up in one `<script>`, so they share one scope: a name declared twice anywher
 | `ui/js/agents.js` | the public agent, other people's agents |
 | `ui/js/tools.js` | Tools: building blocks, MCP servers, programs, the Add a tool dialogs, tool pages |
 | `ui/js/start.js` | the guided Start pages |
+| `ui/js/plan.js` | the plan card: each process as steps, the seam check, the reliability line, the dry run |
+| `ui/js/compose.js` | a mandate in words: the builder's questions, the plan, Try it, Start |
+| `ui/js/skills.js` | Skills: the library, a skill's page, bringing a SKILL.md |
 | `ui/js/routes.js` | every address and the view it opens (`route`) |
 
 Working on the page: start a test instance with `ZETLYN_UI_DIR=/path/to/ui` and it assembles the

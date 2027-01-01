@@ -478,6 +478,17 @@ pub fn validate(d: &FlowDraft) -> Result<Flow, String> {
         }
         let mut blocks = vec![];
         for (bi, bd) in sd.blocks.iter().enumerate() {
+            // A step that uses a skill (the ready-made flows are made of them, 2027-01-01).
+            if bd.kind == "skill" {
+                let sk = bd.settings["skill"].as_str().unwrap_or("");
+                let s = crate::skills::get(sk).ok_or_else(|| format!("there is no skill '{sk}'"))?;
+                if s.zetlyn.runs.is_empty() {
+                    return Err(format!("the skill '{sk}' is not built yet"));
+                }
+                n += 1;
+                blocks.push(BlockSpec { id: format!("{}_{n}", sk.replace('-', "_")), kind: "skill".into(), settings: bd.settings.clone() });
+                continue;
+            }
             let t = cat.iter().find(|t| t.kind == bd.kind).ok_or_else(|| format!("there is no block '{}'", bd.kind))?;
             if t.input == "-" {
                 return Err(format!("'{}' is a source, not a block in a part", t.name));
@@ -538,6 +549,9 @@ pub fn validate(d: &FlowDraft) -> Result<Flow, String> {
 
 /// A flow as a draft again (for the model to change it).
 pub fn draft(f: &Flow) -> FlowDraft {
+    // A draft is talked over block by block: skill steps as the blocks they run (2027-01-01).
+    let resolved = crate::skills::resolved(f);
+    let f = &resolved;
     FlowDraft {
         segments: f
             .segments

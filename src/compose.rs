@@ -175,6 +175,7 @@ build the ones missing. You talk with the person through files, one turn at a ti
 - `library/*.md`: the skills there are, each a SKILL.md with Zetlyn's part in `metadata`
   (`runs`, `settings`, `input`, `output`). Reuse them; a step names one by its id.
 - `library/built-in.md`: the steps built into Zetlyn, their settings and what they give.
+- `library/mcp.md`: the MCP servers the person connected and the tools a step may call on them.
 - `library/zetlyn_block.rs`: the helper every code skill compiles in.
 
 ## Each turn ends with exactly one of these files
@@ -208,9 +209,12 @@ goes inside its `"settings"`, also `"each"`.
   `{field}` from the entry); both `show` (the entry's fields the model sees) and at least four
   made-up `examples` (`{"entry": {...}, "label": "..."}` or `{"entry": {...}, "contains":
   ["..."]}`). A step using it names the list it goes through: `"settings": {"each": "<field>"}`.
-- A **code skill** (anything calculated, fetched or parsed): a Rust block app, exactly these files:
+- A **code skill** (anything calculated, fetched or parsed, also a whole list at once, e.g. the
+  five best items of a feed): a Rust block app, exactly these files:
   ```
-  skills/<id>/Cargo.toml          kernable-sdk =0.7.0, tokio, serde, serde_json
+  skills/<id>/Cargo.toml          kernable-sdk =0.7.0, tokio, serde, serde_json, and what it
+                                  needs, e.g. reqwest (default-features = false, features =
+                                  ["rustls-tls", "json"]) to fetch, quick-xml to read a feed
   skills/<id>/src/main.rs         uses mod zetlyn_block; see library/zetlyn_block.rs
   skills/<id>/src/zetlyn_block.rs a copy of library/zetlyn_block.rs
   skills/<id>/block.json          see below
@@ -234,7 +238,7 @@ goes inside its `"settings"`, also `"each"`.
 "#;
 
 /// The library the builder reads: the skills there are (texts only) and the built-in steps.
-fn write_library(dir: &Path) -> Result<Vec<String>, String> {
+fn write_library(dir: &Path, mcp: &[crate::mcp::McpServerAdded]) -> Result<Vec<String>, String> {
     let lib = dir.join("library");
     std::fs::create_dir_all(&lib).map_err(|e| e.to_string())?;
     let mut files = vec![];
@@ -251,6 +255,20 @@ fn write_library(dir: &Path) -> Result<Vec<String>, String> {
     files.push("library/built-in.md".into());
     std::fs::write(lib.join("zetlyn_block.rs"), blockapps::HELPER_RS).map_err(|e| e.to_string())?;
     files.push("library/zetlyn_block.rs".into());
+    // The MCP servers you approved and the tools Zetlyn may call on them (only those that read):
+    // names, what they say they do, their arguments. Nothing they returned.
+    let mut m = String::from("# MCP servers you connected
+
+A step calls one with `{\"type\": \"mcp_tool\", \"settings\": {\"server\": \"<name>\", \"tool\": \"<tool>\", \"arguments\": {...}, \"as\": \"<field for its answer>\"}}`; the answer is kept as text in that field (often JSON text).\n\n");
+    for s in mcp.iter().filter(|s| s.approved) {
+        m.push_str(&format!("## {}\n\n", s.name));
+        for t in s.tools.iter().filter(|t| !t.changes()) {
+            m.push_str(&format!("- `{}`: {} · arguments: `{}`\n", t.name, t.description.trim().replace('\n', " "), t.input_schema["properties"]));
+        }
+        m.push('\n');
+    }
+    std::fs::write(lib.join("mcp.md"), m).map_err(|e| e.to_string())?;
+    files.push("library/mcp.md".into());
     Ok(files)
 }
 
@@ -259,15 +277,16 @@ fn folder(internal: &Path, id: &str) -> PathBuf {
 }
 
 /// Prepares a mandate in words: what goes to the builder, shown; nothing sent.
-pub fn prepare(internal: &Path, wish: &str) -> Result<Composition, String> {
+pub fn prepare(internal: &Path, wish: &str, mcp: &[crate::mcp::McpServerAdded]) -> Result<Composition, String> {
     let wish = wish.trim().to_string();
-    if wish.chars().count() < 10 || wish.len() > 4000 {
+    // A skill brought from another agent comes with its whole text.
+    if wish.chars().count() < 10 || wish.len() > 100_000 {
         return Err("Say in a sentence or two what should be taken care of".into());
     }
     let id = format!("c{}", crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
     let dir = folder(internal, &id);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let files = write_library(&dir)?;
+    let files = write_library(&dir, mcp)?;
     let outgoing = JOB.replace("{WISH}", &wish);
     std::fs::write(dir.join("JOB.md"), &outgoing).map_err(|e| e.to_string())?;
     let c = Composition {
@@ -429,10 +448,13 @@ pub fn flow_of(plan: &Value) -> Result<flows::Flow, String> {
         }
         let mut blocks = vec![];
         for s in p["steps"].as_array().ok_or(format!("process {} has no steps", i + 1))? {
-            let sid = s["id"].as_str().map(skills::slug).filter(|x| !x.is_empty()).unwrap_or_else(|| format!("s{}", blocks.len() + 1)).replace('-', "_");
-            if !seen.insert(sid.clone()) {
-                return Err(format!("two steps are called {sid}"));
+            let mut sid = s["id"].as_str().map(skills::slug).filter(|x| !x.is_empty()).unwrap_or_else(|| format!("s{}", blocks.len() + 1)).replace('-', "_");
+            // Step ids are unique in the whole flow: the same id in another process gets its number.
+            if seen.contains(&sid) {
+                let base = sid.clone();
+                sid = (2..).map(|n| format!("{base}_{n}")).find(|x| !seen.contains(x)).unwrap_or(base);
             }
+            seen.insert(sid.clone());
             let mut settings = if s["settings"].is_object() { s["settings"].clone() } else { json!({}) };
             // A setting written beside "settings" (e.g. "each") counts as one of them.
             for (k, v) in s.as_object().into_iter().flatten() {
@@ -527,9 +549,19 @@ fn tidy_project(dir: &Path, sdir: &Path, sid: &str) -> Result<(), String> {
 }
 
 async fn build_plan(z: &Zetlyn, dir: &Path, id: &str, plan: Value) -> Result<(), String> {
-    // The new skills: model skills join the library; code skills are packed and tested, and wait
-    // for your approval.
-    let mut news = vec![];
+    let mut news: Vec<NewSkill> = vec![];
+    let r = build_plan_checked(z, dir, id, plan, &mut news).await;
+    if r.is_err() {
+        // Nothing of a plan that failed stays: its new skills go.
+        for n in &news {
+            skills::drop_pending(&n.id);
+        }
+    }
+    r
+}
+
+async fn build_plan_checked(z: &Zetlyn, dir: &Path, id: &str, plan: Value, news: &mut Vec<NewSkill>) -> Result<(), String> {
+    // The new skills wait (code skills for your approval, model skills until the plan is checked).
     for sid in plan["new_skills"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         let sdir = [sid.to_string(), skills::slug(sid), sid.replace('-', "_")].into_iter().map(|d| dir.join("skills").join(d)).find(|d| d.is_dir()).unwrap_or_else(|| dir.join("skills").join(sid));
         if sdir.join("Cargo.toml").exists() {
@@ -571,14 +603,23 @@ async fn build_plan(z: &Zetlyn, dir: &Path, id: &str, plan: Value) -> Result<(),
                 return Err(format!("there is a skill {} already", s.id));
             }
             s.origin = "yours".into();
+            if let Some(p) = skills::contract_problem(&s) {
+                return Err(format!("the new skill {}: {p}", s.id));
+            }
             let tests = s.zetlyn.settings["examples"].as_array().map(|a| a.len()).unwrap_or(0);
-            let s = skills::save(s)?;
-            news.push(NewSkill { id: s.id.clone(), name: s.name.clone(), kind: "model".into(), tests, ..Default::default() });
+            skills::set_pending(s.clone());
+            news.push(NewSkill { id: s.id.clone(), name: s.name.clone(), kind: "model".into(), tests, skill: Some(s), ..Default::default() });
         }
     }
     let flow = flow_of(&plan)?;
     for b in flow.segments.iter().flat_map(|s| &s.blocks) {
         skills::resolve(b)?;
+    }
+    // Everything checked: the new model skills join the library.
+    for n in news.iter().filter(|n| n.kind == "model") {
+        if let Some(s) = &n.skill {
+            skills::save(s.clone())?;
+        }
     }
     // The mandate, paused until you start it.
     let name = plan["mandate"]["name"].as_str().unwrap_or("New mandate").trim().to_string();
@@ -590,6 +631,7 @@ async fn build_plan(z: &Zetlyn, dir: &Path, id: &str, plan: Value) -> Result<(),
     let mid = crate::domain::open_mandate(z, &m).await.map_err(|e| e.to_string())?;
     crate::domain::pause_mandate(z, &mid, true).await.map_err(|e| e.to_string())?;
     crate::domain::set_flow(z, &mid, flow).await.map_err(|e| e.to_string())?;
+    let news = news.clone();
     update(id, |c| {
         c.state = "planned".into();
         c.plan = Some(plan);
@@ -619,7 +661,10 @@ pub async fn try_it(z: &Zetlyn, id: &str) -> Result<Vec<String>, String> {
             continue;
         }
         let p = blockapps::install(z, Path::new(&n.package), "builder").await.map_err(|e| e.to_string())?;
-        blockapps::approve(z, &n.app, &p.code_sha256, &["reads".to_string()]).await.map_err(|e| e.to_string())?;
+        // What it does: reaching nothing outside, nothing outside; reaching the internet, not named
+        // until you say it (its steps are held, the dry run too); never assumed (review 2027-01-01).
+        let effects = if n.reaches.is_empty() { Some(vec![]) } else { None };
+        blockapps::approve_with(z, &n.app, &p.code_sha256, effects).await.map_err(|e| e.to_string())?;
     }
     // The apps start; the flow is set up again with what they are now.
     for _ in 0..60 {
@@ -656,8 +701,16 @@ pub async fn start(z: &Zetlyn, id: &str, anyway: bool) -> Result<String, String>
         return Err("there is no plan to start".into());
     }
     let mid = c.mandate.clone().ok_or("the plan has no mandate")?;
-    // A dry run that failed: started only on purpose ("Start anyway").
+    // A dry run that failed: started only on purpose ("Start anyway"). One still running is
+    // waited for first (Start on a plan not tried yet; review 2027-01-01).
     if !anyway {
+        for _ in 0..600 {
+            let items = flows::items(z, json!({ "mandate": mid })).await.map_err(|e| e.to_string())?;
+            if !items.iter().any(|i| c.dry_runs.contains(&i.id) && matches!(i.status.as_str(), "running" | "new")) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
         let items = flows::items(z, json!({ "mandate": mid })).await.map_err(|e| e.to_string())?;
         if let Some(f) = items.iter().find(|i| c.dry_runs.contains(&i.id) && i.status == "failed") {
             let at = f.history.iter().rev().find(|h| h.outcome == flows::outcome::FAILED).map(|h| format!("{}: {}", h.block, h.note.chars().take(160).collect::<String>())).unwrap_or_default();
@@ -709,6 +762,8 @@ mod tests {
         assert_eq!(f.segments[0].blocks[1].settings, json!({ "x": 1, "skill": "match-payments" }));
         assert_eq!(f.segments[1].every_minutes, Some(1440), "a schedule without a time: once a day");
         assert!(flow_of(&json!({ "processes": [{ "start": { "input": "tick" }, "steps": [{ "id": "x", "type": "teleport" }] }] })).is_err());
+        let two = flow_of(&json!({ "processes": [{ "start": { "input": "tick" }, "steps": [{ "id": "read", "type": "keep" }] }, { "start": { "input": "tick" }, "steps": [{ "id": "read", "type": "keep" }] }] })).unwrap();
+        assert_eq!(two.segments[1].blocks[0].id, "read_2", "the same id in another process is numbered, not refused");
         assert!(flow_of(&json!({ "processes": [] })).is_err());
     }
 }

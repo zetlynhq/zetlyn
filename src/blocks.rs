@@ -143,6 +143,10 @@ async fn guard(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<BlockComple
     let before = r.settings["before"].as_str().unwrap_or("the next step");
     let items = flows::items(z, json!({ "mandate": r.mandate })).await.map_err(|e| Retry(e.to_string()))?;
     let Some(me) = items.iter().find(|i| i.id == item) else { return Ok(done(b, outcome::NEXT, json!({}), "first look")) };
+    // Things split off are each about something else (another ticker, mail, file): not compared.
+    if me.parent.is_some() {
+        return Ok(done(b, outcome::NEXT, json!({}), format!("a thing split off: not compared; goes on to {before}")));
+    }
     let last = items
         .iter()
         .filter(|i| i.id != me.id && i.segment == me.segment && i.parent.is_some() == me.parent.is_some() && i.status == "done" && i.at <= me.at && i.data["dry"] != true)
@@ -1693,7 +1697,7 @@ pub async fn ticks(z: &Zetlyn) -> Result<usize, kernable::BoxError> {
     let mut n = 0;
     // The last run of each process (mandate and the part it starts at).
     let mut last: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
-    for i in flows::items(z, json!({})).await?.into_iter().filter(|i| i.kind == "tick") {
+    for i in flows::items(z, json!({})).await?.into_iter().filter(|i| i.kind == "tick" && i.data["dry"] != true) {
         let e = last.entry(format!("{}\u{1f}{}", i.mandate, i.segment)).or_default();
         *e = (*e).max(i.at);
     }
@@ -1771,7 +1775,7 @@ pub fn next_run(seg: &flows::Segment, last: Option<i64>) -> i64 {
 /// The last scheduled or started run of each task.
 pub async fn last_runs(z: &Zetlyn) -> Result<std::collections::HashMap<String, i64>, kernable::BoxError> {
     let mut last = std::collections::HashMap::new();
-    for i in flows::items(z, json!({})).await?.into_iter().filter(|i| i.kind == "tick") {
+    for i in flows::items(z, json!({})).await?.into_iter().filter(|i| i.kind == "tick" && i.data["dry"] != true) {
         let e = last.entry(i.mandate.clone()).or_insert(0);
         *e = (*e).max(i.at);
     }

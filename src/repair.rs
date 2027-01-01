@@ -191,7 +191,7 @@ pub async fn noticed(z: &Zetlyn, item_id: &str) -> Vec<String> {
     }
     if item.status == "done" || item.status == "failed" {
         let before = flows::items(z, json!({ "mandate": item.mandate })).await.unwrap_or_default();
-        let prev = before.into_iter().filter(|i| i.id != item.id && i.status == "done" && i.segment == item.segment && i.at < item.at && i.parent.is_none()).max_by_key(|i| (i.at, i.seq));
+        let prev = before.into_iter().filter(|i| i.id != item.id && i.status == "done" && i.segment == item.segment && i.at < item.at && i.parent.is_none() && i.data["dry"] != true).max_by_key(|i| (i.at, i.seq));
         if let Some(prev) = prev {
             for s in &item.history {
                 let Some(p) = prev.history.iter().find(|x| x.block == s.block) else { continue };
@@ -450,7 +450,17 @@ async fn work(z: &Zetlyn, internal: &Path, id: &str) -> Result<(), String> {
         before_hash.insert(kind.clone(), blockapps::code_hash(&to)?);
     }
     let settings_of = |sid: &str| flow.segments.iter().flat_map(|s| &s.blocks).find(|b| b.id == sid).and_then(|b| crate::skills::resolve(b).ok());
-    let skill_of = |sid: &str| flow.segments.iter().flat_map(|s| &s.blocks).find(|b| b.id == sid && b.kind == "skill").and_then(|b| b.settings["skill"].as_str().map(String::from));
+    // A fix goes into the skill only if it is one of yours and the step overrides none of what a
+    // repair changes; a built-in skill, one of a block app, or a step with its own instructions
+    // is fixed in the step, for this mandate (review 2027-01-01).
+    let skill_of = |sid: &str| {
+        let b = flow.segments.iter().flat_map(|s| &s.blocks).find(|b| b.id == sid && b.kind == "skill")?;
+        let id = b.settings["skill"].as_str()?;
+        let s = crate::skills::get(id)?;
+        let ours = s.origin == "yours" || s.origin == "imported";
+        let overrides = MODEL_KEYS.iter().any(|k| b.settings.get(*k).is_some());
+        (ours && !overrides).then(|| id.to_string())
+    };
     for sid in &r.model_steps {
         let (_, s) = settings_of(sid).ok_or("a step of the repair is gone from the flow")?;
         std::fs::create_dir_all(dir.join("steps")).map_err(|e| e.to_string())?;
@@ -551,33 +561,63 @@ async fn work(z: &Zetlyn, internal: &Path, id: &str) -> Result<(), String> {
     if fixes.is_empty() && step_fixes.is_empty() {
         return Err("Claude Code changed nothing.".into());
     }
-    // Applied: the blocks (their key takes over the one before), then the steps.
+    // Applied: the blocks (their key takes over the one before), then the steps. If the steps
+    // cannot be set, the blocks go back to their version before: never half applied.
     let mut changes = vec![];
+    let r_mandate = r.mandate.clone();
     for f in fixes {
         let p = blockapps::install(z, &f.package, "repair").await.map_err(|e| e.to_string())?;
-        let effects: Vec<String> = f.before["effects"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-        blockapps::approve(z, &f.kind, &p.code_sha256, &effects).await.map_err(|e| e.to_string())?;
+        let effects: Option<Vec<String>> = f.before["effects"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+        blockapps::approve_with(z, &f.kind, &p.code_sha256, effects).await.map_err(|e| e.to_string())?;
         changes.push(Change { kind: "block".into(), target: f.kind.clone(), before: f.before, after: json!({ "sha": p.code_sha256, "version": f.version, "tests_added": f.tests_added }) });
     }
-    // A step that uses a skill: the skill gets a new version (every flow with it follows); a step
-    // of its own: the flow.
+    // A step that uses one of your skills: the skill gets a new version (every flow with it
+    // follows); any other step: the flow.
     let mut own = vec![];
+    let mut step_result: Result<(), String> = Ok(());
     for (sid, before, after) in step_fixes {
         match skill_of(&sid) {
             Some(skill) => {
                 let n = |v: &Value| v["examples"].as_array().map(|a| a.len()).unwrap_or(0);
                 let tests_added = n(&after).saturating_sub(n(&before));
-                let s = set_skill(z, &skill, &after).await?;
-                changes.push(Change { kind: "skill".into(), target: skill, before, after: json!({ "settings": after, "version": s, "tests_added": tests_added }) });
+                match set_skill(z, &skill, &after).await {
+                    Ok(s) => changes.push(Change { kind: "skill".into(), target: skill, before, after: json!({ "settings": after, "version": s, "tests_added": tests_added }) }),
+                    Err(e) => {
+                        step_result = Err(e);
+                        break;
+                    }
+                }
             }
             None => own.push((sid, before, after)),
         }
     }
-    if !own.is_empty() {
-        set_steps(z, &r.mandate, own.iter().map(|(s, _, a)| (s.clone(), a.clone())).collect()).await?;
-        for (sid, before, after) in own {
-            changes.push(Change { kind: "step".into(), target: sid, before, after });
+    if step_result.is_ok() && !own.is_empty() {
+        match set_steps(z, &r_mandate, own.iter().map(|(s, _, a)| (s.clone(), a.clone())).collect()).await {
+            Ok(()) => {
+                for (sid, before, after) in own {
+                    changes.push(Change { kind: "step".into(), target: sid, before, after });
+                }
+            }
+            Err(e) => step_result = Err(e),
         }
+    }
+    if let Err(e) = step_result {
+        // Back to how it was: the blocks and skills this repair changed already.
+        for c in changes.iter().rev() {
+            if c.kind == "block" {
+                if let Some(sha) = c.before["sha"].as_str() {
+                    if let Ok(dir) = blockapps::app_dir(&c.target, sha) {
+                        if let Ok(p) = blockapps::install(z, &dir, "undo").await {
+                            let effects: Option<Vec<String>> = c.before["effects"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+                            let _ = blockapps::approve_with(z, &c.target, &p.code_sha256, effects).await;
+                        }
+                    }
+                }
+            } else if c.kind == "skill" {
+                let _ = set_skill(z, &c.target, &c.before).await;
+            }
+        }
+        return Err(format!("{e}. Nothing was changed."));
     }
     let what: Vec<String> = changes
         .iter()
@@ -627,8 +667,8 @@ pub async fn undo(z: &Zetlyn, id: &str) -> Result<(), String> {
             let sha = c.before["sha"].as_str().ok_or("the version before is not known")?;
             let dir = blockapps::app_dir(&c.target, sha)?;
             let p = blockapps::install(z, &dir, "undo").await.map_err(|e| e.to_string())?;
-            let effects: Vec<String> = c.before["effects"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-            blockapps::approve(z, &c.target, &p.code_sha256, &effects).await.map_err(|e| e.to_string())?;
+            let effects: Option<Vec<String>> = c.before["effects"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+            blockapps::approve_with(z, &c.target, &p.code_sha256, effects).await.map_err(|e| e.to_string())?;
         } else if c.kind == "skill" {
             set_skill(z, &c.target, &c.before).await?;
         } else {

@@ -59,8 +59,9 @@ pub struct Process {
 fn start_gives(s: &Segment) -> Option<Vec<&'static str>> {
     match s.input.as_str() {
         "tick" => Some(vec!["at", "by"]),
+        // The text of a mail or a file is read for the first step that needs it.
         "mail" => Some(vec!["subject", "sender", "sender_name", "text", "message", "message_id", "date", "connection", "files"]),
-        "folder" | "file" => Some(vec!["name", "key", "sha256", "size", "path", "content_type", "files"]),
+        "folder" | "file" => Some(vec!["name", "key", "sha256", "size", "path", "content_type", "files", "text"]),
         "each" => Some(vec!["each"]),
         "all" => Some(vec!["each", "finished", "values"]),
         _ => None,

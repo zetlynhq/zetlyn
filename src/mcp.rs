@@ -337,19 +337,31 @@ async fn answer(mut r: reqwest::Response, stream: bool, id: u64) -> Result<Value
         };
         return found.ok_or_else(|| "the server's answer is not the one asked for".into());
     }
-    let mut buf = String::new();
+    // The raw bytes, decoded one whole event at a time: a character split between two chunks
+    // (an ü of a German name) stays whole (review 2027-01-01).
+    let mut buf: Vec<u8> = vec![];
     while let Some(chunk) = r.chunk().await.map_err(|e| e.to_string())? {
-        buf.push_str(&String::from_utf8_lossy(&chunk));
-        buf = buf.replace("\r\n", "\n");
-        while let Some(end) = buf.find("\n\n") {
-            let event: String = buf[..end].to_string();
-            buf.drain(..end + 2);
+        buf.extend_from_slice(&chunk);
+        while let Some((end, len)) = event_end(&buf) {
+            let event = String::from_utf8_lossy(&buf[..end]).replace("\r\n", "\n");
+            buf.drain(..end + len);
             if let Some(v) = sse_data(&event).and_then(|d| serde_json::from_str::<Value>(&d).ok()).filter(|v| mine(v)) {
                 return Ok(v);
             }
         }
     }
-    sse_data(&buf).and_then(|d| serde_json::from_str::<Value>(&d).ok()).filter(|v| mine(v)).ok_or_else(|| "the server ended its answer without the one asked for".into())
+    let rest = String::from_utf8_lossy(&buf).replace("\r\n", "\n");
+    sse_data(&rest).and_then(|d| serde_json::from_str::<Value>(&d).ok()).filter(|v| mine(v)).ok_or_else(|| "the server ended its answer without the one asked for".into())
+}
+
+/// Where the first event of a stream ends: the blank line after it (LF or CRLF), and its length.
+fn event_end(b: &[u8]) -> Option<(usize, usize)> {
+    let lf = b.windows(2).position(|w| w == b"\n\n").map(|p| (p, 2));
+    let crlf = b.windows(4).position(|w| w == b"\r\n\r\n").map(|p| (p, 4));
+    match (lf, crlf) {
+        (Some(a), Some(c)) => Some(if a.0 <= c.0 { a } else { c }),
+        (a, c) => a.or(c),
+    }
 }
 
 /// The data of one server-sent event (its `data:` lines joined), if it has any.
@@ -404,14 +416,29 @@ pub fn signed_in(name: &str) -> bool {
 /// The access for a server: `None` when it needs no sign-in (nothing kept for it); renewed with the
 /// lasting token when it ran out, or when `renew` says the service ended it early.
 async fn access(name: &str, renew: bool) -> Result<Option<String>, String> {
-    let Some(mut k) = kept(name) else { return Ok(None) };
+    if kept(name).is_none() {
+        return Ok(None);
+    }
+    let had = accesses().lock().unwrap().get(name).cloned();
     if !renew {
-        if let Some((t, until)) = accesses().lock().unwrap().get(name).cloned() {
+        if let Some((t, until)) = had.clone() {
             if until > now() + 60 {
                 return Ok(Some(t));
             }
         }
     }
+    // One renewal per server at a time: services that hand out a new lasting token with each
+    // renewal spend the old one, so a second renewal at once would sign Zetlyn out (review
+    // 2027-01-01). Who waited uses the access the first one got.
+    let lock = renewals().lock().unwrap().entry(name.to_string()).or_default().clone();
+    let _held = lock.lock().await;
+    if let Some((t, until)) = accesses().lock().unwrap().get(name).cloned() {
+        let fresh = had.as_ref().is_none_or(|(old, _)| *old != t);
+        if until > now() + 60 && (!renew || fresh) {
+            return Ok(Some(t));
+        }
+    }
+    let Some(mut k) = kept(name) else { return Ok(None) };
     let Some(refresh) = k.refresh.clone() else { return Err(SIGN_IN.into()) };
     let mut form = vec![("grant_type", "refresh_token"), ("refresh_token", refresh.as_str()), ("resource", k.resource.as_str())];
     let t = token_request(&k, &mut form).await.map_err(|e| if e.contains("invalid_grant") { SIGN_IN.to_string() } else { e })?;
@@ -422,6 +449,11 @@ async fn access(name: &str, renew: bool) -> Result<Option<String>, String> {
     }
     accesses().lock().unwrap().insert(name.into(), (t.access_token.clone(), now() + t.expires_in.unwrap_or(3600)));
     Ok(Some(t.access_token))
+}
+
+fn renewals() -> &'static std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>> {
+    static R: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>> = std::sync::OnceLock::new();
+    R.get_or_init(Default::default)
 }
 
 #[derive(Deserialize)]
@@ -939,6 +971,19 @@ pub async fn run_tool(z: &Zetlyn, r: &BlockRequested) -> Result<BlockCompleted, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_character_split_between_chunks_stays_whole() {
+        let whole = "data: {\"id\":1,\"result\":{\"n\":\"München\"}}\n\n".as_bytes().to_vec();
+        let cut = whole.iter().position(|b| *b == 0xC3).unwrap() + 1;
+        let mut buf = whole[..cut].to_vec();
+        assert_eq!(event_end(&buf), None, "half an event: not yet");
+        buf.extend_from_slice(&whole[cut..]);
+        let (end, len) = event_end(&buf).unwrap();
+        assert_eq!(len, 2);
+        assert!(String::from_utf8_lossy(&buf[..end]).contains("München"));
+        assert_eq!(event_end(b"data: x\r\n\r\nrest"), Some((7, 4)));
+    }
 
     #[tokio::test]
     async fn the_client_lists_and_calls_tools() {

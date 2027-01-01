@@ -2719,8 +2719,9 @@ struct ComposeWish {
 }
 
 /// A mandate in words: what goes to the builder, shown; nothing sent yet.
-async fn compose_prepare(Json(w): Json<ComposeWish>) -> ApiResult {
-    let c = crate::compose::prepare(&compose_dir()?, &w.wish).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+async fn compose_prepare(State(z): State<Zetlyn>, Json(w): Json<ComposeWish>) -> ApiResult {
+    let mcp = crate::mcp::servers(&z).await.map_err(fail)?;
+    let c = crate::compose::prepare(&compose_dir()?, &w.wish, &mcp).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     let ready = builder_ready().await.err().map(|e| e.1);
     let mut v = serde_json::to_value(c).map_err(fail)?;
     v["builder_missing"] = json!(ready);
@@ -2908,6 +2909,12 @@ async fn skill_import(State(z): State<Zetlyn>, Json(b): Json<SkillText>) -> ApiR
         if old.origin.starts_with("block:") {
             return Err((StatusCode::CONFLICT, format!("{} comes with a block app: it changes with that app's versions", s.id)));
         }
+        // A skill in use is not replaced by one that does not run the same way (review 2027-01-01).
+        let used = crate::skills::used_by(&z, &s.id).await;
+        if crate::skills::built(&old) && !used.is_empty() && s.zetlyn.runs != old.zetlyn.runs {
+            let where_: Vec<String> = used.iter().map(|(m, st)| format!("{m} (step {st})")).collect();
+            return Err((StatusCode::CONFLICT, format!("{} is used by {}; this version {} so those would stop. Give it another name, or change it there.", s.id, where_.join(", "), if s.zetlyn.runs.is_empty() { "is not built" } else { "runs differently" })));
+        }
     }
     if s.zetlyn.runs == "skill" || (!s.zetlyn.runs.is_empty() && crate::flows::block_type(&s.zetlyn.runs).is_none()) {
         return Err((StatusCode::BAD_REQUEST, format!("it runs \"{}\", which is not a block here", s.zetlyn.runs)));
@@ -2997,7 +3004,7 @@ struct RepairsQuery {
 async fn repairs_list(State(z): State<Zetlyn>, Path(id): Path<String>, Query(q): Query<RepairsQuery>) -> ApiResult {
     let item = match q.item {
         Some(i) => Some(i),
-        None => crate::flows::items(&z, json!({ "mandate": id })).await.map_err(fail)?.into_iter().filter(|i| i.parent.is_none() && i.status != "running").max_by_key(|i| (i.at, i.seq)).map(|i| i.id),
+        None => crate::flows::items(&z, json!({ "mandate": id })).await.map_err(fail)?.into_iter().filter(|i| i.parent.is_none() && i.status != "running" && i.data["dry"] != true).max_by_key(|i| (i.at, i.seq)).map(|i| i.id),
     };
     let noticed = match &item {
         Some(i) => crate::repair::noticed(&z, i).await,

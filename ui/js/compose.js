@@ -36,7 +36,7 @@ async function composePage(id) {
     main = `<div class="card"><b>This goes to the builder, nothing else</b>
       <div class="k">Claude Code on this computer, under your Claude login: your words below, the texts of your skills and the steps built into Zetlyn (${esc((c.files || []).length)} files). None of your data: no mail, no documents, no results.</div>
       <pre style="max-height:260px;overflow:auto;white-space:pre-wrap">${esc(c.outgoing)}</pre>
-      ${c.builder_missing ? `<p class="err">${esc(c.builder_missing)}</p>` : ''}
+      ${c.builder_missing ? `<p class="err">${esc(c.builder_missing)}</p><p class="acts"><button class="quiet" data-cmlocal="1">Talk it over with Zetlyn instead</button><span class="k">Zetlyn on this computer proposes a flow from the steps it has; no builder.</span></p>` : ''}
       <div class="acts"><button data-cmsend="${esc(c.id)}" ${c.builder_missing ? 'disabled' : ''}>Send to the builder</button><button class="quiet" data-cmcancel="${esc(c.id)}">Cancel</button><span class="err" id="cmerr"></span></div></div>`;
   } else if (c.state === 'working') {
     main = `<div class="card"><b>The builder works</b><ul class="k" style="margin:6px 0 0 18px">${(c.progress || []).slice(-6).map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>`;
@@ -45,7 +45,8 @@ async function composePage(id) {
     main = `<div class="card"><b>The builder asks</b>${c.questions.map((q, i) => `<div class="cm-q"><div>${esc(q.question)}</div><div class="acts" style="margin:6px 0 0">${(q.suggestions || []).map(s => `<button class="small quiet" data-cmsug="${i}" data-val="${esc(s)}">${esc(s)}</button>`).join('')}<button class="small quiet" data-cmsug="${i}" data-val="you decide">you decide</button></div><input class="field" id="cmq${i}" data-q="${esc(q.question)}" placeholder="Your answer"></div>`).join('')}
       <div class="acts"><button data-cmanswer="${esc(c.id)}">Answer</button><button class="quiet" data-cmcancel="${esc(c.id)}">Stop</button><span class="err" id="cmerr"></span></div></div>`;
   } else if (['planned', 'trying', 'started'].includes(c.state) && c.plan_card) {
-    const news = (c.new_skills || []).map(n => `<div class="cm-new"><b>${esc(n.name)}</b> <span class="tag hi">new skill</span> <span class="tag">${n.kind === 'code' ? 'code' : 'local model'}${n.tests ? ` · ${n.tests} tests` : ''}</span>${n.reaches.length ? ` <span class="k">reaches ${esc(n.reaches.join(', '))}</span>` : ''}</div>`).join('');
+    const news = (c.new_skills || []).map(n => `<div class="cm-new"><b>${esc(n.name)}</b> <span class="tag hi">new skill</span> <span class="tag">${n.kind === 'code' ? 'code' : 'local model'}${n.tests ? ` · ${n.tests} tests` : ''}</span>${n.reaches.length ? ` <span class="k">reaches ${esc(n.reaches.join(', '))}</span>` : ''}
+      ${n.kind === 'code' && n.reaches.length && c.state !== 'planned' ? `<div class="acts" style="margin:6px 0 0"><span class="k">What does it do there? Until you say it, its step waits.</span><button class="small quiet" data-cmeffects="${esc(n.app)}" data-val="reads">It only reads</button><button class="small quiet" data-cmeffects="${esc(n.app)}" data-val="sends">It also sends or changes things</button></div>` : ''}</div>`).join('');
     const dry = (c.dry || []).filter(d => !d.parent).map(d => `<div class="cm-dry"><b>${esc(d.status === 'held back' ? 'Ran; held where it would act' : d.status === 'done' ? 'Ran through' : d.status)}</b>
         <ol>${d.steps.map(s => `<li><span class="k">${esc(s.block)}</span> ${esc(s.note)}</li>`).join('')}</ol>${d.held && d.held.why ? `<div class="gap" style="display:inline-block">${esc(d.held.why)}</div>` : ''}</div>`).join('');
     main = `${planCard(c.plan_card, {reliability: false})}
@@ -66,6 +67,22 @@ async function composePage(id) {
 }
 document.addEventListener('click', async e => {
   const t = e.target;
+  const eff = t.closest('[data-cmeffects]');
+  if (eff) {
+    e.preventDefault();
+    try { await post(`/api/blocks/${encodeURIComponent(eff.dataset.cmeffects)}/effects`, {effects: [eff.dataset.val]}); say(eff.dataset.val === 'reads' ? 'Noted: it only reads. Try it again.' : 'Noted: it sends or changes things, so Zetlyn never runs it alone.'); }
+    catch (x) { say(x.message); }
+    return;
+  }
+  const local = t.closest('[data-cmlocal]');
+  if (local) {
+    e.preventDefault();
+    const wish = $('composebody').dataset.wish || '';
+    try { await post(`/api/compose/${encodeURIComponent(location.pathname.split('/')[3] || '')}/cancel`); } catch {}
+    go('/mandates');
+    setTimeout(() => { openDock(false); keepDraftEdits(); CUR_THREAD = null; $('tell').value = wish; growTell(); $('f').requestSubmit(); }, 300);
+    return;
+  }
   const send = t.closest('[data-cmsend]'), ans = t.closest('[data-cmanswer]'), sug = t.closest('[data-cmsug]'), tr = t.closest('[data-cmtry]'), st = t.closest('[data-cmstart]'), cn = t.closest('[data-cmcancel]'), again = t.closest('[data-cmagain]');
   if (!(send || ans || sug || tr || st || cn || again)) return;
   e.preventDefault();

@@ -781,6 +781,12 @@ fn key_dir() -> Result<PathBuf, String> {
 
 /// Approves the proposed version: its own key with exactly its grants, then it starts.
 pub async fn approve(z: &Zetlyn, kind: &str, sha: &str, effects: &[String]) -> Result<(), kernable::BoxError> {
+    approve_with(z, kind, sha, Some(effects.to_vec())).await
+}
+
+/// Approves a version with its effects as they were: none named stays none named (a repair or
+/// an undo carries them over; review 2027-01-01).
+pub async fn approve_with(z: &Zetlyn, kind: &str, sha: &str, effects: Option<Vec<String>>) -> Result<(), kernable::BoxError> {
     let apps = list(z).await?;
     let a = apps.iter().find(|a| a.kind == kind).ok_or("no such block app")?;
     let p = a.proposed.as_ref().filter(|p| p.code_sha256 == sha).ok_or("this version is not the one proposed")?;
@@ -793,7 +799,7 @@ pub async fn approve(z: &Zetlyn, kind: &str, sha: &str, effects: &[String]) -> R
     // The key is known before its grant is written: the grant names the key it succeeds.
     let key_id = crate::keys::block_id(&place()?.seed, &name);
     crate::keys::block(&key_dir()?, &place()?.seed, &name, &g, &succeeds(a, &key_id))?;
-    let e = BlockAppApproved { code_sha256: sha.into(), key_id, grants: g, at: now(), effects: Some(effects.to_vec()) };
+    let e = BlockAppApproved { code_sha256: sha.into(), key_id, grants: g, at: now(), effects };
     committed(z.submit(Submit::new(TOOLS, "blockapp", kind, "ApproveBlockApp").data(&e)).await?)?;
     supervise(kind, &p.manifest, sha);
     // The skills it brings come with it; flows that use them are set up again.

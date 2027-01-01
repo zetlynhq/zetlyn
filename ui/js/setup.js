@@ -303,7 +303,9 @@ function frTiles() {
     const t = $('frchatin').value.trim();
     if (!t) { $('frchatin').focus(); return; }
     $('frchatin').value = '';
-    // The panel opens beside Today; the page stays (founder, 2026-12-29).
+    // The panel opens beside Today; the page stays (founder, 2026-12-29). It takes more than
+    // matters (an area, a question), so it stays Zetlyn's chat; new mandates in words start on
+    // the Mandates page.
     openDock(false);
     keepDraftEdits(); CUR_THREAD = null;
     $('tell').value = t; growTell(); $('f').requestSubmit();

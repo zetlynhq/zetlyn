@@ -139,11 +139,14 @@ pub fn register(d: &Domain) {
     });
     let r = Arc::clone(&rows);
     rm.on("ResultUpdated", move |e: ResultKept, evt, _ctx| {
-        // The newer text and data; new again, so you see it changed; your note stays.
+        // The newer text and data; new again, so you see it changed; your note stays. What you
+        // dismissed stays dismissed (a reworded brief of the same thing is no reason to ask again).
         if let Some(v) = r.lock().unwrap().get_mut(&evt.aggregate_id) {
             v.kept = e;
-            v.state = "new".into();
-            v.marked_at = None;
+            if v.state != "dismissed" {
+                v.state = "new".into();
+                v.marked_at = None;
+            }
         }
         async { Ok(()) }
     });

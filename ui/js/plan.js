@@ -36,7 +36,7 @@ function planCard(plan, opts = {}) {
   ];
   if (plan.cost.build && plan.cost.build.turns) facts.push(['Building it', `${plan.cost.build.turns} builder turns${plan.cost.build.usd ? ` · about $${plan.cost.build.usd.toFixed(2)} of your Claude plan` : ''}`]);
   return `<div class="plancard">
-    <div class="pc-head"><h2>${esc(plan.mandate.name || '')}</h2>${plan.mandate.goal ? `<div class="k">${esc(plan.mandate.goal)}</div>` : ''}</div>
+    ${opts.head === false ? '' : `<div class="pc-head"><h2>${esc(plan.mandate.name || '')}</h2>${plan.mandate.goal ? `<div class="k">${esc(plan.mandate.goal)}</div>` : ''}</div>`}
     ${procs || '<p class="k">No process yet.</p>'}
     <div class="pc-facts">${facts.map(([k, v]) => `<div><span class="k">${k}</span>${v}</div>`).join('')}</div>
     ${opts.reliability === false ? '' : `<div class="pc-reli">${esc(reliabilityLine(plan.reliability))}</div>`}

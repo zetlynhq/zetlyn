@@ -475,7 +475,7 @@ async function overviewTab(body) {
       : '<p class="k">Nothing yet.</p>';
   body.innerHTML = firstTip('mandate') + `<div class="ov-cols">
     <div>
-      ${plan && plan.processes.length ? `<div class="overline" style="margin-bottom:6px">${works ? 'Works on its own' : 'Not working yet'}${waitingBlocks.length ? ' · after you approve the building block' : m.paused ? ' · paused' : ''}</div>${planCard(plan, {run: true, runOff: !!(waitingBlocks.length || m.paused)})}
+      ${plan && plan.processes.length ? `<div class="overline" style="margin-bottom:6px">${works ? 'Works on its own' : 'Not working yet'}${waitingBlocks.length ? ' · after you approve the building block' : m.paused ? ' · paused' : ''}</div>${planCard(plan, {run: true, head: false, runOff: !!(waitingBlocks.length || m.paused)})}
         <p class="k" style="margin-top:10px">To change something, just say it (💬), e.g. “only on weekdays”. <a href="/mandates/${esc(id)}/flow" data-go="/mandates/${esc(id)}/flow">Details: the steps and their settings</a></p>`
       : `<div class="box" style="margin-top:0;max-width:none"><div class="overline">${works ? 'Works on its own' : 'Not working yet'}</div><h2 style="margin:4px 0 6px">What it does</h2>${lines || '<p class="k">Nothing yet.</p>'}</div>`}
       <div class="box" style="max-width:none"><div class="overline" style="color:var(--muted)">Latest</div>${latest}</div>

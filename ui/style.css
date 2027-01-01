@@ -450,7 +450,7 @@ header{transition:opacity .5s}
 .ar-none{margin:10px 0 0}
 .ar-note{margin:10px 0 0;font-size:13.5px;color:var(--ink-2);border-top:1px solid var(--line);padding-top:8px}
 .ar-form{margin-top:12px}.ar-form .field,.ar-form select{width:100%}
-.ar-add{display:flex;flex-direction:column;gap:6px;text-align:left;border:1px dashed var(--ink-2);background:transparent;color:var(--ink);padding:18px;min-height:150px;justify-content:center;cursor:pointer;font:inherit}
+.ar-add{display:flex;flex-direction:column;gap:6px;text-align:left;border:1px solid var(--line-2);background:var(--plane2);color:var(--ink);padding:18px;min-height:150px;justify-content:center;cursor:pointer;font:inherit}
 .ar-add:hover,.ar-add:focus-visible{background:var(--card);border-color:var(--ink);color:var(--ink);box-shadow:none}
 .ar-add b{font-size:17px}.ar-add span{font-size:14px;color:var(--ink-2)}
 /* Settings → Tools */
@@ -781,6 +781,7 @@ header{transition:opacity .5s}
 .plancard{border:1px solid var(--ink);background:var(--white);padding:20px 22px}
 .pc-head h2{margin:0 0 2px;font-size:24px;letter-spacing:-.01em}
 .pc-proc{margin-top:18px}
+.pc-proc:first-child{margin-top:0}
 .pc-start{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pc-when{font-weight:600}
 .pc-steps{list-style:none;margin:10px 0 0;padding:0;border-left:2px solid var(--ink)}

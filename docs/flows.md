@@ -54,6 +54,26 @@ against the model set up here, once for each model, instruction and set of examp
 (`data/step-examples.json`): after the model or a hint changes they run again. If one fails, the
 step does not run and says which failed (`entries.rs`; PRODUCT.md §7.5).
 
+**Processes** (PRODUCT.md §7.6, 2027-01-01): a mandate can have several. A part with a `name`
+starts a process of its own, from a schedule, mail or a folder; the parts after it, up to the next
+named one, belong to it; the first part always starts one (`flows::processes`). Things split off go
+to the next part of their own process only; the schedule starts each process by its own start;
+"Run now" takes `?process=<part id>`. Without names a flow is one process, as before.
+
+**The plan card** (`plan.rs`, `/api/mandates/<id>/plan`): each process as steps in plain words with
+the skill each uses, how it runs, what it reads and writes, what it reaches, where it asks or holds;
+the seam check (each field a step needs comes from the start or an earlier step of its process; a
+gap is named before a run; after a step without a contract it is "not checked"); the reliability line
+from the runs of the last 30 days. Code skills declare typed fields (`text`, `number`, `money`,
+`date`, `bool`, `list`, `record`, `any`); model skills may leave types out.
+
+**A mandate in words** (`compose.rs`, `/api/compose`): your words go to the builder (Claude Code
+with your login, one session, a turn per answer) after you saw what goes; its turns end with
+`questions.json` or `plan.json`; Zetlyn builds and tests the new skills (code skills wait for your
+approval), sets the mandate up paused and shows the plan card. "Try it" approves the new skills and
+runs each scheduled process once with `dry: true`: the gate holds every step that would keep, write,
+pay, sign or delete and says what it would do. "Start" resumes the mandate.
+
 **Skills** (PRODUCT.md §7.6): a step `{"type": "skill", "settings": {"skill": "<id>", ...}}` runs
 the skill's block with the skill's settings and the step's own on top (`skills::resolve`, when the
 process is set up; set up again when a skill changes). A skill is a SKILL.md in `data/skills/<id>/`

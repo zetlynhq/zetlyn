@@ -61,7 +61,8 @@ pub fn register(d: &Domain) {
             let item = flows::items(z, json!({ "id": parent })).await?.into_iter().next().ok_or("no such item")?;
             let Some(flow) = domain::flow(z, &item.mandate).await? else { return Ok(()) };
             let i = flow.segments.iter().position(|s| s.id == item.segment).unwrap_or(0);
-            let Some(next) = flow.segments.get(i + 1) else { return Ok(()) };
+            // Only within its process: the next part may start another one.
+            let Some(next) = flows::next_part(&flow, i).and_then(|n| flow.segments.get(n)) else { return Ok(()) };
             for (n, child) in list.iter().enumerate() {
                 let id = match child["id"].as_str() {
                     Some(x) => format!("{}-{}-{}", next.id, item.mandate, &hex::encode(Sha256::digest(x.as_bytes()))[..16]),
@@ -70,9 +71,16 @@ pub fn register(d: &Domain) {
                 let e = ItemEntered {
                     mandate: item.mandate.clone(),
                     segment: next.id.clone(),
-                    part: i + 1,
+                    part: flows::next_part(&flow, i).unwrap_or(i + 1),
                     kind: child["kind"].as_str().unwrap_or(&next.input).to_string(),
-                    data: if child["data"].is_object() { child["data"].clone() } else { json!({}) },
+                    data: {
+                        let mut d = if child["data"].is_object() { child["data"].clone() } else { json!({}) };
+                        // What a dry run split off is a dry run too.
+                        if item.data["dry"] == true {
+                            d["dry"] = json!(true);
+                        }
+                        d
+                    },
                     parent: Some(parent.clone()),
                     at: now(),
                     from: 0,
@@ -1654,9 +1662,10 @@ pub async fn ticks(z: &Zetlyn) -> Result<usize, kernable::BoxError> {
     }
     let o = domain::overview(z).await?;
     let mut n = 0;
+    // The last run of each process (mandate and the part it starts at).
     let mut last: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
     for i in flows::items(z, json!({})).await?.into_iter().filter(|i| i.kind == "tick") {
-        let e = last.entry(i.mandate.clone()).or_default();
+        let e = last.entry(format!("{}\u{1f}{}", i.mandate, i.segment)).or_default();
         *e = (*e).max(i.at);
     }
     for (id, m) in o["mandates"].as_object().into_iter().flatten() {
@@ -1664,10 +1673,12 @@ pub async fn ticks(z: &Zetlyn) -> Result<usize, kernable::BoxError> {
             continue;
         }
         let Ok(Some(flow)) = serde_json::from_value::<Option<flows::Flow>>(m["flow"].clone()) else { continue };
-        let Some(seg) = flow.segments.first().filter(|s| s.input == "tick") else { continue };
         if !flows::missing(&flow).is_empty() {
             continue;
         }
+        for (part, seg) in flows::starts(&flow).into_iter().filter(|(_, s)| s.input == "tick") {
+        let key = format!("{id}\u{1f}{}", seg.id);
+        let last_run = last.get(&key).copied();
         let mut late: Option<String> = None;
         if let Some(at) = seg.at.as_deref().and_then(flows::minutes_of_day) {
             // Daily at a local time: due once the time has come today and no run since then
@@ -1679,26 +1690,29 @@ pub async fn ticks(z: &Zetlyn) -> Result<usize, kernable::BoxError> {
                 continue;
             }
             let due = day * 86_400 + at * 60 - off;
-            if now() < due || last.get(id).is_some_and(|t| *t >= due) {
+            if now() < due || last_run.is_some_and(|t| t >= due) {
                 continue;
             }
             // Missed for more than a day (the computer off): it runs once now and says since when
             // it was missed (USE-CASES C6).
-            if let Some(l) = last.get(id).filter(|l| due - **l > 2 * 86_400) {
+            if let Some(l) = last_run.as_ref().filter(|l| due - **l > 2 * 86_400) {
                 let first_missed = (((*l + off).div_euclid(86_400)) + 1) * 86_400 + at * 60 - off;
                 late = Some(crate::world::day_string((first_missed + off).div_euclid(86_400)));
             }
         } else {
             let every = i64::from(seg.every_minutes.unwrap_or(360).max(5)) * 60;
-            if last.get(id).is_some_and(|at| now() - at < every) {
+            if last_run.is_some_and(|at| now() - at < every) {
                 continue;
             }
         }
-        // The minute in the id: a tick is entered once even if two checks overlap.
+        // The minute in the id: a tick is entered once even if two checks overlap (a later
+        // process's id names its part).
         let data = match &late { Some(d) => json!({ "at": now(), "late_since": d }), None => json!({ "at": now() }) };
-        let e = ItemEntered { mandate: id.clone(), segment: seg.id.clone(), part: 0, kind: "tick".into(), data, parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
-        if flows::enter(z, &format!("tick-{id}-{}", now() / 60), &e).await? {
+        let e = ItemEntered { mandate: id.clone(), segment: seg.id.clone(), part, kind: "tick".into(), data, parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
+        let tid = if part == 0 { format!("tick-{id}-{}", now() / 60) } else { format!("tick-{id}-{}-{}", seg.id, now() / 60) };
+        if flows::enter(z, &tid, &e).await? {
             n += 1;
+        }
         }
     }
     Ok(n)
@@ -1813,6 +1827,39 @@ pub fn start_schedules(z: Zetlyn) {
 /// Starts a run of a mandate's flow now: a schedule run, or a look at the mail. Refused while the
 /// flow waits for a block to be approved, or the mandate is paused.
 pub async fn run_now(z: &Zetlyn, mandate: &str) -> Result<String, kernable::BoxError> {
+    run_process_now(z, mandate, None).await
+}
+
+/// A dry run of one process: on your data, on this computer; what would keep, write, pay, sign or
+/// delete is held and said. Allowed while the mandate is paused (before you start it). The run's id.
+pub async fn dry_run(z: &Zetlyn, mandate: &str, process: Option<&str>) -> Result<String, kernable::BoxError> {
+    let o = domain::overview(z).await?;
+    let m = &o["mandates"][mandate];
+    if m.is_null() {
+        return Err("no such task".into());
+    }
+    let flow = serde_json::from_value::<Option<flows::Flow>>(m["flow"].clone()).ok().flatten().ok_or("this task has no flow yet")?;
+    let missing = flows::missing(&flow);
+    if !missing.is_empty() {
+        return Err(format!("the flow waits for your approval of {}", missing.join(", ")).into());
+    }
+    let (part, seg) = match process {
+        Some(p) => flows::starts(&flow).into_iter().find(|(_, s)| s.id == p).ok_or("no such process in this mandate")?,
+        None => flows::starts(&flow).into_iter().next().ok_or("the flow has no part")?,
+    };
+    if seg.input != "tick" {
+        return Err("a dry run starts processes that run on a schedule; this one waits for mail or files".into());
+    }
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let id = format!("tick-{mandate}-dry-{nanos}");
+    let e = ItemEntered { mandate: mandate.into(), segment: seg.id.clone(), part, kind: "tick".into(), data: json!({ "at": now(), "by": "you", "dry": true }), parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
+    flows::enter(z, &id, &e).await?;
+    Ok(id)
+}
+
+/// Starts one process of a mandate now (`process`: the id of the part it starts at; none: the
+/// first process).
+pub async fn run_process_now(z: &Zetlyn, mandate: &str, process: Option<&str>) -> Result<String, kernable::BoxError> {
     let o = domain::overview(z).await?;
     let m = &o["mandates"][mandate];
     if m.is_null() {
@@ -1831,7 +1878,10 @@ pub async fn run_now(z: &Zetlyn, mandate: &str) -> Result<String, kernable::BoxE
     if !missing.is_empty() {
         return Err(format!("the flow waits for your approval of {} (Space settings → Building blocks)", missing.join(", ")).into());
     }
-    let seg = flow.segments.first().ok_or("the flow has no part")?;
+    let (part, seg) = match process {
+        Some(p) => flows::starts(&flow).into_iter().find(|(_, s)| s.id == p).ok_or("no such process in this mandate")?,
+        None => flows::starts(&flow).into_iter().next().ok_or("the flow has no part")?,
+    };
     if seg.input == "folder" {
         let n = crate::folders::scan(z, Some(mandate)).await?;
         return Ok(format!("Looked at the folder now: {n} new file(s)."));
@@ -1848,7 +1898,7 @@ pub async fn run_now(z: &Zetlyn, mandate: &str) -> Result<String, kernable::BoxE
     // Unique even for two runs in the same second (the second would otherwise be taken as the first).
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let id = format!("tick-{mandate}-now-{nanos}");
-    let e = ItemEntered { mandate: mandate.into(), segment: seg.id.clone(), part: 0, kind: "tick".into(), data: json!({ "at": now(), "by": "you" }), parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
+    let e = ItemEntered { mandate: mandate.into(), segment: seg.id.clone(), part, kind: "tick".into(), data: json!({ "at": now(), "by": "you" }), parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
     flows::enter(z, &id, &e).await?;
     Ok("Started a run now. Follow it in the Runs tab.".into())
 }

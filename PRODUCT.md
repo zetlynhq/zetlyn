@@ -1547,6 +1547,11 @@ words is put together from the skills there are, and the big model builds the on
 block apps and model steps are skills without their text; they get it. **The builder:** any big
 model (founder's choice), only the skill's text and code go to it, never your data.
 
+**Built 2027-01-01 (phases 1 and 2 of the core plan):** several processes per mandate; typed skill
+contracts and the seam check; the plan card on the mandate page with the reliability line; the new
+look (white and black, grey planes, one yellow, Hanken Grotesk served by Zetlyn); a mandate in words
+with the builder as a Claude Code session, new skills built and tested, the dry run, Start.
+
 **Also decided:** existing features are converted (working ones become built-in skills and example
 mandates; pages that only report on Zetlyn fold into Today and the mandate pages); the navigation
 is Today · Mandates · Skills · Your world; the order is the skills library first (the swing skills

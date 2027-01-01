@@ -358,8 +358,7 @@ pub fn register(d: &Domain) {
                 a.approved = Some(Approval { manifest: p.manifest, code_sha256: e.code_sha256, key_id: e.key_id, grants: e.grants, at: e.at, effects: e.effects, succeeds });
             }
         }
-        let installed: Vec<BlockType> = g.values().filter_map(|a| a.approved.as_ref().map(|x| x.manifest.block_type())).collect();
-        *flows::INSTALLED.write().unwrap() = installed;
+        installed_changed(g.values());
         async { Ok(()) }
     });
     let v = Arc::clone(&view);
@@ -370,8 +369,7 @@ pub fn register(d: &Domain) {
         if let Some(ap) = g.get_mut(&evt.aggregate_id).and_then(|a| a.approved.as_mut()) {
             ap.effects = effects;
         }
-        let installed: Vec<BlockType> = g.values().filter_map(|a| a.approved.as_ref().map(|x| x.manifest.block_type())).collect();
-        *flows::INSTALLED.write().unwrap() = installed;
+        installed_changed(g.values());
         async { Ok(()) }
     });
     let v = Arc::clone(&view);
@@ -383,8 +381,7 @@ pub fn register(d: &Domain) {
             a.proposed = None;
             a.removed = true;
         }
-        let installed: Vec<BlockType> = g.values().filter_map(|a| a.approved.as_ref().map(|x| x.manifest.block_type())).collect();
-        *flows::INSTALLED.write().unwrap() = installed;
+        installed_changed(g.values());
         async { Ok(()) }
     });
     let v = Arc::clone(&view);
@@ -856,12 +853,40 @@ fn set(kind: &str, f: impl FnOnce(&mut Running)) {
     f(running().lock().unwrap().entry(kind.to_string()).or_default());
 }
 
+/// The approved apps: (kind, manifest, code) for what looks at them without asking the kernel.
+static APPROVED: std::sync::RwLock<Vec<(String, Manifest, String)>> = std::sync::RwLock::new(Vec::new());
+
+fn installed_changed<'a>(apps: impl Iterator<Item = &'a AppView>) {
+    let approved: Vec<(String, Manifest, String)> = apps.filter_map(|a| a.approved.as_ref().map(|x| (a.kind.clone(), x.manifest.clone(), x.code_sha256.clone()))).collect();
+    *flows::INSTALLED.write().unwrap() = approved.iter().map(|(_, m, _)| m.block_type()).collect();
+    *APPROVED.write().unwrap() = approved;
+}
+
+/// What an approved block app reaches, in words (hosts, your documents, paths).
+pub fn reaches_of(kind: &str) -> Vec<String> {
+    let g = APPROVED.read().unwrap();
+    let Some((_, m, _)) = g.iter().find(|(k, _, _)| k == kind) else { return vec![] };
+    let mut out: Vec<String> = m.reaches.network.clone();
+    if m.reaches.files {
+        out.push("your documents in Zetlyn".into());
+    }
+    out.extend(m.reaches.paths.iter().cloned());
+    out
+}
+
+/// How many test cases an approved block app brings.
+pub fn tests_of(kind: &str) -> usize {
+    let g = APPROVED.read().unwrap();
+    let Some((k, _, sha)) = g.iter().find(|(k, _, _)| k == kind) else { return 0 };
+    app_dir(k, sha).ok().and_then(|d| std::fs::read_to_string(d.join("tests.json")).ok()).and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).map(|v| v.len()).unwrap_or(0)
+}
+
 /// Starts every approved block app whose code is unchanged (at Zetlyn's start).
 /// Starts every approved app: asked only once the read model has caught up with the start, so
 /// none is missed.
 pub async fn start_all(z: &Zetlyn, start: u64) -> Result<(), kernable::BoxError> {
     let apps: Vec<AppView> = serde_json::from_value(crate::domain::ask(&z.kernable, crate::domain::caught_up(Query::new(TOOLS, "BlockApps"), start)).await?)?;
-    *flows::INSTALLED.write().unwrap() = apps.iter().filter_map(|a| a.approved.as_ref().map(|x| x.manifest.block_type())).collect();
+    installed_changed(apps.iter());
     for a in apps {
         if stops().lock().unwrap().contains_key(&a.kind) {
             continue;

@@ -262,9 +262,9 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
         if !flows::missing(&flow).is_empty() {
             continue;
         }
-        if let Some(seg) = flow.segments.first().filter(|s| s.input == "mail") {
+        for (part, seg) in flows::starts(&flow).into_iter().filter(|(_, s)| s.input == "mail") {
             for c in reads(seg, m["space"].as_str().unwrap_or("default"), &conns) {
-                users.entry(c).or_default().push(Reader { mandate: id.clone(), segment: seg.id.clone(), all_mail: seg.all_mail, inbox_only: seg.inbox_only, sent: seg.sent, set_up: seg.since, months: seg.look_back_months });
+                users.entry(c).or_default().push(Reader { mandate: id.clone(), segment: seg.id.clone(), part, all_mail: seg.all_mail, inbox_only: seg.inbox_only, sent: seg.sent, set_up: seg.since, months: seg.look_back_months });
             }
         }
     }
@@ -394,7 +394,7 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
                 let e = ItemEntered {
                     mandate: r.mandate.clone(),
                     segment: r.segment.clone(),
-                    part: 0,
+                    part: r.part,
                     kind: "mail".into(),
                     data: json!({
                         "connection": c.id,
@@ -446,6 +446,8 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
 struct Reader {
     mandate: String,
     segment: String,
+    /// The part its process starts at.
+    part: usize,
     all_mail: bool,
     inbox_only: bool,
     /// Your sent mail too.
@@ -627,7 +629,7 @@ mod tests {
             checked_at: None,
         };
         let conns = vec![c("a", "default"), c("b", "default"), c("c", "work")];
-        let mut seg = flows::Segment { id: "mail".into(), input: "mail".into(), blocks: vec![], every_minutes: None, all_mail: false, at: None, weekdays_only: false, folder: None, existing: false, since: None, connections: vec![], look_back_months: 0, inbox_only: false, sent: false };
+        let mut seg = flows::Segment { name: None, id: "mail".into(), input: "mail".into(), blocks: vec![], every_minutes: None, all_mail: false, at: None, weekdays_only: false, folder: None, existing: false, since: None, connections: vec![], look_back_months: 0, inbox_only: false, sent: false };
         assert_eq!(reads(&seg, "default", &conns), vec!["a", "b"]);
         seg.connections = vec!["c".into()];
         assert_eq!(reads(&seg, "default", &conns), vec!["c"]);
@@ -636,7 +638,7 @@ mod tests {
     #[test]
     fn each_mandate_takes_mail_from_its_own_start_as_far_back_as_it_says() {
         let now = 1_800_000_000;
-        let r = |all_mail, months, set_up| Reader { mandate: "m".into(), segment: "mail".into(), all_mail, inbox_only: false, sent: false, set_up, months };
+        let r = |all_mail, months, set_up| Reader { mandate: "m".into(), segment: "mail".into(), part: 0, all_mail, inbox_only: false, sent: false, set_up, months };
         let set_up = now - 10 * 86_400;
         assert_eq!(from_for(&r(false, 0, Some(set_up)), 0, now), set_up - 3 * 86_400, "none from before: the last 3 days before its set-up");
         assert_eq!(from_for(&r(false, 12, Some(set_up)), 0, now), set_up - 365 * 86_400, "12 months before its set-up");

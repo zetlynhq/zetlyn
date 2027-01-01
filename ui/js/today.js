@@ -78,21 +78,20 @@ async function mandatesPage() {
       <div class="k"><span class="dot ${x.waiting ? 'you' : ''}"></span>${x.paused ? '<b>Paused</b> · ' : ''}${jobOf(id) ? esc(jobOf(id)) + ' · ' : ''}${x.kind === 'ongoing' ? 'keeps going' : 'once, until done'}${Object.keys(AREAS).length > 1 ? ` · <span class="arealabel">${esc(areaName(x.space || 'default'))}</span>` : ''}</div>
       <b>${esc(x.name)}</b><div style="color:var(--ink2);font-size:14px">${esc(x.goal)}</div>
       <div class="k">${[x.waiting ? `<span class="you">${x.waiting} waiting for you</span>` : '', x.new_results ? `<b>${x.new_results} new</b>` : '', x.documents ? x.documents + ' document(s)' : ''].filter(Boolean).join(' · ')}</div></div>`;
-  $('mlist').innerHTML = (all.length ? `<div class="acts viewchips">${viewChips(worldView)}</div>` : '') + (ms.length ? `<div class="grid" style="margin-top:14px">${ms.map(card).join('')}</div>` : all.length ? `<div class="box" style="max-width:none;margin-top:14px"><b>No mandate in “${esc(worldView)}” yet.</b> <span class="k">${all.length} in all. A mandate shows here once you add “${esc(worldView)}” under “What it is for” on its page.</span><p class="acts" style="margin:10px 0 0"><button class="small" data-go="/mandates">Show all</button><button class="small quiet" data-handover="1">Hand something over</button></p></div>` : `<section class="ab-card mn-empty"><div class="mn-ehead"><svg viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg><div><h2>Nothing handed over yet</h2>
+  $('mlist').innerHTML = (all.length ? composeBox('mnnew') + `<div class="acts viewchips">${viewChips(worldView)}</div>` : '') + (ms.length ? `<div class="grid" style="margin-top:14px">${ms.map(card).join('')}</div>` : all.length ? `<div class="box" style="max-width:none;margin-top:14px"><b>No mandate in “${esc(worldView)}” yet.</b> <span class="k">${all.length} in all. A mandate shows here once you add “${esc(worldView)}” under “What it is for” on its page.</span><p class="acts" style="margin:10px 0 0"><button class="small" data-go="/mandates">Show all</button><button class="small quiet" data-handover="1">Hand something over</button></p></div>` : `<section class="ab-card mn-empty"><div class="mn-ehead"><svg viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg><div><h2>Nothing handed over yet</h2>
       <p>A mandate is something you hand over: your mail, your bills, a morning briefing, a report you make every week. You see a draft first; nothing runs until you hand it over.</p></div></div>
       <form class="fr-chat" id="mnchat"><label for="mnchatin" class="fr-chatlbl">Tell me what to take care of, in your own words</label>
       <div class="fr-chatbar"><input class="field" id="mnchatin" autocomplete="off" placeholder="“Sort my bills every Monday and tell me what is due”"><button type="submit">Tell</button></div></form>
       <p class="mn-down">Or start from one of the examples below ↓</p></section>`);
+  bindComposeBox('mnnew');
   // Nothing handed over: the same chat bar as on Today; what you write goes straight to Zetlyn.
   watchInline($('mnchat'));
   if ($('mnchat')) $('mnchat').onsubmit = e => {
     e.preventDefault();
     const t = $('mnchatin').value.trim();
     if (!t) { $('mnchatin').focus(); return; }
-    $('mnchatin').value = '';
-    openDock();
-    keepDraftEdits(); CUR_THREAD = null;
-    $('tell').value = t; growTell(); $('f').requestSubmit();
+    // A mandate in words goes to the builder (2027-01-01); it shows what goes out before it does.
+    composeWish(t).catch(x => say(x.message));
   };
   // The examples: right away while nothing is handed over; later one click away, so they are
   // never taken for mandates (decided 2026-12-18).

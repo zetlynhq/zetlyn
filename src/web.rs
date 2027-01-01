@@ -30,6 +30,10 @@ pub(crate) const INDEX: &str = include_str!(concat!(env!("OUT_DIR"), "/index.htm
 /// Zetlyn's mark and favicon, from the first zetlyn.com.
 const MARK: &[u8] = include_bytes!("../assets/mark.png");
 const FAVICON: &[u8] = include_bytes!("../assets/favicon.png");
+// Zetlyn's typeface (Hanken Grotesk, SIL Open Font License), served by Zetlyn itself: no page
+// ever asks a font service on the internet (2027-01-01, the new look).
+const FONT_LATIN: &[u8] = include_bytes!("../assets/fonts/hanken-grotesk-latin.woff2");
+const FONT_LATIN_EXT: &[u8] = include_bytes!("../assets/fonts/hanken-grotesk-latin-ext.woff2");
 /// The open-source notices (scripts/notices.sh): every part Zetlyn is built from, with its licence.
 const LICENSES: &str = include_str!("../ui/licenses.html");
 
@@ -56,6 +60,8 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/sample-scan.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], SAMPLE_SCAN) }))
         .route("/licenses", get(|| async { ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "max-age=3600")], LICENSES) }))
         .route("/favicon.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], FAVICON) }))
+        .route("/fonts/hanken-grotesk-latin.woff2", get(|| async { ([(header::CONTENT_TYPE, "font/woff2"), (header::CACHE_CONTROL, "max-age=31536000")], FONT_LATIN) }))
+        .route("/fonts/hanken-grotesk-latin-ext.woff2", get(|| async { ([(header::CONTENT_TYPE, "font/woff2"), (header::CACHE_CONTROL, "max-age=31536000")], FONT_LATIN_EXT) }))
         // Every view of the app has its own path (/settings, /mandates/<id>/documents, …); the
         // page reads it. Unknown /api/ paths stay 404.
         .route("/api/{*rest}", get(|| async { StatusCode::NOT_FOUND }))
@@ -152,6 +158,13 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/blocks", get(blocks_list))
         .route("/api/blocks/install", post(block_install))
         .route("/api/blocks/build", post(block_build))
+        .route("/api/compose", get(compose_list).post(compose_prepare))
+        .route("/api/compose/{id}", get(compose_get))
+        .route("/api/compose/{id}/send", post(compose_send))
+        .route("/api/compose/{id}/answer", post(compose_answer))
+        .route("/api/compose/{id}/try", post(compose_try))
+        .route("/api/compose/{id}/start", post(compose_start))
+        .route("/api/compose/{id}/cancel", post(compose_cancel))
         .route("/api/skills", get(skills_list))
         .route("/api/skills/import", post(skill_import))
         .route("/api/skills/from-step", post(skill_from_step))
@@ -160,6 +173,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/skills/{id}/SKILL.md", get(skill_export))
         .route("/api/skills/{id}/versions/{n}", get(skill_version))
         .route("/api/mandates/{id}/repairs", get(repairs_list))
+        .route("/api/mandates/{id}/plan", get(mandate_plan))
         .route("/api/mandates/{id}/repair/prepare", post(repair_prepare))
         .route("/api/repairs/{id}/send", post(repair_send))
         .route("/api/repairs/{id}/cancel", post(repair_cancel))
@@ -2538,6 +2552,17 @@ async fn levels_set(State(z): State<Zetlyn>, Path(id): Path<String>, Json(e): Js
 }
 
 async fn flow_set(State(z): State<Zetlyn>, Path(id): Path<String>, Json(f): Json<flows::Flow>) -> ApiResult {
+    // Several processes: each named one starts from a schedule, mail or a folder; names differ.
+    let mut names = std::collections::HashSet::new();
+    for (i, seg) in f.segments.iter().enumerate() {
+        let Some(n) = seg.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) else { continue };
+        if !names.insert(n.to_lowercase()) {
+            return Err((StatusCode::BAD_REQUEST, format!("two processes are called \"{n}\"")));
+        }
+        if i > 0 && !["tick", "mail", "folder"].contains(&seg.input.as_str()) {
+            return Err((StatusCode::BAD_REQUEST, format!("the process \"{n}\" needs a start of its own: a schedule, mail or a folder")));
+        }
+    }
     for seg in &f.segments {
         if let Some(a) = seg.at.as_deref().filter(|a| flows::minutes_of_day(a).is_none()) {
             return Err((StatusCode::BAD_REQUEST, format!("\"{a}\" is not a time of day like 07:30")));
@@ -2667,6 +2692,100 @@ async fn block_build(State(z): State<Zetlyn>, Json(w): Json<Wish>) -> ApiResult 
     Ok(Json(json!({ "id": id })))
 }
 
+/// Whether the builder can work here: Claude Code installed and signed in, and Rust for skills.
+async fn builder_ready() -> Result<(), (StatusCode, String)> {
+    let st = builder::status().await;
+    if !st.installed || !st.logged_in {
+        return Err((StatusCode::CONFLICT, "Claude Code is not installed or not signed in on this computer: the builder needs it".into()));
+    }
+    if !st.cargo {
+        return Err((StatusCode::CONFLICT, "Skills are built in Rust: install Rust (rustup.rs) first".into()));
+    }
+    Ok(())
+}
+
+fn compose_dir() -> Result<std::path::PathBuf, (StatusCode, String)> {
+    Ok(std::env::current_dir().map_err(fail)?.join("blocks"))
+}
+
+#[derive(Deserialize)]
+struct ComposeWish {
+    wish: String,
+}
+
+/// A mandate in words: what goes to the builder, shown; nothing sent yet.
+async fn compose_prepare(Json(w): Json<ComposeWish>) -> ApiResult {
+    let c = crate::compose::prepare(&compose_dir()?, &w.wish).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    let ready = builder_ready().await.err().map(|e| e.1);
+    let mut v = serde_json::to_value(c).map_err(fail)?;
+    v["builder_missing"] = json!(ready);
+    Ok(Json(v))
+}
+
+async fn compose_list() -> ApiResult {
+    Ok(Json(serde_json::to_value(crate::compose::list()).map_err(fail)?))
+}
+
+/// A mandate in words as it stands, with its plan card once there is one and its dry runs.
+async fn compose_get(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let c = crate::compose::get(&id).ok_or((StatusCode::NOT_FOUND, "no such mandate in words".to_string()))?;
+    let mut v = serde_json::to_value(&c).map_err(fail)?;
+    if let Some(mid) = &c.mandate {
+        let o = domain::overview(&z).await.map_err(fail)?;
+        let m = &o["mandates"][mid];
+        if let Ok(Some(flow)) = serde_json::from_value::<Option<flows::Flow>>(m["flow"].clone()) {
+            let processes = crate::plan::processes(&flow);
+            let reaches: std::collections::BTreeSet<String> = processes.iter().flat_map(|p| p.steps.iter().flat_map(|s| s.reaches.clone())).chain(c.new_skills.iter().flat_map(|n| n.reaches.clone())).collect();
+            let holds: std::collections::BTreeSet<String> = processes.iter().flat_map(|p| p.steps.iter().flat_map(|s| s.holds.clone())).collect();
+            v["plan_card"] = json!({
+                "mandate": { "id": mid, "name": m["name"], "goal": m["goal"] },
+                "processes": processes, "reaches": reaches, "holds": holds,
+                "reliability": null, "cost": { "runs": "on this computer, no cloud cost" },
+            });
+        }
+        let items = flows::items(&z, json!({ "mandate": mid })).await.map_err(fail)?;
+        let dry: Vec<Value> = items
+            .iter()
+            .filter(|i| c.dry_runs.contains(&i.id) || i.parent.as_ref().is_some_and(|p| c.dry_runs.contains(p)))
+            .map(|i| json!({ "id": i.id, "parent": i.parent, "status": i.status, "steps": i.history.iter().map(|h| json!({ "block": h.block, "outcome": flows::outcome::name(h.outcome), "note": h.note })).collect::<Vec<_>>(), "held": i.data["held"], "brief": i.data["brief"] }))
+            .collect();
+        v["dry"] = json!(dry);
+    }
+    Ok(Json(v))
+}
+
+async fn compose_send(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    builder_ready().await?;
+    crate::compose::send(z.clone(), compose_dir()?, &id).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct ComposeAnswer {
+    text: String,
+}
+
+async fn compose_answer(State(z): State<Zetlyn>, Path(id): Path<String>, Json(a): Json<ComposeAnswer>) -> ApiResult {
+    builder_ready().await?;
+    crate::compose::answer(z.clone(), compose_dir()?, &id, &a.text).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn compose_try(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let runs = crate::compose::try_it(&z, &id).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true, "runs": runs })))
+}
+
+async fn compose_start(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let mid = crate::compose::start(&z, &id).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true, "mandate": mid })))
+}
+
+async fn compose_cancel(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    crate::compose::cancel(&z, &id).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
 /// A skill for the page: what it does, how it runs, whether it can run, where it is used.
 async fn skill_view(z: &Zetlyn, s: &crate::skills::Skill) -> Value {
     let used = crate::skills::used_by(z, &s.id).await;
@@ -2777,6 +2896,32 @@ async fn skill_remove(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiRes
     let used = crate::skills::used_by(&z, &id).await;
     crate::skills::remove(&id, &used).map_err(conflict)?;
     Ok(Json(json!({ "ok": true })))
+}
+
+/// The plan card of a mandate: its processes as steps with skills, what each reads and writes,
+/// what it reaches and where it asks; the seam check; the reliability line.
+async fn mandate_plan(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let o = domain::overview(&z).await.map_err(fail)?;
+    let m = &o["mandates"][&id];
+    if m.is_null() {
+        return Err((StatusCode::NOT_FOUND, "no such mandate".into()));
+    }
+    let flow: Option<flows::Flow> = serde_json::from_value(m["flow"].clone()).ok().flatten();
+    let processes = flow.as_ref().map(crate::plan::processes).unwrap_or_default();
+    let items = flows::items(&z, json!({ "mandate": id })).await.map_err(fail)?;
+    let now = crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let reaches: std::collections::BTreeSet<String> = processes.iter().flat_map(|p| p.steps.iter().flat_map(|s| s.reaches.clone())).collect();
+    let holds: std::collections::BTreeSet<String> = processes.iter().flat_map(|p| p.steps.iter().flat_map(|s| s.holds.clone())).collect();
+    let model = m["model"].as_str().unwrap_or("");
+    let cloud = !model.is_empty() && !model.starts_with("builtin/") && !model.starts_with("ollama/") && model.contains('/');
+    Ok(Json(json!({
+        "mandate": { "id": id, "name": m["name"], "goal": m["goal"], "paused": m["paused"] },
+        "processes": processes,
+        "reaches": reaches, "holds": holds,
+        "reliability": crate::plan::reliability(&items, now),
+        "cost": { "runs": if cloud { "a cloud model per run" } else { "on this computer, no cloud cost" } },
+        "missing": flow.as_ref().map(flows::missing).unwrap_or_default(),
+    })))
 }
 
 #[derive(Deserialize, Default)]
@@ -3873,8 +4018,14 @@ async fn block_runs(State(z): State<Zetlyn>, Path((id, block)): Path<(String, St
 }
 
 /// You start a run of the mandate's flow now.
-async fn mandate_run(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
-    let note = crate::blocks::run_now(&z, &id).await.map_err(conflict)?;
+#[derive(Deserialize, Default)]
+struct RunQuery {
+    #[serde(default)]
+    process: Option<String>,
+}
+
+async fn mandate_run(State(z): State<Zetlyn>, Path(id): Path<String>, Query(q): Query<RunQuery>) -> ApiResult {
+    let note = crate::blocks::run_process_now(&z, &id, q.process.as_deref()).await.map_err(conflict)?;
     Ok(Json(json!({ "ok": true, "note": note })))
 }
 

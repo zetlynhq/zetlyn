@@ -69,7 +69,7 @@ async fn main() {
 BLOCK_SKILL = """---
 name: cheer-up
 description: "Says a cheerful made-up mood"
-metadata: {"zetlyn": {"runs": "made_up_moods", "settings": {"mode": "cheerful"}, "input": [], "output": [{"name": "mood", "what": "the mood"}]}}
+metadata: {"zetlyn": {"runs": "made_up_moods", "settings": {"mode": "cheerful"}, "input": [], "output": [{"name": "mood", "what": "the mood", "type": "text"}]}}
 ---
 
 # Cheer up

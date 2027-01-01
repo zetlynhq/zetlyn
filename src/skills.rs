@@ -32,6 +32,36 @@ pub struct Field {
     pub name: String,
     #[serde(default)]
     pub what: String,
+    /// `text`, `number`, `money`, `date`, `bool`, `list`, `record` or `any`: needed for a code
+    /// skill (checked between steps), may be left out for a model skill (its examples hold it).
+    #[serde(default, rename = "type", skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    /// An input that must be there; an output it always writes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub needed: bool,
+    /// An input that is a setting of the step, not a field of the data.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setting: bool,
+}
+
+pub const TYPES: [&str; 8] = ["text", "number", "money", "date", "bool", "list", "record", "any"];
+
+/// A code skill declares a type for every field it reads and writes (founder 2027-01-01: strict
+/// for code, loose for model skills).
+pub fn contract_problem(s: &Skill) -> Option<String> {
+    let code = !s.zetlyn.runs.is_empty() && !["model_sort", "model_write", "model_read"].contains(&s.zetlyn.runs.as_str());
+    for f in s.zetlyn.input.iter().chain(&s.zetlyn.output) {
+        if f.name.trim().is_empty() {
+            return Some("a field without a name".into());
+        }
+        if !f.kind.is_empty() && !TYPES.contains(&f.kind.as_str()) {
+            return Some(format!("{}: \"{}\" is not a type ({})", f.name, f.kind, TYPES.join(", ")));
+        }
+        if code && f.kind.is_empty() && !f.setting {
+            return Some(format!("{}: a code skill gives every field a type ({})", f.name, TYPES.join(", ")));
+        }
+    }
+    None
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -63,6 +93,22 @@ pub struct Skill {
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 static ALL: OnceLock<Mutex<BTreeMap<String, Skill>>> = OnceLock::new();
+/// Skills a builder made that wait for your approval (their block app is not approved yet): a
+/// plan can show and set up steps with them; they join the library with the app's approval.
+static PENDING: OnceLock<Mutex<BTreeMap<String, Skill>>> = OnceLock::new();
+
+fn pending() -> &'static Mutex<BTreeMap<String, Skill>> {
+    PENDING.get_or_init(Default::default)
+}
+
+/// A skill that waits for its block app's approval.
+pub fn set_pending(s: Skill) {
+    pending().lock().unwrap().insert(s.id.clone(), s);
+}
+
+pub fn drop_pending(id: &str) {
+    pending().lock().unwrap().remove(id);
+}
 
 fn all() -> &'static Mutex<BTreeMap<String, Skill>> {
     ALL.get_or_init(Default::default)
@@ -186,7 +232,7 @@ pub fn list() -> Vec<Skill> {
 }
 
 pub fn get(id: &str) -> Option<Skill> {
-    all().lock().unwrap().get(id).cloned()
+    all().lock().unwrap().get(id).cloned().or_else(|| pending().lock().unwrap().get(id).cloned())
 }
 
 /// Whether a skill can run: it names a block that is there.
@@ -202,9 +248,13 @@ pub fn save(mut s: Skill) -> Result<Skill, String> {
     if s.zetlyn.runs == "skill" {
         return Err("a skill cannot run another skill".into());
     }
+    if let Some(p) = contract_problem(&s) {
+        return Err(format!("{}: {p}", s.id));
+    }
     let dir = DIR.get().ok_or("skills are not set up")?.join(&s.id);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let before = get(&s.id);
+    // Compared with the library only: a skill waiting for approval is not in it yet.
+    let before = all().lock().unwrap().get(&s.id).cloned();
     if let Some(b) = &before {
         if b.name == s.name && b.description == s.description && b.body == s.body && b.zetlyn == s.zetlyn {
             return Ok(b.clone());
@@ -218,6 +268,7 @@ pub fn save(mut s: Skill) -> Result<Skill, String> {
     std::fs::write(dir.join("SKILL.md"), render(&s)).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("zetlyn.json"), json!({ "origin": s.origin, "version": s.version, "at": s.at }).to_string()).map_err(|e| e.to_string())?;
     all().lock().unwrap().insert(s.id.clone(), s.clone());
+    drop_pending(&s.id);
     Ok(s)
 }
 
@@ -313,6 +364,9 @@ pub fn from_package(dir: &Path, kind: &str) -> Result<Vec<Skill>, String> {
         if s.zetlyn.runs != kind {
             return Err(format!("{}: a skill of the block app {kind} must run it (runs: \"{}\")", p.display(), s.zetlyn.runs));
         }
+        if let Some(problem) = contract_problem(&s) {
+            return Err(format!("{}: {problem}", p.display()));
+        }
         s.origin = format!("block:{kind}");
         out.push(s);
     }
@@ -336,10 +390,14 @@ pub fn from_model_step(kind: &str, settings: &Value, name: &str, description: &s
     if id.is_empty() {
         return Err("give the skill a name".into());
     }
-    let (input, output) = if kind == "model_sort" {
-        (vec![Field { name: "entry".into(), what: "one entry of the list the step goes through".into() }], vec![Field { name: "label".into(), what: "one of the labels, and label_why".into() }])
+    // What the model sees of each entry, and what it writes into it.
+    let shown: Vec<Field> = settings["show"].as_str().unwrap_or("").split(',').map(str::trim).filter(|x| !x.is_empty()).map(|n| Field { name: n.into(), what: "of each entry, shown to the model".into(), ..Default::default() }).collect();
+    let input = if shown.is_empty() { vec![Field { name: "entry".into(), what: "each entry of the list the step goes through".into(), ..Default::default() }] } else { shown };
+    let output = if kind == "model_sort" {
+        vec![Field { name: "label".into(), what: "one of the labels, with label_why".into(), kind: "text".into(), needed: true, setting: false }]
     } else {
-        (vec![Field { name: "entry".into(), what: "one entry of the list the step goes through".into() }], vec![Field { name: "note".into(), what: "a short text, checked; the fixed text when a check fails".into() }])
+        let into = settings["into"].as_str().unwrap_or("note").to_string();
+        vec![Field { name: into, what: "a short text, checked; the fixed text when a check fails".into(), kind: "text".into(), needed: true, setting: false }]
     };
     let body = settings["instructions"].as_str().or(settings["hints"].as_str()).unwrap_or("").to_string();
     let s = Skill { id: id.clone(), name: name.trim().to_string(), description: description.trim().to_string(), body, zetlyn: Part { runs: kind.into(), settings: part, input, output }, origin: "yours".into(), version: 1, at: 0 };
@@ -368,7 +426,7 @@ mod tests {
             name: "Write a warning note".into(),
             description: "One German sentence per warned name".into(),
             body: "Sie schreiben …".into(),
-            zetlyn: Part { runs: "model_write".into(), settings: json!({ "instructions": "x", "max_words": 30 }), input: vec![Field { name: "firma".into(), what: "the company".into() }], output: vec![Field { name: "note".into(), what: "the sentence".into() }] },
+            zetlyn: Part { runs: "model_write".into(), settings: json!({ "instructions": "x", "max_words": 30 }), input: vec![Field { name: "firma".into(), what: "the company".into(), ..Default::default() }], output: vec![Field { name: "note".into(), what: "the sentence".into(), kind: "text".into(), ..Default::default() }] },
             origin: "yours".into(),
             version: 1,
             at: 0,

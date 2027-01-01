@@ -16,7 +16,7 @@ async function openMandate(id, t) {
     current.mandateName = m ? m.name : id;
     mandateCrumbs();
     if (m && Object.keys(o.spaces || {}).length > 1) $('mname').insertAdjacentHTML('beforeend', ` <span class="arealabel" title="Who may see it">${esc(areaName(m.space || 'default'))}</span>`);
-    if (m && m.paused) $('mname').insertAdjacentHTML('beforeend', ' <span class="k" style="font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;border:1px solid var(--line-2);padding:3px 8px;vertical-align:middle;color:var(--warn)">Paused</span>');
+    if (m && m.paused) $('mname').insertAdjacentHTML('beforeend', ' <span class="k" style="font:500 13px var(--sans);border:1px solid var(--line-2);padding:3px 8px;vertical-align:middle;color:var(--warn)">Paused</span>');
     $('mgoal').textContent = m ? m.goal : '';
     if (m && m.needs.includes('mail') && !c.connections.some(x => x.kind === 'mail' && x.on)) {
       $('mneeds').innerHTML = `<div class="problem"><b>This mandate works from incoming mail.</b> Add a mail connection so it can see new mail. <button class="small" data-go="/settings/connections/new/mail">Add a mail connection</button></div>`;
@@ -442,6 +442,7 @@ async function overviewTab(body) {
     get('/api/overview'), get('/api/mandates/' + encodeURIComponent(id) + '/flow'), get('/api/connections'),
     get('/api/mandates/' + encodeURIComponent(id) + '/results'), get('/api/mandates/' + encodeURIComponent(id) + '/documents'),
     get('/api/mandates/' + encodeURIComponent(id) + '/conversations'), get('/api/mandates/' + encodeURIComponent(id) + '/description'), loadWorld()]);
+  const plan = await get('/api/mandates/' + encodeURIComponent(id) + '/plan').catch(() => null);
   const m = (o.mandates || {})[id];
   if (!m) { body.innerHTML = '<p>This mandate no longer exists.</p>'; return; }
   CATALOGUE = Object.fromEntries(f.catalogue.map(b => [b.kind, b]));
@@ -474,9 +475,9 @@ async function overviewTab(body) {
       : '<p class="k">Nothing yet.</p>';
   body.innerHTML = firstTip('mandate') + `<div class="ov-cols">
     <div>
-      <div class="box" style="margin-top:0;max-width:none"><div class="overline">${works ? 'Works on its own' : 'Not working yet'}</div><h2 style="margin:4px 0 6px">What it does</h2>${lines || '<p class="k">Nothing yet.</p>'}
-        ${f.segments.length ? `<div class="acts" style="margin-top:14px"><button class="small" data-runnow="1" ${waitingBlocks.length || m.paused ? 'disabled' : ''} title="${waitingBlocks.length ? 'Approve the building block first' : m.paused ? 'Resume it first' : 'Do it now, not only at its time'}">Do it now</button>${waitingBlocks.length ? '<span class="k">after you approve the building block</span>' : m.paused ? '<span class="k">paused</span>' : ''}</div>` : ''}
-        <p class="k" style="margin-top:12px">To change something, just say it (💬), e.g. “only on weekdays” or “only for Mia”.</p></div>
+      ${plan && plan.processes.length ? `<div class="overline" style="margin-bottom:6px">${works ? 'Works on its own' : 'Not working yet'}${waitingBlocks.length ? ' · after you approve the building block' : m.paused ? ' · paused' : ''}</div>${planCard(plan, {run: true, runOff: !!(waitingBlocks.length || m.paused)})}
+        <p class="k" style="margin-top:10px">To change something, just say it (💬), e.g. “only on weekdays”. <a href="/mandates/${esc(id)}/flow" data-go="/mandates/${esc(id)}/flow">Details: the steps and their settings</a></p>`
+      : `<div class="box" style="margin-top:0;max-width:none"><div class="overline">${works ? 'Works on its own' : 'Not working yet'}</div><h2 style="margin:4px 0 6px">What it does</h2>${lines || '<p class="k">Nothing yet.</p>'}</div>`}
       <div class="box" style="max-width:none"><div class="overline" style="color:var(--muted)">Latest</div>${latest}</div>
     </div>
     <div>
@@ -1092,7 +1093,7 @@ $('tabbody').addEventListener('click', async e => {
   const rn = e.target.closest('[data-runnow]');
   if (rn) {
     rn.disabled = true;
-    try { const r = await post('/api/mandates/' + encodeURIComponent(current.mandate) + '/run'); say(r.note); runFilter = 'all'; setTimeout(() => go('/mandates/' + encodeURIComponent(current.mandate) + '/runs'), 400); }
+    try { const r = await post('/api/mandates/' + encodeURIComponent(current.mandate) + '/run' + (rn.dataset.process ? '?process=' + encodeURIComponent(rn.dataset.process) : '')); say(r.note); runFilter = 'all'; setTimeout(() => go('/mandates/' + encodeURIComponent(current.mandate) + '/runs'), 400); }
     catch (err) { say(err.message); rn.disabled = false; }
     return;
   }

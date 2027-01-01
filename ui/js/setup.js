@@ -19,8 +19,8 @@ function crumbs(parts, to) {
     (to ? `<span class="to" title="Where what you write below goes">goes to: ${esc(to)}</span>` : '');
 }
 function show(view) {
-  for (const v of ['setup','home','mandates','mandate','settings','problems','you','attention','open','start','how','calm','skills']) $(v).hidden = v !== view;
-  const nav = {home: 'today', problems: 'today', attention: 'today', open: 'today', start: 'today', calm: 'today', mandates: 'mandates', mandate: 'mandates', you: 'world', skills: 'skills'}[view];
+  for (const v of ['setup','home','mandates','mandate','settings','problems','you','attention','open','start','how','calm','skills','compose']) $(v).hidden = v !== view;
+  const nav = {home: 'today', problems: 'today', attention: 'today', open: 'today', start: 'today', calm: 'today', mandates: 'mandates', mandate: 'mandates', you: 'world', skills: 'skills', compose: 'mandates'}[view];
   document.querySelectorAll('.mainnav a').forEach(a => a.classList.toggle('on', a.dataset.nav === nav));
   document.querySelector('.mainnav').hidden = view === 'setup';
   // The ? and the gear show where you are, like the main links (founder, 2026-12-22).

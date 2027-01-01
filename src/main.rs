@@ -21,6 +21,8 @@ mod outlook;
 mod mscal;
 mod corrections;
 mod entries;
+mod compose;
+mod plan;
 mod repair;
 mod skills;
 mod contracts;
@@ -213,6 +215,7 @@ async fn serve() -> Result<(), kernable::BoxError> {
     entries::set_dir(&ws.data_dir());
     repair::set_dir(&ws.data_dir());
     skills::set_dir(&ws.data_dir());
+    compose::set_dir(&ws.data_dir());
     starts::set_dir(&ws.data_dir());
     bank::set_dir(&ws.data_dir());
     sovereign::set_dir(&ws.data_dir());

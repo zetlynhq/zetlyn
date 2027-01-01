@@ -91,7 +91,7 @@ async fn fell_into(z: &Zetlyn, from: i64, to: i64) -> (Vec<String>, Vec<String>,
                 continue;
             }
             let Ok(Some(flow)) = serde_json::from_value::<Option<crate::flows::Flow>>(m["flow"].clone()) else { continue };
-            let Some(seg) = flow.segments.first().filter(|s| s.input == "tick") else { continue };
+            for (_, seg) in crate::flows::starts(&flow).into_iter().filter(|(_, s)| s.input == "tick") {
             let due = match seg.at.as_deref().and_then(crate::flows::minutes_of_day) {
                 // Daily at a time: was that time, on a day it runs, inside the gap?
                 Some(at) => ((from + off).div_euclid(86_400)..=(to + off).div_euclid(86_400)).any(|d| {
@@ -102,6 +102,7 @@ async fn fell_into(z: &Zetlyn, from: i64, to: i64) -> (Vec<String>, Vec<String>,
             };
             if due {
                 runs.push(m["name"].as_str().unwrap_or(id).to_string());
+            }
             }
         }
     }

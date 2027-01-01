@@ -92,6 +92,8 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
         let Ok(Some(flow)) = serde_json::from_value::<Option<Flow>>(m["flow"].clone()) else { continue };
         // A folder starts a flow, or a part of one beside mail ("My contracts", M2 2.6).
         let Some(seg) = flow.segments.iter().find(|s| s.input == "folder") else { continue };
+        // A process of its own starts at its part; a folder beside the mail feeds the first.
+        let part = flows::starts(&flow).into_iter().find(|(_, s)| s.id == seg.id).map(|(i, _)| i).unwrap_or(0);
         if !flows::missing(&flow).is_empty() {
             continue;
         }
@@ -120,7 +122,7 @@ pub async fn scan(z: &Zetlyn, only: Option<&str>) -> Result<usize, kernable::Box
             let e = ItemEntered {
                 mandate: id.clone(),
                 segment: seg.id.clone(),
-                part: 0,
+                part,
                 kind: "file".into(),
                 data: json!({ "name": name, "key": key, "sha256": sha256, "size": size, "path": rel, "folder": folder.to_string_lossy(), "modified": at, "content_type": content_type(&name) }),
                 parent: None,

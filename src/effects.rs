@@ -165,6 +165,14 @@ pub fn check(block: &str, kind: &str, settings: &Value, data: &Value, approved: 
     if let Some(e) = effects.iter().find(|e| NEVER.contains(&e.as_str())) {
         return Gate::Held { why: format!("it {}: Zetlyn never does that (founder's rule)", label(e)), effects: effects.clone(), can_allow: false, fingerprint: fp };
     }
+    // A dry run (before a mandate starts, 2027-01-01): everything runs on your data, on this
+    // computer; a step that would keep, write, pay, sign or delete is held and says what it would do.
+    if data["dry"] == true {
+        let would: Vec<&String> = effects.iter().filter(|e| e.as_str() != "reads").collect();
+        if !would.is_empty() {
+            return Gate::Held { why: format!("dry run: here it would {}; nothing was done", would.iter().map(|e| label(e)).collect::<Vec<_>>().join(", ")), effects: effects.clone(), can_allow: false, fingerprint: fp };
+        }
+    }
     let needs: Vec<&String> = effects.iter().filter(|e| NEEDS_YOU.contains(&e.as_str())).collect();
     if needs.is_empty() || approved.iter().any(|a| a.block == block && a.fingerprint == fp) {
         return Gate::Go;
@@ -192,6 +200,9 @@ mod tests {
         // The same content in a later attempt goes through; changed content does not.
         assert_eq!(check("p", "payer", &json!({}), &json!({ "attempt": 3, "amount": 12 }), &[ok.clone()]), Gate::Go);
         assert!(matches!(check("p", "payer", &json!({}), &json!({ "amount": 13 }), &[ok]), Gate::Held { .. }));
+        // A dry run holds what would keep, and lets what only reads go on.
+        let Gate::Held { why, can_allow, .. } = check("k", "keep", &json!({}), &json!({ "dry": true }), &[]) else { panic!("a dry run keeps nothing") };
+        assert!(why.starts_with("dry run:") && !can_allow);
         set_named("app:mailer", Some(vec!["sends".into()]));
         assert!(matches!(check("m", "mailer", &json!({}), &json!({}), &[]), Gate::Held { can_allow: false, .. }));
         assert!(matches!(check("u", "unnamed", &json!({}), &json!({}), &[]), Gate::Held { can_allow: false, .. }));

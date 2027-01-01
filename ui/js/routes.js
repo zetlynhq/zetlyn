@@ -105,6 +105,7 @@ async function route() {
   }
   if (p[0] === 'how' && p.length <= 2) return howPage(p[1] || '');
   if (p[0] === 'problems' && p.length === 1) return problemsPage();
+  if (p[0] === 'mandates' && p[1] === 'new' && p[2] && p.length === 3) return composePage(decodeURIComponent(p[2]));
   if (p[0] === 'mandates' && p.length === 1) return mandatesPage();
   if (p[0] === 'skills' && p.length <= 2) return skillsPage(p[1] ? decodeURIComponent(p[1]) : '');
   if ((p[0] === 'world' || p[0] === 'you') && p.length === 1) { if (p[0] === 'you') history.replaceState({}, '', '/world'); return youPage(); }

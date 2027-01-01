@@ -56,6 +56,12 @@ pub struct Flow {
 pub struct Segment {
     /// Letters and digits; part of the process name.
     pub id: String,
+    /// A process of its own (PRODUCT.md §7.6: a mandate can have several): a later part with a
+    /// name starts a process with its own start (schedule, mail, folder); the parts after it, up
+    /// to the next named one, belong to it. The first part always starts a process; its name is
+    /// optional. Without names a flow is one process, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// The item type that enters: `mail`, `file`, …
     pub input: String,
     pub blocks: Vec<BlockSpec>,
@@ -503,7 +509,7 @@ pub fn validate(d: &FlowDraft) -> Result<Flow, String> {
             (0, _) => "tick".to_string(),
             (i, input) => format!("{input}{}", if i > 1 { (i).to_string() } else { String::new() }),
         };
-        segments.push(Segment {
+        segments.push(Segment { name: None,
             id,
             input: sd.input.clone(),
             blocks,
@@ -581,7 +587,7 @@ wird eingezogen). direct_debit: true if it is collected by direct debit or card.
 /// handed over): every morning at 07:30, the briefing, with a notification.
 pub fn briefing_flow() -> Flow {
     Flow {
-        segments: vec![Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+        segments: vec![Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
             id: "morning".into(),
             input: "tick".into(),
             blocks: vec![BlockSpec { id: "brief".into(), kind: "briefing".into(), settings: json!({ "notify": true }) }],
@@ -602,7 +608,7 @@ pub const TENDER_FEED: &str = "https://www.service.bund.de/Content/Globals/Funct
 pub fn tender_flow(question: &str, feed: Option<&str>) -> Flow {
     Flow {
         segments: vec![
-            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+            Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "tick".into(),
                 input: "tick".into(),
                 blocks: vec![BlockSpec {
@@ -619,7 +625,7 @@ pub fn tender_flow(question: &str, feed: Option<&str>) -> Flow {
             at: None,
             weekdays_only: false,
             },
-            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+            Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "record".into(),
                 input: "record".into(),
                 blocks: vec![
@@ -646,7 +652,7 @@ newsletter or ads: mass mail. spam: unwanted or suspicious.";
 pub fn inbox_flow() -> Flow {
     let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
     Flow {
-        segments: vec![Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+        segments: vec![Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
             id: "mail".into(),
             input: "mail".into(),
             blocks: vec![
@@ -668,7 +674,7 @@ pub fn inbox_flow() -> Flow {
 pub fn open_flow() -> Flow {
     let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
     Flow {
-        segments: vec![Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: true,
+        segments: vec![Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: true,
             id: "mail".into(),
             input: "mail".into(),
             blocks: vec![b("matters", "matters", json!({}))],
@@ -685,7 +691,7 @@ pub fn open_flow() -> Flow {
 /// a PDF.
 pub fn contracts_flow(folder: Option<&str>) -> Flow {
     let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
-    let seg = |id: &str, input: &str, folder: Option<&str>| Segment {
+    let seg = |id: &str, input: &str, folder: Option<&str>| Segment { name: None,
         folder: folder.map(String::from),
         existing: folder.is_some(),
         connections: vec![],
@@ -712,7 +718,7 @@ pub fn contracts_flow(folder: Option<&str>) -> Flow {
 /// documents it brings are sorted, invoices read, everything kept (as for bills).
 pub fn web_flow(site: &str, goal: &str, days: u32) -> Flow {
     let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
-    let seg = |id: &str, input: &str, blocks: Vec<BlockSpec>, every: Option<u32>| Segment {
+    let seg = |id: &str, input: &str, blocks: Vec<BlockSpec>, every: Option<u32>| Segment { name: None,
         folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
         id: id.into(), input: input.into(), blocks, every_minutes: every, all_mail: false, at: None, weekdays_only: false,
     };
@@ -732,7 +738,7 @@ pub fn web_flow(site: &str, goal: &str, days: u32) -> Flow {
 /// on the guide's page, read and kept.
 pub fn bank_flow(folder: Option<&str>) -> Flow {
     Flow {
-        segments: vec![Segment {
+        segments: vec![Segment { name: None,
             folder: folder.map(String::from),
             existing: folder.is_some(),
             connections: vec![],
@@ -757,7 +763,7 @@ pub fn invoice_flow() -> Flow {
     let only = "invoice, reminder, receipt, credit-note";
     Flow {
         segments: vec![
-            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+            Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "mail".into(),
                 input: "mail".into(),
                 blocks: vec![b("ask", "ask_you", json!({ "question": "Take the PDFs of this mail?", "remember": "sender" })), b("attachments", "attachments", json!({}))],
@@ -766,7 +772,7 @@ pub fn invoice_flow() -> Flow {
             at: None,
             weekdays_only: false,
             },
-            Segment { folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+            Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "file".into(),
                 input: "file".into(),
                 blocks: vec![
@@ -788,6 +794,39 @@ fn ascii(s: &str) -> String {
 }
 
 /// The process of a mandate's flow: `flow-<mandate>`, one for the whole flow.
+/// A process of a mandate's flow: the parts from `start` to before `end`.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct ProcessSpan {
+    pub start: usize,
+    pub end: usize,
+    pub name: String,
+}
+
+/// The processes of a flow, in order (at least one for a flow with parts).
+pub fn processes(f: &Flow) -> Vec<ProcessSpan> {
+    let mut out: Vec<ProcessSpan> = vec![];
+    for (i, s) in f.segments.iter().enumerate() {
+        let named = s.name.as_deref().is_some_and(|n| !n.trim().is_empty());
+        if i == 0 || named {
+            if let Some(last) = out.last_mut() {
+                last.end = i;
+            }
+            out.push(ProcessSpan { start: i, end: f.segments.len(), name: s.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Main".into()) });
+        }
+    }
+    out
+}
+
+/// The part that things split off at part `i` go to: the next one of the same process.
+pub fn next_part(f: &Flow, i: usize) -> Option<usize> {
+    processes(f).into_iter().find(|p| p.start <= i && i < p.end).and_then(|p| (i + 1 < p.end).then_some(i + 1))
+}
+
+/// The parts that start a process (index, part).
+pub fn starts(f: &Flow) -> Vec<(usize, &Segment)> {
+    processes(f).into_iter().filter_map(|p| f.segments.get(p.start).map(|s| (p.start, s))).collect()
+}
+
 pub fn process_name(mandate: &str) -> String {
     format!("flow-{}", ascii(mandate).replace('_', "-"))
 }
@@ -1501,6 +1540,32 @@ pub async fn answer(z: &Zetlyn, id: &str, a: &ItemAnswered) -> Result<(), kernab
     match z.submit(Submit::new(WORK, "item", id, "AnswerItem").data(a)).await? {
         Outcome::Committed(_) => Ok(()),
         Outcome::Rejected(r) => Err(r.message.into()),
+    }
+}
+
+#[cfg(test)]
+mod process_tests {
+    use super::*;
+
+    fn seg(id: &str, input: &str, name: Option<&str>) -> Segment {
+        let mut s: Segment = serde_json::from_value(json!({ "id": id, "input": input, "blocks": [] })).unwrap();
+        s.name = name.map(String::from);
+        s
+    }
+
+    #[test]
+    fn named_parts_start_processes_and_things_split_off_stay_in_theirs() {
+        let one = Flow { segments: vec![seg("a", "tick", None), seg("b", "record", None)] };
+        assert_eq!(processes(&one), vec![ProcessSpan { start: 0, end: 2, name: "Main".into() }]);
+        assert_eq!(next_part(&one, 0), Some(1));
+        let two = Flow { segments: vec![seg("daily", "tick", Some("Daily report")), seg("each", "record", None), seg("earn", "tick", Some("Earnings")), seg("e2", "record", None)] };
+        let p = processes(&two);
+        assert_eq!(p.iter().map(|x| (x.start, x.end, x.name.as_str())).collect::<Vec<_>>(), vec![(0, 2, "Daily report"), (2, 4, "Earnings")]);
+        assert_eq!(next_part(&two, 1), None, "the last part of a process does not hand on to the next process");
+        assert_eq!(next_part(&two, 2), Some(3));
+        assert_eq!(starts(&two).iter().map(|(i, s)| (*i, s.id.as_str())).collect::<Vec<_>>(), vec![(0, "daily"), (2, "earn")]);
+        let beside = Flow { segments: vec![seg("m", "mail", None), seg("f", "folder", None)] };
+        assert_eq!(processes(&beside).len(), 1, "a folder beside the mail, without a name, is not a process of its own");
     }
 }
 

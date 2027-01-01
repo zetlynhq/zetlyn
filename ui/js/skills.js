@@ -56,6 +56,7 @@ async function skillPage(id, body) {
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px"><div><h3 style="font-size:14px">Input</h3>${fieldsTable(s.input)}</div><div><h3 style="font-size:14px">Output</h3>${fieldsTable(s.output)}</div></div>
     <h3 style="font-size:14px;margin-top:18px">SKILL.md</h3>
     <pre id="skillmd" style="white-space:pre-wrap;max-height:480px;overflow:auto">${esc(s.text)}</pre>
+    ${!s.built ? `<div class="card" style="margin:14px 0"><b>It does not run yet</b><div class="k">A skill from another agent is a recipe; the builder turns it into a mandate with processes and the skills it needs, and shows you the plan first.</div><div class="acts"><button data-skillcompose="${esc(s.id)}">Make it a mandate</button></div></div>` : ''}
     <div class="acts" style="margin-top:8px"><a class="btn small quiet" href="/api/skills/${esc(s.id)}/SKILL.md" download>Download SKILL.md</a>
       ${s.versions.length > 1 ? `<select id="skillver" style="width:auto;min-height:0;padding:5px 8px">${s.versions.map(v => `<option value="${v}">Version ${v}${v === s.version ? ' (now)' : ''}</option>`).join('')}</select>` : ''}
       ${!s.origin.startsWith('block:') && !s.used_by.length ? `<button class="small quiet danger" data-skillremove="${esc(s.id)}">Remove</button>` : ''}<span class="err" id="skillerr"></span></div>`;
@@ -63,8 +64,14 @@ async function skillPage(id, body) {
   if (sel) sel.onchange = async () => { try { const v = await get(`/api/skills/${encodeURIComponent(s.id)}/versions/${sel.value}`); $('skillmd').textContent = v.text; } catch (e) { $('skillerr').textContent = e.message; } };
 }
 document.addEventListener('click', async e => {
-  const imp = e.target.closest('[data-skillimport]'), ig = e.target.closest('[data-skillimportgo]'), rm = e.target.closest('[data-skillremove]');
-  if (!(imp || ig || rm)) return;
+  const imp = e.target.closest('[data-skillimport]'), ig = e.target.closest('[data-skillimportgo]'), rm = e.target.closest('[data-skillremove]'), mk = e.target.closest('[data-skillcompose]');
+  if (!(imp || ig || rm || mk)) return;
+  if (mk) {
+    e.preventDefault();
+    try { const s = await get('/api/skills/' + encodeURIComponent(mk.dataset.skillcompose)); await composeWish('Make this skill a Zetlyn mandate: the matter, its processes and the skills it needs (reuse what the library has).\n\n' + s.text); }
+    catch (x) { $('skillerr').textContent = x.message; }
+    return;
+  }
   e.preventDefault();
   if (imp) { skillImport = imp.dataset.skillimport === '1'; await skillsPage(); if (skillImport) $('skilltext').focus(); return; }
   if (ig) {

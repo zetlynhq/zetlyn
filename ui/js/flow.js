@@ -103,6 +103,8 @@ function flowChanges() {
   const start = x => JSON.stringify([x.at || null, !!x.weekdays_only, x.folder || '', !!x.existing, !!x.all_mail, [...(x.connections || [])].sort(), +(x.look_back_months || 0), !!x.inbox_only, !!x.sent]);
   if (a[0] && b[0] && start(a[0]) !== start(b[0])) out.push(b[0].input === 'mail' ? 'which mail it reads' : 'the start');
   if (b.length > a.length) out.push('a new part');
+  // Processes: a new one, a name, another start of a later one.
+  b.forEach((s, k) => { const o = a.find(x => x.id === s.id); if (k > 0 && s.name && !o) return; if (o && (o.name || '') !== (s.name || '')) out.push(`process name “${s.name || 'Main'}”`); if (o && k > 0 && start(o) !== start(s)) out.push(`the start of “${s.name || s.id}”`); });
   return out;
 }
 /// The item type at a point of the flow: what the block before it gives, or what the part takes.
@@ -197,7 +199,7 @@ async function flowTab(body) {
   CATALOGUE = cat;
   const saved = f.segments.map(s => ({id: s.id, input: s.input, every_minutes: s.every_minutes, at: s.at, weekdays_only: s.weekdays_only, all_mail: s.all_mail, folder: s.folder, existing: s.existing, since: s.since, look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only, sent: !!s.sent, blocks: s.blocks.map(b => ({id: b.id, type: b.type, settings: b.settings || {}}))}));
   const m = ((await get('/api/overview')).mandates || {})[current.mandate] || {};
-  (m.flow ? m.flow.segments : []).forEach((s, k) => { if (saved[k]) Object.assign(saved[k], {every_minutes: s.every_minutes, at: s.at, weekdays_only: !!s.weekdays_only, all_mail: !!s.all_mail, folder: s.folder, existing: !!s.existing, since: s.since, connections: s.connections || [], look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only, sent: !!s.sent}); });
+  (m.flow ? m.flow.segments : []).forEach((s, k) => { if (saved[k]) Object.assign(saved[k], {name: s.name || null, every_minutes: s.every_minutes, at: s.at, weekdays_only: !!s.weekdays_only, all_mail: !!s.all_mail, folder: s.folder, existing: !!s.existing, since: s.since, connections: s.connections || [], look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only, sent: !!s.sent}); });
   if (saved[0] && saved[0].input === 'mail') { try { FLOWCONNS = {area: m.space || 'default', list: ((await get('/api/connections')).connections || []).filter(c => c.kind === 'mail')}; } catch { FLOWCONNS = {area: m.space || 'default', list: []}; } }
   if (!flowEdit || flowEdit.mandate !== current.mandate) { flowEdit = {mandate: current.mandate, editing: false, original: clone(saved), segments: clone(saved)}; flowSel = null; }
   if (!flowEdit.editing) { flowEdit.original = clone(saved); flowEdit.segments = clone(saved); }
@@ -217,7 +219,9 @@ async function flowTab(body) {
   const src = cat[SOURCES[segs[0].input]];
   let col = `<button class="fblock ${flowSel && flowSel.source ? 'on' : ''}" data-pick="source"><span class="ptag">Start</span><b>${esc(segs[0].input === 'mail' ? 'New mail' : src ? src.name : segs[0].input)}</b><span class="k">${segs[0].input === 'tick' ? esc(schedText(segs[0])) : segs[0].input === 'folder' ? esc(segs[0].folder || 'no folder yet') : segs[0].input === 'mail' ? esc(mailFrom(segs[0])) : ''}</span></button>`;
   segs.forEach((seg, si) => {
-    if (si > 0) col += `${down}<div class="ffork"><span>⇉</span> ${esc(FORK[seg.input] || 'each item goes on alone')}</div>`;
+    // A named part starts a process of its own (several per mandate, 2027-01-01).
+    if (si > 0 && seg.name) col += `<div class="fproc"><div class="overline">Process</div><b>${esc(seg.name)}</b></div><button class="fblock ${flowSel && flowSel.source && flowSel.si === si ? 'on' : ''}" data-pick="source:${si}"><span class="ptag">Start</span><b>${esc(seg.input === 'mail' ? 'New mail' : seg.input === 'folder' ? 'Folder' : 'Schedule')}</b><span class="k">${seg.input === 'tick' ? esc(schedText(seg)) : ''}</span></button>`;
+    else if (si > 0) col += `${down}<div class="ffork"><span>⇉</span> ${esc(FORK[seg.input] || 'each item goes on alone')}</div>`;
     seg.blocks.forEach((b, bi) => {
       const t = cat[b.type];
       col += plus(si, bi) + `<div class="frow"><button class="fblock ${sel(si, bi) ? 'on' : ''}" data-pick="${si}:${bi}"><span class="ptag">${esc(ORIGIN(t))}${t && t.group === 'Model' ? ' · model' : ''}</span><b>${esc(t ? t.name : b.type)}</b>${b.settings && b.settings.question ? `<span class="k">“${esc(b.settings.question)}”</span>` : ''}${ed ? '' : countLine(counts[b.id])}</button>
@@ -236,6 +240,7 @@ async function flowTab(body) {
   body.innerHTML = `<div class="acts" style="margin-top:14px;justify-content:space-between;align-items:flex-start"><p class="k" style="margin:6px 0 0">${ed ? '<b style="color:var(--signal)">Editing.</b> Nothing takes effect until you save it as a new version.' : 'How this mandate works, from top to bottom.'}</p>
       ${ed ? editHead : '<button class="small quiet" data-editflow="1">Edit flow</button>'}</div>
     <div class="fwrap"><div><div class="fcol">${col}</div>
+      ${ed ? `<p class="acts" style="margin-top:10px"><button class="small quiet" data-newprocess="tick">+ Add a process</button></p>` : ''}
       ${ed ? `<p class="acts" style="margin-top:10px"><select id="addpart" style="width:auto"><option value="">+ continue for each…</option><option value="record">thing a block found (record)</option><option value="file">PDF (file)</option><option value="each">value of a "For each" list</option><option value="all">when all values are done (once)</option></select></p>` : `<p class="k" style="margin-top:14px">Runs as one kernable process${procs[segs[0].id] ? ', <code>' + esc(procs[segs[0].id]) + '</code>' : ''}: each ${segs[0].input === 'mail' ? 'mail' : 'run'}${segs.length > 1 ? ' and each thing it split off' : ''} is a case of it (kernel UI). Runs and results: <a href="/mandates/${esc(current.mandate)}/runs" data-go="/mandates/${esc(current.mandate)}/runs">Runs</a>.</p>`}</div>
       <aside class="fpanel">${panel}</aside></div>`;
 }
@@ -266,16 +271,17 @@ function panelFor(sel, segs, cat) {
       <p class="k" style="margin-top:12px">Missing one? Build it with Claude Code in ⚙ Settings → Building blocks.</p>`;
   }
   if (sel.source) {
-    const seg = segs[0];
-    if (seg.input === 'folder') return `<div class="overline">Start</div><h2 style="margin:4px 0 8px">Folder</h2>
+    const si = sel.si || 0, seg = segs[si];
+    const pname = si > 0 || seg.name ? (ed ? `<p><label class="k" for="pname">process name</label><input class="field" id="pname" data-pname="${si}" value="${esc(seg.name || '')}"></p>` : `<div class="prow"><span class="k">process</span><div>${esc(seg.name || 'Main')}</div></div>`) : '';
+    if (seg.input === 'folder') return `<div class="overline">Start</div><h2 style="margin:4px 0 8px">Folder</h2>${pname}
       <p>Each new file in this folder (PDFs, scans, text; subfolders too) starts a case of the flow, looked for every 5 minutes. Zetlyn only reads: it never changes, moves, renames or deletes a file.</p>
-      ${ed ? `<p><label class="k" for="pfolder">folder (a full path)</label><input class="field" id="pfolder" data-folder="0" value="${esc(seg.folder || '')}"></p>
-        <p><label class="opt" style="margin:0"><input type="checkbox" data-existing="0" ${seg.existing ? 'checked' : ''}><span>Also the files that are there already</span></label></p>`
+      ${ed ? `<p><label class="k" for="pfolder">folder (a full path)</label><input class="field" id="pfolder" data-folder="${si}" value="${esc(seg.folder || '')}"></p>
+        <p><label class="opt" style="margin:0"><input type="checkbox" data-existing="${si}" ${seg.existing ? 'checked' : ''}><span>Also the files that are there already</span></label></p>`
         : `<div class="prow"><span class="k">folder</span><div>${esc(seg.folder || '')}</div></div><div class="prow"><span class="k">files</span><div>${seg.existing ? 'those there already and new ones' : 'new ones only'}</div></div><p><button class="small quiet" data-editflow="1">Edit flow</button></p>`}`;
-    return `<div class="overline">Start</div><h2 style="margin:4px 0 8px">${esc(seg.input === 'tick' ? 'Schedule' : 'New mail')}</h2>
-      ${seg.input === 'tick' ? (ed ? `<p><label class="k" for="pat">once a day at <span class="k">(empty: every N minutes)</span></label><input class="field" type="time" id="pat" data-at="0" value="${esc(seg.at || '')}" style="max-width:140px"></p>
-        <p ${seg.at ? '' : 'hidden'}><label class="opt" style="margin:0"><input type="checkbox" data-weekdays="0" ${seg.weekdays_only ? 'checked' : ''}><span>Monday to Friday only</span></label></p>
-        <p ${seg.at ? 'hidden' : ''}><label class="k" for="pevery">every (minutes)</label><input class="field" type="number" min="5" id="pevery" data-every="0" value="${seg.every_minutes || 360}" style="max-width:160px"></p>
+    return `<div class="overline">Start</div><h2 style="margin:4px 0 8px">${esc(seg.input === 'tick' ? 'Schedule' : 'New mail')}</h2>${pname}
+      ${seg.input === 'tick' ? (ed ? `<p><label class="k" for="pat">once a day at <span class="k">(empty: every N minutes)</span></label><input class="field" type="time" id="pat" data-at="${si}" value="${esc(seg.at || '')}" style="max-width:140px"></p>
+        <p ${seg.at ? '' : 'hidden'}><label class="opt" style="margin:0"><input type="checkbox" data-weekdays="${si}" ${seg.weekdays_only ? 'checked' : ''}><span>Monday to Friday only</span></label></p>
+        <p ${seg.at ? 'hidden' : ''}><label class="k" for="pevery">every (minutes)</label><input class="field" type="number" min="5" id="pevery" data-every="${si}" value="${seg.every_minutes || 360}" style="max-width:160px"></p>
         <p><label class="k" for="peach">for each <span class="k">(e.g. person: alex, mia; empty: once)</span></label><input class="field" id="peach" data-each="0" value="${esc(eachText(segs))}"></p>` : `<div class="prow"><span class="k">runs</span><div>${esc(schedText(seg))}</div></div>${eachText(segs) ? `<div class="prow"><span class="k">for each</span><div>${esc(eachText(segs))}</div></div>` : ''}`) + '<p class="k">Each run starts a case of the flow. If the computer was off at the time, it runs when Zetlyn is back that day.</p>'
         : mailStart(seg, ed)}
       ${ed ? '' : '<p><button class="small quiet" data-editflow="1">Edit flow</button></p>'}`;
@@ -329,6 +335,8 @@ $('tabbody').addEventListener('change', e => {
   if (ex) { flowEdit.segments[0].existing = ex.checked; flowChanged(); }
   const ea = e.target.closest('[data-each]');
   if (ea) { const why = setEach(flowEdit.segments, ea.value); if (why) { $('flowmsg') && ($('flowmsg').textContent = why); } else flowChanged(); }
+  const pn = e.target.closest('[data-pname]');
+  if (pn) { flowEdit.segments[+pn.dataset.pname].name = pn.value.trim() || null; flowChanged(); }
   const at = e.target.closest('[data-at]'), wd = e.target.closest('[data-weekdays]');
   if (at) { flowEdit.segments[+at.dataset.at].at = at.value || null; if (!at.value) flowEdit.segments[+at.dataset.at].weekdays_only = false; flowChanged(); }
   if (wd) { flowEdit.segments[+wd.dataset.weekdays].weekdays_only = wd.checked; flowChanged(); }
@@ -351,8 +359,17 @@ $('tabbody').addEventListener('click', async e => {
   const t = e.target;
   const pick = t.closest('[data-pick]'), ins = t.closest('[data-insert]'), place = t.closest('[data-place]'), mv = t.closest('[data-move]'), d = t.closest('[data-del]');
   const nf = t.closest('[data-newflow]'), edit = t.closest('[data-editflow]'), runs = t.closest('[data-runsof]');
-  if (pick) { const v = pick.dataset.pick; flowSel = v === 'source' ? {source: true} : {si: +v.split(':')[0], bi: +v.split(':')[1]}; tab('flow'); return; }
+  if (pick) { const v = pick.dataset.pick; flowSel = v === 'source' ? {source: true, si: 0} : v.startsWith('source:') ? {source: true, si: +v.split(':')[1]} : {si: +v.split(':')[0], bi: +v.split(':')[1]}; tab('flow'); return; }
   if (edit) { flowEdit.editing = true; tab('flow'); return; }
+  const np = t.closest('[data-newprocess]');
+  if (np) {
+    // A process of its own: its own start; its first step is added with the +.
+    let n = flowEdit.segments.filter(s => s.name).length + 2, id = 'p' + n;
+    while (flowEdit.segments.some(s => s.id === id)) id = 'p' + (++n);
+    if (!flowEdit.segments[0].name) flowEdit.segments[0].name = 'Main';
+    flowEdit.segments.push({id, input: np.dataset.newprocess, name: 'Process ' + n, every_minutes: 1440, at: '08:00', weekdays_only: false, blocks: []});
+    flowSel = {source: true, si: flowEdit.segments.length - 1}; flowChanged(); return;
+  }
   if (runs) { runBlock = runs.dataset.runsof; runSel = null; runFilter = 'all'; go('/mandates/' + encodeURIComponent(current.mandate) + '/runs'); return; }
   if (ins) { const [si, at] = ins.dataset.insert.split(':').map(Number); flowSel = {insert: [si, at]}; tab('flow'); return; }
   if (place) {
@@ -375,7 +392,7 @@ $('tabbody').addEventListener('click', async e => {
   if (t.id === 'resetflow') { flowEdit = null; flowSel = null; tab('flow'); return; }
   if (t.id === 'saveflow') {
     // Every setting of the start goes along (time of day, Monday to Friday, all mail, folder).
-    const segments = flowEdit.segments.filter(s => s.blocks.length).map(s => ({id: s.id, input: s.input, blocks: s.blocks,
+    const segments = flowEdit.segments.filter(s => s.blocks.length).map(s => ({id: s.id, input: s.input, blocks: s.blocks, ...(s.name ? {name: s.name} : {}),
       ...(s.input === 'tick' ? {every_minutes: s.every_minutes || 360, at: s.at || null, weekdays_only: !!(s.at && s.weekdays_only)} : {}),
       ...(s.input === 'mail' ? {all_mail: !!s.all_mail, connections: s.connections || [], look_back_months: s.all_mail ? 0 : +(s.look_back_months || 0), inbox_only: !!s.inbox_only, sent: !!s.sent, since: s.since || null} : {}),
       ...(s.input === 'folder' ? {folder: s.folder || '', existing: !!s.existing, since: s.since || null} : {})}));

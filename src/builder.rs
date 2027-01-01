@@ -226,8 +226,15 @@ pub fn start(z: Zetlyn, internal: PathBuf, wish: String) -> Result<String, Strin
 
 /// Runs Claude Code headless in `dir` with `prompt`, at most 20 minutes; each step it takes goes to
 /// `step`, its whole output to `log` in the folder. Only that folder, only building and testing.
-pub(crate) async fn claude(dir: &Path, prompt: &str, log: &str, mut step: impl FnMut(String)) -> Result<(), String> {
+pub(crate) async fn claude(dir: &Path, prompt: &str, log: &str, step: impl FnMut(String)) -> Result<(), String> {
+    claude_in_session(dir, prompt, &[], log, step).await
+}
+
+/// The same, as a turn of a session (`--session-id <id>` to begin it, `--resume <id>` to go on):
+/// a conversation with Claude Code under your login, one process per turn.
+pub(crate) async fn claude_in_session(dir: &Path, prompt: &str, session: &[String], log: &str, mut step: impl FnMut(String)) -> Result<(), String> {
     let mut child = blockapps::tool("claude")
+        .args(session)
         .args([
             "-p",
             prompt,

@@ -166,6 +166,8 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/compose/{id}/start", post(compose_start))
         .route("/api/compose/{id}/cancel", post(compose_cancel))
         .route("/api/skills", get(skills_list))
+        .route("/api/builder/costs", get(builder_costs))
+        .route("/api/mandate-lines", get(mandate_lines))
         .route("/api/skills/import", post(skill_import))
         .route("/api/skills/from-step", post(skill_from_step))
         .route("/api/skills/{id}", get(skill_get))
@@ -174,6 +176,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/skills/{id}/versions/{n}", get(skill_version))
         .route("/api/mandates/{id}/repairs", get(repairs_list))
         .route("/api/mandates/{id}/plan", get(mandate_plan))
+        .route("/api/mandates/{id}/dry", post(mandate_dry))
         .route("/api/mandates/{id}/repair/prepare", post(repair_prepare))
         .route("/api/repairs/{id}/send", post(repair_send))
         .route("/api/repairs/{id}/cancel", post(repair_cancel))
@@ -2740,7 +2743,7 @@ async fn compose_get(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResu
             v["plan_card"] = json!({
                 "mandate": { "id": mid, "name": m["name"], "goal": m["goal"] },
                 "processes": processes, "reaches": reaches, "holds": holds,
-                "reliability": null, "cost": { "runs": "on this computer, no cloud cost" },
+                "reliability": null, "cost": { "runs": "on this computer, no cloud cost", "build": c.cost },
             });
         }
         let items = flows::items(&z, json!({ "mandate": mid })).await.map_err(fail)?;
@@ -2776,14 +2779,63 @@ async fn compose_try(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResu
     Ok(Json(json!({ "ok": true, "runs": runs })))
 }
 
-async fn compose_start(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
-    let mid = crate::compose::start(&z, &id).await.map_err(conflict)?;
+#[derive(Deserialize, Default)]
+struct StartQuery {
+    #[serde(default)]
+    anyway: Option<bool>,
+}
+
+async fn compose_start(State(z): State<Zetlyn>, Path(id): Path<String>, Query(q): Query<StartQuery>) -> ApiResult {
+    let mid = crate::compose::start(&z, &id, q.anyway.unwrap_or(false)).await.map_err(conflict)?;
     Ok(Json(json!({ "ok": true, "mandate": mid })))
 }
 
 async fn compose_cancel(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
     crate::compose::cancel(&z, &id).await.map_err(conflict)?;
     Ok(Json(json!({ "ok": true })))
+}
+
+/// One line per mandate for Today (2027-01-01, quiet by default): how its runs went, its last run,
+/// what waits for you, and what Zetlyn noticed in its last run.
+async fn mandate_lines(State(z): State<Zetlyn>) -> ApiResult {
+    let o = domain::overview(&z).await.map_err(fail)?;
+    let items = flows::items(&z, json!({})).await.map_err(fail)?;
+    let now = crate::clock::system_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let mut out = vec![];
+    for (id, m) in o["mandates"].as_object().into_iter().flatten() {
+        let mine: Vec<flows::ItemView> = items.iter().filter(|i| &i.mandate == id && i.data["dry"] != true).cloned().collect();
+        let last = mine.iter().filter(|i| i.parent.is_none()).max_by_key(|i| (i.at, i.seq));
+        let noticed = match last {
+            Some(l) if l.status != "running" => crate::repair::noticed(&z, &l.id).await,
+            _ => vec![],
+        };
+        out.push(json!({
+            "id": id, "name": m["name"], "paused": m["paused"], "waiting": m["waiting"], "new_results": m["new_results"],
+            "reliability": crate::plan::reliability(&mine, now),
+            "last": last.map(|l| json!({ "status": l.status, "at": l.at, "note": l.history.last().map(|h| h.note.clone()).unwrap_or_default() })),
+            "noticed": noticed,
+        }));
+    }
+    Ok(Json(json!(out)))
+}
+
+/// What building and repairing cost so far, in one place (running costs nothing in the cloud).
+async fn builder_costs() -> ApiResult {
+    let mut total = Value::Null;
+    let (mut builds, mut repairs) = (0, 0);
+    for c in crate::compose::list() {
+        if !c.cost.is_null() {
+            total = builder::add_cost(&total, &c.cost);
+            builds += 1;
+        }
+    }
+    for r in crate::repair::all_of() {
+        if !r.cost.is_null() {
+            total = builder::add_cost(&total, &r.cost);
+            repairs += 1;
+        }
+    }
+    Ok(Json(json!({ "total": total, "builds": builds, "repairs": repairs })))
 }
 
 /// A skill for the page: what it does, how it runs, whether it can run, where it is used.
@@ -2896,6 +2948,12 @@ async fn skill_remove(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiRes
     let used = crate::skills::used_by(&z, &id).await;
     crate::skills::remove(&id, &used).map_err(conflict)?;
     Ok(Json(json!({ "ok": true })))
+}
+
+/// A dry run of a process: on your data, on this computer; nothing kept, written or sent.
+async fn mandate_dry(State(z): State<Zetlyn>, Path(id): Path<String>, Query(q): Query<RunQuery>) -> ApiResult {
+    let run = crate::blocks::dry_run(&z, &id, q.process.as_deref()).await.map_err(conflict)?;
+    Ok(Json(json!({ "ok": true, "run": run })))
 }
 
 /// The plan card of a mandate: its processes as steps with skills, what each reads and writes,

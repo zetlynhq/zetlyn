@@ -29,7 +29,7 @@ async function composePage(id) {
   const body = $('composebody');
   let c;
   try { c = await get('/api/compose/' + encodeURIComponent(id)); } catch (e) { body.innerHTML = '<p class="err">No such mandate in words.</p>'; return; }
-  const turns = (c.turns || []).map(t => `<div class="cm-msg ${t.from === 'you' ? 'you' : ''}"><small>${t.from === 'you' ? 'You' : 'Builder'}</small>${esc(t.text)}</div>`).join('');
+  const turns = (c.turns || []).map(t => `<div class="cm-msg ${t.from === 'you' ? 'you' : ''}"><small>${t.from === 'you' ? 'You' : t.from === 'zetlyn' ? 'Zetlyn' : 'Builder'}</small>${esc(t.text)}</div>`).join('');
   const wish = `<div class="cm-msg you"><small>You</small>${esc(c.wish)}</div>`;
   let main = '';
   if (c.state === 'draft') {
@@ -52,7 +52,9 @@ async function composePage(id) {
       ${news ? `<div class="card" style="margin-top:12px"><b>New skills the builder made</b><div class="k">They run as their own apps on this computer; “Try it” approves them, with what they reach.</div>${news}</div>` : ''}
       ${c.state === 'trying' || c.state === 'started' ? `<div class="card" style="margin-top:12px"><b>Dry run on your data</b><div class="k">On this computer; nothing was kept, sent or changed.</div>${dry || '<p class="k">Running…</p>'}</div>` : ''}
       <div class="acts" style="margin-top:14px">${c.state === 'started' ? `<button data-go="/mandates/${esc(c.mandate)}/overview">Open the mandate</button><span class="k">It runs.</span>`
-        : `${c.state === 'planned' ? `<button class="hi" data-cmtry="${esc(c.id)}">Try it on my data</button>` : ''}<button data-cmstart="${esc(c.id)}">${c.state === 'planned' ? 'Start without trying' : 'Looks right: start'}</button><button class="quiet" data-cmcancel="${esc(c.id)}">Cancel</button>`}<span class="err" id="cmerr"></span></div>`;
+        : (c.dry || []).some(d => !d.parent && d.status === 'failed')
+          ? `<button class="quiet" data-cmstart="${esc(c.id)}" data-anyway="1">Start anyway</button><button class="quiet" data-cmcancel="${esc(c.id)}">Cancel</button><span class="k">The dry run failed: start it after a repair, or on purpose.</span>`
+          : `${c.state === 'planned' ? `<button class="hi" data-cmtry="${esc(c.id)}">Try it on my data</button>` : ''}<button data-cmstart="${esc(c.id)}">${c.state === 'planned' ? 'Start without trying' : 'Looks right: start'}</button><button class="quiet" data-cmcancel="${esc(c.id)}">Cancel</button>`}<span class="err" id="cmerr"></span></div>`;
     if (c.state === 'trying' && (c.dry || []).some(d => !d.parent && ['running', 'new'].includes(d.status))) composeTimer = setTimeout(() => { if (current.view === 'compose') composePage(id); }, 2500);
   } else if (c.state === 'failed') {
     main = `<div class="card"><b>It did not work out</b><p class="err">${esc(c.error || '')}</p><div class="acts"><button data-cmagain="1">Start again with the same words</button><button class="quiet" data-cmcancel="${esc(c.id)}">Cancel</button></div></div>`;
@@ -77,7 +79,7 @@ document.addEventListener('click', async e => {
     return act(ans, () => post(`/api/compose/${encodeURIComponent(id)}/answer`, {text}));
   }
   if (tr) return act(tr, () => post(`/api/compose/${encodeURIComponent(id)}/try`));
-  if (st) return act(st, () => post(`/api/compose/${encodeURIComponent(id)}/start`));
+  if (st) return act(st, () => post(`/api/compose/${encodeURIComponent(id)}/start${st.dataset.anyway ? '?anyway=true' : ''}`));
   if (cn) { cn.disabled = true; try { await post(`/api/compose/${encodeURIComponent(id)}/cancel`); go('/mandates'); } catch (x) { err(x.message); cn.disabled = false; } return; }
   if (again) { try { await composeWish($('composebody').dataset.wish || ''); } catch (x) { err(x.message); } }
 });

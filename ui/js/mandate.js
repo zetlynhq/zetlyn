@@ -683,7 +683,7 @@ async function resultsTab(body) {
     const date = p ? `<span class="k"> · published ${esc(new Date(p).toLocaleDateString(undefined, {day:'numeric', month:'short', year:'numeric'}))}</span>` : '';
     const actions = r.keptAnyway ? '<span class="k">✓ Kept anyway: it is among the results now.</span>' : r.sortedOut
       ? `<button class="small" data-reskeep="${esc(r.id)}">Keep anyway</button><button class="small quiet" data-reskeep="${esc(r.id)}" data-reslearn="1" title="Also saved as knowledge, so the model keeps things like it next time">Keep and remember</button>`
-      : `${addCal}${act(r, 'pursue', 'Pursue', false)}${act(r, 'seen', 'Seen', true)}${act(r, 'dismissed', 'Dismiss', true)}${r.state !== 'new' ? act(r, 'new', 'Back to new', true) : ''}${r.note === 'Zetlyn judged it wrong' ? '' : `<button class="small quiet" data-reswrong="${esc(r.id)}" title="Zetlyn should not have kept this: it judged wrong">That was wrong</button>`}<button class="small quiet" data-resnoteopen="${esc(r.id)}">${r.note ? 'Edit note' : 'Note'}</button>${r.item ? `<button class="small quiet" data-repairask="" data-item="${esc(r.item)}" title="Say what is wrong: Zetlyn has it repaired">Something wrong?</button>` : ''}`;
+      : `${addCal}${act(r, 'pursue', 'Pursue', false)}${act(r, 'seen', 'Seen', true)}${act(r, 'dismissed', 'Dismiss', true)}${r.state !== 'new' ? act(r, 'new', 'Back to new', true) : ''}${r.note === 'Zetlyn judged it wrong' ? '' : `<button class="small quiet" data-reswrong="${esc(r.id)}" data-item="${esc(r.item || '')}" data-title="${esc(r.title || '')}" title="Zetlyn should not have kept this: it judged wrong">That was wrong</button>`}<button class="small quiet" data-resnoteopen="${esc(r.id)}">${r.note ? 'Edit note' : 'Note'}</button>${r.item ? `<button class="small quiet" data-repairask="" data-item="${esc(r.item)}" title="Say what is wrong: Zetlyn has it repaired">Something wrong?</button>` : ''}`;
     return `<div class="res ${r.state}">
       <div class="reshead">${r.sortedOut ? '' : `<input type="checkbox" class="rescheck" data-ressel="${esc(r.id)}" ${resSel.has(r.id) ? 'checked' : ''} aria-label="Select">`}
         <div style="flex:1;min-width:0"><span class="state ${r.state === 'new' ? 'you' : ''}">${esc(r.keptAnyway ? 'Kept anyway' : r.sortedOut ? 'Sorted out' : RESULT_STATES[r.state])}</span> ${link}${date}
@@ -745,10 +745,11 @@ function repairHtml() {
       <ul class="k" style="margin:4px 0 0 18px">${live.progress.slice(-5).map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>`);
   }
   for (const r of recent) {
-    const what = (r.changes || []).map(c => c.kind === 'block' ? `${c.target} version ${c.after.version}` : `step ${c.target}`).join(', ');
+    const what = (r.changes || []).map(c => (c.kind === 'block' ? `${c.target} version ${c.after.version}` : c.kind === 'skill' ? `skill ${c.target} version ${c.after.version}` : `step ${c.target}`) + (c.after && c.after.tests_added ? ` · ${c.after.tests_added} new test${c.after.tests_added > 1 ? 's' : ''}` : '')).join(', ');
     parts.push(`<div class="card" style="margin:8px 0">${r.state === 'applied' ? `<b>Repaired</b>${what ? ` <span class="k">· ${esc(what)}</span>` : ''}` : r.state === 'undone' ? '<b>Repair undone</b>' : '<b>Not repaired</b>'}
       <div class="k" style="margin-top:4px">“${esc(r.complaint)}”</div>
       ${r.summary && r.state !== 'failed' ? `<div style="margin-top:4px;font-size:14px">${esc(r.summary)}</div>` : ''}
+      ${r.cost && r.cost.turns ? `<div class="k" style="margin-top:2px">The builder: ${r.cost.turns} turns${r.cost.usd ? `, about $${r.cost.usd.toFixed(2)} of your Claude plan` : ''}</div>` : ''}
       ${r.error ? `<div class="err" style="margin-top:4px">${esc(r.error)}</div>` : ''}
       ${r.state === 'applied' ? `<div class="acts" style="margin-top:6px"><button class="small quiet" data-repairundo="${esc(r.id)}">Undo</button><span class="err" id="repairerr-${esc(r.id)}"></span></div>` : ''}</div>`);
   }
@@ -852,9 +853,11 @@ $('tabbody').addEventListener('click', async e => {
 document.addEventListener('click', async e => {
   const w = e.target.closest('[data-reswrong]'); if (!w) return;
   w.disabled = true;
-  try { const r = await post('/api/results/' + encodeURIComponent(w.dataset.reswrong) + '/wrong'); say('Noted: Zetlyn judged this wrong. That counts against it, not your decisions.'); askWhy(r.attention); }
+  try { const r = await post('/api/results/' + encodeURIComponent(w.dataset.reswrong) + '/wrong'); say('Noted: Zetlyn judged this wrong. Say what is wrong and it gets repaired, with a test so it stays right.'); askWhy(r.attention); }
   catch (err) { say(err.message); w.disabled = false; return; }
-  if (current.view === 'mandate') tab(current.tab);
+  // A correction becomes a repair, and the repair's test keeps it right (2027-01-01).
+  if (w.dataset.item) rep.ask = {step: null, item: w.dataset.item, text: `This result is wrong (“${w.dataset.title}”): `};
+  if (current.view === 'mandate') { await tab(current.tab); const ta = document.getElementById('repairtext'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
 });
 document.addEventListener('click', async e => {
   const c = e.target.closest('[data-copydraft]'); if (!c) return;

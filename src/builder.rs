@@ -324,6 +324,22 @@ async fn run(z: &Zetlyn, id: &str, dir: &PathBuf) -> Result<(), String> {
     Ok(())
 }
 
+/// What a turn of Claude Code cost, from its last line: turns, tokens and the price Anthropic
+/// names for it (on a subscription: what it would have cost, not a bill).
+pub(crate) fn cost_in(log: &Path) -> Value {
+    let Ok(t) = std::fs::read_to_string(log) else { return Value::Null };
+    let Some(r) = t.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|v| v["type"] == "result") else { return Value::Null };
+    let u = &r["usage"];
+    let tokens = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].iter().filter_map(|k| u[*k].as_u64()).sum::<u64>();
+    serde_json::json!({ "turns": r["num_turns"].as_u64().unwrap_or(0), "tokens": tokens, "usd": r["total_cost_usd"].as_f64().unwrap_or(0.0) })
+}
+
+/// Two costs added.
+pub(crate) fn add_cost(a: &Value, b: &Value) -> Value {
+    let n = |v: &Value, k: &str| v[k].as_f64().unwrap_or(0.0);
+    serde_json::json!({ "turns": (n(a, "turns") + n(b, "turns")) as u64, "tokens": (n(a, "tokens") + n(b, "tokens")) as u64, "usd": ((n(a, "usd") + n(b, "usd")) * 10000.0).round() / 10000.0 })
+}
+
 /// A line for the app from Claude Code's stream: the tools it uses and its last words.
 fn describe(line: &str) -> Option<String> {
     let v: Value = serde_json::from_str(line).ok()?;

@@ -61,6 +61,8 @@ fn setting(r: &BlockRequested, key: &str) -> String {
     match &r.settings[key] {
         Value::String(s) => s.trim().to_string(),
         Value::Null => String::new(),
+        // A list (as a builder may write `show`, `labels` or `never`): the same as "a, b, c".
+        Value::Array(a) => a.iter().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect::<Vec<_>>().join(", "),
         other => other.to_string(),
     }
 }
@@ -100,6 +102,21 @@ pub fn spec(r: &BlockRequested, block_kind: &str) -> Result<Spec, String> {
         }
         other => Err(format!("{other} does not work over a list's entries")),
     }
+}
+
+/// A text with `{field}` filled from the entry (what is not there stays as it is).
+fn fill(text: &str, entry: &Value) -> String {
+    let mut out = text.to_string();
+    for (k, v) in entry.as_object().into_iter().flatten() {
+        let s = match v {
+            Value::String(s) => s.clone(),
+            Value::Number(n) => n.to_string(),
+            Value::Bool(b) => b.to_string(),
+            _ => continue,
+        };
+        out = out.replace(&format!("{{{k}}}"), &s);
+    }
+    out
 }
 
 /// Fields a step over entries adds; never shown back to the model.
@@ -196,7 +213,8 @@ async fn one(z: &Zetlyn, r: &BlockRequested, m: &str, s: &Spec, entry: &Value) -
                 }
                 Some(p) => {
                     // Never an unchecked text: the entry's fixed text, or none.
-                    let fixed = entry[fallback.as_str()].as_str().unwrap_or("").to_string();
+                    // The fixed text: a field of the entry, or a text with {fields} filled from it.
+                    let fixed = if fallback.contains('{') { fill(fallback, entry) } else { entry[fallback.as_str()].as_str().unwrap_or("").to_string() };
                     add.insert(into.clone(), json!(fixed));
                     add.insert("text_from_model".into(), json!(false));
                     add.insert("text_problem".into(), json!(p));
@@ -388,6 +406,11 @@ mod tests {
         assert!(spec(&req(json!({ "each": "h" })), "model_write").is_err());
         let w = spec(&req(json!({ "each": "h", "instructions": "Ein Satz.", "max_words": 30, "never": "du, _", "fallback": "fixed" })), "model_write").unwrap();
         assert_eq!(w.kind, Kind::Write { into: "note".into(), max_words: 30, never: vec!["du".into(), "_".into()], fallback: "fixed".into() });
+        // As a builder writes them: lists, and a fixed text with fields.
+        let l = spec(&req(json!({ "each": "h", "instructions": "Ein Satz.", "show": ["name", "open"], "never": ["du", "Englisch"] })), "model_write").unwrap();
+        assert_eq!(l.show, vec!["name".to_string(), "open".to_string()]);
+        assert!(matches!(l.kind, Kind::Write { ref never, .. } if never == &vec!["du".to_string(), "Englisch".to_string()]));
+        assert_eq!(fill("Bei {name} sind {open} offen", &json!({ "name": "Orrin", "open": 3 })), "Bei Orrin sind 3 offen");
     }
 
     #[test]

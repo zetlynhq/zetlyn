@@ -29,10 +29,26 @@ async function home() {
   $('askform').hidden = !ms.length;
   // Needs you also without a mandate: another agent's request, an answer you asked for, an approval.
   renderNeeds();
+  if (ms.length) renderMandateLines();
   if (ms.length) renderBriefing(false);
   else { $('briefing').innerHTML = ''; hint('What should I take care of?'); }
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-handover]')) handOver(); });
+/// One line per mandate (2027-01-01): quiet when all is well, loud when a run looked wrong.
+async function renderMandateLines() {
+  let l;
+  try { l = await get('/api/mandate-lines'); } catch { $('mlines').innerHTML = ''; return; }
+  const when = t => new Date(t * 1000).toLocaleString(undefined, {weekday: 'short', hour: '2-digit', minute: '2-digit'});
+  const row = x => {
+    const loud = (x.noticed || []).length || (x.last && ['failed', 'late', 'held back'].includes(x.last.status) && !x.paused);
+    const last = x.last ? `last run ${when(x.last.at)}: ${x.last.status === 'done' ? 'done' : x.last.status}` : 'no run yet';
+    return `<a class="ml-row ${loud ? 'loud' : ''}" href="/mandates/${esc(x.id)}/overview" data-go="/mandates/${esc(x.id)}/overview"><b>${esc(x.name)}</b>
+      <span class="k">${x.paused ? 'paused · ' : ''}${esc(last)} · ${esc(reliabilityLine(x.reliability))}</span>
+      ${x.waiting ? `<span class="tag hi">${x.waiting} wait${x.waiting === 1 ? 's' : ''} for you</span>` : ''}${x.new_results ? `<span class="tag">${x.new_results} new</span>` : ''}
+      ${loud && (x.noticed || []).length ? `<span class="ml-why">${esc(x.noticed[0])}</span>` : ''}</a>`;
+  };
+  $('mlines').innerHTML = `<div class="ml"><div class="overline">Your mandates</div>${l.map(row).join('')}</div>`;
+}
 document.addEventListener('click', e => { if (e.target.closest('[data-restartz]')) restartZetlyn(); });
 /// What is open, by who has the ball: with you, with others, with Zetlyn (the mandates working).
 async function openPage() {

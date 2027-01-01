@@ -851,20 +851,50 @@ pub fn compile(mandate: &str, flow: &Flow) -> Result<kernable::process::Process,
     if flow.segments.is_empty() {
         return Err("the flow has no part".into());
     }
-    // Where a case starts: a part's first block (each thing split off), or any block (an attempt
-    // tried again where the one before stopped).
+    // The guard (2027-01-01): before a step of a scheduled process that acts (keeps, writes,
+    // sends, pays, signs, deletes), a built-in step compares the run with the one before and stops
+    // it when it looks wrong. A retry starts at the step itself: "go on anyway".
+    let acts = |b: &BlockSpec| -> bool {
+        let (kind, settings) = crate::skills::resolve(b).unwrap_or((b.kind.clone(), b.settings.clone()));
+        crate::effects::of_step(&kind, &settings).unwrap_or_default().iter().any(|e| e != "reads")
+    };
+    let guarded = |si: usize, i: usize| -> bool {
+        let seg = &flow.segments[si];
+        let start = processes(flow).into_iter().find(|p| p.start <= si && si < p.end).map(|p| p.start).unwrap_or(0);
+        flow.segments[start].input == "tick" && seg.blocks.get(i).is_some_and(|b| acts(b))
+    };
+    let entry = |si: usize, i: usize| if guarded(si, i) { format!("p{si}b{i}g") } else { format!("p{si}b{i}") };
+    // Where a case starts: a part's first block (each thing split off, through its guard), or any
+    // block (an attempt tried again where the one before stopped, past the guard).
     let starts: Vec<(usize, usize)> = flow.segments.iter().enumerate().flat_map(|(k, s)| (0..s.blocks.len()).map(move |i| (k, i))).filter(|&(k, i)| (k, i) != (0, 0)).collect();
+    let first = |k: usize, i: usize| if i == 0 { entry(k, 0) } else { format!("p{k}b{i}") };
     if let Some(((k0, i0), rest)) = starts.split_first() {
-        let mut entry = Decide::when(&format!("case.step == {}", k0 * 100 + i0), &format!("p{k0}b{i0}"));
+        let mut d = Decide::when(&format!("case.step == {}", k0 * 100 + i0), &first(*k0, *i0));
         for (k, i) in rest {
-            entry = entry.or_when(&format!("case.step == {}", k * 100 + i), &format!("p{k}b{i}"));
+            d = d.or_when(&format!("case.step == {}", k * 100 + i), &first(*k, *i));
         }
-        p = p.decide("entry", entry.otherwise("p0b0"));
+        p = p.decide("entry", d.otherwise(&entry(0, 0)));
     }
     let mut asks = false;
     for (si, seg) in flow.segments.iter().enumerate() {
         let n = seg.blocks.len();
         for (i, b) in seg.blocks.iter().enumerate() {
+            if guarded(si, i) {
+                let g = format!("p{si}b{i}g");
+                p = p
+                    .command_named(
+                        &g,
+                        "item.RequestBlock",
+                        Send::aggregate("case.item").data([
+                            ("block", value(&format!("{}__guard", b.id))),
+                            ("block_type", value(&"guard")),
+                            ("settings", value(&json!({ "before": b.id }))),
+                        ]),
+                    )
+                    .wait_named(&format!("{g}_done"), "BlockCompleted", Wait::key("aggregate_id").data([("outcome", "data.outcome")]).timeout("2m", &format!("{g}_late")))
+                    .decide(&format!("{g}_route"), Decide::when(&format!("case.outcome == {}", outcome::FAILED), "failed").otherwise(&format!("p{si}b{i}")))
+                    .command_named(&format!("{g}_late"), "item.MarkLate", Send::aggregate("case.item").data([("block", value(&format!("{}__guard", b.id)))]).next("late"));
+            }
             // A skill step runs its skill's block with the skill's settings and its own on top.
             let (kind, settings) = crate::skills::resolve(b)?;
             // A block app's type may not be known yet while Zetlyn starts: its defaults then.
@@ -883,7 +913,7 @@ pub fn compile(mandate: &str, flow: &Flow) -> Result<kernable::process::Process,
             });
             let timeout = if t.timeout == "-" { "10m".to_string() } else { t.timeout.clone() };
             let name = format!("p{si}b{i}");
-            let next = if i + 1 < n { format!("p{si}b{}", i + 1) } else { "finish".into() };
+            let next = if i + 1 < n { entry(si, i + 1) } else { "finish".into() };
             p = p
                 .command_named(
                     &name,

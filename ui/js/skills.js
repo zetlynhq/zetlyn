@@ -20,7 +20,7 @@ async function skillsPage(id) {
   if (id) return skillPage(id, body);
   crumbs([{label: 'Skills', go: '/skills'}]);
   let d;
-  try { d = await get('/api/skills'); } catch (e) { body.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  try { d = await get('/api/skills'); d.costs = await get('/api/builder/costs').catch(() => null); } catch (e) { body.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const card = s => `<a class="ab-card" href="/skills/${esc(s.id)}" data-go="/skills/${esc(s.id)}" style="display:block;margin:0 0 10px">
       <b>${esc(s.name)}</b> <span class="k">· version ${s.version} · ${esc(SKILL_ORIGIN(s.origin))}</span>
       <div style="margin-top:4px">${esc(s.description || '')}</div>
@@ -36,6 +36,7 @@ async function skillsPage(id) {
       <div class="acts"><button class="small" data-skillimportgo="1">Keep it</button><button class="small quiet" data-skillimport="0">Cancel</button><span class="err" id="skillerr"></span></div></div>` : ''}
     <h2>Your skills</h2>
     ${d.skills.length ? d.skills.map(card).join('') : '<p class="k">None yet. A model step on a flow can become one (“Make it a skill”), a block app can bring its own, or bring a SKILL.md.</p>'}
+    ${d.costs && d.costs.total && d.costs.total.turns ? `<p class="k" style="margin-top:18px">Building and repairing so far: ${d.costs.builds} mandate${d.costs.builds === 1 ? '' : 's'} built, ${d.costs.repairs} repair${d.costs.repairs === 1 ? '' : 's'}, ${d.costs.total.turns} builder turns${d.costs.total.usd ? `, about $${d.costs.total.usd.toFixed(2)} of your Claude plan` : ''}. Running them costs nothing in the cloud.</p>` : ''}
     <h2 style="margin-top:26px">Built into Zetlyn</h2>
     <p class="k" style="margin-top:0">Steps every process can use; they change with Zetlyn's updates.</p>
     ${Object.entries(groups).map(([g, list]) => `<div class="k" style="margin:10px 0 4px"><b>${esc(g)}</b></div>${list.map(b => `<div style="margin:0 0 6px"><b>${esc(b.name)}</b> <span class="k">· ${esc(b.does)}</span></div>`).join('')}`).join('')}`;

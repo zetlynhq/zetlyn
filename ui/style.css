@@ -795,7 +795,7 @@ a.tag:hover{border-color:var(--ink);color:var(--ink)}
 .tag.hi{background:var(--hi);border-color:var(--hi);color:var(--hi-ink)}
 .pc-gaps{margin-top:6px;background:var(--hi);color:var(--hi-ink);padding:10px 14px}
 .pc-gaps ul{margin:4px 0 0;padding-left:18px}
-.pc-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;background:var(--plane);margin-top:18px}
+.pc-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:2px;background:var(--plane);margin-top:18px}
 .pc-facts>div{background:var(--plane2);padding:10px 12px;font-size:14.5px}
 .pc-facts .k{display:block;font-size:13px}
 @media (max-width:700px){.pc-facts{grid-template-columns:minmax(0,1fr)}}
@@ -814,3 +814,9 @@ a.tag:hover{border-color:var(--ink);color:var(--ink)}
 .cm-dry{padding:8px 0;border-top:1px solid var(--line)}
 .cm-dry ol{margin:4px 0;padding-left:20px;font-size:14.5px}
 button.hi{background:var(--hi);border-color:var(--ink);color:var(--hi-ink)}
+/* Today: one line per mandate (2027-01-01). */
+.ml{margin:18px 0}
+.ml-row{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:10px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.ml-row:hover{background:var(--hover)}
+.ml-row.loud{border-left:4px solid var(--hi);padding-left:10px}
+.ml-why{flex-basis:100%;background:var(--hi);color:var(--hi-ink);padding:2px 8px;font-size:14px}

@@ -99,8 +99,11 @@ json.dump([{"request": {"data": {"list": [1, 2]}}, "expect": {"outcome": "passed
 meta = {"zetlyn": {"runs": "count_items", "settings": {}, "input": [{"name": "list", "what": "the entries", "type": "any", "needed": True}], "output": [{"name": "count", "what": "how many", "type": "number", "needed": True}]}}
 open("skills/count-items/skills/count-items.md", "w").write("---\nname: count-items\ndescription: Counts the entries of a list\nmetadata: " + json.dumps(meta) + "\n---\n\n# Count items\n\nCounts.\n")
 os.makedirs("skills/greet-firm", exist_ok=True)
+# The first plan's examples cannot pass on a small model; told so, the builder fixes them.
+fixing = "test examples of the new model skills" in a[a.index("-p") + 1]
+impossible = [{"entry": {"name": "Orrin Sensors"}, "contains": ["Orrin", "XQZWV-never-written"]}]
 gm = {"zetlyn": {"runs": "model_write", "settings": {"instructions": "Schreiben Sie einen sehr kurzen Gruß an die genannte Firma.", "max_words": 20, "show": "name",
-      "examples": [{"entry": {"name": "Orrin Sensors"}, "contains": ["Orrin"]}, {"entry": {"name": "Calder Foods"}, "contains": ["Calder"]}]},
+      "examples": ([] if fixing or mode == "bad" else impossible) + [{"entry": {"name": "Orrin Sensors"}, "contains": ["Orrin"]}, {"entry": {"name": "Calder Foods"}, "contains": ["Calder"]}]},
       "input": [{"name": "name", "what": "the firm"}], "output": [{"name": "note", "what": "the greeting", "type": "text"}]}}
 open("skills/greet-firm/SKILL.md", "w").write("---\nname: greet-firm\ndescription: A short greeting per firm\nmetadata: " + json.dumps(gm) + "\n---\n\n# Greet a firm\n")
 json.dump({"mandate": {"name": "Made-up greetings", "goal": "Greet the made-up firms each morning", "limits": ["never sends anything"]},
@@ -183,7 +186,10 @@ try:
     call("POST", f"/api/compose/{cid}/answer", {"text": "Which made-up firms should be greeted?\n→ the ones in my list"})
     c = wait_state(cid, not_in=("working", "asking"))
     cl = calls()
-    check("the answer goes on in the same session", len(cl) == 2 and cl[0]["session"] and cl[1]["resume"] == cl[0]["session"] and "the ones in my list" in cl[1]["prompt"], cl)
+    check("the answer goes on in the same session", len(cl) >= 2 and cl[0]["session"] and cl[1]["resume"] == cl[0]["session"] and "the ones in my list" in cl[1]["prompt"], cl)
+    check("a new model skill's examples that fail on the local model go back to the builder, in the same session, and come back fixed",
+          len(cl) == 3 and cl[2]["resume"] == cl[0]["session"] and "XQZWV-never-written" in cl[2]["prompt"] and any(t["from"] == "zetlyn" for t in c.get("turns", [])) and c.get("state") == "planned",
+          ([x["prompt"][:200] for x in cl], c.get("state"), c.get("error")))
     pc = c.get("plan_card") or {}
     procs = pc.get("processes", [])
     news = {n["id"]: n for n in c.get("new_skills", [])}

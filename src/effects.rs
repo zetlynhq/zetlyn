@@ -57,7 +57,7 @@ pub fn built_in(kind: &str) -> Option<&'static [&'static str]> {
         "web_task" => &["reads", "keeps"],
         // A model step reads the item's text the first time a step needs it.
         "model_sort" | "model_read" | "model_write" | "compare" => &["reads"],
-        "for_each" | "filter" | "ask_you" => &[],
+        "for_each" | "filter" | "ask_you" | "guard" => &[],
         _ => return None,
     })
 }

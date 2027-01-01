@@ -24,7 +24,9 @@ const MAX_FILE_BYTES: usize = 16 << 20;
 
 /// The built-in block types Zetlyn runs itself (the sources `mail_source` and `schedule` are not
 /// blocks in a flow's parts).
-pub const BUILT_IN: [&str; 19] = [
+pub const BUILT_IN: [&str; 20] = [
+    // Before a step that acts: compares the run with the one before (2027-01-01).
+    "guard",
     "fetch_feed",
     "attachments",
     "bookings",
@@ -131,6 +133,32 @@ pub(crate) fn done(block: &str, outcome: i64, data: Value, note: impl Into<Strin
     BlockCompleted { block: block.into(), outcome, data, note: note.into(), debug: Value::Null }
 }
 
+/// The guard before a step that acts: the run so far against the last run of the same process
+/// that went through. A step that failed before, or a list whose field is empty in every entry
+/// while the last run had it, stops the run here, before anything is kept, written or sent; it
+/// says why, and "Try again" goes on past it (you looked). A first run, or one like the last,
+/// passes.
+async fn guard(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<BlockCompleted, Retry> {
+    let b = r.block.as_str();
+    let before = r.settings["before"].as_str().unwrap_or("the next step");
+    let items = flows::items(z, json!({ "mandate": r.mandate })).await.map_err(|e| Retry(e.to_string()))?;
+    let Some(me) = items.iter().find(|i| i.id == item) else { return Ok(done(b, outcome::NEXT, json!({}), "first look")) };
+    let last = items
+        .iter()
+        .filter(|i| i.id != me.id && i.segment == me.segment && i.parent.is_some() == me.parent.is_some() && i.status == "done" && i.at <= me.at && i.data["dry"] != true)
+        .max_by_key(|i| (i.at, i.seq));
+    let Some(last) = last else { return Ok(done(b, outcome::NEXT, json!({}), format!("first run: nothing to compare before {before}"))) };
+    let mut off = vec![];
+    for s in me.history.iter().filter(|s| s.outcome >= 0 && !s.block.ends_with("__guard")) {
+        let Some(p) = last.history.iter().find(|x| x.block == s.block) else { continue };
+        off.extend(crate::repair::missing(&s.block, &s.output, &p.output));
+    }
+    if off.is_empty() {
+        return Ok(done(b, outcome::NEXT, json!({}), format!("like the last run: goes on to {before}")));
+    }
+    Ok(done(b, outcome::FAILED, json!({ "guard": off }), format!("Stopped before {before}: {}. If it is right, try it again; else have it repaired.", off.join("; "))))
+}
+
 /// The model call behind a step, kept for debugging (not passed on to the next block).
 fn with_call(mut d: BlockCompleted, call: model::Call) -> BlockCompleted {
     d.debug = json!({ "calls": [call] });
@@ -145,6 +173,7 @@ async fn run(z: &Zetlyn, kind: &str, item: &str, r: &BlockRequested) -> Result<B
     let b = r.block.as_str();
     Ok(match kind {
         "ask_you" => ask_you(z, r).await?,
+        "guard" => guard(z, item, r).await?,
         "fetch_feed" => fetch_feed(z, r).await,
         "attachments" => attachments(z, item, r).await?,
         "run_program" => run_program(z, item, r).await?,

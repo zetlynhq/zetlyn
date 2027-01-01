@@ -25,7 +25,7 @@ function planStep(s) {
 function planCard(plan, opts = {}) {
   const many = plan.processes.length > 1;
   const procs = plan.processes.map(p => `<section class="pc-proc">
-      <div class="pc-start"><span class="pc-when">${esc(p.start)}</span>${many ? ` <span class="k">· ${esc(p.name)}</span>` : ''}${opts.run ? `<span style="flex:1"></span><button class="small quiet" data-runnow="1" data-process="${esc(p.id)}" ${opts.runOff ? 'disabled' : ''}>Run now</button>` : ''}</div>
+      <div class="pc-start"><span class="pc-when">${esc(p.start)}</span>${many ? ` <span class="k">· ${esc(p.name)}</span>` : ''}${opts.run ? `<span style="flex:1"></span>${p.start.startsWith('Each') ? '' : `<button class="small quiet" data-dryrun="${esc(p.id)}" title="On your data, on this computer: nothing is kept, written or sent">Try it on my data</button>`}<button class="small quiet" data-runnow="1" data-process="${esc(p.id)}" ${opts.runOff ? 'disabled' : ''}>Run now</button>` : ''}</div>
       <ol class="pc-steps">${p.steps.map(planStep).join('')}</ol>
       ${p.gaps.length ? `<div class="pc-gaps"><b>Before it can run:</b><ul>${p.gaps.map(g => `<li>${esc(g)}</li>`).join('')}</ul></div>` : ''}
     </section>`).join('');
@@ -34,6 +34,7 @@ function planCard(plan, opts = {}) {
     ['Waits for your OK', plan.holds.length ? plan.holds.map(esc).join(', ') : 'nothing it does goes out'],
     ['Each run', esc(plan.cost.runs)],
   ];
+  if (plan.cost.build && plan.cost.build.turns) facts.push(['Building it', `${plan.cost.build.turns} builder turns${plan.cost.build.usd ? ` · about $${plan.cost.build.usd.toFixed(2)} of your Claude plan` : ''}`]);
   return `<div class="plancard">
     <div class="pc-head"><h2>${esc(plan.mandate.name || '')}</h2>${plan.mandate.goal ? `<div class="k">${esc(plan.mandate.goal)}</div>` : ''}</div>
     ${procs || '<p class="k">No process yet.</p>'}
@@ -41,3 +42,14 @@ function planCard(plan, opts = {}) {
     ${opts.reliability === false ? '' : `<div class="pc-reli">${esc(reliabilityLine(plan.reliability))}</div>`}
   </div>`;
 }
+document.addEventListener('click', async e => {
+  const d = e.target.closest('[data-dryrun]');
+  if (!d) return;
+  d.disabled = true;
+  try {
+    const r = await post(`/api/mandates/${encodeURIComponent(current.mandate)}/dry?process=${encodeURIComponent(d.dataset.dryrun)}`);
+    say('Trying it on your data: nothing is kept, written or sent. The run is under Runs.');
+    runSel = r.run; runFilter = 'all';
+    setTimeout(() => go('/mandates/' + encodeURIComponent(current.mandate) + '/runs'), 500);
+  } catch (x) { say(x.message); d.disabled = false; }
+});

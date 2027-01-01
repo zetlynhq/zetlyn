@@ -82,6 +82,9 @@ pub struct Composition {
     pub new_skills: Vec<NewSkill>,
     #[serde(default)]
     pub dry_runs: Vec<String>,
+    /// What the builder's turns cost together.
+    #[serde(default)]
+    pub cost: Value,
     pub at: i64,
 }
 
@@ -192,21 +195,34 @@ build the ones missing. You talk with the person through files, one turn at a ti
   "every_minutes": n}` or `{"input": "mail", "all_mail": bool}` or `{"input": "folder", "folder":
   "/full/path"}`.
 
-## New skills, in `skills/<id>/`
+## New skills
+
+A skill's id: lowercase letters, digits and dashes (`count-open-firms`). Every setting of a step
+goes inside its `"settings"`, also `"each"`.
 
 - A **model skill** (the local model judges one entry at a time: sorting into labels, or writing a
-  short text): `skills/<id>/SKILL.md` with `metadata: {"zetlyn": {"runs": "model_sort" or
-  "model_write", "settings": {...}, "input": [...], "output": [...]}}` on one line. Settings: for
-  sorting `labels`, `hints`; for writing `instructions`, `max_words`, `never`, `fallback`; both
-  `show` and at least four made-up `examples` (`{"entry": {...}, "label": "..."}` or `{"entry":
-  {...}, "contains": ["..."]}`). A step using it names the list it goes through: `"each": "<field>"`.
-- A **code skill** (anything calculated, fetched or parsed): a Rust block app in `skills/<id>/`:
-  `Cargo.toml` (kernable-sdk =0.7.0, tokio, serde, serde_json), `src/main.rs` using
-  `src/zetlyn_block.rs` (copy it from `library/`), `block.json` (kind = the id with underscores,
-  `reaches.network` naming every host), `tests.json` (at least two cases, made-up or public data),
-  and `skills/<id>.md` declaring `runs` = the kind and typed fields (`text`, `number`, `money`,
-  `date`, `bool`, `list`, `record`, `any`; `"needed": true` for what it must have). Build and test:
-  `cargo build --release` and `cargo run --release -- --test`.
+  short text): one file, `skills/<id>/SKILL.md`, with the Zetlyn part on one line:
+  `metadata: {"zetlyn": {"runs": "model_sort" or "model_write", "settings": {...}, "input": [...],
+  "output": [...]}}`. Settings: for sorting `labels`, `hints`; for writing `instructions`,
+  `max_words`, `never` (words it must not use), `fallback` (the fixed text when a check fails, with
+  `{field}` from the entry); both `show` (the entry's fields the model sees) and at least four
+  made-up `examples` (`{"entry": {...}, "label": "..."}` or `{"entry": {...}, "contains":
+  ["..."]}`). A step using it names the list it goes through: `"settings": {"each": "<field>"}`.
+- A **code skill** (anything calculated, fetched or parsed): a Rust block app, exactly these files:
+  ```
+  skills/<id>/Cargo.toml          kernable-sdk =0.7.0, tokio, serde, serde_json
+  skills/<id>/src/main.rs         uses mod zetlyn_block; see library/zetlyn_block.rs
+  skills/<id>/src/zetlyn_block.rs a copy of library/zetlyn_block.rs
+  skills/<id>/block.json          see below
+  skills/<id>/tests.json          at least two cases, made-up or public data
+  skills/<id>/skills/<id>.md      its SKILL.md: runs = the kind, typed input and output
+  ```
+  block.json: `{"kind": "<id with underscores>", "name": "...", "does": "one sentence", "version":
+  "1", "language": "rust", "input": "record", "output": "record", "timeout": "5m", "reaches":
+  {"network": ["every host it talks to"], "files": false, "paths": []}, "settings": {}}`.
+  Field types: `text`, `number`, `money`, `date`, `bool`, `list`, `record`, `any`; `"needed": true`
+  for what it must have. Build and test: `cargo build --release` and `cargo run --release --
+  --test`.
 
 ## Rules
 
@@ -269,6 +285,7 @@ pub fn prepare(internal: &Path, wish: &str) -> Result<Composition, String> {
         mandate: None,
         new_skills: vec![],
         dry_runs: vec![],
+        cost: Value::Null,
         at: now(),
     };
     {
@@ -360,7 +377,11 @@ async fn run_turn(z: &Zetlyn, internal: &Path, id: &str, answer: Option<String>)
     })
     .await?;
     let said = last_words(&dir.join("compose.log")).unwrap_or(last);
-    update(id, |c| c.turns.push(Turn { from: "builder".into(), text: said.clone(), at: now() }));
+    let cost = crate::builder::cost_in(&dir.join("compose.log"));
+    update(id, |c| {
+        c.turns.push(Turn { from: "builder".into(), text: said.clone(), at: now() });
+        c.cost = crate::builder::add_cost(&c.cost, &cost);
+    });
     if let Ok(t) = std::fs::read_to_string(dir.join("questions.json")) {
         let qs: Vec<Question> = serde_json::from_str(&t).map_err(|e| format!("the builder's questions are not readable: {e}"))?;
         if !qs.is_empty() {
@@ -373,6 +394,19 @@ async fn run_turn(z: &Zetlyn, internal: &Path, id: &str, answer: Option<String>)
     }
     let t = std::fs::read_to_string(dir.join("plan.json")).map_err(|_| "The builder gave neither questions nor a plan.".to_string())?;
     let plan: Value = serde_json::from_str(&t).map_err(|e| format!("the builder's plan is not readable: {e}"))?;
+    // The new model skills' test examples run on the local model first: the builder cannot run
+    // it. What fails goes back to it, in the same session, up to twice (made-up examples only).
+    let fails = model_checks(z, &dir, &plan).await;
+    let rounds = get(id).map(|c| c.turns.iter().filter(|t| t.from == "zetlyn").count()).unwrap_or(0);
+    if !fails.is_empty() && rounds < 2 {
+        let note = format!("The test examples of the new model skills were run on the local model ({}). These failed:\n\n{}\n\nChange their instructions or examples so they pass on a small local model (keep what matters), then end the turn with plan.json again.", crate::blocks::model_of(z).await.map(|m| m).unwrap_or_default(), fails.join("\n"));
+        update(id, |c| c.turns.push(Turn { from: "zetlyn".into(), text: format!("Its new skills' test examples failed on the local model; it gets them back to fix ({} failed).", fails.len()), at: now() }));
+        progress(id, "The local model failed some test examples: the builder fixes them");
+        return Box::pin(run_turn(z, &dir.parent().and_then(|p| p.parent()).map(Path::to_path_buf).unwrap_or_default(), id, Some(note))).await;
+    }
+    if !fails.is_empty() {
+        return Err(format!("The new model skills still fail their test examples on the local model: {}", fails.join("; ")));
+    }
     progress(id, "Zetlyn checks the plan, builds and tests the new skills");
     build_plan(z, &dir, id, plan).await
 }
@@ -400,9 +434,15 @@ pub fn flow_of(plan: &Value) -> Result<flows::Flow, String> {
                 return Err(format!("two steps are called {sid}"));
             }
             let mut settings = if s["settings"].is_object() { s["settings"].clone() } else { json!({}) };
+            // A setting written beside "settings" (e.g. "each") counts as one of them.
+            for (k, v) in s.as_object().into_iter().flatten() {
+                if !["id", "skill", "type", "settings"].contains(&k.as_str()) && settings.get(k).is_none() {
+                    settings[k] = v.clone();
+                }
+            }
             let kind = match (s["skill"].as_str(), s["type"].as_str()) {
                 (Some(sk), _) => {
-                    settings["skill"] = json!(sk);
+                    settings["skill"] = json!(skills::slug(sk));
                     "skill".to_string()
                 }
                 (None, Some(t)) => {
@@ -429,13 +469,71 @@ pub fn flow_of(plan: &Value) -> Result<flows::Flow, String> {
     serde_json::from_value(json!({ "segments": segments })).map_err(|e| format!("the plan's processes: {e}"))
 }
 
+/// The test examples of the plan's new model skills, run on the local model: what fails.
+async fn model_checks(z: &Zetlyn, dir: &Path, plan: &Value) -> Vec<String> {
+    let Ok(m) = crate::blocks::model_of(z).await else { return vec![] };
+    let mut out = vec![];
+    for sid in plan["new_skills"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        let sdir = [sid.to_string(), skills::slug(sid), sid.replace('-', "_")].into_iter().map(|d| dir.join("skills").join(d)).find(|d| d.join("SKILL.md").is_file());
+        let Some(sdir) = sdir else { continue };
+        let Ok(s) = std::fs::read_to_string(sdir.join("SKILL.md")).map_err(|e| e.to_string()).and_then(|t| skills::parse(&t)) else { continue };
+        if !["model_sort", "model_write"].contains(&s.zetlyn.runs.as_str()) {
+            continue;
+        }
+        let mut settings = s.zetlyn.settings.clone();
+        settings["each"] = json!("entries");
+        let req = flows::BlockRequested { block: s.id.clone(), block_type: s.zetlyn.runs.clone(), settings, mandate: "builder".into(), kind: "record".into(), data: json!({}) };
+        match crate::entries::spec(&req, &s.zetlyn.runs) {
+            Err(e) => out.push(format!("- {}: {e}", s.id)),
+            Ok(spec) => match crate::entries::check(z, &req, &m, &spec).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => out.push(format!("- {}: {e}", s.id)),
+                Err(e) => out.push(format!("- {}: could not be checked ({})", s.id, e.0)),
+            },
+        }
+    }
+    out
+}
+
+/// A code skill's project as Zetlyn packs it, from what a builder wrote: its SKILL.md inside it
+/// (also when written beside it), block.json with every field (the rest from the SKILL.md).
+fn tidy_project(dir: &Path, sdir: &Path, sid: &str) -> Result<(), String> {
+    let inner = sdir.join("skills");
+    let has = std::fs::read_dir(&inner).into_iter().flatten().flatten().any(|e| e.path().extension().is_some_and(|x| x == "md"));
+    if !has {
+        let beside = [dir.join("skills").join(format!("{sid}.md")), sdir.join("SKILL.md"), dir.join("skills").join(format!("{}.md", skills::slug(sid)))].into_iter().find(|p| p.is_file());
+        if let Some(p) = beside {
+            std::fs::create_dir_all(&inner).map_err(|e| e.to_string())?;
+            std::fs::copy(&p, inner.join(format!("{}.md", skills::slug(sid)))).map_err(|e| e.to_string())?;
+        }
+    }
+    let about = std::fs::read_dir(&inner).into_iter().flatten().flatten().find(|e| e.path().extension().is_some_and(|x| x == "md")).and_then(|e| std::fs::read_to_string(e.path()).ok()).and_then(|t| skills::parse(&t).ok());
+    let path = sdir.join("block.json");
+    let mut m: Value = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    let kind = m["kind"].as_str().map(String::from).unwrap_or_else(|| skills::slug(sid).replace('-', "_"));
+    let defaults = json!({
+        "kind": kind, "name": about.as_ref().map(|s| s.name.clone()).unwrap_or_else(|| sid.to_string()),
+        "does": about.as_ref().map(|s| s.description.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| "A skill the builder made".into()),
+        "version": "1", "language": "rust", "input": "record", "output": "record", "timeout": "5m", "settings": {},
+    });
+    for (k, v) in defaults.as_object().unwrap() {
+        if m.get(k).is_none_or(|x| x.is_null()) {
+            m[k] = v.clone();
+        }
+    }
+    let r = m["reaches"].clone();
+    m["reaches"] = json!({ "network": r["network"].as_array().cloned().unwrap_or_default(), "files": r["files"].as_bool().unwrap_or(false), "paths": r["paths"].as_array().cloned().unwrap_or_default() });
+    std::fs::write(&path, serde_json::to_string_pretty(&m).unwrap_or_default()).map_err(|e| e.to_string())
+}
+
 async fn build_plan(z: &Zetlyn, dir: &Path, id: &str, plan: Value) -> Result<(), String> {
     // The new skills: model skills join the library; code skills are packed and tested, and wait
     // for your approval.
     let mut news = vec![];
     for sid in plan["new_skills"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-        let sdir = dir.join("skills").join(sid);
+        let sdir = [sid.to_string(), skills::slug(sid), sid.replace('-', "_")].into_iter().map(|d| dir.join("skills").join(d)).find(|d| d.is_dir()).unwrap_or_else(|| dir.join("skills").join(sid));
         if sdir.join("Cargo.toml").exists() {
+            tidy_project(dir, &sdir, sid)?;
             progress(id, format!("Zetlyn builds the new skill {sid} and runs its tests"));
             let pkg = dir.join("packages").join(sid);
             let _ = std::fs::remove_dir_all(&pkg);
@@ -548,7 +646,7 @@ pub async fn try_it(z: &Zetlyn, id: &str) -> Result<Vec<String>, String> {
 }
 
 /// "Start": the mandate runs. New code skills not approved yet are approved now too.
-pub async fn start(z: &Zetlyn, id: &str) -> Result<String, String> {
+pub async fn start(z: &Zetlyn, id: &str, anyway: bool) -> Result<String, String> {
     let c = get(id).ok_or("no such mandate in words")?;
     if c.state == "planned" {
         try_it(z, id).await?;
@@ -558,6 +656,14 @@ pub async fn start(z: &Zetlyn, id: &str) -> Result<String, String> {
         return Err("there is no plan to start".into());
     }
     let mid = c.mandate.clone().ok_or("the plan has no mandate")?;
+    // A dry run that failed: started only on purpose ("Start anyway").
+    if !anyway {
+        let items = flows::items(z, json!({ "mandate": mid })).await.map_err(|e| e.to_string())?;
+        if let Some(f) = items.iter().find(|i| c.dry_runs.contains(&i.id) && i.status == "failed") {
+            let at = f.history.iter().rev().find(|h| h.outcome == flows::outcome::FAILED).map(|h| format!("{}: {}", h.block, h.note.chars().take(160).collect::<String>())).unwrap_or_default();
+            return Err(format!("The dry run failed ({at}). Have it repaired first, or start anyway."));
+        }
+    }
     crate::domain::pause_mandate(z, &mid, false).await.map_err(|e| e.to_string())?;
     update(id, |c| c.state = "started".into());
     Ok(mid)

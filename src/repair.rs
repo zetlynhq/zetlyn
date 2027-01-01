@@ -66,6 +66,9 @@ pub struct Repair {
     pub summary: Option<String>,
     #[serde(default)]
     pub changes: Vec<Change>,
+    /// What the builder's work cost (turns, tokens, the price named).
+    #[serde(default)]
+    pub cost: Value,
     pub at: i64,
 }
 
@@ -110,6 +113,11 @@ pub fn list(mandate: &str) -> Vec<Repair> {
     let mut v: Vec<Repair> = all().lock().unwrap().iter().filter(|r| r.mandate == mandate && r.state != "cancelled").cloned().collect();
     v.sort_by(|a, b| b.at.cmp(&a.at));
     v
+}
+
+/// Every repair (for what the builder cost).
+pub fn all_of() -> Vec<Repair> {
+    all().lock().unwrap().clone()
 }
 
 pub fn get(id: &str) -> Option<Repair> {
@@ -199,8 +207,17 @@ pub fn missing(step: &str, now: &Value, before: &Value) -> Vec<String> {
     let mut out = vec![];
     let (Some(now), Some(before)) = (now.as_object(), before.as_object()) else { return out };
     let given = |v: &Value| !(v.is_null() || v.as_str() == Some("") || v.as_array().is_some_and(|a| a.is_empty()));
+    // A list, or a list as JSON text (an MCP tool's answer is kept as its text).
+    let as_list = |v: &Value| -> Option<Vec<Value>> {
+        match v {
+            Value::Array(a) => Some(a.clone()),
+            Value::String(s) if s.trim_start().starts_with('[') => serde_json::from_str::<Vec<Value>>(s).ok(),
+            _ => None,
+        }
+    };
     for (list, entries) in now {
-        let (Some(entries), Some(prev)) = (entries.as_array(), before.get(list).and_then(Value::as_array)) else { continue };
+        let (Some(entries), Some(prev)) = (as_list(entries), before.get(list).and_then(&as_list)) else { continue };
+        let (entries, prev) = (&entries, &prev);
         if entries.len() < 2 || !entries.iter().all(Value::is_object) {
             continue;
         }
@@ -341,6 +358,7 @@ pub async fn prepare(z: &Zetlyn, mandate: &str, complaint: &str, step: Option<St
         error: None,
         summary: None,
         changes: vec![],
+        cost: Value::Null,
         at: now(),
     };
     {
@@ -446,7 +464,9 @@ async fn work(z: &Zetlyn, internal: &Path, id: &str) -> Result<(), String> {
     })
     .await?;
     let summary = last_words(&dir.join("repair.log")).unwrap_or(last);
+    let cost = crate::builder::cost_in(&dir.join("repair.log"));
     update(id, |r| {
+        r.cost = cost;
         r.state = "testing".into();
         r.summary = Some(summary.clone());
         r.progress.push("Zetlyn builds and runs the tests".into());
@@ -457,7 +477,9 @@ async fn work(z: &Zetlyn, internal: &Path, id: &str) -> Result<(), String> {
         package: PathBuf,
         before: Value,
         version: String,
+        tests_added: usize,
     }
+    let cases = |p: &Path| std::fs::read_to_string(p.join("tests.json")).ok().and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).map(|v| v.len()).unwrap_or(0);
     let mut fixes = vec![];
     for kind in &r.blocks {
         let src = dir.join("blocks").join(kind);
@@ -497,7 +519,8 @@ async fn work(z: &Zetlyn, internal: &Path, id: &str) -> Result<(), String> {
                 if reach_now != reach_before { serde_json::to_string(&manifest.reaches).unwrap_or_default() } else { more.join(", ") }
             ));
         }
-        fixes.push(BlockFix { kind: kind.clone(), package, before: json!({ "sha": ap.code_sha256, "version": ap.manifest.version, "effects": ap.effects }), version });
+        let tests_added = cases(&package).saturating_sub(cases(&blockapps::app_dir(kind, &ap.code_sha256)?));
+        fixes.push(BlockFix { kind: kind.clone(), package, before: json!({ "sha": ap.code_sha256, "version": ap.manifest.version, "effects": ap.effects }), version, tests_added });
     }
     let mut step_fixes: Vec<(String, Value, Value)> = vec![];
     let model = crate::blocks::model_of(z).await.ok();
@@ -534,7 +557,7 @@ async fn work(z: &Zetlyn, internal: &Path, id: &str) -> Result<(), String> {
         let p = blockapps::install(z, &f.package, "repair").await.map_err(|e| e.to_string())?;
         let effects: Vec<String> = f.before["effects"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
         blockapps::approve(z, &f.kind, &p.code_sha256, &effects).await.map_err(|e| e.to_string())?;
-        changes.push(Change { kind: "block".into(), target: f.kind.clone(), before: f.before, after: json!({ "sha": p.code_sha256, "version": f.version }) });
+        changes.push(Change { kind: "block".into(), target: f.kind.clone(), before: f.before, after: json!({ "sha": p.code_sha256, "version": f.version, "tests_added": f.tests_added }) });
     }
     // A step that uses a skill: the skill gets a new version (every flow with it follows); a step
     // of its own: the flow.
@@ -542,8 +565,10 @@ async fn work(z: &Zetlyn, internal: &Path, id: &str) -> Result<(), String> {
     for (sid, before, after) in step_fixes {
         match skill_of(&sid) {
             Some(skill) => {
+                let n = |v: &Value| v["examples"].as_array().map(|a| a.len()).unwrap_or(0);
+                let tests_added = n(&after).saturating_sub(n(&before));
                 let s = set_skill(z, &skill, &after).await?;
-                changes.push(Change { kind: "skill".into(), target: skill, before, after: json!({ "settings": after, "version": s }) });
+                changes.push(Change { kind: "skill".into(), target: skill, before, after: json!({ "settings": after, "version": s, "tests_added": tests_added }) });
             }
             None => own.push((sid, before, after)),
         }
@@ -673,6 +698,8 @@ mod tests {
     fn a_value_empty_everywhere_is_noticed() {
         let before = json!({ "facts": [{ "t": "A", "pc": 0.5 }, { "t": "B", "pc": 1.1 }, { "t": "C", "source": "none" }] });
         let now = json!({ "facts": [{ "t": "A", "pc": null }, { "t": "B", "pc": null }, { "t": "C", "source": "none" }] });
+        let text = json!({ "facts": now["facts"].to_string() });
+        assert_eq!(missing("facts", &text, &before).len(), 1, "a list as JSON text too");
         let m = missing("facts", &now, &before);
         assert_eq!(m.len(), 1);
         assert!(m[0].contains("pc is empty in all 2 entries of facts"), "{m:?}");

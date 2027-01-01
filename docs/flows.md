@@ -74,6 +74,15 @@ approval), sets the mandate up paused and shows the plan card. "Try it" approves
 runs each scheduled process once with `dry: true`: the gate holds every step that would keep, write,
 pay, sign or delete and says what it would do. "Start" resumes the mandate.
 
+**Quiet and loud** (phase 3, 2027-01-01): before a step of a scheduled process that acts (keeps,
+writes, sends, pays, signs, deletes) a built-in `guard` step compares the run with the last one that
+went through (`repair::missing`, lists as JSON text too); a field empty in every entry stops the run
+there, says why, and "Try again" goes on past it. A dry run (`/api/mandates/<id>/dry`, "Try it on my
+data" on the plan card) passes the guard and is held where it would act. Today shows one line per
+mandate (`/api/mandate-lines`). "That was wrong" on a result opens the repair; a repair counts the
+tests it adds. What building and repairing cost is kept per build and repair (`/api/builder/costs`);
+the builder's new model skills run their examples on the local model first, failures go back to it.
+
 **Skills** (PRODUCT.md §7.6): a step `{"type": "skill", "settings": {"skill": "<id>", ...}}` runs
 the skill's block with the skill's settings and the step's own on top (`skills::resolve`, when the
 process is set up; set up again when a skill changes). A skill is a SKILL.md in `data/skills/<id>/`

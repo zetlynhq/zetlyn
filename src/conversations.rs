@@ -1952,7 +1952,7 @@ mod tests {
         assert_eq!(feed.segments[0].blocks[0].settings["url"], "https://x.de/rss");
         // Every hour, a new question, a block removed.
         let mut flow = f.clone();
-        flow.segments[0] = flows::Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false, all_mail: false, at: None, weekdays_only: false, id: "tick".into(), input: "tick".into(), blocks: vec![flows::BlockSpec { id: "x_1".into(), kind: "keep".into(), settings: json!({}) }], every_minutes: Some(360) };
+        flow.segments[0] = flows::Segment { name: None, days: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false, all_mail: false, at: None, weekdays_only: false, id: "tick".into(), input: "tick".into(), blocks: vec![flows::BlockSpec { id: "x_1".into(), kind: "keep".into(), settings: json!({}) }], every_minutes: Some(360) };
         flow.segments.truncate(1);
         assert_eq!(said_words("software development, Rust, Ausschreibung", "Nur Einträge mit den Wörtern Ausschreibung oder Rust"), "Rust, Ausschreibung");
         assert_eq!(said_words("Rust", "Sag mir, wenn eine Ausschreibung zu Rust passt"), "");

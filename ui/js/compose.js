@@ -46,7 +46,7 @@ async function composePage(id) {
       <div class="acts"><button data-cmanswer="${esc(c.id)}">Answer</button><button class="quiet" data-cmcancel="${esc(c.id)}">Stop</button><span class="err" id="cmerr"></span></div></div>`;
   } else if (['planned', 'trying', 'started'].includes(c.state) && c.plan_card) {
     const news = (c.new_skills || []).map(n => `<div class="cm-new"><b>${esc(n.name)}</b> <span class="tag hi">new skill</span> <span class="tag">${n.kind === 'code' ? 'code' : 'local model'}${n.tests ? ` · ${n.tests} tests` : ''}</span>${n.reaches.length ? ` <span class="k">reaches ${esc(n.reaches.join(', '))}</span>` : ''}
-      ${n.kind === 'code' && n.reaches.length && c.state !== 'planned' ? `<div class="acts" style="margin:6px 0 0"><span class="k">What does it do there? Until you say it, its step waits.</span><button class="small quiet" data-cmeffects="${esc(n.app)}" data-val="reads">It only reads</button><button class="small quiet" data-cmeffects="${esc(n.app)}" data-val="sends">It also sends or changes things</button></div>` : ''}</div>`).join('');
+      ${n.kind === 'code' && n.reaches.length && c.state === 'planned' ? `<div class="acts" style="margin:6px 0 0"><span class="k">What does it do there? Approving it needs your answer.</span><label class="opt" style="margin:0"><input type="radio" name="eff-${esc(n.app)}" value="reads" data-cmeff="${esc(n.app)}"><span>It only reads</span></label><label class="opt" style="margin:0"><input type="radio" name="eff-${esc(n.app)}" value="sends" data-cmeff="${esc(n.app)}"><span>It also sends or changes things (then Zetlyn never runs it alone)</span></label></div>` : ''}</div>`).join('');
     const dry = (c.dry || []).filter(d => !d.parent).map(d => `<div class="cm-dry"><b>${esc(d.status === 'held back' ? 'Ran; held where it would act' : d.status === 'done' ? 'Ran through' : d.status)}</b>
         <ol>${d.steps.map(s => `<li><span class="k">${esc(s.block)}</span> ${esc(s.note)}</li>`).join('')}</ol>${d.held && d.held.why ? `<div class="gap" style="display:inline-block">${esc(d.held.why)}</div>` : ''}</div>`).join('');
     main = `${planCard(c.plan_card, {reliability: false})}
@@ -95,7 +95,11 @@ document.addEventListener('click', async e => {
     const text = [...document.querySelectorAll('[id^="cmq"]')].map(i => `${i.dataset.q}\n→ ${i.value.trim() || 'you decide'}`).join('\n\n');
     return act(ans, () => post(`/api/compose/${encodeURIComponent(id)}/answer`, {text}));
   }
-  if (tr) return act(tr, () => post(`/api/compose/${encodeURIComponent(id)}/try`));
+  if (tr) {
+    const effects = {};
+    document.querySelectorAll('[data-cmeff]:checked').forEach(r => { effects[r.dataset.cmeff] = [r.value]; });
+    return act(tr, () => post(`/api/compose/${encodeURIComponent(id)}/try`, {effects}));
+  }
   if (st) return act(st, () => post(`/api/compose/${encodeURIComponent(id)}/start${st.dataset.anyway ? '?anyway=true' : ''}`));
   if (cn) { cn.disabled = true; try { await post(`/api/compose/${encodeURIComponent(id)}/cancel`); go('/mandates'); } catch (x) { err(x.message); cn.disabled = false; } return; }
   if (again) { try { await composeWish($('composebody').dataset.wish || ''); } catch (x) { err(x.message); } }

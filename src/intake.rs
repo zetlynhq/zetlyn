@@ -629,7 +629,7 @@ mod tests {
             checked_at: None,
         };
         let conns = vec![c("a", "default"), c("b", "default"), c("c", "work")];
-        let mut seg = flows::Segment { name: None, id: "mail".into(), input: "mail".into(), blocks: vec![], every_minutes: None, all_mail: false, at: None, weekdays_only: false, folder: None, existing: false, since: None, connections: vec![], look_back_months: 0, inbox_only: false, sent: false };
+        let mut seg = flows::Segment { name: None, days: None, id: "mail".into(), input: "mail".into(), blocks: vec![], every_minutes: None, all_mail: false, at: None, weekdays_only: false, folder: None, existing: false, since: None, connections: vec![], look_back_months: 0, inbox_only: false, sent: false };
         assert_eq!(reads(&seg, "default", &conns), vec!["a", "b"]);
         seg.connections = vec!["c".into()];
         assert_eq!(reads(&seg, "default", &conns), vec!["c"]);

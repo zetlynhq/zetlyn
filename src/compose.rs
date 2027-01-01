@@ -192,7 +192,8 @@ build the ones missing. You talk with the person through files, one turn at a ti
                             {"id": "match", "skill": "<skill id>", "settings": {}}]}],
    "new_skills": ["<skill id>"]}
   ```
-  A start is `{"input": "tick", "at": "HH:MM", "weekdays_only": bool}` or `{"input": "tick",
+  A start is `{"input": "tick", "at": "HH:MM", "weekdays_only": bool}` or `{"input": "tick", "at":
+  "HH:MM", "days": "fri"}` (only those days: mon … sun, e.g. "mon,wed,fri") or `{"input": "tick",
   "every_minutes": n}` or `{"input": "mail", "all_mail": bool}` or `{"input": "folder", "folder":
   "/full/path"}`.
 
@@ -208,7 +209,9 @@ goes inside its `"settings"`, also `"each"`.
   `max_words`, `never` (words it must not use), `fallback` (the fixed text when a check fails, with
   `{field}` from the entry); both `show` (the entry's fields the model sees) and at least four
   made-up `examples` (`{"entry": {...}, "label": "..."}` or `{"entry": {...}, "contains":
-  ["..."]}`). A step using it names the list it goes through: `"settings": {"each": "<field>"}`.
+  ["..."]}`). `contains` names facts the text must keep (a name, a number from the entry), never
+  wording: a small local model phrases differently each time. A step using it names the list it
+  goes through: `"settings": {"each": "<field>"}`.
 - A **code skill** (anything calculated, fetched or parsed, also a whole list at once, e.g. the
   five best items of a feed): a Rust block app, exactly these files:
   ```
@@ -225,8 +228,11 @@ goes inside its `"settings"`, also `"each"`.
   "1", "language": "rust", "input": "record", "output": "record", "timeout": "5m", "reaches":
   {"network": ["every host it talks to"], "files": false, "paths": []}, "settings": {}}`.
   Field types: `text`, `number`, `money`, `date`, `bool`, `list`, `record`, `any`; `"needed": true`
-  for what it must have. Build and test: `cargo build --release` and `cargo run --release --
-  --test`.
+  for what it must have; `"setting": true` for an input that is a setting of the step (an address,
+  a number), not a field an earlier step gives. Build and test from this folder, exactly so: `cargo build --release
+  --manifest-path skills/<id>/Cargo.toml` and `cargo run --release --manifest-path
+  skills/<id>/Cargo.toml -- --test` (no `cd`, nothing around them: only these are allowed).
+  Zetlyn checks the JSON files itself.
 
 ## Rules
 
@@ -478,7 +484,7 @@ pub fn flow_of(plan: &Value) -> Result<flows::Flow, String> {
             blocks.push(json!({ "id": sid, "type": kind, "settings": settings }));
         }
         let mut seg = json!({ "id": format!("p{}", i + 1), "input": input, "name": p["name"].as_str().unwrap_or("Main"), "blocks": blocks });
-        for k in ["at", "weekdays_only", "every_minutes", "all_mail", "folder"] {
+        for k in ["at", "weekdays_only", "days", "every_minutes", "all_mail", "folder"] {
             if !st[k].is_null() {
                 seg[k] = st[k].clone();
             }
@@ -644,7 +650,7 @@ async fn build_plan_checked(z: &Zetlyn, dir: &Path, id: &str, plan: Value, news:
 
 /// "Try it": the new skills are approved (you clicked, seeing what they reach), then each process
 /// that runs on a schedule runs once on your data with nothing kept or sent.
-pub async fn try_it(z: &Zetlyn, id: &str) -> Result<Vec<String>, String> {
+pub async fn try_it(z: &Zetlyn, id: &str, effects: &std::collections::BTreeMap<String, Vec<String>>) -> Result<Vec<String>, String> {
     let c = get(id).ok_or("no such mandate in words")?;
     if !matches!(c.state.as_str(), "planned" | "trying") {
         return Err("there is no plan to try".into());
@@ -660,11 +666,15 @@ pub async fn try_it(z: &Zetlyn, id: &str) -> Result<Vec<String>, String> {
             }
             continue;
         }
+        // What it does: reaching nothing outside, nothing outside; reaching the internet, what you
+        // say on the page ("only reads" or "also sends or changes"), never assumed (review 2027-01-01).
+        let named = if n.reaches.is_empty() {
+            vec![]
+        } else {
+            effects.get(&n.app).cloned().ok_or(format!("Say what {} does on the internet ({}) before it is approved.", n.name, n.reaches.join(", ")))?
+        };
         let p = blockapps::install(z, Path::new(&n.package), "builder").await.map_err(|e| e.to_string())?;
-        // What it does: reaching nothing outside, nothing outside; reaching the internet, not named
-        // until you say it (its steps are held, the dry run too); never assumed (review 2027-01-01).
-        let effects = if n.reaches.is_empty() { Some(vec![]) } else { None };
-        blockapps::approve_with(z, &n.app, &p.code_sha256, effects).await.map_err(|e| e.to_string())?;
+        blockapps::approve(z, &n.app, &p.code_sha256, &named).await.map_err(|e| e.to_string())?;
     }
     // The apps start; the flow is set up again with what they are now.
     for _ in 0..60 {
@@ -694,7 +704,7 @@ pub async fn try_it(z: &Zetlyn, id: &str) -> Result<Vec<String>, String> {
 pub async fn start(z: &Zetlyn, id: &str, anyway: bool) -> Result<String, String> {
     let c = get(id).ok_or("no such mandate in words")?;
     if c.state == "planned" {
-        try_it(z, id).await?;
+        try_it(z, id, &Default::default()).await?;
     }
     let c = get(id).ok_or("no such mandate in words")?;
     if c.state != "trying" {

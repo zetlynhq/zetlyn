@@ -199,7 +199,7 @@ async function flowTab(body) {
   CATALOGUE = cat;
   const saved = f.segments.map(s => ({id: s.id, input: s.input, every_minutes: s.every_minutes, at: s.at, weekdays_only: s.weekdays_only, all_mail: s.all_mail, folder: s.folder, existing: s.existing, since: s.since, look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only, sent: !!s.sent, blocks: s.blocks.map(b => ({id: b.id, type: b.type, settings: b.settings || {}}))}));
   const m = ((await get('/api/overview')).mandates || {})[current.mandate] || {};
-  (m.flow ? m.flow.segments : []).forEach((s, k) => { if (saved[k]) Object.assign(saved[k], {name: s.name || null, every_minutes: s.every_minutes, at: s.at, weekdays_only: !!s.weekdays_only, all_mail: !!s.all_mail, folder: s.folder, existing: !!s.existing, since: s.since, connections: s.connections || [], look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only, sent: !!s.sent}); });
+  (m.flow ? m.flow.segments : []).forEach((s, k) => { if (saved[k]) Object.assign(saved[k], {name: s.name || null, days: s.days || null, every_minutes: s.every_minutes, at: s.at, weekdays_only: !!s.weekdays_only, all_mail: !!s.all_mail, folder: s.folder, existing: !!s.existing, since: s.since, connections: s.connections || [], look_back_months: s.look_back_months || 0, inbox_only: !!s.inbox_only, sent: !!s.sent}); });
   if (saved[0] && saved[0].input === 'mail') { try { FLOWCONNS = {area: m.space || 'default', list: ((await get('/api/connections')).connections || []).filter(c => c.kind === 'mail')}; } catch { FLOWCONNS = {area: m.space || 'default', list: []}; } }
   if (!flowEdit || flowEdit.mandate !== current.mandate) { flowEdit = {mandate: current.mandate, editing: false, original: clone(saved), segments: clone(saved)}; flowSel = null; }
   if (!flowEdit.editing) { flowEdit.original = clone(saved); flowEdit.segments = clone(saved); }
@@ -281,6 +281,7 @@ function panelFor(sel, segs, cat) {
     return `<div class="overline">Start</div><h2 style="margin:4px 0 8px">${esc(seg.input === 'tick' ? 'Schedule' : 'New mail')}</h2>${pname}
       ${seg.input === 'tick' ? (ed ? `<p><label class="k" for="pat">once a day at <span class="k">(empty: every N minutes)</span></label><input class="field" type="time" id="pat" data-at="${si}" value="${esc(seg.at || '')}" style="max-width:140px"></p>
         <p ${seg.at ? '' : 'hidden'}><label class="opt" style="margin:0"><input type="checkbox" data-weekdays="${si}" ${seg.weekdays_only ? 'checked' : ''}><span>Monday to Friday only</span></label></p>
+        <p ${seg.at ? '' : 'hidden'}><label class="k" for="pdays">only on these days <span class="k">(e.g. fri, or mon, wed, fri; empty: as above)</span></label><input class="field" id="pdays" data-days="${si}" value="${esc(seg.days || '')}" style="max-width:220px"></p>
         <p ${seg.at ? 'hidden' : ''}><label class="k" for="pevery">every (minutes)</label><input class="field" type="number" min="5" id="pevery" data-every="${si}" value="${seg.every_minutes || 360}" style="max-width:160px"></p>
         <p><label class="k" for="peach">for each <span class="k">(e.g. person: alex, mia; empty: once)</span></label><input class="field" id="peach" data-each="0" value="${esc(eachText(segs))}"></p>` : `<div class="prow"><span class="k">runs</span><div>${esc(schedText(seg))}</div></div>${eachText(segs) ? `<div class="prow"><span class="k">for each</span><div>${esc(eachText(segs))}</div></div>` : ''}`) + '<p class="k">Each run starts a case of the flow. If the computer was off at the time, it runs when Zetlyn is back that day.</p>'
         : mailStart(seg, ed)}
@@ -335,6 +336,8 @@ $('tabbody').addEventListener('change', e => {
   if (ex) { flowEdit.segments[0].existing = ex.checked; flowChanged(); }
   const ea = e.target.closest('[data-each]');
   if (ea) { const why = setEach(flowEdit.segments, ea.value); if (why) { $('flowmsg') && ($('flowmsg').textContent = why); } else flowChanged(); }
+  const dd = e.target.closest('[data-days]');
+  if (dd) { flowEdit.segments[+dd.dataset.days].days = dd.value.trim() || null; flowChanged(); }
   const pn = e.target.closest('[data-pname]');
   if (pn) { flowEdit.segments[+pn.dataset.pname].name = pn.value.trim() || null; flowChanged(); }
   const at = e.target.closest('[data-at]'), wd = e.target.closest('[data-weekdays]');
@@ -393,7 +396,7 @@ $('tabbody').addEventListener('click', async e => {
   if (t.id === 'saveflow') {
     // Every setting of the start goes along (time of day, Monday to Friday, all mail, folder).
     const segments = flowEdit.segments.filter(s => s.blocks.length).map(s => ({id: s.id, input: s.input, blocks: s.blocks, ...(s.name ? {name: s.name} : {}),
-      ...(s.input === 'tick' ? {every_minutes: s.every_minutes || 360, at: s.at || null, weekdays_only: !!(s.at && s.weekdays_only)} : {}),
+      ...(s.input === 'tick' ? {every_minutes: s.every_minutes || 360, at: s.at || null, weekdays_only: !!(s.at && s.weekdays_only), ...(s.at && s.days ? {days: s.days} : {})} : {}),
       ...(s.input === 'mail' ? {all_mail: !!s.all_mail, connections: s.connections || [], look_back_months: s.all_mail ? 0 : +(s.look_back_months || 0), inbox_only: !!s.inbox_only, sent: !!s.sent, since: s.since || null} : {}),
       ...(s.input === 'folder' ? {folder: s.folder || '', existing: !!s.existing, since: s.since || null} : {})}));
     try { await post('/api/mandates/' + encodeURIComponent(current.mandate) + '/flow/set', {segments}); flowEdit = null; say('Saved: the flow runs as a new version.'); tab('flow'); }

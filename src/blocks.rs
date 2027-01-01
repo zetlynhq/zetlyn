@@ -1719,7 +1719,7 @@ pub async fn ticks(z: &Zetlyn) -> Result<usize, kernable::BoxError> {
             let off = crate::briefing::utc_offset();
             let local = now() + off;
             let day = local.div_euclid(86_400);
-            if seg.weekdays_only && (day + 3).rem_euclid(7) >= 5 {
+            if !flows::runs_on(seg, day) {
                 continue;
             }
             let due = day * 86_400 + at * 60 - off;
@@ -1740,7 +1740,8 @@ pub async fn ticks(z: &Zetlyn) -> Result<usize, kernable::BoxError> {
         }
         // The minute in the id: a tick is entered once even if two checks overlap (a later
         // process's id names its part).
-        let data = match &late { Some(d) => json!({ "at": now(), "late_since": d }), None => json!({ "at": now() }) };
+        let today = crate::conversations::day(now());
+        let data = match &late { Some(d) => json!({ "at": now(), "date": today, "late_since": d }), None => json!({ "at": now(), "date": today }) };
         let e = ItemEntered { mandate: id.clone(), segment: seg.id.clone(), part, kind: "tick".into(), data, parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
         let tid = if part == 0 { format!("tick-{id}-{}", now() / 60) } else { format!("tick-{id}-{}-{}", seg.id, now() / 60) };
         if flows::enter(z, &tid, &e).await? {
@@ -1760,7 +1761,7 @@ pub fn next_run(seg: &flows::Segment, last: Option<i64>) -> i64 {
         let mut day = (now + off).div_euclid(86_400);
         for _ in 0..8 {
             let due = day * 86_400 + at * 60 - off;
-            let weekday_ok = !seg.weekdays_only || (day + 3).rem_euclid(7) < 5;
+            let weekday_ok = flows::runs_on(seg, day);
             if weekday_ok && last.is_none_or(|l| l < due) {
                 return due.max(now);
             }
@@ -1885,7 +1886,7 @@ pub async fn dry_run(z: &Zetlyn, mandate: &str, process: Option<&str>) -> Result
     }
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let id = format!("tick-{mandate}-dry-{nanos}");
-    let e = ItemEntered { mandate: mandate.into(), segment: seg.id.clone(), part, kind: "tick".into(), data: json!({ "at": now(), "by": "you", "dry": true }), parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
+    let e = ItemEntered { mandate: mandate.into(), segment: seg.id.clone(), part, kind: "tick".into(), data: json!({ "at": now(), "by": "you", "dry": true, "date": crate::conversations::day(now()) }), parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
     flows::enter(z, &id, &e).await?;
     Ok(id)
 }
@@ -1931,7 +1932,7 @@ pub async fn run_process_now(z: &Zetlyn, mandate: &str, process: Option<&str>) -
     // Unique even for two runs in the same second (the second would otherwise be taken as the first).
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let id = format!("tick-{mandate}-now-{nanos}");
-    let e = ItemEntered { mandate: mandate.into(), segment: seg.id.clone(), part, kind: "tick".into(), data: json!({ "at": now(), "by": "you" }), parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
+    let e = ItemEntered { mandate: mandate.into(), segment: seg.id.clone(), part, kind: "tick".into(), data: json!({ "at": now(), "by": "you", "date": crate::conversations::day(now()) }), parent: None, at: now(), from: 0, retry_of: None, approved: vec![] };
     flows::enter(z, &id, &e).await?;
     Ok("Started a run now. Follow it in the Runs tab.".into())
 }

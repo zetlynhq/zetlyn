@@ -77,6 +77,10 @@ pub struct Segment {
     /// For a daily schedule: Monday to Friday only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub weekdays_only: bool,
+    /// For a schedule at a time: only on these days ("fri", "mon,wed,fri"; 2027-01-01, a weekly
+    /// report on Fridays). Before weekdays_only when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<String>,
     /// For a flow that starts from a folder (input `folder`): its full path on this computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
@@ -520,7 +524,7 @@ pub fn validate(d: &FlowDraft) -> Result<Flow, String> {
             (0, _) => "tick".to_string(),
             (i, input) => format!("{input}{}", if i > 1 { (i).to_string() } else { String::new() }),
         };
-        segments.push(Segment { name: None,
+        segments.push(Segment { name: None, days: None,
             id,
             input: sd.input.clone(),
             blocks,
@@ -601,7 +605,7 @@ wird eingezogen). direct_debit: true if it is collected by direct debit or card.
 /// handed over): every morning at 07:30, the briefing, with a notification.
 pub fn briefing_flow() -> Flow {
     Flow {
-        segments: vec![Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+        segments: vec![Segment { name: None, days: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
             id: "morning".into(),
             input: "tick".into(),
             blocks: vec![BlockSpec { id: "brief".into(), kind: "skill".into(), settings: json!({ "skill": "daily-brief" }) }],
@@ -622,7 +626,7 @@ pub const TENDER_FEED: &str = "https://www.service.bund.de/Content/Globals/Funct
 pub fn tender_flow(question: &str, feed: Option<&str>) -> Flow {
     Flow {
         segments: vec![
-            Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+            Segment { name: None, days: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "tick".into(),
                 input: "tick".into(),
                 blocks: vec![BlockSpec {
@@ -639,7 +643,7 @@ pub fn tender_flow(question: &str, feed: Option<&str>) -> Flow {
             at: None,
             weekdays_only: false,
             },
-            Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+            Segment { name: None, days: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "record".into(),
                 input: "record".into(),
                 blocks: vec![
@@ -666,7 +670,7 @@ newsletter or ads: mass mail. spam: unwanted or suspicious.";
 pub fn inbox_flow() -> Flow {
     let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
     Flow {
-        segments: vec![Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+        segments: vec![Segment { name: None, days: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
             id: "mail".into(),
             input: "mail".into(),
             blocks: vec![
@@ -689,7 +693,7 @@ pub fn inbox_flow() -> Flow {
 pub fn open_flow() -> Flow {
     let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
     Flow {
-        segments: vec![Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: true,
+        segments: vec![Segment { name: None, days: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: true,
             id: "mail".into(),
             input: "mail".into(),
             blocks: vec![b("matters", "skill", json!({ "skill": "find-open-matters" }))],
@@ -706,7 +710,7 @@ pub fn open_flow() -> Flow {
 /// a PDF.
 pub fn contracts_flow(folder: Option<&str>) -> Flow {
     let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
-    let seg = |id: &str, input: &str, folder: Option<&str>| Segment { name: None,
+    let seg = |id: &str, input: &str, folder: Option<&str>| Segment { name: None, days: None,
         folder: folder.map(String::from),
         existing: folder.is_some(),
         connections: vec![],
@@ -733,7 +737,7 @@ pub fn contracts_flow(folder: Option<&str>) -> Flow {
 /// documents it brings are sorted, invoices read, everything kept (as for bills).
 pub fn web_flow(site: &str, goal: &str, days: u32) -> Flow {
     let b = |id: &str, kind: &str, settings: Value| BlockSpec { id: id.into(), kind: kind.into(), settings };
-    let seg = |id: &str, input: &str, blocks: Vec<BlockSpec>, every: Option<u32>| Segment { name: None,
+    let seg = |id: &str, input: &str, blocks: Vec<BlockSpec>, every: Option<u32>| Segment { name: None, days: None,
         folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
         id: id.into(), input: input.into(), blocks, every_minutes: every, all_mail: false, at: None, weekdays_only: false,
     };
@@ -753,7 +757,7 @@ pub fn web_flow(site: &str, goal: &str, days: u32) -> Flow {
 /// on the guide's page, read and kept.
 pub fn bank_flow(folder: Option<&str>) -> Flow {
     Flow {
-        segments: vec![Segment { name: None,
+        segments: vec![Segment { name: None, days: None,
             folder: folder.map(String::from),
             existing: folder.is_some(),
             connections: vec![],
@@ -778,7 +782,7 @@ pub fn invoice_flow() -> Flow {
     let only = "invoice, reminder, receipt, credit-note";
     Flow {
         segments: vec![
-            Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+            Segment { name: None, days: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "mail".into(),
                 input: "mail".into(),
                 blocks: vec![b("ask", "ask_you", json!({ "question": "Take the PDFs of this mail?", "remember": "sender" })), b("attachments", "attachments", json!({}))],
@@ -787,7 +791,7 @@ pub fn invoice_flow() -> Flow {
             at: None,
             weekdays_only: false,
             },
-            Segment { name: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
+            Segment { name: None, days: None, folder: None, existing: false, connections: vec![], since: None, look_back_months: 0, inbox_only: false, sent: false,
                 id: "file".into(),
                 input: "file".into(),
                 blocks: vec![
@@ -840,6 +844,53 @@ pub fn next_part(f: &Flow, i: usize) -> Option<usize> {
 /// The parts that start a process (index, part).
 pub fn starts(f: &Flow) -> Vec<(usize, &Segment)> {
     processes(f).into_iter().filter_map(|p| f.segments.get(p.start).map(|s| (p.start, s))).collect()
+}
+
+const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+/// The days a schedule names (0 Monday … 6 Sunday), none when it names none; an unknown word is an error.
+pub fn days_of(s: &str) -> Result<Vec<usize>, String> {
+    let mut out = vec![];
+    for w in s.split([',', ' ']).map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()) {
+        // English (mon, tue … or monday …) or German (Mo, Di … or Montag, Dienstag …): a word
+        // that only begins like one ("someday") is none.
+        let en = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+        let de = ["montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag"];
+        let short = ["mo", "di", "mi", "do", "fr", "sa", "so"];
+        let i = (0..7)
+            .find(|&i| w == DAYS[i] || w == en[i] || w == de[i] || w == short[i] || (w.len() > 3 && (en[i].starts_with(w.as_str()) || de[i].starts_with(w.as_str()))))
+            .ok_or(format!("\"{w}\" is not a day of the week"))?;
+        if !out.contains(&i) {
+            out.push(i);
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// Whether a schedule runs on a day (days since 1970-01-01, local): its days, else Monday to
+/// Friday if so set, else every day.
+pub fn runs_on(seg: &Segment, day: i64) -> bool {
+    let wd = (day + 3).rem_euclid(7) as usize;
+    match seg.days.as_deref().and_then(|d| days_of(d).ok()).filter(|d| !d.is_empty()) {
+        Some(d) => d.contains(&wd),
+        None => !seg.weekdays_only || wd < 5,
+    }
+}
+
+/// A schedule's days in words: "Fridays", "Mon, Wed and Fri", "Monday to Friday", "Every day".
+pub fn days_words(seg: &Segment) -> String {
+    const LONG: [&str; 7] = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"];
+    const SHORT: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    match seg.days.as_deref().and_then(|d| days_of(d).ok()).filter(|d| !d.is_empty()) {
+        Some(d) if d.len() == 1 => LONG[d[0]].into(),
+        Some(d) => {
+            let names: Vec<&str> = d.iter().map(|i| SHORT[*i]).collect();
+            format!("{} and {}", names[..names.len() - 1].join(", "), names[names.len() - 1])
+        }
+        None if seg.weekdays_only => "Monday to Friday".into(),
+        None => "Every day".into(),
+    }
 }
 
 pub fn process_name(mandate: &str) -> String {
@@ -1609,6 +1660,15 @@ mod process_tests {
         assert_eq!(next_part(&two, 1), None, "the last part of a process does not hand on to the next process");
         assert_eq!(next_part(&two, 2), Some(3));
         assert_eq!(starts(&two).iter().map(|(i, s)| (*i, s.id.as_str())).collect::<Vec<_>>(), vec![(0, "daily"), (2, "earn")]);
+        let mut fri = seg("w", "tick", Some("Weekly"));
+        fri.days = Some("fri".into());
+        // 2027-01-01 is a Friday: day 20819 since 1970-01-01.
+        assert!(runs_on(&fri, 20819) && !runs_on(&fri, 20820));
+        assert_eq!(days_words(&fri), "Fridays");
+        assert_eq!(days_of("Mo, Mi, Freitag").unwrap(), vec![0, 2, 4]);
+        assert!(days_of("someday").is_err());
+        fri.days = Some("mon,wed,fri".into());
+        assert_eq!(days_words(&fri), "Mon, Wed and Fri");
         let beside = Flow { segments: vec![seg("m", "mail", None), seg("f", "folder", None)] };
         assert_eq!(processes(&beside).len(), 1, "a folder beside the mail, without a name, is not a process of its own");
     }
@@ -1831,7 +1891,7 @@ pub fn description(f: &Flow, titles: &std::collections::HashMap<String, (String,
             "folder" => format!("With each new file in {}{}:", seg.folder.as_deref().unwrap_or("(no folder yet)"), if seg.existing { " (and those there before)" } else { "" }),
             "mail" => if seg.all_mail { "With each new mail of the area's accounts:".to_string() } else { "With each new mail with PDFs of the area's accounts:".to_string() },
             "tick" => match &seg.at {
-                Some(at) => format!("{} at {at}:", if seg.weekdays_only { "Monday to Friday" } else { "Every day" }),
+                Some(at) => format!("{} at {at}:", days_words(seg)),
                 None => {
                     let e = seg.every_minutes.unwrap_or(360);
                     if e % 1440 == 0 { format!("Every {} day(s):", e / 1440) } else if e % 60 == 0 { format!("Every {} hour(s):", e / 60) } else { format!("Every {e} minutes:") }

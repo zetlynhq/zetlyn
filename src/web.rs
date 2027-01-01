@@ -2569,6 +2569,9 @@ async fn flow_set(State(z): State<Zetlyn>, Path(id): Path<String>, Json(f): Json
         }
     }
     for seg in &f.segments {
+        if let Some(d) = seg.days.as_deref() {
+            flows::days_of(d).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+        }
         if let Some(a) = seg.at.as_deref().filter(|a| flows::minutes_of_day(a).is_none()) {
             return Err((StatusCode::BAD_REQUEST, format!("\"{a}\" is not a time of day like 07:30")));
         }
@@ -2777,8 +2780,16 @@ async fn compose_answer(State(z): State<Zetlyn>, Path(id): Path<String>, Json(a)
     Ok(Json(json!({ "ok": true })))
 }
 
-async fn compose_try(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
-    let runs = crate::compose::try_it(&z, &id).await.map_err(conflict)?;
+#[derive(Deserialize, Default)]
+struct TryBody {
+    /// What each new skill that reaches the internet does there, as you said it.
+    #[serde(default)]
+    effects: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+async fn compose_try(State(z): State<Zetlyn>, Path(id): Path<String>, body: Option<Json<TryBody>>) -> ApiResult {
+    let b = body.map(|b| b.0).unwrap_or_default();
+    let runs = crate::compose::try_it(&z, &id, &b.effects).await.map_err(conflict)?;
     Ok(Json(json!({ "ok": true, "runs": runs })))
 }
 

@@ -58,7 +58,7 @@ pub struct Process {
 /// What a process's start gives each run.
 fn start_gives(s: &Segment) -> Option<Vec<&'static str>> {
     match s.input.as_str() {
-        "tick" => Some(vec!["at", "by"]),
+        "tick" => Some(vec!["at", "by", "date"]),
         // The text of a mail or a file is read for the first step that needs it.
         "mail" => Some(vec!["subject", "sender", "sender_name", "text", "message", "message_id", "date", "connection", "files"]),
         "folder" | "file" => Some(vec!["name", "key", "sha256", "size", "path", "content_type", "files", "text"]),
@@ -72,7 +72,7 @@ fn start_gives(s: &Segment) -> Option<Vec<&'static str>> {
 pub fn start_words(s: &Segment) -> String {
     match s.input.as_str() {
         "tick" => match s.at.as_deref() {
-            Some(at) => format!("{} at {at}", if s.weekdays_only { "Monday to Friday" } else { "Every day" }),
+            Some(at) => format!("{} at {at}", flows::days_words(s)),
             None => {
                 let e = s.every_minutes.unwrap_or(360);
                 if e % 1440 == 0 { format!("Every {} day(s)", e / 1440) } else if e % 60 == 0 { format!("Every {} hour(s)", e / 60) } else { format!("Every {e} minutes") }

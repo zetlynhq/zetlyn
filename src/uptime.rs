@@ -96,7 +96,7 @@ async fn fell_into(z: &Zetlyn, from: i64, to: i64) -> (Vec<String>, Vec<String>,
                 // Daily at a time: was that time, on a day it runs, inside the gap?
                 Some(at) => ((from + off).div_euclid(86_400)..=(to + off).div_euclid(86_400)).any(|d| {
                     let t = d * 86_400 + at * 60 - off;
-                    t >= from && t < to && (!seg.weekdays_only || (d + 3).rem_euclid(7) < 5)
+                    t >= from && t < to && crate::flows::runs_on(seg, d)
                 }),
                 None => i64::from(seg.every_minutes.unwrap_or(360).max(5)) * 60 <= to - from,
             };

@@ -265,7 +265,9 @@ cause and repair it, in this folder only.
 - You get no data of the run: build made-up cases that show the problem, or read public pages
   (WebFetch) to see how a source looks today. Never use anyone's private data.
 - A block: fix the cause in its code, add a case to its `tests.json` that fails without your fix,
-  then `cargo build --release` and `cargo run --release -- --test` must pass without warnings.
+  then `cargo build --release --manifest-path blocks/<kind>/Cargo.toml` and `cargo run --release
+  --manifest-path blocks/<kind>/Cargo.toml -- --test` must pass without warnings (exactly so, no
+  `cd`, nothing around them: only these are allowed). Zetlyn checks JSON files itself.
   Keep what it reaches (`reaches` in block.json) unless the fix cannot work without more; do not
   change "version" (Zetlyn sets it).
 - A model step (`steps/<id>.json`): it is the instruction and checks a small local model works

@@ -63,10 +63,17 @@ Filename: "{app}\zetlynw.exe"; Description: "Start Zetlyn and open it"; Flags: p
 procedure StopZetlyn();
 var
   Code: Integer;
-  Ours: String;
+  P, Ours, Helper: String;
 begin
-  Ours := '(Get-Process zetlyn,kernable -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' })';
-  if not Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "try { Invoke-RestMethod -Method Post -Uri http://127.0.0.1:7240/api/stop -Headers @{''X-Zetlyn''=''1''} -ContentType application/json -Body ''{}'' -TimeoutSec 5 | Out-Null } catch {}; $i = 0; while ($i -lt 30 -and ' + Ours + ') { Start-Sleep -Milliseconds 500; $i++ }; ' + Ours + ' | Stop-Process -Force; $i = 0; while ($i -lt 20 -and ' + Ours + ') { Start-Sleep -Milliseconds 500; $i++ }"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+  // The install folder as a PowerShell string: a quote in it (a user name like O'Brien) doubled,
+  // compared as a plain prefix (no wildcards, so [ ] in a path are fine). Review 2027-01-01.
+  P := ExpandConstant('{app}') + '\';
+  StringChangeEx(P, '''', '''''', True);
+  Ours := '(Get-Process zetlyn,kernable -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith(''' + P + ''', [StringComparison]::OrdinalIgnoreCase) })';
+  // zetlynw (the helper that starts Zetlyn, or starts it again after a restart) stops first, so it
+  // cannot start Zetlyn again while its files are replaced or removed.
+  Helper := '(Get-Process zetlynw -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith(''' + P + ''', [StringComparison]::OrdinalIgnoreCase) })';
+  if not Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "' + Helper + ' | Stop-Process -Force; try { Invoke-RestMethod -Method Post -Uri http://127.0.0.1:7240/api/stop -Headers @{''X-Zetlyn''=''1''} -ContentType application/json -Body ''{}'' -TimeoutSec 5 | Out-Null } catch {}; $i = 0; while ($i -lt 30 -and ' + Ours + ') { Start-Sleep -Milliseconds 500; $i++ }; ' + Ours + ' | Stop-Process -Force; $i = 0; while ($i -lt 20 -and (' + Ours + ' -or ' + Helper + ')) { Start-Sleep -Milliseconds 500; $i++ }"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
     Log('Could not run PowerShell to stop Zetlyn')
   else
     Log('Stopping Zetlyn: PowerShell ended with ' + IntToStr(Code));

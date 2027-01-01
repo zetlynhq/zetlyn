@@ -474,7 +474,8 @@ async fn read_sent(model: &str, p: Piece) -> bool {
         let text = format!("To: {}\nDate: {}\nSubject: {}\n\n{body}", p.to.join(", "), crate::conversations::day(p.at), p.title);
         match crate::model::ask_json(model, PROMISE_SYSTEM, &text, promise_schema()).await {
             Ok(a) => {
-                let day = p.at.div_euclid(86_400);
+                // The mail's day where you are, not in UTC (as matters::day_of; found by review 2027-01-01).
+                let day = (p.at + crate::briefing::utc_offset()).div_euclid(86_400);
                 v["promises"] = a["promises"].as_array().into_iter().flatten()
                     .filter_map(|x| x["what"].as_str().map(str::trim).filter(|w| !w.is_empty()))
                     .map(|w| json!({ "what": w, "by": crate::matters::deadline(&body, day) }))
@@ -959,7 +960,8 @@ fn suggest(all: &[Value], ds: &[Decision], now: i64) -> Value {
 }
 
 fn suggest_with(all: &[Value], ds: &[Decision], now: i64, corrections: &[crate::corrections::Correction]) -> Value {
-    let today = now.div_euclid(86_400);
+    // Today where you are (between midnight and 01:00 the UTC day is still yesterday).
+    let today = (now + crate::briefing::utc_offset()).div_euclid(86_400);
     let ok: Vec<&Value> = all.iter().filter(|f| f.get("error").is_none()).collect();
     let s = |f: &Value, k: &str| f[k].as_str().unwrap_or("").to_string();
     // Dates: obligations by kind and counterpart, the newest findings deciding.

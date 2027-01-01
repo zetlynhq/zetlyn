@@ -52,12 +52,34 @@ pub async fn publish_start(z: &Zetlyn, id: &str, about: &str) -> Result<Value, S
 }
 
 /// The files of a block app's package, for publishing: no build folders, at most 8 MB.
+/// A new private folder in the temporary folder: made with create_dir (not create_dir_all), so one
+/// that is there already (or a link) is refused, and readable only by you on Unix.
+fn fresh_dir(prefix: &str) -> Result<std::path::PathBuf, String> {
+    use sha2::{Digest, Sha256};
+    for n in 0..16u32 {
+        let seed = format!("{:?}{}{n}{:?}", crate::clock::system_now(), std::process::id(), std::thread::current().id());
+        let p = std::env::temp_dir().join(format!("{prefix}-{}", &hex::encode(Sha256::digest(seed.as_bytes()))[..16]));
+        #[cfg(unix)]
+        let made = {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().mode(0o700).create(&p)
+        };
+        #[cfg(not(unix))]
+        let made = std::fs::create_dir(&p);
+        if made.is_ok() {
+            return Ok(p);
+        }
+    }
+    Err("could not make a temporary folder".into())
+}
+
 fn package_files(from: &Path) -> Result<Value, String> {
     if !from.join("block.json").is_file() {
         return Err("a block app's package: a folder with its block.json".into());
     }
     let mut files = serde_json::Map::new();
     let mut total = 0usize;
+    let root = std::fs::canonicalize(from).map_err(|e| e.to_string())?;
     let mut stack = vec![from.to_path_buf()];
     while let Some(d) = stack.pop() {
         for e in std::fs::read_dir(&d).map_err(|e| e.to_string())?.flatten() {
@@ -66,7 +88,13 @@ fn package_files(from: &Path) -> Result<Value, String> {
             if name.starts_with('.') || name == "target" || name == "__pycache__" {
                 continue;
             }
-            if p.is_dir() {
+            // Only the package's own files: a link out of it (or back up to a parent) is left out,
+            // so nothing of yours outside it is published and the walk always ends (review 2027-01-01).
+            let Ok(meta) = std::fs::symlink_metadata(&p) else { continue };
+            if meta.file_type().is_symlink() || std::fs::canonicalize(&p).map(|c| !c.starts_with(&root)).unwrap_or(true) {
+                continue;
+            }
+            if meta.is_dir() {
                 stack.push(p);
                 continue;
             }
@@ -124,7 +152,8 @@ pub async fn add(z: &Zetlyn, id: &str) -> Result<Value, String> {
         }
         Some("block") => {
             let files = e["content"]["files"].as_object().ok_or("the package has no files")?;
-            let place = std::env::temp_dir().join(format!("zetlyn-catalog-{id}-{}", now()));
+            // A fresh folder of its own, made here and now (never one someone else made first).
+            let place = fresh_dir(&format!("zetlyn-catalog-{id}"))?;
             for (rel, data) in files {
                 if !safe_rel(rel) {
                     let _ = std::fs::remove_dir_all(&place);
@@ -151,6 +180,25 @@ pub async fn add(z: &Zetlyn, id: &str) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_package_publishes_only_its_own_files() {
+        let d = fresh_dir("zetlyn-test-pkg").unwrap();
+        let outside = fresh_dir("zetlyn-test-outside").unwrap();
+        std::fs::write(outside.join("private.txt"), "made-up private").unwrap();
+        std::fs::write(d.join("block.json"), "{}").unwrap();
+        std::fs::create_dir(d.join("src")).unwrap();
+        std::fs::write(d.join("src/main.rs"), "fn main() {}").unwrap();
+        std::os::unix::fs::symlink(&outside, d.join("data")).unwrap();
+        std::os::unix::fs::symlink("..", d.join("src/loop")).unwrap();
+        let files = package_files(&d).unwrap();
+        let names: Vec<&String> = files["files"].as_object().unwrap().keys().collect();
+        assert_eq!(names, vec!["block.json", "src/main.rs"], "no link out, no loop");
+        assert!(fresh_dir("zetlyn-test-pkg").unwrap() != d, "a fresh folder each time");
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
 
     #[test]
     fn a_package_writes_only_inside_itself() {

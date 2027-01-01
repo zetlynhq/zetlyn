@@ -170,7 +170,7 @@ pub fn check(block: &str, kind: &str, settings: &Value, data: &Value, approved: 
     if data["dry"] == true {
         let would: Vec<&String> = effects.iter().filter(|e| e.as_str() != "reads").collect();
         if !would.is_empty() {
-            return Gate::Held { why: format!("dry run: here it would {}; nothing was done", would.iter().map(|e| label(e)).collect::<Vec<_>>().join(", ")), effects: effects.clone(), can_allow: false, fingerprint: fp };
+            return Gate::Held { why: format!("dry run: this step would act here (it {}); nothing was done", would.iter().map(|e| label(e)).collect::<Vec<_>>().join(", ")), effects: effects.clone(), can_allow: false, fingerprint: fp };
         }
     }
     let needs: Vec<&String> = effects.iter().filter(|e| NEEDS_YOU.contains(&e.as_str())).collect();

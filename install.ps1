@@ -38,8 +38,9 @@
     try { $c = New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1', $Port); $c.Close(); return $true } catch { return $false }
   }
   function Ours {
-    # Zetlyn's processes from this program folder.
-    Get-Process -Name zetlyn, kernable -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($AppDir, [StringComparison]::OrdinalIgnoreCase) }
+    # Zetlyn's processes from this program folder. The path is read once: a process that ends
+    # between two reads has none the second time.
+    Get-Process -Name zetlyn, kernable -ErrorAction SilentlyContinue | Where-Object { $p = $_.Path; $p -and $p.StartsWith($AppDir, [StringComparison]::OrdinalIgnoreCase) }
   }
   function Stop-Zetlyn {
     if ((Up) -and (Ours)) {

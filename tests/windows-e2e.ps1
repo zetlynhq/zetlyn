@@ -30,8 +30,8 @@ function Check([string]$name, [bool]$ok, $detail = '') {
   if ($ok) { $script:passed++; Write-Host "ok   $name" } else { $script:failed++; Write-Host "FAIL $name  <- $detail" }
 }
 function Up { try { $c = New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1', $Port); $c.Close(); $true } catch { $false } }
-function Ours { Get-Process -Name zetlyn, kernable -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($AppDir, [StringComparison]::OrdinalIgnoreCase) } }
-function ZetlynPid { (Get-Process -Name zetlyn -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($AppDir, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1).Id }
+function Ours { Get-Process -Name zetlyn, kernable -ErrorAction SilentlyContinue | Where-Object { $p = $_.Path; $p -and $p.StartsWith($AppDir, [StringComparison]::OrdinalIgnoreCase) } }
+function ZetlynPid { (Get-Process -Name zetlyn -ErrorAction SilentlyContinue | Where-Object { $p = $_.Path; $p -and $p.StartsWith($AppDir, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1).Id }
 function WaitUp([int]$seconds = 120) { $i = 0; while (-not (Up) -and $i -lt $seconds * 2) { Start-Sleep -Milliseconds 500; $i++ }; Up }
 function WaitGone([int]$seconds = 60) { $i = 0; while ((Ours) -and $i -lt $seconds * 2) { Start-Sleep -Milliseconds 500; $i++ }; -not (Ours) }
 function Post([string]$path, $body = @{}) { Invoke-RestMethod -Method Post -Uri "$Base$path" -Headers @{ 'X-Zetlyn' = '1' } -ContentType 'application/json' -Body ($body | ConvertTo-Json -Compress) }

@@ -240,7 +240,7 @@ try:
     else:
         check("on the Mandates page the one question opens the new mandate with what would go to the builder",
               ui.get("opened") and "greet my made-up firms" in (ui.get("pre") or "") and not ui.get("errs"), ui)
-        check("the started plan shows its plan card and that it runs", "count-items" in (ui.get("card") or "") and ui.get("runs") and not ui.get("errs"), ui)
+        check("the started plan shows its plan card and that it runs", "Count items" in (ui.get("card") or "") and ui.get("runs") and not ui.get("errs"), ui)
 finally:
     stop_group(inst)
     shutil.rmtree(here, ignore_errors=True)

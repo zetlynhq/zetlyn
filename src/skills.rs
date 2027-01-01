@@ -233,7 +233,10 @@ pub fn parse(text: &str) -> Result<Skill, String> {
     if name.is_empty() {
         return Err("the header has no name".into());
     }
-    Ok(Skill { id: slug(&name), name, description, body, zetlyn, origin: "yours".into(), version: 1, at: 0 })
+    // The header's name is the id; the first heading, if there is one, the name people read.
+    let id = slug(&name);
+    let title = body.lines().find(|l| !l.trim().is_empty()).and_then(|l| l.strip_prefix("# ")).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    Ok(Skill { id, name: title.unwrap_or(name), description, body, zetlyn, origin: "yours".into(), version: 1, at: 0 })
 }
 
 fn unquote(v: &str) -> String {
@@ -474,7 +477,7 @@ mod tests {
         let text = render(&s);
         assert!(text.starts_with("---\nname: write-warning-note\n") && text.contains("metadata: {\"zetlyn\":"), "{text}");
         let back = parse(&text).unwrap();
-        assert_eq!((back.zetlyn, back.description, back.name.as_str()), (s.zetlyn.clone(), s.description.clone(), "write-warning-note"));
+        assert_eq!((back.zetlyn, back.description, back.name.as_str(), back.id.as_str()), (s.zetlyn.clone(), s.description.clone(), "Write a warning note", "write-warning-note"));
         assert!(back.body.contains("# Write a warning note") && back.body.contains("Sie schreiben"));
     }
 

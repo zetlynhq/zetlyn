@@ -3,12 +3,12 @@ function mandateCrumbs() {
   const name = current.mandateName || '…';
   const conv = sessionOf() ? 'session “' + (current.sessionTitle || 'this conversation') + '”'
     : 'a new session' + (current.tab && current.tab !== 'conversations' ? ', from ' + (TABS[current.tab] || current.tab) : '');
-  crumbs([{label:'Mandates', go:'/mandates'}, {label:name, go:'/mandates/' + encodeURIComponent(current.mandate)}, {label:TABS[current.tab] || current.tab, go:''}], name + ' · ' + conv);
+  crumbs([{label:'My matters', go:'/mandates'}, {label:name, go:'/mandates/' + encodeURIComponent(current.mandate)}, {label:TABS[current.tab] || current.tab, go:''}], name + ' · ' + conv);
 }
 async function openMandate(id, t) {
   current.mandate = id; show('mandate');
   $('tell').placeholder = 'Ask this mandate or tell it something';
-  crumbs([{label:'Mandates', go:'/mandates'}, {label:'…', go:'/mandates/' + encodeURIComponent(id)}, {label:TABS[t] || t, go:''}], 'this mandate');
+  crumbs([{label:'My matters', go:'/mandates'}, {label:'…', go:'/mandates/' + encodeURIComponent(id)}, {label:TABS[t] || t, go:''}], 'this mandate');
   $('mname').textContent = ''; $('mgoal').textContent = ''; $('mneeds').innerHTML = '';
   Promise.all([get('/api/overview'), get('/api/connections')]).then(([o, c]) => {
     const m = (o.mandates || {})[id];
@@ -18,8 +18,9 @@ async function openMandate(id, t) {
     if (m && Object.keys(o.spaces || {}).length > 1) $('mname').insertAdjacentHTML('beforeend', ` <span class="arealabel" title="Who may see it">${esc(areaName(m.space || 'default'))}</span>`);
     if (m && m.paused) $('mname').insertAdjacentHTML('beforeend', ' <span class="k" style="font:500 13px var(--sans);border:1px solid var(--line-2);padding:3px 8px;vertical-align:middle;color:var(--warn)">Paused</span>');
     $('mgoal').textContent = m ? m.goal : '';
-    if (m && m.needs.includes('mail') && !c.connections.some(x => x.kind === 'mail' && x.on)) {
-      $('mneeds').innerHTML = `<div class="problem"><b>This mandate works from incoming mail.</b> Add a mail connection so it can see new mail. <button class="small" data-go="/settings/connections/new/mail">Add a mail connection</button></div>`;
+    // The overview says it under "What matters now"; the other tabs keep the banner.
+    if (m && current.tab !== 'overview' && m.needs.includes('mail') && !c.connections.some(x => x.kind === 'mail' && x.on)) {
+      $('mneeds').innerHTML = `<div class="problem"><b>This matter works from incoming mail.</b> Add a mail connection so it can see new mail. <button class="small" data-go="/settings/connections/new/mail">Add a mail connection</button></div>`;
       hint('Before it can start: add a mail connection.');
     } else hint(m ? 'This is ' + m.name + '.' : '');
   }).catch(() => {});
@@ -69,6 +70,9 @@ async function tab(t) {
       await flowTab(body);
     } else if (t === 'description') {
       await descriptionTab(body);
+      // The plan card lives here, in the engine room (the warm look, 2027-01-02).
+      const plan = await get('/api/mandates/' + encodeURIComponent(current.mandate) + '/plan').catch(() => null);
+      if (plan && plan.processes.length && tab.turn === turn) body.insertAdjacentHTML('afterbegin', `<h2 style="margin:18px 0 8px">The plan</h2>${planCard(plan, {run: true, head: false})}<h2 style="margin:28px 0 0">In words</h2>`);
     } else if (t === 'settings') {
       const o = await get('/api/overview');
       const m = (o.mandates || {})[current.mandate];
@@ -466,24 +470,30 @@ async function overviewTab(body) {
   if (m.new_results) next.push(`<b>${m.new_results} new</b> you have not looked at yet. <div style="margin-top:8px"><button class="small" data-go="/mandates/${esc(id)}/results">Look at them</button></div>`);
   const works = f.segments.length && !m.paused && !(mailFlow && !mailOn) && !waitingBlocks.length;
   // What it does, in the plain sentences of its description (made from what really runs).
-  const lines = (desc.lines || []).map(l => l.id.startsWith('when:') ? `<div style="margin-top:10px"><b>${esc(l.text)}</b></div>` : `<div style="padding:3px 0 3px 14px;border-left:2px solid var(--line)">${esc(l.text)}</div>`).join('');
+  const plainStep = t => String(t).replace(/^Skill [^:]+: /, '');
+  const lines = (desc.lines || []).map(l => l.id.startsWith('when:') ? `<div style="margin-top:10px"><b>${esc(l.text)}</b></div>` : `<div class="ov-step">${esc(plainStep(l.text))}</div>`).join('');
   const results = items.slice(0, 5);
   const latest = results.length
     ? `<table><tbody>${results.map(r => `<tr><td>${esc(day(r.at))}</td><td>${esc(r.title)}<div class="k">${esc(r.why || '')}</div></td><td><span class="state ${r.state === 'new' ? 'you' : ''}">${esc(RESULT_STATES[r.state])}</span></td></tr>`).join('')}</tbody></table><p class="k"><a href="/mandates/${esc(id)}/results" data-go="/mandates/${esc(id)}/results">All of it</a></p>`
     : docs.length
       ? `<table><tbody>${docs.slice(0, 5).map(d => `<tr><td>${esc(day(d.source.received))}</td><td>${esc(d.name)}<div class="k">${esc(d.source.sender)}</div></td></tr>`).join('')}</tbody></table><p class="k"><a href="/mandates/${esc(id)}/documents" data-go="/mandates/${esc(id)}/documents">All documents</a></p>`
       : '<p class="k">Nothing yet.</p>';
+  // The four questions a matter answers (the warm look, 2027-01-02, founder's concept): what I take
+  // care of, what matters now, what I did, what I may do alone. The plan is under "How it works".
+  void plan; void convs;
+  const levels = await get('/api/mandates/' + encodeURIComponent(id) + '/levels').catch(() => null);
+  const alone = levels && levels.levels.length ? levels.levels.map(l => `<div class="ov-lv"><span>${esc(l.label)}</span><b>${esc(levels.names[l.level])}</b></div>`).join('') : '<p class="k" style="margin:0">It has no steps yet.</p>';
   body.innerHTML = firstTip('mandate') + `<div class="ov-cols">
     <div>
-      ${plan && plan.processes.length ? `<div class="overline" style="margin-bottom:6px">${works ? 'Works on its own' : 'Not working yet'}${waitingBlocks.length ? ' · after you approve the building block' : m.paused ? ' · paused' : ''}</div>${planCard(plan, {run: true, head: false, runOff: !!(waitingBlocks.length || m.paused)})}
-        <p class="k" style="margin-top:10px">To change something, just say it (💬), e.g. “only on weekdays”. <a href="/mandates/${esc(id)}/flow" data-go="/mandates/${esc(id)}/flow">Details: the steps and their settings</a></p>`
-      : `<div class="box" style="margin-top:0;max-width:none"><div class="overline">${works ? 'Works on its own' : 'Not working yet'}</div><h2 style="margin:4px 0 6px">What it does</h2>${lines || '<p class="k">Nothing yet.</p>'}</div>`}
-      <div class="box" style="max-width:none"><div class="overline" style="color:var(--muted)">Latest</div>${latest}</div>
+      <section class="ov-q"><div class="ov-state ${works ? 'ok' : ''}"><i></i>${works ? 'Works on its own' : 'Not working yet'}${waitingBlocks.length ? ' · after you approve the building block' : m.paused ? ' · paused' : ''}</div>
+        <h2>What I take care of</h2>${lines || '<p class="k">Nothing yet.</p>'}
+        <p class="k" style="margin:12px 0 0">Something to change? Just tell me, e.g. “only on weekdays” or “only tell me about bills over €500”. <a href="/mandates/${esc(id)}/description" data-go="/mandates/${esc(id)}/description">How it works ›</a></p></section>
+      <section class="ov-q"><h2>What I did</h2>${latest}<p class="k" style="margin:6px 0 0"><a href="/mandates/${esc(id)}/record" data-go="/mandates/${esc(id)}/record">Everything I did ›</a></p></section>
     </div>
     <div>
-      <div class="box" style="margin-top:0;max-width:none;${next.length ? 'border-color:var(--signal)' : ''}"><div class="overline">${next.length ? 'Needs you' : 'Nothing for you to do'}</div>${next.length ? next.map(x => `<div style="padding:10px 0;border-top:1px solid var(--line)">${x}</div>`).join('') : '<p class="k" style="margin:6px 0 0">It works on its own and tells you when something needs you.</p>'}</div>
-      ${forBox(id)}
-      <div class="box" style="max-width:none"><div class="overline" style="color:var(--muted)">Talks</div>${convs.slice(0, 3).map(cv => `<div style="padding:6px 0"><a href="/mandates/${esc(id)}/conversations/${esc(cv.id)}" data-go="/mandates/${esc(id)}/conversations/${esc(cv.id)}">${esc(cv.title)}</a><div class="k">${esc(day(cv.at))}</div></div>`).join('') || '<p class="k">None yet.</p>'}</div>
+      <section class="ov-q ${next.length ? 'wants' : ''}"><h2>What matters now</h2>${next.length ? next.map(x => `<div class="ov-next">${x}</div>`).join('') : '<p class="k" style="margin:0">Nothing for you to do. I tell you when something needs you.</p>'}</section>
+      <section class="ov-q"><h2>What I may do alone</h2>${alone}<p class="k" style="margin:10px 0 0">Sending needs your OK every time; paying, signing and deleting I never do alone. <a href="/mandates/${esc(id)}/settings" data-go="/mandates/${esc(id)}/settings">Change ›</a></p></section>
+      <details class="ov-q ov-for"><summary>What it is for</summary>${forBox(id)}</details>
     </div></div>`;
 }
 

@@ -8,7 +8,7 @@ Three words carry everything (PRODUCT.md §7.6):
   order. A mandate can have several.
 - A **skill** is a reusable ability with a clear input and output ("read an invoice", "calculate
   swing signals"). Processes use skills as steps; several mandates share a skill, each with its own
-  settings. Skills are listed under **Skills**.
+  settings. Skills are listed under **About me → How Zetlyn works**.
 
 All of a mandate's processes run as one kernable process. You set a mandate up by describing it in
 words; its page shows the plan, and the flow editor lets you change it step by step.
@@ -261,11 +261,17 @@ and leaves out symbols; `block.json` names the Rust, the computer and the progra
 
 ## Where you see it
 
-- **Today:** what needs you (at most three, grouped), today's appointments, Taken care of, Ahead,
-  the next briefing, and whether Zetlyn has everything in view. Modes: normal, focused, away.
-- **Mandates**: each with its plan card, results, runs and settings.
-- **Skills**: built into Zetlyn, yours, brought as a SKILL.md or with a block app; each with its
-  input, output, versions and the mandates that use it.
-- **Your world**: people, promises, contracts, what you wait for.
-- **More**, under Today: what got done (what Zetlyn did, what you decided, what passed between
-  agents), Ahead, who has the ball, your attention, relief, care, coverage, problems.
+Since 2027-01-02 (PRODUCT.md §7.7) the page is built around three words: hand over, let it be done,
+decide.
+
+- **Today:** one headline ("All under control", or "Something needs a look"), the decisions that
+  wait for you (at most three, grouped), "N more matters need nothing from you", the bar to hand
+  something over; beside it each matter with its part of life and how it stands, and your
+  appointments. Modes: normal, focused, away.
+- **My matters:** grouped by part of life; each matter's page answers what I take care of, what
+  matters now, what I did and what I may do alone; its plan, steps, runs and settings are under
+  "How it works". Below: what else Zetlyn can take off your hands, ready starts and zetlyn.com.
+- **About me:** what Zetlyn may do (I do this myself · I ask you first · I never decide this
+  alone), what it did (what got done, relief, ahead, who has the ball, attention, coverage,
+  problems), how it works underneath (skills, models, the explanation, Settings); then what it knows
+  about you: people, promises, contracts, what you wait for.

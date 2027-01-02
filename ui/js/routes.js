@@ -7,11 +7,11 @@ let modelSet = false;
 /// First-time tips: where you first meet a concept, one short explanation with "Got it" and a link
 /// to its part of "How Zetlyn works". Kept per browser; How Zetlyn works can show them again.
 const FIRST = {
-  draft: ['A mandate', 'A mandate is something you hand over. This is only a draft: nothing runs until you press “Hand over”. Then Zetlyn proposes how it will do it, step by step, and you apply that too.', 'hw-flow'],
+  draft: ['A matter', 'A matter is something you hand over. This is only a draft: nothing runs until you hand it over. I set it up, check that it works, and ask you before anything starts.', 'hw-flow'],
   flow: ['The steps', 'This is how Zetlyn would do it: a start, then steps. Every step is recorded with what it read, did and why. Reading and keeping it does alone; it never sends; paying, signing or deleting never without you.', 'hw-limits'],
   needs: ['Needs you', 'Here Zetlyn waits for you, most pressing first. It asks only what only you can answer, and counts what that costs you. Answers it gets the same way again and again teach it to ask less.', 'hw-attention'],
   learned: ['What Zetlyn learned', 'Zetlyn tells you each thing it learned about you. Right keeps it, Correct changes it, Forget erases it for good. Knowing is not permission: nothing here becomes work unless you hand it over.', 'hw-learning'],
-  mandate: ['Inside a mandate', 'What it does, what needs you, what came of it. “What I did” lists every step with its reason; “How it works ›” shows the steps and each run, for whoever wants to look.', 'hw-words'],
+  mandate: ['Inside a matter', 'What I take care of, what matters now, what I did and what I may do alone. “How it works ›” shows the steps and each run, for whoever wants to look.', 'hw-words'],
 };
 const seenFirst = k => { try { return localStorage.getItem('zetlyn.first.' + k) === '1'; } catch { return true; } };
 function firstTip(k) {

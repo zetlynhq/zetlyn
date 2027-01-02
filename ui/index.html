@@ -11,7 +11,7 @@
 </style>
 </head>
 <body>
-<header><a class="brand" href="/" data-go="/"><img src="/mark.png" alt="">Zetlyn</a><nav class="mainnav" aria-label="Main"><a href="/" data-go="/" data-nav="today">Today</a><a href="/mandates" data-go="/mandates" data-nav="mandates">Mandates</a><a href="/skills" data-go="/skills" data-nav="skills">Skills</a><a href="/world" data-go="/world" data-nav="world">Your world</a></nav><span class="sp"></span><button class="small quiet pausehd" id="pausehd" data-pauseall="1" title="One switch takes every access away and stops every mandate" hidden>Pause everything</button><button class="icon" id="helpbtn" data-go="/how" title="How Zetlyn works" aria-label="How Zetlyn works">?</button><button class="icon chatbtn" id="chatbtn" type="button" title="Zetlyn: open or close the panel ( / )" aria-label="Open or close the panel" aria-pressed="false">💬<i id="chatdot" hidden></i></button><button class="icon" id="gear" title="Settings" aria-label="Settings">⚙</button></header>
+<header><a class="brand" href="/" data-go="/"><img src="/mark.png" alt="">Zetlyn</a><nav class="mainnav" aria-label="Main"><a href="/" data-go="/" data-nav="today">Today</a><a href="/mandates" data-go="/mandates" data-nav="mandates">My matters</a><a href="/world" data-go="/world" data-nav="world">About me</a></nav><span class="sp"></span><button class="small quiet pausehd" id="pausehd" data-pauseall="1" title="One switch takes every access away and stops every mandate" hidden>Pause everything</button><button class="icon" id="helpbtn" data-go="/how" title="How Zetlyn works" aria-label="How Zetlyn works">?</button><button class="icon chatbtn" id="chatbtn" type="button" title="Zetlyn: open or close the panel ( / )" aria-label="Open or close the panel" aria-pressed="false">💬<i id="chatdot" hidden></i></button><button class="icon" id="gear" title="Settings" aria-label="Settings">⚙</button></header>
 <main>
 <nav class="crumbs pagecrumbs" id="pagecrumbs" aria-label="Where you are" hidden></nav>
 
@@ -25,16 +25,23 @@
 <section id="home" hidden>
 <div id="banner"></div>
 <div id="onb"></div>
+<div class="today-grid" id="todaygrid">
+<div class="today-main">
 <div id="sit"></div>
 <div id="needs"></div>
-<div id="mlines"></div>
-<nav class="todaymore" id="todaymore" aria-label="More on Today" hidden><span class="k">More</span><a href="/activity" data-go="/activity">What got done</a><a href="/ahead" data-go="/ahead">Ahead</a><a href="/open" data-go="/open">Who has the ball</a><a href="/attention" data-go="/attention">Your attention</a><a href="/relief" data-go="/relief">Relief</a><a href="/care" data-go="/care">Care</a><a href="/coverage" data-go="/coverage">Coverage</a><a href="/problems" data-go="/problems">Problems</a></nav>
+<div id="calmline"></div>
+<form class="askbox handbar" id="askform"><label for="askin" style="position:absolute;width:1px;height:1px;overflow:hidden">What can I take off your hands?</label><input class="field" id="askin" placeholder="What can I take off your hands?" autocomplete="off"><button>Hand over</button></form>
 <div id="artop"></div>
+</div>
+<aside class="today-side" aria-label="What I take care of">
+<div id="mlines"></div>
 <div id="briefing"></div>
-<div id="persp"></div>
-<div id="covline"></div>
+</aside>
+</div>
+<nav class="todaymore" id="todaymore" aria-label="More on Today" hidden></nav>
+<div id="persp" hidden></div>
+<div id="covline" hidden></div>
 <div id="onbline"></div>
-<form class="askbox" id="askform"><label for="askin" style="position:absolute;width:1px;height:1px;overflow:hidden">Tell Zetlyn something</label><input class="field" id="askin" placeholder="What would you like to hand over or tell Zetlyn?" autocomplete="off"><button>Tell</button></form>
 <div id="empty" hidden>
 <h1>What should I take off your hands first?</h1>
 <p class="lead">Give Zetlyn one matter; it keeps track of it until it is done. You can add more any time.</p>
@@ -48,17 +55,17 @@
 <section id="calm" hidden><div id="calmbody"></div></section>
 
 <section id="mandates" hidden>
-<h1 style="margin:0">Mandates</h1>
-<p class="lead" style="margin-top:6px">What Zetlyn takes care of for you.</p>
+<h1 style="margin:0">My matters</h1>
+<p class="lead" style="margin-top:6px">What I take care of for you.</p>
 <div id="mlist"></div>
-<div id="startsbox"></div>
+<details class="more-starts"><summary>Ready starts and zetlyn.com</summary><div id="startsbox"></div></details>
 <p class="acts" id="morex" style="margin-top:18px"></p>
 <div id="examplesbox"><h2 style="margin-top:28px" id="starthead">Start from an example</h2>
 <div class="grid" id="examples"></div></div>
 </section>
 
 <section id="mandate" hidden>
-<button class="quiet small" data-go="/mandates">← Mandates</button>
+<button class="quiet small" data-go="/mandates">← My matters</button>
 <h1 id="mname" style="margin-top:12px"></h1>
 <div class="k" id="mgoal"></div>
 <div id="mneeds"></div>
@@ -239,10 +246,10 @@
 <article class="hwt" data-topic="words" hidden><p class="overline">Topic 7 of 7</p><h1 style="font-size:40px">The words</h1>
 <p class="lead" style="margin:0 0 8px">The words you see in the app.</p>
 <div class="hw-words" style="border-top:1px solid var(--ink);margin-top:18px">
-<div><b>Today</b><span>What needs you, what is coming, and a bar to tell Zetlyn something.</span></div>
+<div><b>Today</b><span>“All under control”, or what needs you; each matter and how it stands; a bar to hand something over.</span></div>
 <div><b>Needs you</b><span>Where Zetlyn waits for your answer or approval. On Today.</span></div>
-<div><b>Mandate</b><span>Something you handed over, e.g. “sort my company mail” or “the morning briefing”. You see a draft first; nothing runs until you hand it over.</span></div>
-<div><b>Your world</b><span>What Zetlyn knows: people, projects, promises, contracts, dates. You can correct or forget anything.</span></div>
+<div><b>Matter</b><span>Something you handed over, e.g. “sort my company mail” or “the morning briefing”. Under My matters; Zetlyn sets it up, checks it works and asks you before it starts.</span></div>
+<div><b>About me</b><span>What Zetlyn may do, what it did, and what it knows: people, projects, promises, contracts, dates. You can correct or forget anything.</span></div>
 <div><b>What got done</b><span>Day by day, what Zetlyn did, what you decided, and what passed between your agent and others. Under “More” on Today.</span></div>
 <div><b>Area</b><span>A part of your life: Personal, Family, a company. What is in one area stays there.</span></div>
 <div><b>Connections</b><span>Where Zetlyn reads from: Mail, Calendar, folders, the web. Each can be switched off; every access is listed.</span></div>
@@ -282,7 +289,21 @@
 <section id="compose" hidden><div id="composebody"></div></section>
 <section id="skills" hidden><div id="skillsbody"></div></section>
 <section id="you" hidden>
-<div id="worldhead"><h1>Your world</h1>
+<div id="worldhead"><h1>About me</h1>
+<p class="lead" style="margin-top:0">What Zetlyn may do for you, what it did, and what it knows about you.</p>
+<div class="about-grid">
+<section class="about-card"><h2>What Zetlyn may do</h2>
+<div class="trust"><b><i class="tdot ok"></i>I do this myself</b><span>Reading, sorting, checking, watching and preparing, within what you allowed.</span></div>
+<div class="trust"><b><i class="tdot hi"></i>I ask you first</b><span>Sending anything, a new access, changing a contract.</span></div>
+<div class="trust"><b><i class="tdot bad"></i>I never decide this alone</b><span>Paying, signing, deleting for good.</span></div>
+<p class="about-links"><a href="/settings/connections" data-go="/settings/connections">Where I read from</a><a href="/settings/tools" data-go="/settings/tools">What I may run</a><a href="/mandates" data-go="/mandates">How much each matter does alone</a></p></section>
+<section class="about-card"><h2>What Zetlyn did</h2>
+<p class="about-links col"><a href="/activity" data-go="/activity">What got done, day by day</a><a href="/relief" data-go="/relief">What it took off your hands</a><a href="/ahead" data-go="/ahead">What is ahead</a><a href="/open" data-go="/open">Who has the ball</a><a href="/attention" data-go="/attention">What it cost your attention</a><a href="/coverage" data-go="/coverage">What it has in view</a><a href="/problems" data-go="/problems">What went wrong</a></p></section>
+<section class="about-card"><h2>How Zetlyn works</h2>
+<p class="k" style="margin:0 0 8px">For whoever wants to look underneath: the abilities it has, the tools and models it uses.</p>
+<p class="about-links col"><a href="/skills" data-go="/skills">Its abilities (skills)</a><a href="/settings/models" data-go="/settings/models">Its models</a><a href="/how" data-go="/how">How Zetlyn works, explained</a><a href="/settings" data-go="/settings">Settings</a></p></section>
+</div>
+<h2 class="about-h">What Zetlyn knows about you</h2>
 <p class="lead" style="margin-top:0">What Zetlyn knows about you and your life, so it can take work off you. It learns from what you say and tells you each time. Knowing something never means acting on it: Zetlyn only acts for what you hand over. Everything stays on this computer, sealed; what you forget is erased for good.</p></div>
 <div id="worldtop">
 <div class="box" style="max-width:none" id="youbox"><div class="mn-ehead wd-ehead" id="wdehead" hidden><svg viewBox="0 0 512 512" aria-hidden="true" id="wdlogo"></svg><div><h2>Zetlyn knows nothing about you yet</h2>

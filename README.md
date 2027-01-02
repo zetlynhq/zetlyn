@@ -61,8 +61,10 @@ open source, with a complete export, so it can stay yours for decades.
   time (a Gmail draft where you allow it); you send it. Your reply closes the request it answers;
   the refund confirmation closes the refund. After two unanswered follow-ups, Zetlyn asks you what
   now.
-- **Only what needs you.** Today shows what only you can decide, at most three things at a time,
-  beside your appointments; everything else runs as agreed. Each week Zetlyn shows what it took off
+- **Only what needs you.** Three places: Today, My matters, About me. Today says "All under
+  control" and shows only what you alone can decide, at most three things at a time, beside your
+  matters and appointments; everything else runs as agreed. Skills, plans and logs are one level
+  down, for whoever wants to look. Each week Zetlyn shows what it took off
   your hands: matters closed, deadlines kept, time saved (estimated, and said so).
 - **Findings you can rely on.** Every date, amount and notice period shows the passage it comes from
   and whether fixed rules confirmed it, or why it is unsure. When two letters disagree, you pick;

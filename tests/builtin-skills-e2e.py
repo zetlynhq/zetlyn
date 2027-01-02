@@ -7,7 +7,7 @@
 
 Checks: the skills built into Zetlyn are in the library with their input and output; they cannot be
 overwritten or removed; a ready-made mandate (the inbox, the daily brief) is made of them, and its
-plan card names them; the main navigation is Today, Mandates, Skills, Your world; Today's "More"
+plan card names them; the main navigation is Today, My matters, About me (2027-01-02); About me
 leads to what got done and the other overviews, at their old addresses; the Skills page lists the
 built-in skills (headless Chrome, real clicks)."""
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
@@ -40,17 +40,18 @@ const b = await connect(9354, { model: JSON.parse(modelJson) });
 await b.go(url + '/');
 await b.until("!!document.querySelector('.mainnav a')");
 const nav = await b.ev("[...document.querySelectorAll('.mainnav a')].map(a => a.innerText.trim())");
-const more = await b.until("!document.getElementById('todaymore').hidden", 10);
 await b.until("!!document.querySelector('.ml-row')", 10);
-await b.sleep(800);
-await b.click('#todaymore a[href="/activity"]');
+const line = await b.ev("document.querySelector('.ml-row')?.innerText");
+await b.go(url + '/world');
+const more = await b.until("!!document.querySelector('.about-card a[href=\"/activity\"]')?.offsetParent", 10);
+await b.click('.about-card a[href="/activity"]');
 await b.until("location.pathname === '/activity'", 10);
 const at = await b.ev('location.pathname');
 const navOn = await b.ev("document.querySelector('.mainnav a.on')?.dataset.nav");
 await b.go(url + '/skills');
 await b.until("!!document.querySelector('[data-go=\"/skills/sort-mail\"]')");
 const builtin = await b.ev("[...document.querySelectorAll('#skillsbody h2')].map(h => h.innerText)");
-console.log(JSON.stringify({ nav, more, at, navOn, builtin, errs: b.errs }));
+console.log(JSON.stringify({ nav, line, more, at, navOn, builtin, errs: b.errs }));
 b.close();
 """
 
@@ -88,8 +89,8 @@ try:
     if ui is None:
         print("skip  the pages in a browser (needs Chrome and node)")
     else:
-        check("the main navigation is Today, Mandates, Skills, Your world", ui.get("nav") == ["Today", "Mandates", "Skills", "Your world"], ui)
-        check("Today's More leads to what got done, at its old address, under Today", ui.get("more") and ui.get("at") == "/activity" and ui.get("navOn") == "today" and not ui.get("errs"), ui)
+        check("the main navigation is Today, My matters, About me (2027-01-02); Today lists each matter with how it stands", ui.get("nav") == ["Today", "My matters", "About me"] and any(w in (ui.get("line") or "") for w in ("All fine", "Ready", "Waits for you", "Something")), ui)
+        check("About me leads to what got done, at its old address, under About me", ui.get("more") and ui.get("at") == "/activity" and ui.get("navOn") == "world" and not ui.get("errs"), ui)
         check("the Skills page lists the skills built into Zetlyn", "Skills built into Zetlyn" in (ui.get("builtin") or []) and not ui.get("errs"), ui)
 finally:
     stop_group(inst)

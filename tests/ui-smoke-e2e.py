@@ -60,7 +60,27 @@ await b.until("!document.getElementById('dock').hidden && !!document.getElementB
 const example = { dock: await b.ev("!document.getElementById('dock').hidden"), name: await b.ev("document.getElementById('dn')?.value"), thread: await b.ev("document.querySelector('#dthreads .dthr.on')?.innerText") };
 // A step's text correction, as a run shows it (2026-12-30: its words were lost, the chat broke on it).
 const norm = await b.ev("(() => { try { return normView({ outcome: 'corrected', text: 'made-up text', ms: 3, changes: [['teh', 'the']] }).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim(); } catch (e) { return 'ERR ' + e.message; } })()");
-console.log(JSON.stringify({ seen, example, norm, logs: b.logs }));
+// The warm look (2027-01-02): Today lists each matter; a click on it opens its page with the four
+// questions; About me has what Zetlyn may do, did, and how it works; the first start asks one
+// question, and what you type waits to be handed over.
+await b.go(url + '/');
+await b.until("!!document.querySelector('.ml-row')", 10);
+const today = { h: await b.ev("document.querySelector('h1.today-h')?.innerText"), bar: await b.ev("!!document.getElementById('askin')?.offsetParent") };
+await b.click('.ml-row');
+await b.until("location.pathname.endsWith('/overview') && document.querySelectorAll('.ov-q h2').length >= 4", 10);
+const matter = { at: await b.ev('location.pathname'), qs: await b.ev("[...document.querySelectorAll('.ov-q h2, .ov-q > summary')].map(h => h.innerText.trim())") };
+await b.go(url + '/world');
+await b.until("document.querySelectorAll('.about-card h2').length === 3", 10);
+const about = await b.ev("[...document.querySelectorAll('.about-card h2')].map(h => h.innerText)");
+await b.go(url + '/setup');
+await b.until("!!document.getElementById('frwish')", 10);
+await b.click('#frwish');
+await b.send('Input.insertText', { text: 'made-up: keep an eye on my bills' });
+await b.key('Enter');
+await b.until("location.pathname === '/setup/model'", 15);
+const first = { at: await b.ev('location.pathname'), wish: await b.ev("localStorage.getItem('zfirstwish')") };
+await b.ev("localStorage.removeItem('zfirstwish')");
+console.log(JSON.stringify({ seen, example, norm, today, matter, about, first, errs: b.errs, logs: b.logs }));
 b.close();
 """
 
@@ -128,6 +148,13 @@ try:
         check("a step's text correction shows how it ended (Corrected, the change)", (res.get("norm") or "").startswith("Corrected · 3 ms") and "teh → the" in (res.get("norm") or ""), res.get("norm"))
         ex = res.get("example") or {}
         check("an example (behind \"Start from an example\") opens its draft in the panel", ex.get("dock") is True and ex.get("name") and ex.get("thread"), ex)
+        t = res.get("today") or {}
+        check("Today says how things stand in one headline, with the hand-over bar", t.get("h") in ("All under control", "Something needs a look") and t.get("bar"), t)
+        m = res.get("matter") or {}
+        check("a click on a matter on Today opens its page with the four questions", (m.get("at") or "").endswith("/overview") and all(q in (m.get("qs") or []) for q in ("What I take care of", "What I did", "What matters now", "What I may do alone")), m)
+        check("About me shows what Zetlyn may do, what it did and how it works", res.get("about") == ["What Zetlyn may do", "What Zetlyn did", "How Zetlyn works"], res.get("about"))
+        f = res.get("first") or {}
+        check("the first start asks one question; what you type waits to be handed over", f.get("at") == "/setup/model" and f.get("wish") == "made-up: keep an eye on my bills", f)
 finally:
     if z:
         stop_group(z)

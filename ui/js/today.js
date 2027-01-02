@@ -27,28 +27,53 @@ async function home() {
   $('empty').hidden = ms.length > 0;
   startCards();
   $('askform').hidden = !ms.length;
+  $('todaygrid').hidden = false;
+  MATTERS = o.mandates || {};
   // Needs you also without a mandate: another agent's request, an answer you asked for, an approval.
   renderNeeds();
   if (ms.length) renderMandateLines();
-  $('todaymore').hidden = !ms.length;
+  else $('mlines').innerHTML = '';
+  $('todaymore').hidden = true;
   if (ms.length) renderBriefing(false);
   else { $('briefing').innerHTML = ''; hint('What should I take care of?'); }
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-handover]')) handOver(); });
-/// One line per mandate (2027-01-01): quiet when all is well, loud when a run looked wrong.
+/// One line per matter (2027-01-01; the warm look 2027-01-02): its part of life, and in plain words
+/// how it stands: all fine, working on it, waits for you, something looks wrong, paused.
+let MATTERS = {}, LINES = [];
+function matterState(x) {
+  const loud = (x.noticed || []).length || (x.last && ['failed', 'late', 'held back'].includes(x.last.status) && !x.paused);
+  if (x.paused) return {k: 'paused', text: 'Paused'};
+  if (x.waiting) return {k: 'you', text: x.waiting === 1 ? 'Waits for you' : `${x.waiting} things wait for you`};
+  // A problem Today shows for it (Mail cannot be read, a step failed) counts too.
+  if (SIT && SIT.needs.some(n => n.kind === 'problem' && n.mandate === x.id)) return {k: 'bad', text: 'Something went wrong'};
+  if (loud) return {k: 'bad', text: (x.noticed || [])[0] ? 'Something looks wrong' : 'Something went wrong'};
+  if (x.last && x.last.status === 'running') return {k: 'busy', text: 'Working on it'};
+  if (!x.last) return {k: 'new', text: 'Ready, nothing to do yet'};
+  return {k: 'ok', text: 'All fine'};
+}
 async function renderMandateLines() {
   let l;
   try { l = await get('/api/mandate-lines'); } catch { $('mlines').innerHTML = ''; return; }
-  const when = t => new Date(t * 1000).toLocaleString(undefined, {weekday: 'short', hour: '2-digit', minute: '2-digit'});
+  LINES = l;
+  drawLines();
+}
+function drawLines() {
+  if (!LINES.length || !$('mlines')) return;
+  const l = LINES;
   const row = x => {
-    const loud = (x.noticed || []).length || (x.last && ['failed', 'late', 'held back'].includes(x.last.status) && !x.paused);
-    const last = x.last ? `last run ${when(x.last.at)}: ${x.last.status === 'done' ? 'done' : x.last.status}` : 'no run yet';
-    return `<a class="ml-row ${loud ? 'loud' : ''}" href="/mandates/${esc(x.id)}/overview" data-go="/mandates/${esc(x.id)}/overview"><b>${esc(x.name)}</b>
-      <span class="k">${x.paused ? 'paused · ' : ''}${esc(last)} · ${esc(reliabilityLine(x.reliability))}</span>
-      ${x.waiting ? `<span class="tag hi">${x.waiting} wait${x.waiting === 1 ? 's' : ''} for you</span>` : ''}${x.new_results ? `<span class="tag">${x.new_results} new</span>` : ''}
-      ${loud && (x.noticed || []).length ? `<span class="ml-why">${esc(x.noticed[0])}</span>` : ''}</a>`;
+    const st = matterState(x), m = MATTERS[x.id] || {name: x.name};
+    return `<a class="ml-row st-${st.k}" href="/mandates/${esc(x.id)}/overview" data-go="/mandates/${esc(x.id)}/overview">${amark(lifeArea(m))}<b>${esc(x.name)}</b><span class="ml-st">${esc(st.text)}</span>${x.new_results ? `<span class="tag">${x.new_results} new</span>` : ''}</a>`;
   };
-  $('mlines').innerHTML = `<div class="ml"><div class="overline">Your mandates</div>${l.map(row).join('')}</div>`;
+  if (current.view !== 'home') return;
+  $('mlines').innerHTML = `<div class="ml"><h2 class="ml-h">What I take care of</h2>${l.map(row).join('')}<a class="ml-all" href="/mandates" data-go="/mandates">All my matters ›</a></div>`;
+  calmLine();
+}
+/// "N more matters need nothing from you": the rest, in one sentence.
+function calmLine() {
+  const box = $('calmline'); if (!box) return;
+  const quiet = LINES.filter(x => { const k = matterState(x).k; return k === 'ok' || k === 'new' || k === 'busy'; }).length;
+  box.innerHTML = LINES.length ? `<p class="calm-line">${quiet === LINES.length ? (quiet === 1 ? 'Your one matter needs nothing from you.' : `All ${quiet} matters need nothing from you.`) : quiet ? `${quiet} more matter${quiet === 1 ? ' needs' : 's need'} nothing from you.` : ''}</p>` : '';
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-restartz]')) restartZetlyn(); });
 /// What is open, by who has the ball: with you, with others, with Zetlyn (the mandates working).
@@ -80,22 +105,30 @@ async function handOver() {
 let showExamples = false;
 async function mandatesPage() {
   show('mandates');
-  crumbs([{label:'Mandates', go:'/mandates'}], 'a hand-off or a setting');
+  crumbs([{label:'My matters', go:'/mandates'}], 'a hand-off or a setting');
   $('tell').placeholder = 'Tell me what you want taken care of';
   let o;
-  try { [o] = await Promise.all([get('/api/overview'), loadWorld()]); } catch (e) { $('mlist').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  try { [o, LINES] = await Promise.all([get('/api/overview'), get('/api/mandate-lines').catch(() => []), loadWorld()]); } catch (e) { $('mlist').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   AREAS = o.spaces || AREAS;
   worldView = viewFromUrl();
   if (worldView && !WORLD.views.includes(worldView)) { worldView = ''; history.replaceState({}, '', location.pathname); }
   const all = Object.entries(o.mandates || {});
   const ms = all.filter(([id]) => !worldView || ((WORLD.frames[id] || {}).views || []).includes(worldView));
   const jobOf = id => { const f = WORLD.frames[id] || {}; const j = f.job || f.guess; return j ? (WORLD.jobs.find(([k]) => k === j) || [j, j])[1] : ''; };
-  const card = ([id, x]) =>
-    `<div class="card open" data-id="${esc(id)}" tabindex="0" role="button">
-      <div class="k"><span class="dot ${x.waiting ? 'you' : ''}"></span>${x.paused ? '<b>Paused</b> · ' : ''}${jobOf(id) ? esc(jobOf(id)) + ' · ' : ''}${x.kind === 'ongoing' ? 'keeps going' : 'once, until done'}${Object.keys(AREAS).length > 1 ? ` · <span class="arealabel">${esc(areaName(x.space || 'default'))}</span>` : ''}</div>
-      <b>${esc(x.name)}</b><div style="color:var(--ink2);font-size:14px">${esc(x.goal)}</div>
-      <div class="k">${[x.waiting ? `<span class="you">${x.waiting} waiting for you</span>` : '', x.new_results ? `<b>${x.new_results} new</b>` : '', x.documents ? x.documents + ' document(s)' : ''].filter(Boolean).join(' · ')}</div></div>`;
-  $('mlist').innerHTML = (all.length ? composeBox('mnnew') + `<div class="acts viewchips">${viewChips(worldView)}</div>` : '') + (ms.length ? `<div class="grid" style="margin-top:14px">${ms.map(card).join('')}</div>` : all.length ? `<div class="box" style="max-width:none;margin-top:14px"><b>No mandate in “${esc(worldView)}” yet.</b> <span class="k">${all.length} in all. A mandate shows here once you add “${esc(worldView)}” under “What it is for” on its page.</span><p class="acts" style="margin:10px 0 0"><button class="small" data-go="/mandates">Show all</button><button class="small quiet" data-handover="1">Hand something over</button></p></div>` : `<section class="ab-card mn-empty"><div class="mn-ehead"><svg viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg><div><h2>Nothing handed over yet</h2>
+  void jobOf;
+  // The warm look (2027-01-02): each matter with its part of life and, in plain words, how it stands.
+  const card = ([id, x]) => {
+    const line = LINES.find(l => l.id === id) || {paused: x.paused, waiting: x.waiting};
+    const st = matterState(line);
+    return `<div class="card open mcard st-${st.k}" data-id="${esc(id)}" tabindex="0" role="button">
+      <div class="mc-top"><b>${esc(x.name)}</b><span class="ml-st">${esc(st.text)}</span></div>
+      <div class="mc-goal">${esc(x.goal)}</div>
+      <div class="k">${[x.kind === 'ongoing' ? 'keeps going' : 'once, until done', Object.keys(AREAS).length > 1 ? `<span class="arealabel">${esc(areaName(x.space || 'default'))}</span>` : '', x.new_results ? `<b>${x.new_results} new</b>` : '', x.documents ? x.documents + ' document(s)' : ''].filter(Boolean).join(' · ')}</div></div>`;
+  };
+  // Grouped by part of life, in a fixed order.
+  const groups = Object.keys(LIFE).map(k => [k, ms.filter(([, x]) => lifeArea(x) === k)]).filter(([, g]) => g.length);
+  const grouped = `<div class="lg-wrap">${groups.map(([k, g]) => `<section class="lg"><h2 class="lg-h">${amark(k)}${esc(LIFE[k])}</h2>${g.map(card).join('')}</section>`).join('')}</div>`;
+  $('mlist').innerHTML = (all.length ? composeBox('mnnew') + (worldView ? `<div class="acts viewchips">${viewChips(worldView)}</div>` : '') : '') + (ms.length ? `<div style="margin-top:6px">${grouped}</div>${IDEAS}` : all.length ? `<div class="box" style="max-width:none;margin-top:14px"><b>No mandate in “${esc(worldView)}” yet.</b> <span class="k">${all.length} in all. A mandate shows here once you add “${esc(worldView)}” under “What it is for” on its page.</span><p class="acts" style="margin:10px 0 0"><button class="small" data-go="/mandates">Show all</button><button class="small quiet" data-handover="1">Hand something over</button></p></div>` : `<section class="ab-card mn-empty"><div class="mn-ehead"><svg viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg><div><h2>Nothing handed over yet</h2>
       <p>A mandate is something you hand over: your mail, your bills, a morning briefing, a report you make every week. You see a draft first; nothing runs until you hand it over.</p></div></div>
       <form class="fr-chat" id="mnchat"><label for="mnchatin" class="fr-chatlbl">Tell me what to take care of, in your own words</label>
       <div class="fr-chatbar"><input class="field" id="mnchatin" autocomplete="off" placeholder="“Sort my bills every Monday and tell me what is due”"><button type="submit">Tell</button></div></form>
@@ -120,6 +153,14 @@ async function mandatesPage() {
   if (!$('draft').innerHTML) hint(ms.length ? ms.length + ' mandate(s).' : 'Nothing handed over yet.');
   startsBox();
 }
+/// More Zetlyn can take off your hands: the guided starts, as ideas under My matters (they left
+/// Today with the warm look, 2027-01-02).
+const IDEAS = `<h2 class="lg-h" style="margin-top:36px">More I can take off your hands</h2><div class="idea-grid">
+  <a class="idea" href="/archive" data-go="/archive"><b>Read my mail once</b><span>Contracts, bills and what you could hand over</span></a>
+  <a class="idea" href="/start/cases" data-go="/start/cases"><b>Write to a company</b><span>Cancel, complain, ask: sent after your OK, followed until done</span></a>
+  <a class="idea" href="/start/websites" data-go="/start/websites"><b>My websites</b><span>Documents and values from portals you log into</span></a>
+  <a class="idea" href="/start/shared" data-go="/start/shared"><b>Shared matters</b><span>Dates, tasks and notes with your family</span></a>
+  <a class="idea" href="/start/meet" data-go="/start/meet"><b>Find a time</b><span>With people who have no Zetlyn</span></a></div>`;
 /// Ready starts (MILESTONE M2 2.6b): your mandates saved as starts, and starts from a file someone
 /// gave you; each used again as a new mandate. Only how it works travels, never your data.
 async function startsBox() {
@@ -364,7 +405,7 @@ async function youPage(thingId) {
   if (thingId) return thingPage(thingId);
   show('you');
   $('worldhead').hidden = false;
-  crumbs([{label:'Your world', go:'/world'}], 'a hand-off or a setting');
+  crumbs([{label:'About me', go:'/world'}], 'a hand-off or a setting');
   hint('What Zetlyn knows about you and your life.');
   $('worldtop').hidden = false; $('aboutyou').hidden = false;
   try { await loadWorld(); } catch (e) { $('worldbody').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
@@ -619,6 +660,12 @@ function needKey(n) {
   if (n.kind === 'shared_due') return 'sd:' + r.key;
   return n.kind;
 }
+/// What kind of thing a card is, as a chip: your decision (coral), something went wrong, for you.
+const NEED_CHIP = {problem: ['bad', 'Something went wrong'], results: ['soft', 'New for you'], learned: ['soft', 'I learned about you'], closed: ['soft', 'Done by a mail'], agent_answer: ['soft', 'An answer came'], shared: ['soft', 'In a shared matter'], portrait_message: ['soft', 'A message for you']};
+function needChip(n, now) {
+  const [k, t] = NEED_CHIP[n.kind] || ['hi', 'Your decision'];
+  return `<div class="needchip"><span class="chip ${now ? 'hi' : k}">${esc(now ? 'Now' : t)}</span>${now && n.why ? `<span class="k">${esc(n.why)}</span>` : ''}</div>`;
+}
 /// Today as the attention interface (PRODUCT.md §7.1): the situation in a sentence, what needs
 /// you (at most three, grouped), today, the perspectives to open, the coverage line.
 let SIT = null;
@@ -627,6 +674,7 @@ async function renderNeeds() {
   try { s = await get('/api/situation'); } catch (e) { $('needs').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   if (current.view !== 'home') return;
   SIT = s;
+  drawLines();
   if (!LOOKED_VISIT) { LOOKED_VISIT = true; SINCE = s.since; post('/api/looked', {}).catch(() => {}); }
   const list = s.needs.filter(n => inArea(n.area));
   const task = n => n.kind === 'due' ? `<a href="/open" data-go="/open" class="k">${esc({you: 'with you', others: 'with others', zetlyn: 'with Zetlyn'}[(n.refs || {}).ball] || 'open')}</a>` : (n.mandate ? `<a href="/mandates/${esc(n.mandate)}" data-go="/mandates/${esc(n.mandate)}" class="k">${esc(n.mandate_name)}</a>` : '<span class="k">Zetlyn</span>');
@@ -748,7 +796,7 @@ async function renderNeeds() {
     const each = many && !['results', 'approve'].includes(n.kind) ? `<button class="small quiet" data-needopen="${esc(key)}">${open ? 'Hide' : 'Show each'}</button>` : '';
     const tip = n.kind === 'learned' && seenFirst('needs') ? firstTip('learned') : '';
     const now = n.level === 'interrupt';
-    return `<div class="need calm ${now ? 'now' : n.kind === 'problem' ? 'bad' : ''}" title="${esc(n.why || '')}"><div style="flex:1;min-width:0">${now ? `<div class="overline" style="color:var(--signal)">Now · ${esc(n.why)}</div>` : ''}<b>${esc(title)}</b>${detail ? `<div class="k" style="margin-top:2px${n.kind === 'follow_up' ? ';white-space:pre-wrap' : ''}">${n.kind === 'results' ? detail : esc(detail)}</div>` : ''}${meta ? `<div style="margin-top:3px">${meta}</div>` : ''}</div><div class="acts" style="margin:0;flex-wrap:nowrap">${acts}${each}</div></div>${tip}${open ? `<div class="needeach">${g.map(x => row(x, actionsFor(x), true)).join('')}</div>` : ''}`;
+    return `<div class="need calm ${now ? 'now' : n.kind === 'problem' ? 'bad' : ''}" title="${esc(n.why || '')}"><div style="flex:1;min-width:0">${needChip(n, now)}<b>${esc(title)}</b>${detail ? `<div class="k" style="margin-top:2px${n.kind === 'follow_up' ? ';white-space:pre-wrap' : ''}">${n.kind === 'results' ? detail : esc(detail)}</div>` : ''}${meta ? `<div style="margin-top:3px">${meta}</div>` : ''}</div><div class="acts" style="margin:0;flex-wrap:nowrap">${acts}${each}</div></div>${tip}${open ? `<div class="needeach">${g.map(x => row(x, actionsFor(x), true)).join('')}</div>` : ''}`;
   };
   // At most three, but what is due never waits behind "Show all" (MILESTONE M0 0.4: Today never
   // hides anything): a date that came, or one you confirmed, shows even beyond three.
@@ -769,10 +817,11 @@ async function renderNeeds() {
   $('sit').innerHTML = sitHead(s, clusters.length);
   const anything = clusters.length || (s.close || []).length;
   const sov = s.sovereign && s.sovereign.sent ? `<p class="k" style="margin:10px 0 0">Today ${s.sovereign.sent} step(s) went to the verified outside model, each after its check${s.sovereign.test ? ' (a test provider)' : ''}. <a href="/settings/model" data-go="/settings/model">See each</a></p>` : '';
-  $('needs').innerHTML = anything ? `<div class="overline" style="margin-top:18px">Needs you${clusters.length && clusters.length <= 9 ? ' · ' + clusters.length : ''}</div>${clusters.length ? firstTip('needs') : ''}${shown.map(card).join('')}${close}${sure}${sov}` : (s.care.mandates ? sure : '') + sov;
+  $('needs').innerHTML = anything ? `<h2 class="sr">Needs you${clusters.length ? ' · ' + clusters.length : ''}</h2>${clusters.length ? firstTip('needs') : ''}${shown.map(card).join('')}${close}${sure}${sov}` : (s.care.mandates ? sure : '') + sov;
   // Next briefing: results and things learned, grouped the same way, behind one line.
   const brief = clusterOf(s.briefing.filter(n => inArea(n.area)));
-  renderPersp(s, brief.length ? brief.map(card).join('') : '');
+  void brief;
+  if (s.care.mandates) Promise.all([get('/api/archive'), get('/api/archive/suggestions'), get('/api/connections')]).then(([st, sug, c]) => renderArTop(st, sug, c)).catch(() => {});
   const c = s.coverage;
   $('covline').innerHTML = `<a class="covline" href="/coverage" data-go="/coverage"><span class="dot ${c.confirmed ? 'ok' : 'you'}"></span>${esc(c.headline)}${c.confirmed ? '' : ' <span class="k">' + esc(c.reason.length > 90 ? c.reason.slice(0, 88) + '…' : c.reason) + '</span>'}<span class="k"> · What Zetlyn has in view ›</span></a>`;
   // Nothing handed over yet: only what needs you (if anything) above the empty state.
@@ -796,18 +845,23 @@ function sitHead(s, n) {
   const offSpan = wo ? (() => { const f = new Date(wo.from * 1000), t = new Date(wo.to * 1000), same = f.toDateString() === t.toDateString(), d = x => x.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'}), h = x => x.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); return same ? `${d(f)}, ${h(f)} – ${h(t)}` : `${d(f)} ${h(f)} – ${d(t)} ${h(t)}`; })() : '';
   const lateBits = wo ? [[wo.runs, 'scheduled runs, made now'], [wo.mail, 'mail, looked at now'], [wo.dates, 'dates that came']].filter(([l]) => (l || []).length).map(([l, what]) => `${what}: ${l.slice(0, 4).map(esc).join(', ')}${l.length > 4 ? ` and ${l.length - 4} more` : ''}`) : [];
   const offLine = wo ? `<div class="modenote" style="margin-top:6px" id="offnote"><b>${wo.kind === 'asleep' ? 'This computer slept' : 'Zetlyn was not running'}: ${esc(offSpan)} (${esc(hrs(wo.to - wo.from))}).</b> ${lateBits.length ? 'Checked late: ' + lateBits.join(' · ') + '.' : 'Nothing was due meanwhile.'}${wo.kind === 'off' ? ' On a computer that should always be on: Settings → About → Keep this computer awake.' : ''} <button class="small quiet" type="button" id="offseen">Got it</button></div>` : '';
-  const greet = n === 0 ? 'Enjoy your day.' : hour < 11 ? 'Good morning.' : hour < 17 ? 'Hello.' : 'Good evening.';
-  const appts = s.counts.appointments_today;
-  const sentence = [appts ? `You have ${appts} appointment${appts > 1 ? 's' : ''} today.` : '',
-    n > 9 ? 'More than nine things need you; the most pressing come first.' : n ? `${n === 1 ? 'One thing needs' : n + ' things need'} your attention.` : 'Nothing needs you.',
-    s.coverage.confirmed ? 'Everything else runs as agreed, as far as the current checks reach.' : 'Everything else runs, but Zetlyn cannot confirm everything right now.'].filter(Boolean).join(' ');
+  // The warm look (2027-01-02, founder's concept): "All under control." while nothing went wrong;
+  // the sentence says how many matters Zetlyn takes care of and how many things need you.
+  void hour;
+  const bad = s.needs.some(x => x.kind === 'problem' && inArea(x.area));
+  const greet = bad ? 'Something needs a look' : 'All under control';
+  const appts = s.counts.appointments_today, mc = s.care.mandates;
+  const sentence = [mc ? `Zetlyn is taking care of ${mc} matter${mc === 1 ? '' : 's'}.` : '',
+    n > 9 ? 'More than nine things need you; the most pressing come first.' : n ? `${n === 1 ? 'One thing needs' : n + ' things need'} you.` : 'You have nothing to do right now.',
+    appts ? `${appts} appointment${appts > 1 ? 's' : ''} today.` : '',
+    s.coverage.confirmed ? '' : 'Zetlyn cannot confirm everything right now.'].filter(Boolean).join(' ');
   const modes = [['normal', 'Normal day'], ['focus', 'Focused work'], ['away', 'Away']];
   const sel = `<select id="modesel" class="mini" title="Changes only what Today shows, never what Zetlyn does or what is due">${modes.map(([k, l]) => `<option value="${k}" ${k === (mode === 'back' ? 'away' : mode) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   let note = '';
   if (mode === 'focus') note = `<div class="modenote"><b>Focused work.</b> Only problems and what is due come through${held ? `; ${held} thing(s) wait until you are done` : ''}. <button class="small quiet" data-mode="normal">Back to a normal day</button></div>`;
   if (mode === 'away') note = `<div class="modenote"><b>Away${s.presence.until ? ' until ' + esc(new Date(s.presence.until + 'T12:00').toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})) : ''}.</b> Only what cannot wait comes through${held ? `; ${held} thing(s) wait for you` : ''}. Deadlines stay deadlines. <button class="small quiet" data-mode="normal">I am back</button></div>`;
   if (mode === 'back') { const a = s.away || {}; note = `<div class="modenote"><b>Welcome back.</b> While you were away, Zetlyn handled ${a.processed || 0} thing(s), kept ${a.results || 0} result(s) and finished ${a.done || 0} case(s).${(a.next || []).length ? ' Coming up: ' + a.next.slice(0, 3).map(esc).join(' · ') + '.' : ''} <button class="small quiet" data-mode="normal">Got it</button></div>`; }
-  return `<div class="acts" style="margin:0;justify-content:space-between;align-items:center"><h1 style="margin:0">${greet}</h1>${sel}</div><p class="lead" style="margin:6px 0 0;max-width:820px">${esc(sentence)}</p>${sinceLine}${offLine}${note}${waLine}<div id="awaypick"></div>`;
+  return `<div class="acts" style="margin:0;justify-content:space-between;align-items:center"><div class="yourday">${['money', 'mail', 'contracts', 'dates', 'docs', 'home'].map(amark).join('')}<span>Your day</span></div>${sel}</div><h1 class="today-h">${esc(greet)}</h1><p class="lead" style="margin:6px 0 0;max-width:820px">${esc(sentence)}</p>${sinceLine}${offLine}${note}${waLine}<div id="awaypick"></div>`;
 }
 /// Your archive on Today (MILESTONE M1 1.3, decided 2026-12-28): reading it offered as step one once mail
 /// is connected; then the three most pressing findings with their buttons.

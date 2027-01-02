@@ -125,11 +125,12 @@ await b.ev("document.getElementById('mnnew-t').focus(); 1");
 await b.send('Input.insertText', { text: 'Every morning greet my made-up firms, never send anything.' });
 await b.click('#mnnew button[type=submit]');
 const opened = await b.until("location.pathname.startsWith('/mandates/new/') && !!document.querySelector('[data-cmsend]')", 15);
-const pre = await b.ev("document.querySelector('#composebody pre')?.innerText || ''");
+// What goes to the builder is one click away, under "Exactly what goes" (2027-01-02).
+const pre = await b.ev("document.querySelector('#composebody details.cm-out pre')?.textContent || ''");
 await b.go(url + '/mandates/new/' + started);
 await b.until("!!document.querySelector('.plancard')");
-const card = await b.ev("document.querySelector('.plancard')?.innerText || ''");
-const runs = await b.ev("document.body.innerText.includes('It runs.')");
+const card = await b.ev("document.querySelector('.plancard')?.textContent || ''");
+const runs = await b.ev("document.body.innerText.includes('taking care of it from now on')");
 console.log(JSON.stringify({ opened, pre, card, runs, errs: b.errs }));
 b.close();
 """
@@ -240,7 +241,7 @@ try:
     else:
         check("on the Mandates page the one question opens the new mandate with what would go to the builder",
               ui.get("opened") and "greet my made-up firms" in (ui.get("pre") or "") and not ui.get("errs"), ui)
-        check("the started plan shows its plan card and that it runs", "Count items" in (ui.get("card") or "") and ui.get("runs") and not ui.get("errs"), ui)
+        check("the started hand-over says Zetlyn takes care of it from now on, with the plan one click away", "Count items" in (ui.get("card") or "") and ui.get("runs") and not ui.get("errs"), ui)
 finally:
     stop_group(inst)
     shutil.rmtree(here, ignore_errors=True)

@@ -256,8 +256,8 @@ try:
     if ui is None:
         print("skip  the Skills page in a browser (needs Chrome and node)")
     else:
-        check("the Skills page lists it (Skills marked in the navigation); a click shows its SKILL.md and its input and output",
-              ui.get("listed") and ui.get("navOn") == "skills" and "name: write-a-greeting" in (ui.get("md") or "") and "note" in (ui.get("io") or []) and not ui.get("errs"), ui)
+        check("the Skills page lists it (under About me in the navigation since 2027-01-02); a click shows its SKILL.md and its input and output",
+              ui.get("listed") and ui.get("navOn") == "world" and "name: write-a-greeting" in (ui.get("md") or "") and "note" in (ui.get("io") or []) and not ui.get("errs"), ui)
         check("bringing a SKILL.md on the page keeps it and opens it", ui.get("opened") and "name: made-up-typed-skill" in (ui.get("typed") or "") and not ui.get("errs"), ui)
 finally:
     stop_group(inst)

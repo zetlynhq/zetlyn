@@ -20,7 +20,7 @@ function crumbs(parts, to) {
 }
 function show(view) {
   for (const v of ['setup','home','mandates','mandate','settings','problems','you','attention','open','start','how','calm','skills','compose']) $(v).hidden = v !== view;
-  const nav = {home: 'today', problems: 'today', attention: 'today', open: 'today', start: 'today', calm: 'today', mandates: 'mandates', mandate: 'mandates', you: 'world', skills: 'skills', compose: 'mandates'}[view];
+  const nav = {home: 'today', problems: 'world', attention: 'world', open: 'world', start: 'mandates', calm: 'world', mandates: 'mandates', mandate: 'mandates', you: 'world', skills: 'world', compose: 'mandates', settings: 'world'}[view];
   document.querySelectorAll('.mainnav a').forEach(a => a.classList.toggle('on', a.dataset.nav === nav));
   document.querySelector('.mainnav').hidden = view === 'setup';
   // The ? and the gear show where you are, like the main links (founder, 2026-12-22).
@@ -122,17 +122,23 @@ function frArrival(d, m) {
       <g class="fr-fill"><circle cx="255.5" cy="255.5" r="252" style="fill:var(--mark)" mask="url(#frmask)"/>${frMark()}</g></g>
     </svg>
     <ul class="fr-checks">${checks.map(c => `<li class="${c[2]}"><i>${c[2] === 'ok' ? '✓' : c[2] === 'bad' ? '!' : '↓'}</i><b>${esc(c[0])}</b><em>${esc(c[1])}</em></li>`).join('')}</ul>
-    <div class="fr-hello" id="frhello"><h1>Hello, I’m Zetlyn.</h1><p class="sub">I take work off your hands. Everything stays on this computer.</p>
-      <p class="acts"><button class="big" id="frgo" type="button">Show me how it works</button></p>
-      ${small ? `<p class="small">${small}</p>` : ''}<p class="small"><a href="/restore" data-go="/restore">Restore Zetlyn from a backup</a></p></div></div>`;
+    <div class="fr-hello" id="frhello"><h1>What should I take care of for you?</h1><p class="sub">Tell me what keeps you busy day to day.</p>
+      <form class="fr-ask" id="frask"><label for="frwish" class="sr">What should I take care of for you?</label><input class="field" id="frwish" autocomplete="off" placeholder="I no longer want to keep track of …"><button class="big" id="frgo" type="submit">Go</button></form>
+      <div class="fr-eg"><span class="k">For example</span>${FIRST_WISHES.map(w => `<button class="small quiet" type="button" data-frwish="${esc(w)}">${esc(w)}</button>`).join('')}</div>
+      ${small ? `<p class="small">${small}</p>` : ''}<p class="small"><a href="/setup/how-it-works" data-go="/setup/how-it-works">Show me how it works first</a> · <a href="/restore" data-go="/restore">Restore Zetlyn from a backup</a></p></div></div>`;
   const lis = [...b.querySelectorAll('.fr-checks li')];
   lis.forEach((li, i) => frLater(() => li.classList.add('on'), frStill() ? 0 : 3000 + i * 650));
   frLater(() => $('frhello').classList.add('on'), frStill() ? 0 : 3000 + lis.length * 650 + 500);
-  $('frgo').onclick = () => {
+  // The one question first (the warm look, 2027-01-02, founder's concept): no tutorial, no model
+  // choice up front. What you say is handed over once the model is here.
+  const begin = wish => {
+    if (wish) localStorage.setItem('zfirstwish', wish);
     setupState.chosen = m.id;
     if (!m.ready && !m.pulling) frPull(m.id);
-    frGlide(() => go('/setup/how-it-works'));
+    frGlide(() => go('/setup/model'));
   };
+  $('frask').onsubmit = e => { e.preventDefault(); begin($('frwish').value.trim()); };
+  b.querySelectorAll('[data-frwish]').forEach(x => x.onclick = () => { $('frwish').value = x.dataset.frwish; begin(x.dataset.frwish); });
 }
 /// The big logo flies to the header's, then the next moment opens.
 function frGlide(next) {
@@ -336,7 +342,11 @@ function modelName(m, id) {
    flow"): Hello, How it works, Model, Abilities, Check, Done, each at its own address. The page
    decides from what Zetlyn knows (is the model here, is it tested), so reload, back and forward work.
    Settings → Model uses the same model list. ---------- */
-const SETUP_STEPS = [['', 'Hello'], ['how-it-works', 'How it works'], ['model', 'Model'], ['abilities', 'Abilities'], ['check', 'Check'], ['done', 'Done']];
+/// The steps a first start goes through (2027-01-02: only what is needed); "How it works" and
+/// "Abilities" stay reachable, outside the sequence.
+const SETUP_STEPS = [['', 'Hello'], ['model', 'Model'], ['check', 'Check'], ['done', 'Done']];
+const SETUP_ALL = [...SETUP_STEPS, ['how-it-works', 'How it works'], ['abilities', 'Abilities']];
+const FIRST_WISHES = ['Keep an eye on my mail', 'Never miss an important deadline', 'Bring order to my documents', 'Keep track of my running costs'];
 const setupPath = id => '/setup' + (id ? '/' + id : '');
 /// "Back" to the step before the current one (none on Hello).
 function frBack() {
@@ -368,8 +378,8 @@ function frChosen(d) {
 async function setupFlow(step) {
   show('setup'); frClear(); frBare(true);
   document.body.classList.add('fr-setup');
-  const i = SETUP_STEPS.findIndex(s => s[0] === step);
-  if (i < 0) return go('/setup', true);
+  if (!SETUP_ALL.some(s => s[0] === step)) return go('/setup', true);
+  const i = Math.max(0, SETUP_STEPS.findIndex(s => s[0] === step));
   let d;
   try { d = await get('/api/model'); } catch (e) { $('setup-body').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const m = frChosen(d);
@@ -420,10 +430,10 @@ function frHow(d, m, bar) {
 /// 3. The language model: what it is, how far it is, and the choice.
 function frModel(d, m, bar) {
   $('setup-body').innerHTML = `<div class="fr" id="frmodel">${bar}<h1>Your language model</h1>
-    <p class="sub" id="frmsub">${m.cloud ? `It reads, sorts and writes for you, <b style="color:var(--signal)">in the cloud, at ${esc(m.provider)}</b>.` : 'It reads, sorts and writes for you, here on this computer.'}</p>
+    <p class="sub" id="frmsub">${m.cloud ? `It reads, sorts and writes for you, <b style="color:var(--signal)">in the cloud, at ${esc(m.provider)}</b>.` : 'To take care of things I need my language model: it reads, sorts and writes for you, here on this computer, so your data stays here.'}</p>
     <div class="fr-mcard" id="frmcard"></div>
-    <p class="acts" style="justify-content:center;margin-top:22px">${frBack()}<button class="big" type="button" id="frmnext">Next: more abilities</button></p></div>`;
-  $('frmnext').onclick = () => go('/setup/abilities');
+    <p class="acts" style="justify-content:center;margin-top:22px">${frBack()}<button class="big" type="button" id="frmnext">Next: a quick check</button></p></div>`;
+  $('frmnext').onclick = () => go('/setup/check');
   frModelPanel($('frmcard'), d, m, () => setupFlow('model'));
 }
 /// The model list, shared with Settings → Model: the chosen model with its state, and "Change".
@@ -678,9 +688,11 @@ async function frDone(d, m, bar) {
   $('setup-body').innerHTML = `<div class="fr" id="frdone">${bar}
     <svg class="fr-donemark" viewBox="0 0 512 512" aria-hidden="true">${frMark()}</svg>
     <h1>All set.</h1><p class="sub">Zetlyn is ready, here on this computer.</p>
+    ${localStorage.getItem('zfirstwish') ? `<div class="fr-wish"><div class="k">Now to what you asked</div><b>“${esc(localStorage.getItem('zfirstwish'))}”</b><p class="acts" style="justify-content:center;margin:10px 0 0"><button class="big" type="button" id="frhand">Hand it over</button></p></div>` : ''}
     <div class="fr-checklist">${items.map(([n, t, ok]) => `<div class="fr-crow ${ok ? 'ok' : 'off'}"><i>${ok ? '✓' : '–'}</i><div><b>${esc(n)}</b><div class="k">${t}</div></div></div>`).join('')}</div>
     <p class="small">Change any of it in Settings → Models.</p>
     <p class="acts" style="justify-content:center;margin-top:22px">${frBack()}<button class="big" type="button" data-go="/">Go to Today</button></p></div>`;
+  if ($('frhand')) $('frhand').onclick = async () => { const w = localStorage.getItem('zfirstwish'); localStorage.removeItem('zfirstwish'); try { await composeWish(w); } catch (e) { say(e.message); } };
   say('Everything is set up. Next: what should I take care of?');
 }
 

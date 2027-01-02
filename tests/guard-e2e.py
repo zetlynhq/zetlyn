@@ -126,7 +126,7 @@ try:
         print("skip  the pages in a browser (needs Chrome and node)")
     else:
         check("on Results \"That was wrong\" opens the repair with the words begun", ui.get("opened") and ui.get("text", "").startswith("This result is wrong") and not ui.get("errs"), ui)
-        check("Today shows one line for the mandate with its last run and reliability", "Made-up facts" in ui.get("line", "") and "in the last 30 days" in ui.get("line", ""), ui)
+        check("Today shows one line for the matter with how it stands, in plain words (2027-01-02)", "Made-up facts" in ui.get("line", "") and any(w in ui.get("line", "") for w in ("All fine", "Something looks wrong", "Something went wrong", "Waits for you")), ui)
 finally:
     stop_group(inst)
     shutil.rmtree(here, ignore_errors=True)

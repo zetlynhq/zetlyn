@@ -1593,6 +1593,50 @@ is Today · Mandates · Skills · Your world; the order is the skills library fi
 as the proof), then processes readable as skill steps, then a mandate described in words (accepted
 when the old swing-daily skill imports), then the old features and the navigation.
 
+### 7.7 Simple by default, in warm colours (founder, 2027-01-02)
+
+**Decided:** Zetlyn is thought of from the relief it gives, not as an AI system: a person who has an
+assistant does not build workflows. For the user there are three things: **hand over** (say what
+Zetlyn should take care of), **let it be done**, **decide** (asked when only you can). Everything else
+is how it is built, and stays one level down (from two concepts the founder brought, built as they
+are).
+
+- **Navigation:** Today · My matters · About me, and "Hand something over" everywhere. Skills,
+  processes, models and logs are no main entries; they are under About me → How Zetlyn works and a
+  matter's "How it works".
+- **Today:** one headline, "All under control" (or "Something needs a look" when something went
+  wrong), how many matters Zetlyn takes care of and how many things need you; only the decisions
+  that wait, each marked (your decision, something went wrong, new for you); "N more matters need
+  nothing from you"; beside it, each matter with its part of life and how it stands in plain words
+  (all fine, waits for you, something went wrong, paused). No activity lists on Today; they are
+  under About me → What Zetlyn did.
+- **My matters:** grouped by part of life (money, mail, contracts and insurance, your days,
+  documents, home, work), from the skills a matter uses or the words of its name and goal; what
+  Zetlyn can also take off your hands below.
+- **A matter** answers four questions: what I take care of (in plain words), what matters now, what I
+  did, what I may do alone. The plan card is under "How it works".
+- **Handing over is a conversation:** Zetlyn says what goes to the builder (the exact text one click
+  away), asks its questions, says how it will take care of it and what it needs; **Allow** approves
+  the new abilities with what they reach (an internet ability only once you say whether it only
+  reads or also sends), then Zetlyn checks it once on your data by itself (nothing kept, sent or
+  changed) and starts it if that worked: "I'm taking care of it from now on." If the check fails it
+  says so and starts only with "Start anyway".
+- **About me:** what Zetlyn may do, in three lines (I do this myself · I ask you first · I never
+  decide this alone), what it did, how it works underneath; then what it knows about you.
+- **The first start** asks one question, "What should I take care of for you?", with four examples;
+  then only the language model and a quick check; what you typed is handed over at the end. The
+  pictures of how it works and the optional abilities stay reachable.
+- **Words:** a mandate is "a matter" on the page (the code keeps `mandate`); the builder is "I set it
+  up"; the dry run is "I check it works".
+- **Look, direction C "warm and expressive"** (chosen from three): warm paper (#f6f1e9), white soft
+  cards, deep blue (#1b2550) for text and buttons, one coral (#d2462a, white text at 4.5:1) only for
+  what waits for you; each part of life a small colour mark; round buttons; Hanken Grotesk. Dark:
+  deep night blue with the same idea. English first; German later as a switch.
+
+What stays exactly as it was: every new ability and access is approved by you (the Allow step
+names what it reaches), sending needs your OK every time, paying, signing and deleting are never
+done alone.
+
 ## 8. Risks and open questions
 
 - **Read models hold everything and pages ask for everything** (scale test 2026-12-21): with
@@ -1777,8 +1821,10 @@ document, and its due date in Your world).
 ### 3. The words
 
 - **Area:** a part of your life (Personal, Family, a company). What is in one area stays there.
-- **Mandate:** something you handed over, e.g. "sort my company mail" or "the morning briefing".
-- **Your world:** what Zetlyn knows. You can correct or forget anything.
+- **Matter** (a mandate in the code): something you handed over, e.g. "sort my company mail" or "the
+  morning briefing". Under My matters.
+- **About me:** what Zetlyn may do, what it did, and what it knows. You can correct or forget
+  anything.
 - **Needs you:** where Zetlyn waits for your answer or approval. On Today.
 - **Connections:** Mail, Calendar, folders, the web, programs. Each can be switched off; every access is
   listed.

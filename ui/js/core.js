@@ -21,6 +21,21 @@ const say = t => {
   clearTimeout(bubbleTimer);
   bubbleTimer = setTimeout(() => { $('bubble').hidden = true; }, 6000);
 };
+/// The part of life a matter belongs to (2027-01-02, the warm look): its colour mark and its group
+/// on My matters. From the skills its steps use first, else from words in its name and goal.
+const LIFE = {money: 'Money', mail: 'Mail', contracts: 'Contracts and insurance', dates: 'Your days', docs: 'Documents', home: 'Home', work: 'Work', other: 'Everything else'};
+const LIFE_SKILL = {'read-invoice': 'money', 'read-bank-statement': 'money', 'calculate-swing-signals': 'money', 'sort-mail': 'mail', 'summarize-mail': 'mail', 'draft-reply': 'mail', 'read-contracts': 'contracts', 'daily-brief': 'dates', 'sort-documents': 'docs'};
+const LIFE_WORDS = [['money', /invoice|bill|bank|money|pay|swing|stock|depot|financ|tax|rechnung|konto|geld/i], ['contracts', /contract|insurance|notice|subscription|vertrag|versicher|kündig/i], ['mail', /mail|inbox|repl|newsletter|postfach/i], ['dates', /calendar|appointment|brief|morning|meeting|termin|kalender/i], ['docs', /document|scan|folder|letter|paper|unterlag|dokument/i], ['home', /home|flat|rent|apartment|house|landlord|property|wohnung|miete|haus/i], ['work', /tender|customer|client|work|company|job|project|kunde|arbeit/i]];
+function lifeArea(m) {
+  const found = new Set();
+  for (const sg of ((m || {}).flow || {}).segments || []) for (const b of sg.blocks || []) { const k = LIFE_SKILL[(b.settings || {}).skill]; if (k) found.add(k); }
+  const first = ['money', 'contracts', 'mail', 'dates', 'docs'].find(k => found.has(k));
+  if (first) return first;
+  const t = `${(m || {}).name || ''} ${(m || {}).goal || ''}`;
+  const w = LIFE_WORDS.find(([, re]) => re.test(t));
+  return w ? w[0] : 'other';
+}
+const amark = k => `<span class="amark ${esc(k)}" title="${esc(LIFE[k] || '')}" aria-hidden="true"></span>`;
 async function get(url) { const r = await fetch(url); if (!r.ok) throw new Error(await r.text()); return r.json(); }
 /// What only the page sees costs attention too (a bubble, the briefing, a draft, a run): counted
 /// once per thing per page load. Never in the way of the work.

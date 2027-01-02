@@ -15,10 +15,9 @@ function fieldsTable(fields) {
 }
 async function skillsPage(id) {
   show('skills');
-  document.querySelectorAll('.mainnav a').forEach(a => a.classList.toggle('on', a.dataset.nav === 'skills'));
   const body = $('skillsbody');
   if (id) return skillPage(id, body);
-  crumbs([{label: 'Skills', go: '/skills'}]);
+  crumbs([{label: 'About me', go: '/world'}, {label: 'Skills', go: '/skills'}]);
   let d;
   try { d = await get('/api/skills'); d.costs = await get('/api/builder/costs').catch(() => null); } catch (e) { body.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
   const card = s => `<a class="ab-card" href="/skills/${esc(s.id)}" data-go="/skills/${esc(s.id)}" style="display:block;margin:0 0 10px">
@@ -46,7 +45,7 @@ async function skillsPage(id) {
 async function skillPage(id, body) {
   let s;
   try { s = await get('/api/skills/' + encodeURIComponent(id)); } catch (e) { body.innerHTML = '<p class="err">No such skill.</p>'; return; }
-  crumbs([{label: 'Skills', go: '/skills'}, {label: s.name}]);
+  crumbs([{label: 'About me', go: '/world'}, {label: 'Skills', go: '/skills'}, {label: s.name}]);
   const tests = s.tests && s.tests.examples != null ? `${s.tests.examples} test example${s.tests.examples === 1 ? '' : 's'}, run on the local model before it works` : s.runs ? 'Its block app’s tests' : '—';
   body.innerHTML = `<h1>${esc(s.name)}</h1>
     <p class="lead" style="margin-top:0">${esc(s.description || '')}</p>

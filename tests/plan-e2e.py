@@ -12,7 +12,7 @@ Checks: a named part that does not start from a schedule, mail or a folder is re
 processes with one name; the plan card lists both processes with their start in words and their
 steps, a field that no step before gives is a gap (named, before any run), a field given by the step
 before is read from it; each process is checked on its own; "Run now" for the second process runs
-only its steps; the schedule starts each process once; the mandate page shows the plan card with
+only its steps; the schedule starts each process once; the mandate's How it works shows the plan card with
 both processes, the gap and the reliability line, its "Run now" runs that process; in the flow editor
 "+ Add a process", a name and a step, saved, give a third process."""
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
@@ -43,7 +43,8 @@ DRIVER = r"""
 import { connect } from './browser.mjs';
 const [, , url, modelJson, mid] = process.argv;
 const b = await connect(9351, { model: JSON.parse(modelJson) });
-await b.go(`${url}/mandates/${mid}/overview`);
+// The plan card is under "How it works" since 2027-01-02; the overview says it in plain words.
+await b.go(`${url}/mandates/${mid}/description`);
 const card = await b.until("!!document.querySelector('.plancard .pc-steps')");
 const procs = await b.ev("[...document.querySelectorAll('.plancard .pc-proc')].map(p => p.querySelector('.pc-when').innerText)");
 const gap = await b.ev("document.querySelector('.plancard .pc-gaps')?.innerText || ''");
@@ -139,7 +140,7 @@ try:
         print("skip  the mandate page in a browser (needs Chrome and node)")
     else:
         after = len([i for i in call("GET", f"/api/mandates/{mid}/items") if i["segment"] == "e" and i.get("parent") is None])
-        check("the mandate page shows the plan card: both processes, the gap, the reliability line, in the new typeface",
+        check("the mandate's How it works shows the plan card: both processes, the gap, the reliability line, in the new typeface",
               ui.get("card") and ui.get("procs") == ["Every 5 minutes", "Monday to Friday at 21:30"] and "list" in (ui.get("gap") or "") and "in the last 30 days" in (ui.get("reli") or "") and "Hanken Grotesk" in (ui.get("font") or "") and not ui.get("errs"), ui)
         check("its \"Run now\" runs that process", after == before + 1, (before, after))
         ps = call("GET", f"/api/mandates/{mid}/plan").get("processes", [])

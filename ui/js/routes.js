@@ -11,7 +11,7 @@ const FIRST = {
   flow: ['The steps', 'This is how Zetlyn would do it: a start, then steps. Every step is recorded with what it read, did and why. Reading and keeping it does alone; it never sends; paying, signing or deleting never without you.', 'hw-limits'],
   needs: ['Needs you', 'Here Zetlyn waits for you, most pressing first. It asks only what only you can answer, and counts what that costs you. Answers it gets the same way again and again teach it to ask less.', 'hw-attention'],
   learned: ['What Zetlyn learned', 'Zetlyn tells you each thing it learned about you. Right keeps it, Correct changes it, Forget erases it for good. Knowing is not permission: nothing here becomes work unless you hand it over.', 'hw-learning'],
-  mandate: ['Inside a matter', 'What I take care of, what matters now, what I did and what I may do alone. “How it works ›” shows the steps and each run, for whoever wants to look.', 'hw-words'],
+  mandate: ['Inside a matter', 'What I take care of and what came of it, and what needs you. “How it works ›” shows the steps and each run, for whoever wants to look.', 'hw-words'],
 };
 const seenFirst = k => { try { return localStorage.getItem('zetlyn.first.' + k) === '1'; } catch { return true; } };
 function firstTip(k) {

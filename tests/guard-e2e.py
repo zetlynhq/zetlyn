@@ -68,7 +68,14 @@ const text = await b.ev("document.getElementById('repairtext')?.value || ''");
 await b.go(url + '/');
 await b.until("!!document.querySelector('.ml-row')", 10);
 const line = await b.ev("document.querySelector('.ml-row')?.innerText || ''");
-console.log(JSON.stringify({ opened, text, line, errs: b.errs }));
+// A matter that keeps a result on a schedule: its page shows the latest one first (2027-01-02), and
+// "Something wrong in it?" opens the repair right there.
+await b.go(`${url}/mandates/${mid}/overview`);
+await b.until("!!document.querySelector('.rm-latest .rm-body')", 15);
+const rm = { tabs: await b.ev("[...document.querySelectorAll('.tabs [data-tab]')].map(x => x.innerText.trim())"), head: await b.ev("document.querySelector('.rm-latest h2')?.innerText"), facts: await b.ev("[...document.querySelectorAll('.rm-facts .k')].map(x => x.innerText)"), subnav: await b.ev("document.getElementById('subnav').innerText.trim()") };
+await b.click('.rm-latest [data-repairask]');
+rm.repair = await b.until("!!document.querySelector('.rm-latest #repairtext')", 10);
+console.log(JSON.stringify({ opened, text, line, rm, errs: b.errs }));
 b.close();
 """
 
@@ -126,6 +133,9 @@ try:
         print("skip  the pages in a browser (needs Chrome and node)")
     else:
         check("on Results \"That was wrong\" opens the repair with the words begun", ui.get("opened") and ui.get("text", "").startswith("This result is wrong") and not ui.get("errs"), ui)
+        rm = ui.get("rm") or {}
+        check("a matter that keeps a result on a schedule shows its latest report first, earlier ones and its rules, and \"Something wrong in it?\" opens the repair there",
+              rm.get("tabs", [])[:2] == ["Latest report", "Earlier reports"] and rm.get("head") in ("Today’s report", "Latest report") and rm.get("facts") == ["Earlier reports", "Reliable", "My rules here"] and not rm.get("subnav") and rm.get("repair") and not ui.get("errs"), rm)
         check("Today shows one line for the matter with how it stands, in plain words (2027-01-02)", "Made-up facts" in ui.get("line", "") and any(w in ui.get("line", "") for w in ("All fine", "Something looks wrong", "Something went wrong", "Waits for you")), ui)
 finally:
     stop_group(inst)

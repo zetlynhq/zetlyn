@@ -270,7 +270,8 @@ decide.
   appointments. Modes: normal, focused, away.
 - **My matters:** grouped by part of life; each matter's page answers what I take care of, what
   matters now, what I did and what I may do alone; its plan, steps, runs and settings are under
-  "How it works". Below: what else Zetlyn can take off your hands, ready starts and zetlyn.com.
+  "How it works". A matter that keeps a report on a schedule shows the latest report first, with
+  one sentence, earlier reports, how reliable it is and its own rules (`/api/mandates/<id>/gist`). Below: what else Zetlyn can take off your hands, ready starts and zetlyn.com.
 - **About me:** what Zetlyn may do (I do this myself · I ask you first · I never decide this
   alone), what it did (what got done, relief, ahead, who has the ball, attention, coverage,
   problems), how it works underneath (skills, models, the explanation, Settings); then what it knows

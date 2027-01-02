@@ -964,3 +964,11 @@ h1.today-h{font-size:clamp(40px,6vw,58px)}
 /* Phones (2027-01-02): the hand-over bar wraps, the header fits one row. */
 .handbar{flex-wrap:wrap}.handbar .field{flex:1 1 240px}
 @media (max-width:700px){.handbar button{flex:1 1 100%}header #helpbtn{display:none}header .icon{width:34px;min-height:34px}header .pausehd{font-size:11.5px}}
+/* A result matter's page (2027-01-02): the latest report first. */
+.rm-gist{font-size:18px;line-height:1.5;margin:0 0 16px;max-width:860px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px}
+.rm-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.rm-body{white-space:pre-wrap;font-size:15px;line-height:1.6;max-width:860px}
+.rm-facts{display:grid;gap:0;margin-top:16px;background:var(--white);border-radius:var(--r);padding:6px 22px}
+.rm-facts>div{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:14.5px}
+.rm-facts>div:first-child{border-top:0}
+@media (max-width:600px){.rm-facts>div{grid-template-columns:1fr;gap:2px}}

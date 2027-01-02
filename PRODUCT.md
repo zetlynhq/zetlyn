@@ -1615,6 +1615,15 @@ are).
   Zetlyn can also take off your hands below.
 - **A matter** answers four questions: what I take care of (in plain words), what matters now, what I
   did, what I may do alone. The plan card is under "How it works".
+- **A matter whose point is a recurring result** (a daily report, a brief, a digest: every process
+  starts on a schedule, none reads mail or folders, it keeps results) shows the **latest one first**
+  (founder, 2027-01-02, from his swing report): one sentence in the assistant's voice ("Weekdays at
+  08:00: I make a report on your watchlist…"), the report itself with "Something wrong in it?" (the
+  repair), earlier ones, how reliable it is, and its own rules ("I never trade", "I send only after
+  your OK", then "I never pay, sign or delete alone"). The sentence and the rules the goal states are
+  written once by the model set up for the flows from the plain-words description and the goal, kept
+  per flow version (`plan::gist`, `data/gists.json`); without a model, the start and the goal. Its
+  tabs: Latest report · Earlier reports · Talk · How it works.
 - **Handing over is a conversation:** Zetlyn says what goes to the builder (the exact text one click
   away), asks its questions, says how it will take care of it and what it needs; **Allow** approves
   the new abilities with what they reach (an internet ability only once you say whether it only

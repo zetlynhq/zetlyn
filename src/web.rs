@@ -176,6 +176,7 @@ pub async fn serve(z: Zetlyn) -> Result<SocketAddr, kernable::BoxError> {
         .route("/api/skills/{id}/versions/{n}", get(skill_version))
         .route("/api/mandates/{id}/repairs", get(repairs_list))
         .route("/api/mandates/{id}/plan", get(mandate_plan))
+        .route("/api/mandates/{id}/gist", get(mandate_gist))
         .route("/api/mandates/{id}/dry", post(mandate_dry))
         .route("/api/mandates/{id}/repair/prepare", post(repair_prepare))
         .route("/api/repairs/{id}/send", post(repair_send))
@@ -2981,6 +2982,22 @@ async fn mandate_dry(State(z): State<Zetlyn>, Path(id): Path<String>, Query(q): 
 
 /// The plan card of a mandate: its processes as steps with skills, what each reads and writes,
 /// what it reaches and where it asks; the seam check; the reliability line.
+/// A matter in one sentence and its own rules (the warm look, 2027-01-02; `plan::gist`).
+async fn mandate_gist(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
+    let o = domain::overview(&z).await.map_err(fail)?;
+    let m = &o["mandates"][&id];
+    if m.is_null() {
+        return Err((StatusCode::NOT_FOUND, "no such mandate".into()));
+    }
+    let titles: std::collections::HashMap<String, (String, Vec<String>)> =
+        crate::programs::list(&z).await.unwrap_or_default().into_iter().map(|p| (p.name.clone(), (p.title.clone(), crate::programs::params(&p.command)))).collect();
+    let flow: Option<flows::Flow> = serde_json::from_value(m["flow"].clone()).ok().flatten();
+    let lines = flow.as_ref().map(|f| flows::description(f, &titles)).unwrap_or_default();
+    let data = std::env::current_dir().map_err(fail)?.join("data");
+    let model = crate::blocks::model_name(&z).await;
+    Ok(Json(crate::plan::gist(&data, model, &id, m["name"].as_str().unwrap_or(""), m["goal"].as_str().unwrap_or(""), m["flow_at"].as_i64().unwrap_or(0), &lines).await))
+}
+
 async fn mandate_plan(State(z): State<Zetlyn>, Path(id): Path<String>) -> ApiResult {
     let o = domain::overview(&z).await.map_err(fail)?;
     let m = &o["mandates"][&id];

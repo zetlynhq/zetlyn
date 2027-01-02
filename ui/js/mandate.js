@@ -3,7 +3,24 @@ function mandateCrumbs() {
   const name = current.mandateName || '…';
   const conv = sessionOf() ? 'session “' + (current.sessionTitle || 'this conversation') + '”'
     : 'a new session' + (current.tab && current.tab !== 'conversations' ? ', from ' + (TABS[current.tab] || current.tab) : '');
-  crumbs([{label:'My matters', go:'/mandates'}, {label:name, go:'/mandates/' + encodeURIComponent(current.mandate)}, {label:TABS[current.tab] || current.tab, go:''}], name + ' · ' + conv);
+  const here = RESULT_MODE[current.mandate] && current.tab === 'overview' ? 'Latest report' : RESULT_MODE[current.mandate] && current.tab === 'results' ? 'Earlier reports' : TABS[current.tab] || current.tab;
+  crumbs([{label:'My matters', go:'/mandates'}, {label:name, go:'/mandates/' + encodeURIComponent(current.mandate)}, {label:here, go:''}], name + ' · ' + conv);
+}
+/// A matter whose point is a recurring result (a daily report, a brief, a digest): its page shows the
+/// latest one first (founder, 2027-01-02: "result first"). Every process starts on a schedule, none
+/// reads mail or folders, and it keeps results.
+const RESULT_MODE = {};
+function resultMatter(m, results) {
+  const segs = ((m || {}).flow || {}).segments || [];
+  if (!segs.length || segs[0].input !== 'tick' || segs.some(sg => ['mail', 'file', 'folder'].includes(sg.input))) return false;
+  return results > 0 || segs.some(sg => sg.blocks.some(b => b.type === 'keep'));
+}
+function tabLabels() {
+  const on = RESULT_MODE[current.mandate];
+  const b = k => document.querySelector(`.tabs [data-tab="${k}"]`) || document.querySelector(`.tabs [data-group="${k}"]`);
+  const ov = b('overview'), rec = b('record');
+  if (ov) ov.textContent = on ? 'Latest report' : 'Overview';
+  if (rec) { rec.dataset.group = 'record'; rec.dataset.tab = on ? 'results' : 'record'; rec.textContent = on ? 'Earlier reports' : 'What I did'; }
 }
 async function openMandate(id, t) {
   current.mandate = id; show('mandate');
@@ -12,6 +29,7 @@ async function openMandate(id, t) {
   $('mname').textContent = ''; $('mgoal').textContent = ''; $('mneeds').innerHTML = '';
   Promise.all([get('/api/overview'), get('/api/connections')]).then(([o, c]) => {
     const m = (o.mandates || {})[id];
+    if (m && RESULT_MODE[id] === undefined) { RESULT_MODE[id] = resultMatter(m, 0); tabLabels(); }
     $('mname').textContent = m ? m.name : 'No such mandate';
     current.mandateName = m ? m.name : id;
     mandateCrumbs();
@@ -37,8 +55,11 @@ async function tab(t) {
   const mc = $('crumbs').querySelectorAll('a');
   if (current.view === 'mandate' && mc.length >= 2) mandateCrumbs();
   const grp = groupOfTab(t);
-  document.querySelectorAll('.tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === grp));
-  const views = (TAB_GROUPS.find(([g]) => g === grp) || [grp, [grp]])[1];
+  document.querySelectorAll('.tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', groupOfTab(b.dataset.tab) === grp));
+  tabLabels();
+  // A result matter: its latest and earlier reports are the page; the log and the rest are under
+  // "How it works".
+  const views = RESULT_MODE[current.mandate] && ['overview', 'record'].includes(grp) ? [t] : (TAB_GROUPS.find(([g]) => g === grp) || [grp, [grp]])[1];
   $('subnav').innerHTML = views.length > 1 ? views.map(v => `<button class="small ${v === t ? '' : 'quiet'}" data-tab="${v}">${esc(TABS[v])}</button>`).join('') : '';
   const body = $('tabbody');
   const turn = tab.turn = (tab.turn || 0) + 1;
@@ -478,6 +499,12 @@ async function overviewTab(body) {
     : docs.length
       ? `<table><tbody>${docs.slice(0, 5).map(d => `<tr><td>${esc(day(d.source.received))}</td><td>${esc(d.name)}<div class="k">${esc(d.source.sender)}</div></td></tr>`).join('')}</tbody></table><p class="k"><a href="/mandates/${esc(id)}/documents" data-go="/mandates/${esc(id)}/documents">All documents</a></p>`
       : '<p class="k">Nothing yet.</p>';
+  if (resultMatter(m, items.length)) {
+    if (!RESULT_MODE[id]) { RESULT_MODE[id] = true; tabLabels(); }
+    $('subnav').innerHTML = '';
+    // The report is right here, so "N new you have not looked at" would only repeat it.
+    return resultOverview(body, id, m, {items, desc, plan, next: next.filter(x => !x.includes('you have not looked at yet')), works, waitingBlocks});
+  }
   // The four questions a matter answers (the warm look, 2027-01-02, founder's concept): what I take
   // care of, what matters now, what I did, what I may do alone. The plan is under "How it works".
   void plan; void convs;
@@ -495,6 +522,38 @@ async function overviewTab(body) {
       <section class="ov-q"><h2>What I may do alone</h2>${alone}<p class="k" style="margin:10px 0 0">Sending needs your OK every time; paying, signing and deleting I never do alone. <a href="/mandates/${esc(id)}/settings" data-go="/mandates/${esc(id)}/settings">Change ›</a></p></section>
       <details class="ov-q ov-for"><summary>What it is for</summary>${forBox(id)}</details>
     </div></div>`;
+}
+
+/// The latest report first (founder, 2027-01-02): one sentence, the report itself with "Something
+/// wrong in it?", earlier ones, how reliable it is, the matter's own rules.
+async function resultOverview(body, id, m, {items, desc, plan, next, works, waitingBlocks}) {
+  const when = (desc.lines || []).find(l => l.id.startsWith('when:'));
+  const latest = items[0];
+  const today = latest && new Date(latest.at * 1000).toDateString() === new Date().toDateString();
+  const at = latest ? new Date(latest.at * 1000).toLocaleString(undefined, today ? {hour: '2-digit', minute: '2-digit'} : {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : '';
+  const earlier = items.slice(1, 6).map(r => `<a href="/mandates/${esc(id)}/results" data-go="/mandates/${esc(id)}/results">${esc(new Date(r.at * 1000).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'}))}</a>`).join(' · ');
+  const reach = plan ? (plan.holds.length ? `Before I ${esc(plan.holds.join(', '))}, I ask you.` : 'Nothing I do goes out.') : '';
+  body.innerHTML = firstTip('mandate') + `<div class="rm">
+    <p class="rm-gist"><span class="ov-state ${works ? 'ok' : ''}" style="display:inline-flex;margin:0 10px 0 0"><i></i>${works ? 'Works on its own' : 'Not working yet'}${waitingBlocks.length ? ' · after you approve the building block' : m.paused ? ' · paused' : ''}</span><span id="rmsentence">${esc(when ? when.text.replace(/:$/, '') : '')}</span></p>
+    ${next.length ? `<section class="ov-q wants"><h2>What matters now</h2>${next.map(x => `<div class="ov-next">${x}</div>`).join('')}</section>` : ''}
+    <section class="ov-q rm-latest"><div class="rm-head"><h2>${today ? 'Today’s report' : 'Latest report'}</h2><span class="k">${latest ? (today ? 'ready at ' + esc(at) : esc(at)) : ''}</span></div>
+      ${latest ? `${latest.title ? `<div class="k" style="margin:-4px 0 10px">${esc(latest.title)}</div>` : ''}<div class="rm-body">${esc(latest.summary || latest.why || '').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')}</div>${latest.url ? `<p class="k"><a href="${esc(latest.url)}" target="_blank" rel="noopener">Open it</a></p>` : ''}
+        <div class="acts" style="margin-top:12px">${latest.item ? `<button class="small quiet" data-repairask="" data-item="${esc(latest.item)}">Something wrong in it?</button>` : ''}</div>` : `<p class="k" style="margin:0">None yet. ${when ? esc(when.text.replace(/:$/, '')) + ' it comes.' : ''}</p>`}
+      <div id="repairbox"></div></section>
+    <div class="rm-facts">
+      <div><span class="k">Earlier reports</span><span>${earlier || 'none yet'}</span></div>
+      <div><span class="k">Reliable</span><span>${esc(plan ? reliabilityLine(plan.reliability) : '')}${plan && plan.reliability && plan.reliability.runs ? ` <a href="/mandates/${esc(id)}/runs" data-go="/mandates/${esc(id)}/runs">Runs ›</a>` : ''}</span></div>
+      <div><span class="k">My rules here</span><span id="rmrules">${reach} I never pay, sign or delete alone.</span></div>
+    </div>
+    <p class="k" style="margin:14px 0 0">Something to change? Just tell me, e.g. “only on weekdays”. <a href="/mandates/${esc(id)}/description" data-go="/mandates/${esc(id)}/description">How it works ›</a></p></div>`;
+  refreshRepairs();
+  // The sentence and the rules the goal states: written once by the local model, then kept.
+  get('/api/mandates/' + encodeURIComponent(id) + '/gist').then(g => {
+    if (current.view !== 'mandate' || current.mandate !== id) return;
+    if (g.sentence && $('rmsentence')) $('rmsentence').textContent = g.sentence;
+    const aboutSending = (g.rules || []).some(r => /send/i.test(r));
+    if ((g.rules || []).length && $('rmrules')) $('rmrules').textContent = [...g.rules.map(r => r.replace(/\.?$/, '.')), aboutSending ? '' : reach.replace(/<[^>]+>/g, ''), 'I never pay, sign or delete alone.'].filter(Boolean).join(' ');
+  }).catch(() => {});
 }
 
 /* ---------- attention: what Zetlyn cost you ---------- */
@@ -778,7 +837,9 @@ async function refreshRepairs() {
   try {
     const r = await get('/api/mandates/' + encodeURIComponent(m) + '/repairs');
     if (current.mandate !== m) return;
-    if (rep.mandate !== m) rep.ask = null;
+    // A question opened for another matter goes; one opened here stays, even if this list left
+    // before it was opened (a first load answering after the click).
+    if (rep.ask && rep.ask.mandate !== m) rep.ask = null;
     Object.assign(rep, {mandate: m, repairs: r.repairs, noticed: r.noticed, item: r.item});
     if (!(document.activeElement && document.activeElement.id === 'repairtext')) drawRepairs();
     if (r.repairs.some(x => x.state === 'working' || x.state === 'testing')) setTimeout(() => { if (document.getElementById('repairbox')) refreshRepairs(); }, 3000);
@@ -792,7 +853,7 @@ document.addEventListener('click', async e => {
   e.preventDefault();
   const err = (m, id) => { const el = document.getElementById(id || 'repairerr'); if (el) el.textContent = m; else say(m); };
   if (ask) {
-    rep.ask = {step: ask.dataset.repairask || null, item: ask.dataset.item || null, text: ask.dataset.noticed ? rep.noticed.join('\n') : ''};
+    rep.ask = {mandate: current.mandate, step: ask.dataset.repairask || null, item: ask.dataset.item || null, text: ask.dataset.noticed ? rep.noticed.join('\n') : ''};
     if (!document.getElementById('repairbox')) return;
     drawRepairs();
     const box = document.getElementById('repairbox'); box.scrollIntoView({block: 'start', behavior: 'smooth'});
@@ -866,7 +927,7 @@ document.addEventListener('click', async e => {
   try { const r = await post('/api/results/' + encodeURIComponent(w.dataset.reswrong) + '/wrong'); say('Noted: Zetlyn judged this wrong. Say what is wrong and it gets repaired, with a test so it stays right.'); askWhy(r.attention); }
   catch (err) { say(err.message); w.disabled = false; return; }
   // A correction becomes a repair, and the repair's test keeps it right (2027-01-01).
-  if (w.dataset.item) rep.ask = {step: null, item: w.dataset.item, text: `This result is wrong (“${w.dataset.title}”): `};
+  if (w.dataset.item) rep.ask = {mandate: current.mandate, step: null, item: w.dataset.item, text: `This result is wrong (“${w.dataset.title}”): `};
   if (current.view === 'mandate') { await tab(current.tab); const ta = document.getElementById('repairtext'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
 });
 document.addEventListener('click', async e => {

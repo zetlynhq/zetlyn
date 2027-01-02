@@ -116,7 +116,7 @@ try:
         return inst, req("POST", "/api/blocks/made_up_echo/check-build", timeout=1500)
 
     inst, c = install_and_check(pa)
-    check("installed, its build checks out (Zetlyn with an app's search path finds Rust itself): built here from its source, the same program", c.get("same") is True and c.get("checked") is True and "byte for byte" in c.get("note", ""), [inst, c])
+    check("installed, its build checks out (Zetlyn with an app's search path finds Rust itself): built here from its source, the same program", c.get("same") is True and c.get("checked") is True and "byte for byte" in c.get("note", ""), c.get("note") or c)
 
     changed = os.path.join(tmp, "changed-source")
     shutil.copytree(pa, changed)

@@ -65,6 +65,13 @@ jobs:
       - name: Unit tests
         run: cargo test --release --locked
 
+      - name: Where Rust is (Zetlyn finds it with an app's search path)
+        if: runner.os == 'macOS'
+        run: |
+          echo "HOME=$HOME CARGO_HOME=${CARGO_HOME:-} RUSTUP_HOME=${RUSTUP_HOME:-}"
+          command -v rustc cargo rustup || true
+          ls -la "${CARGO_HOME:-$HOME/.cargo}/bin" 2>&1 | head -20 || true
+
       - name: Python's cryptography (the phone test plays a phone's keys)
         run: python3 -m pip install --quiet --user --break-system-packages cryptography || python3 -m pip install --quiet --user cryptography
 

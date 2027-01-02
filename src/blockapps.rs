@@ -478,13 +478,20 @@ fn package_name(dir: &Path) -> Result<String, String> {
 }
 
 /// Where developer tools are, besides the search path a Mac app gets from macOS (only /usr/bin, /bin,
-/// /usr/sbin, /sbin): Rust's (~/.cargo/bin), Claude Code's (~/.local/bin, ~/.claude/local) and
-/// Homebrew's folders (2026-12-30: the app found no Rust that a terminal finds).
+/// /usr/sbin, /sbin): Rust's (~/.cargo/bin, then rustup's toolchains), Claude Code's (~/.local/bin,
+/// ~/.claude/local) and Homebrew's folders (2026-12-30: the app found no Rust that a terminal finds).
 pub fn tool_path() -> std::ffi::OsString {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
     let cargo = std::env::var_os("CARGO_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".cargo")).join("bin");
     let mut dirs: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
-    for d in [cargo, home.join(".local/bin"), home.join(".claude/local"), PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")] {
+    // Where rustup keeps its toolchains, for a Rust that is there without its ~/.cargo/bin in reach
+    // (2027-01-02: GitHub's Mac found none with an app's search path).
+    let rustup = std::env::var_os("RUSTUP_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".rustup")).join("toolchains");
+    let mut toolchains: Vec<PathBuf> = std::fs::read_dir(&rustup).into_iter().flatten().flatten().map(|e| e.path().join("bin")).collect();
+    toolchains.sort();
+    // A stable toolchain first, the others after it.
+    toolchains.sort_by_key(|p| !p.to_string_lossy().contains("/stable-"));
+    for d in [cargo, home.join(".local/bin"), home.join(".claude/local"), PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")].into_iter().chain(toolchains) {
         if d.is_dir() && !dirs.contains(&d) {
             dirs.push(d);
         }
@@ -1084,6 +1091,21 @@ pub fn log_tail(kind: &str, sha: &str, lines: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rustups_toolchains_are_searched_too_a_stable_one_first() {
+        let root = std::env::temp_dir().join(format!("zetlyn-rustup-{}", std::process::id()));
+        for t in ["nightly-aarch64-apple-darwin", "stable-aarch64-apple-darwin"] {
+            std::fs::create_dir_all(root.join("toolchains").join(t).join("bin")).unwrap();
+        }
+        // Only this test reads RUSTUP_HOME.
+        unsafe { std::env::set_var("RUSTUP_HOME", &root) };
+        let dirs: Vec<PathBuf> = std::env::split_paths(&tool_path()).collect();
+        unsafe { std::env::remove_var("RUSTUP_HOME") };
+        let at = |t: &str| dirs.iter().position(|d| d == &root.join("toolchains").join(t).join("bin"));
+        assert!(at("stable-aarch64-apple-darwin").is_some() && at("stable-aarch64-apple-darwin") < at("nightly-aarch64-apple-darwin"), "{dirs:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[cfg(unix)]
     #[test]

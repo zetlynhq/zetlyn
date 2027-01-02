@@ -48,7 +48,8 @@ document.querySelector('.tabs').addEventListener('click', e => { const b = e.tar
 $('subnav').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go('/mandates/' + encodeURIComponent(current.mandate) + '/' + b.dataset.tab); });
 async function tab(t) {
   // Another tab: the dock closes (unless you are writing); a refresh of the same tab leaves it.
-  if (tab.last !== t || current.view !== tab.view) dockFor(t === 'conversations');
+  // Talk has its own field on the page (founder, 2027-01-02: the panel beside it is not needed there).
+  if (tab.last !== t || current.view !== tab.view) { if (t === 'conversations') { if (!$('dock').hidden) closeDock(); } else dockFor(false); }
   tab.view = current.view;
   tab.last = t;
   current.tab = t;
@@ -285,6 +286,22 @@ function docRow(d) {
   return `<tr><td>${esc(day(d.source.received))}</td><td>${what}${doubts}</td><td>${from}</td><td>${amount}${rest}</td><td><a href="/api/documents/${esc(d.sha256)}" target="_blank" rel="noopener">${esc(d.name)}</a><div class="k">${esc(size(d.size))}</div></td></tr>`;
 }
 /* ---------- conversations with the mandate, and its knowledge ---------- */
+/// Talk's own field, at the foot of the conversation.
+const TALKBAR = `<form class="talkbar" id="talkf"><label for="talkin" class="sr">Your message</label><textarea id="talkin" rows="2" placeholder="Ask about this matter, or tell me what should change"></textarea><button>Send</button></form>`;
+/// A message from Talk's own field: into this conversation (a new one if none is open), answered
+/// here on the page.
+async function talkSend(text) {
+  const id = current.mandate, box = $('pending');
+  if (box) box.innerHTML = `<div class="msg mine"><div class="who">You</div><div class="body">${esc(text)}</div></div><div class="msg"><div class="who">Zetlyn</div><div class="body k">thinking…</div></div>`;
+  if ($('talkin')) { $('talkin').value = ''; $('talkin').disabled = true; }
+  const page = null;
+  try {
+    const r = await post('/api/mandates/' + encodeURIComponent(id) + '/ask', {conversation: current.conversation || null, text, page});
+    current.session = r.conversation; current.sessionMandate = id; current.conversation = r.conversation;
+    if (current.view === 'mandate' && current.mandate === id) await go('/mandates/' + encodeURIComponent(id) + '/conversations/' + encodeURIComponent(r.conversation));
+    $('talkin')?.focus();
+  } catch (e) { if (box) box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if ($('talkin')) { $('talkin').disabled = false; $('talkin').value = text; } }
+}
 async function conversationsTab(body) {
   const id = current.mandate;
   if (!Object.keys(CATALOGUE).length) { try { CATALOGUE = Object.fromEntries((await get('/api/blocks')).catalogue.map(b => [b.kind, b])); } catch {} }
@@ -297,10 +314,10 @@ async function conversationsTab(body) {
       <div class="clist" style="margin-top:8px">${list.map(c => `<a href="/mandates/${esc(id)}/conversations/${esc(c.id)}" data-go="/mandates/${esc(id)}/conversations/${esc(c.id)}" class="${c.id === current.conversation ? 'on' : ''}">${esc(c.title)}<div class="k">${esc(day(c.at))} · ${c.messages} message(s)</div></a>`).join('') || '<p class="k">No conversations yet.</p>'}</div>
 </div>`;
   const thread = conv
-    ? `<div><div class="acts" style="margin:0;justify-content:space-between;align-items:flex-start"><h2 style="margin-top:0;font-size:18px">${esc(conv.title)}</h2><button class="small quiet" data-convdel="${esc(conv.id)}" title="Erases what was written in it for good">Delete conversation</button></div>${conv.messages.map((m, i) => msgHtml(m, i, 'page')).join('')}<div id="pending"></div></div>`
-    : `<div><p class="lead">Talk to this mandate. Ask what it found, or tell it what should change. It answers from what it knows, and proposes changes you apply with one click.</p>
+    ? `<div><div class="acts" style="margin:0;justify-content:space-between;align-items:flex-start"><h2 style="margin-top:0;font-size:18px">${esc(conv.title)}</h2><button class="small quiet" data-convdel="${esc(conv.id)}" title="Erases what was written in it for good">Delete conversation</button></div>${conv.messages.map((m, i) => msgHtml(m, i, 'page')).join('')}<div id="pending"></div>${TALKBAR}</div>`
+    : `<div><p class="lead">Ask about this matter, or tell me what should change. I answer from what I know and propose changes you apply with one click.</p>
         <div class="overline" style="color:var(--muted);margin-top:18px">Try</div>
-        <div class="acts">${[['Propose how to do it', 'Set up the flow for this mandate.'], ['Do it now', 'Start a run now.'], ['Check every hour', 'Check every hour, please.'], ['What did you find?', 'What did you find so far?']].map(([l, x]) => `<button class="small quiet" data-suggest="${esc(x)}">${esc(l)}</button>`).join('')}</div><div id="pending"></div></div>`;
+        <div class="acts">${[['Propose how to do it', 'Set up the flow for this mandate.'], ['Do it now', 'Start a run now.'], ['Check every hour', 'Check every hour, please.'], ['What did you find?', 'What did you find so far?']].map(([l, x]) => `<button class="small quiet" data-suggest="${esc(x)}">${esc(l)}</button>`).join('')}</div><div id="pending"></div>${TALKBAR}</div>`;
   body.innerHTML = `<div class="conv">${side}${thread}</div>`;
   const del = body.querySelector('[data-convdel]');
   if (del) del.onclick = async () => {
@@ -308,7 +325,10 @@ async function conversationsTab(body) {
     try { await post('/api/conversations/' + encodeURIComponent(del.dataset.convdel) + '/delete'); say('Deleted for good.'); current.conversation = null; go('/mandates/' + encodeURIComponent(id) + '/conversations'); }
     catch (e) { say(e.message); }
   };
-  $('newconv').onclick = () => { current.conversation = null; current.session = null; go('/mandates/' + encodeURIComponent(id) + '/conversations'); openDock(); };
+  $('newconv').onclick = async () => { current.conversation = null; current.session = null; await go('/mandates/' + encodeURIComponent(id) + '/conversations'); $('talkin')?.focus(); };
+  const f = $('talkf'), inp = $('talkin');
+  f.onsubmit = e => { e.preventDefault(); const t = inp.value.trim(); if (t) talkSend(t); };
+  inp.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
   if (conv) { const last = body.querySelector('.msg:last-of-type'); if (last) last.scrollIntoView({block:'nearest'}); }
 }
 $('tabbody').addEventListener('click', async e => {
@@ -332,7 +352,7 @@ $('tabbody').addEventListener('click', async e => {
 /// it, with that page as context; follow-ups continue it across tabs; "New" or another mandate ends it.
 function sessionOf() { return current.view === 'mandate' && current.session && current.sessionMandate === current.mandate ? current.session : null; }
 function msgHtml(m, i, where) {
-  return `<div class="msg ${m.from === 'you' ? 'mine' : ''}"><div class="who">${m.from === 'you' ? 'You' : 'Zetlyn' + (m.model ? ' · ' + esc(m.model) : '')} · ${esc(new Date(m.at * 1000).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'}))}${m.page ? ' · asked on: ' + esc(m.page) : ''}</div><div class="body">${esc(m.text)}</div>${m.proposal ? proposalCard(m, i) : ''}${renderSources(m.sources)}${m.calls && m.calls.length ? `<details class="dbg"><summary>Debug · how it searched and what the model got and gave (${m.calls.length} call${m.calls.length > 1 ? 's' : ''})</summary>${renderSearch(m.search)}${m.calls.map((c, n) => renderCall(c, n)).join('')}</details>` : ''}${m.from === 'zetlyn' && where === 'page' ? `<div class="acts" style="margin-top:6px"><button class="small quiet" data-remember="${i}">Save as knowledge</button></div><div id="rem-${i}"></div>` : ''}</div>`;
+  return `<div class="msg ${m.from === 'you' ? 'mine' : ''}"><div class="who">${m.from === 'you' ? 'You' : 'Zetlyn' + (m.model ? ' · ' + esc(m.model) : '')} · ${esc(new Date(m.at * 1000).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'}))}${m.page ? ' · asked on: ' + esc(m.page) : ''}</div><div class="body">${esc(m.text)}</div>${m.proposal ? proposalCard(m, i) : ''}${renderSources(m.sources)}${m.calls && m.calls.length ? `<details class="dbg"><summary>Details: how it searched and what the model got and gave (${m.calls.length} call${m.calls.length > 1 ? 's' : ''})</summary>${renderSearch(m.search)}${m.calls.map((c, n) => renderCall(c, n)).join('')}</details>` : ''}${m.from === 'zetlyn' && where === 'page' ? `<div class="acts" style="margin-top:6px"><button class="small quiet" data-remember="${i}">Save as knowledge</button></div><div id="rem-${i}"></div>` : ''}</div>`;
 }
 /// What the drawer shows: the session's conversation, or what you can do here.
 async function renderDrawer() {
@@ -423,7 +443,7 @@ $('tabbody').addEventListener('click', async e => {
       tab('conversations');
     } catch (err) { (a || d).disabled = false; $('perr-' + n).textContent = err.message; }
   }
-  if (sg) { $('tell').value = sg.dataset.suggest; $('f').requestSubmit(); }
+  if (sg) { if (current.tab === 'conversations') talkSend(sg.dataset.suggest); else { $('tell').value = sg.dataset.suggest; $('f').requestSubmit(); } }
   if (su) { current.conversation = null; current.session = null; $('tell').value = 'Set up the flow for this mandate.'; $('f').requestSubmit(); }
 });
 

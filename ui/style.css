@@ -972,3 +972,12 @@ h1.today-h{font-size:clamp(40px,6vw,58px)}
 .rm-facts>div{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:14.5px}
 .rm-facts>div:first-child{border-top:0}
 @media (max-width:600px){.rm-facts>div{grid-template-columns:1fr;gap:2px}}
+/* Talk (2027-01-02): its own field at the foot of the conversation; no panel beside it. */
+.talkbar{display:flex;gap:10px;align-items:flex-end;margin-top:16px;background:var(--white);border-radius:var(--r);padding:10px}
+.talkbar textarea{flex:1;min-height:46px;border:0;resize:vertical;background:transparent}
+.talkbar textarea:focus{outline:none}
+.msg .body{border:0;border-radius:var(--r)}
+.msg.mine .body{background:var(--ink);color:var(--paper)}
+@media (prefers-color-scheme:dark){.msg.mine .body{background:var(--plane);color:var(--ink)}}
+.dbg>summary{font:500 12.5px var(--sans);color:var(--muted);border:0;padding:0}
+details.dbg{border-left:0;padding-left:0}

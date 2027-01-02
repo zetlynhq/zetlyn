@@ -94,7 +94,8 @@ async function route() {
   if (p[0] === 'mandates' && p[1] && p[2] === 'runs') runSel = null;
   if (p[0] === 'mandates' && p[1] && p[2] === 'conversations' && p.length <= 4) {
     if (current.mandate !== p[1]) { current.conversation = null; current.session = null; }
-    if (p[3]) { current.conversation = p[3]; current.session = p[3]; current.sessionMandate = p[1]; setTimeout(() => openDock(false), 0); }
+    // A conversation opens on the page, with its own field (2027-01-02); the panel stays closed.
+    if (p[3]) { current.conversation = p[3]; current.session = p[3]; current.sessionMandate = p[1]; }
     return same ? tab('conversations') : openMandate(p[1], 'conversations');
   }
   if (p[0] === 'mandates' && p[1] && p.length <= 3) {

@@ -195,7 +195,9 @@ build the ones missing. You talk with the person through files, one turn at a ti
   A start is `{"input": "tick", "at": "HH:MM", "weekdays_only": bool}` or `{"input": "tick", "at":
   "HH:MM", "days": "fri"}` (only those days: mon … sun, e.g. "mon,wed,fri") or `{"input": "tick",
   "every_minutes": n}` or `{"input": "mail", "all_mail": bool}` or `{"input": "folder", "folder":
-  "/full/path"}`.
+  "/full/path"}`. A mail start takes only mail with PDFs unless `"all_mail": true`: set it whenever
+  the mail itself is worked on (sorting, answering, summing up). After an `attachments` step each
+  PDF goes on alone: the steps after it work on one PDF.
 
 ## New skills
 
@@ -488,6 +490,9 @@ pub fn flow_of(plan: &Value) -> Result<flows::Flow, String> {
             };
             blocks.push(json!({ "id": sid, "type": kind, "settings": settings }));
         }
+        // The mail's PDFs each go on alone: the steps after "attachments" are the process's part for
+        // one PDF (as in the ready-made invoice flow), else every mail fails there (eval 2027-01-02).
+        let per_pdf = blocks.iter().position(|b| b["type"] == "attachments").filter(|&a| a + 1 < blocks.len()).map(|a| blocks.split_off(a + 1));
         let mut seg = json!({ "id": format!("p{}", i + 1), "input": input, "name": p["name"].as_str().unwrap_or("Main"), "blocks": blocks });
         for k in ["at", "weekdays_only", "days", "every_minutes", "all_mail", "folder"] {
             if !st[k].is_null() {
@@ -498,6 +503,9 @@ pub fn flow_of(plan: &Value) -> Result<flows::Flow, String> {
             seg["every_minutes"] = json!(1440);
         }
         segments.push(seg);
+        if let Some(rest) = per_pdf {
+            segments.push(json!({ "id": format!("p{}_file", i + 1), "input": "file", "blocks": rest }));
+        }
     }
     serde_json::from_value(json!({ "segments": segments })).map_err(|e| format!("the plan's processes: {e}"))
 }
@@ -781,5 +789,21 @@ mod tests {
         assert_eq!(two.segments[1].blocks[0].id, "read_2", "the same id in another process is numbered, not refused");
         assert!(flow_of(&json!({ "processes": [] })).is_err());
         assert!(flow_of(&json!({ "processes": [{ "start": { "input": "tick" }, "steps": [{ "id": "x", "type": "run_program", "settings": { "program": "x" } }] }] })).unwrap_err().contains("runs no program"));
+    }
+
+    #[test]
+    fn the_steps_after_attachments_work_on_each_pdf_in_the_same_process() {
+        let plan = json!({ "processes": [
+            { "name": "Invoices", "start": { "input": "mail" }, "steps": [{ "id": "pdfs", "type": "attachments" }, { "id": "sort", "skill": "sort-documents" }, { "id": "keep", "type": "keep" }] },
+            { "name": "Brief", "start": { "input": "tick", "at": "08:00" }, "steps": [{ "id": "brief", "skill": "daily-brief" }] }] });
+        let f = flow_of(&plan).unwrap();
+        let shape: Vec<(&str, &str, Vec<&str>)> = f.segments.iter().map(|s| (s.id.as_str(), s.input.as_str(), s.blocks.iter().map(|b| b.id.as_str()).collect())).collect();
+        assert_eq!(shape, vec![("p1", "mail", vec!["pdfs"]), ("p1_file", "file", vec!["sort", "keep"]), ("p2", "tick", vec!["brief"])]);
+        let ps = flows::processes(&f);
+        assert_eq!(ps.iter().map(|p| (p.name.as_str(), p.start, p.end)).collect::<Vec<_>>(), vec![("Invoices", 0, 2), ("Brief", 2, 3)], "the PDF part belongs to its process");
+        assert_eq!(flows::next_part(&f, 0), Some(1));
+        // Attachments as the last step: nothing to split off.
+        let last = flow_of(&json!({ "processes": [{ "start": { "input": "mail" }, "steps": [{ "id": "pdfs", "type": "attachments" }] }] })).unwrap();
+        assert_eq!(last.segments.len(), 1);
     }
 }

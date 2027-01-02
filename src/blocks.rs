@@ -364,7 +364,7 @@ async fn attachments(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<Block
         // Mail may still download them: try again later; the flow reports it as late.
         return Err(Retry("Mail has not downloaded this mail's PDFs yet".into()));
     }
-    let flow_seg = next_segment(z, &r.mandate, "file").await;
+    let flow_seg = next_segment(z, &r.mandate, b, "file").await;
     let Some((segment, part)) = flow_seg else { return Ok(done(b, outcome::FAILED, json!({}), "The flow has no step for files")) };
     let mut n = 0;
     let mut names = vec![];
@@ -403,9 +403,15 @@ async fn attachments(z: &Zetlyn, item: &str, r: &BlockRequested) -> Result<Block
     Ok(done(b, outcome::SPLIT, json!({ "files": n }), format!("{n} PDF(s) kept, each goes on alone")))
 }
 
-async fn next_segment(z: &Zetlyn, mandate: &str, input: &str) -> Option<(String, usize)> {
+/// The part a step's split-off items go to: the next part of its own process when it takes them,
+/// else the flow's first part for them.
+async fn next_segment(z: &Zetlyn, mandate: &str, block: &str, input: &str) -> Option<(String, usize)> {
     let flow = domain::flow(z, mandate).await.ok().flatten()?;
-    flow.segments.iter().position(|s| s.input == input).map(|i| (flow.segments[i].id.clone(), i))
+    let here = flow.segments.iter().position(|s| s.blocks.iter().any(|x| x.id == block));
+    here.and_then(|h| flows::next_part(&flow, h))
+        .filter(|&i| flow.segments[i].input == input)
+        .or_else(|| flow.segments.iter().position(|s| s.input == input))
+        .map(|i| (flow.segments[i].id.clone(), i))
 }
 
 /// What a step looks at, read the first time a step needs it (reading is not a step of its own):
